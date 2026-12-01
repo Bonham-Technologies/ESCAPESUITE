@@ -15,6 +15,8 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { withHeadlessBuildLock } from '../../../scripts/headless-build-lock.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SERVICE_ROOT = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(SERVICE_ROOT, '../..')
@@ -79,7 +81,8 @@ function assemble() {
   // make it unconditionally first rather than depending on which step happens to run.
   mkdirSync(DIST, { recursive: true })
 
-  run('pnpm', ['--filter=@escapesuite/artist', 'run', 'build:headless'], REPO_ROOT)
+  // The e2e suite's headless spec runs the same build; Vite 8.4 refuses two at once (ESCSUITE-528).
+  withHeadlessBuildLock(() => run('pnpm', ['--filter=@escapesuite/artist', 'run', 'build:headless'], REPO_ROOT))
   run(
     'pnpm',
     [
