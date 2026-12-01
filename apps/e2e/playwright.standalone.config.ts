@@ -43,15 +43,18 @@ export default defineConfig({
   // minimatch 3.x, GHSA-g3hv-75wg-m249). Run from apps/e2e, which has no Vite
   // config, so neither app's config (base, plugins, preview port) applies;
   // unknown paths fall back to index.html the way `serve -s` did.
+  // Both servers share apps/e2e as their project root, so `--bypass-lock`
+  // lets the second start: Vite 8.4 otherwise refuses a second process for
+  // the same project ("Found another Vite preview process").
   webServer: [
     {
-      command: 'pnpm exec vite preview --outDir ../craft/dist --port 5184 --strictPort',
+      command: 'pnpm exec vite preview --outDir ../craft/dist --port 5184 --strictPort --bypass-lock',
       port: 5184,
       reuseExistingServer: !process.env.CI,
       timeout: 30000,
     },
     {
-      command: 'pnpm exec vite preview --outDir ../artist/dist --port 5185 --strictPort',
+      command: 'pnpm exec vite preview --outDir ../artist/dist --port 5185 --strictPort --bypass-lock',
       port: 5185,
       reuseExistingServer: !process.env.CI,
       timeout: 30000,
