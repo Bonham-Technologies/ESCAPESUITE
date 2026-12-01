@@ -21,7 +21,7 @@
  * Node built-ins only. Types: `headless-build-lock.d.mts`. Tests: `headless-build-lock.test.mjs`.
  */
 import { execSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -84,12 +84,10 @@ export function withHeadlessBuildLock(fn, { lockDir = DEFAULT_LOCK_DIR, timeoutM
       // The holder made the folder but hasn't written its pid yet; only a holder that died in
       // between leaves it that way for long.
       missingPidSince ??= Date.now()
-      if (Date.now() - missingPidSince > 5_000) rmSync(lockDir, { recursive: true, force: true })
+      if (Date.now() - missingPidSince > 5_000) clearStaleLock(lockDir, Number.NaN)
     } else {
       missingPidSince = null
-      // Re-read just before removing, so a lock another waiter has just taken over (with its
-      // own, live pid) is left alone.
-      if (!isAlive(holder) && readHolder(lockDir) === holder) rmSync(lockDir, { recursive: true, force: true })
+      if (!isAlive(holder)) clearStaleLock(lockDir, holder)
     }
     if (Date.now() > deadline) {
       throw new Error(`Timed out after ${timeoutMs} ms waiting for the headless build lock at ${lockDir} (held by pid ${holder})`)
@@ -99,7 +97,43 @@ export function withHeadlessBuildLock(fn, { lockDir = DEFAULT_LOCK_DIR, timeoutM
   try {
     return fn()
   } finally {
-    rmSync(lockDir, { recursive: true, force: true })
+    // Only our own lock: never one a waiter took over while we ran.
+    if (readHolder(lockDir) === process.pid) rmSync(lockDir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Removes a lock whose holder is gone. Two waiters can see the same dead holder, so the removal
+ * runs under a second, short-lived lock and re-reads the holder there: a waiter that comes second
+ * finds the lock gone or held by the first waiter's live pid, and leaves it alone. A takeover lock
+ * left by a waiter that died inside this function is cleared after a few seconds.
+ */
+function clearStaleLock(lockDir, expected) {
+  const takeover = `${lockDir}.takeover`
+  try {
+    mkdirSync(takeover)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    try {
+      if (Date.now() - statSync(takeover).mtimeMs > 5_000) rmSync(takeover, { recursive: true, force: true })
+    } catch {
+      // Gone already.
+    }
+    return
+  }
+  try {
+    let made
+    try {
+      made = statSync(lockDir).mtimeMs
+    } catch {
+      return // Gone already.
+    }
+    const now = readHolder(lockDir)
+    // A lock with no pid yet may be one a waiter has only just made: clear it only when old.
+    const oldEnough = !Number.isNaN(expected) || Date.now() - made > 5_000
+    if (Object.is(now, expected) && oldEnough) rmSync(lockDir, { recursive: true, force: true })
+  } finally {
+    rmSync(takeover, { recursive: true, force: true })
   }
 }
 

@@ -39,7 +39,7 @@ function sandbox() {
  * One separate Node process calling buildHeadlessOnce, as one Playwright worker would. Its
  * "build" logs start and end lines around a pause, so overlapping builds show in the log.
  */
-function worker(box, runId) {
+function worker(box, runId, { buildMs = 300, pollMs = 20 } = {}) {
   const script = `
     import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
     import { dirname } from 'node:path'
@@ -50,11 +50,11 @@ function worker(box, runId) {
       bundle: box.bundle,
       markerFile: box.markerFile,
       lockDir: box.lockDir,
-      pollMs: 20,
+      pollMs: ${pollMs},
       timeoutMs: 20000,
       build() {
         appendFileSync(box.log, 'start ' + process.pid + '\\n')
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${buildMs})
         mkdirSync(dirname(box.bundle), { recursive: true })
         writeFileSync(box.bundle, '<html></html>')
         appendFileSync(box.log, 'end ' + process.pid + '\\n')
@@ -153,6 +153,19 @@ test('a lock left by a process that died is taken over', () => {
   mkdirSync(box.lockDir, { recursive: true })
   writeFileSync(join(box.lockDir, 'pid'), dead.stdout)
   assert.equal(withHeadlessBuildLock(() => 'ran', { lockDir: box.lockDir, pollMs: 10, timeoutMs: 5000 }), 'ran')
+})
+
+test('waiters that all find the same dead holder never build at once', async () => {
+  const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' })
+  for (let round = 0; round < 5; round++) {
+    const box = sandbox()
+    mkdirSync(box.lockDir, { recursive: true })
+    writeFileSync(join(box.lockDir, 'pid'), dead.stdout)
+    const runs = Array.from({ length: 8 }, (_, i) => worker(box, `run-${i}`, { buildMs: 30, pollMs: 2 }))
+    assert.deepEqual(await Promise.all(runs), Array(8).fill('built'))
+    const order = builds(box).map((line) => line.split(' ')[0])
+    assert.deepEqual(order, Array(8).fill(['start', 'end']).flat(), `round ${round}: builds overlapped`)
+  }
 })
 
 test('a lock held by a live process times out with its pid named', () => {
