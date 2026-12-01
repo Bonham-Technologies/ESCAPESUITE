@@ -1,7 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
 import { NO_LOCAL_FILE_PICKERS } from './utils/filePickers'
+import { RUN_ID_ENV } from '../../scripts/headless-build-lock.mjs'
 
 const isCI = !!process.env.CI
+
+// ESCSUITE-528: one id per run, so the headless spec builds its bundle once per run, not once
+// per worker (scripts/headless-build-lock.mjs). A plain `playwright test` loads this config once
+// per run, in the runner, which sets the id; its workers inherit it and, started with no CLI
+// arguments, never reset it. UI mode, watch mode and the test server load the config once and
+// run many times from one process, so there no id is set and each worker builds for itself
+// (still under the lock): a shared id would let a later run reuse a bundle built before an edit.
+const cliArgs = process.argv.slice(2)
+const oneShotRun =
+  cliArgs[0] === 'test' && !process.env.PWTEST_WATCH && !cliArgs.some((arg) => /^--ui(-host|-port)?(=|$)/.test(arg))
+if (oneShotRun) process.env[RUN_ID_ENV] = `${process.pid}-${Date.now()}`
 
 // ESCSUITE-353: CI runs Chromium only, so the Firefox and WebKit projects are
 // local-only unless E2E_CROSS_BROWSER=1; the nightly workflow

@@ -1,0 +1,1 @@
+- Tests: run locally with several browsers, the e2e suite builds the headless render bundle once per run instead of once per browser, so it no longer fails under Vite 8.4, which refuses two builds of the same app at once; the headless kit assembler waits for that build instead of colliding with it (ESCSUITE-528).
