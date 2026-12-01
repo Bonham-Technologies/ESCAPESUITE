@@ -13,9 +13,10 @@
  *   created with `mkdirSync`, which is atomic. The holder's pid is written inside it, so a lock
  *   left behind by a process that died is taken over instead of waited on.
  * - `buildHeadlessOnce({ runId, build })` builds under that lock unless a build for the same
- *   `runId` already finished, which it records in a marker file. Workers of one Playwright run
- *   share a run id (`headlessRunId()`), so the first builds and the rest reuse it; a new run,
- *   or the spec run on its own, has a new id and builds again.
+ *   `runId` already finished, which it records in a marker file. Workers of one `playwright test`
+ *   run share a run id (`headlessRunId()`), so the first builds and the rest reuse it; a new run,
+ *   or the spec run on its own, has a new id and builds again. Where the config sets no id (UI
+ *   mode, watch mode, the test server), each worker process has its own and builds once.
  *
  * Node built-ins only. Types: `headless-build-lock.d.mts`. Tests: `headless-build-lock.test.mjs`.
  */
@@ -140,10 +141,11 @@ export function buildHeadlessOnce({
 }
 
 /**
- * The id shared by every worker of one Playwright run: the runner sets `RUN_ID_ENV` while it
- * loads its config and its workers inherit it. Without it, the workers' common parent (the
- * runner) stands in.
+ * The id shared by every worker of one `playwright test` run: the runner sets `RUN_ID_ENV` while
+ * it loads its config and its workers inherit it. Without it, this process stands in, so each
+ * worker builds once for itself. Not the parent pid: a UI-mode or watch-mode runner lives across
+ * many runs, and its pid would let a later run reuse a bundle built before an edit.
  */
 export function headlessRunId(env = process.env) {
-  return env[RUN_ID_ENV] || `ppid-${process.ppid}`
+  return env[RUN_ID_ENV] || `pid-${process.pid}`
 }

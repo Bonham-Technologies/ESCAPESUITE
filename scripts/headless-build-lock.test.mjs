@@ -165,7 +165,7 @@ test('a lock held by a live process times out with its pid named', () => {
   )
 })
 
-test('the run id comes from the runner, else from the parent process', () => {
+test('the run id comes from the runner, else from this process alone', () => {
   assert.equal(headlessRunId({ [RUN_ID_ENV]: 'abc' }), 'abc')
-  assert.equal(headlessRunId({}), `ppid-${process.ppid}`)
+  assert.equal(headlessRunId({}), `pid-${process.pid}`)
 })
