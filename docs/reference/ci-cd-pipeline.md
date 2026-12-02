@@ -3,7 +3,7 @@
 
 GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and PR:
 
-Nine jobs, with `ci-status` as the single required check. The benchmarks live in a separate workflow, `perf.yml`, which is informational and was never one of its dependencies:
+Ten jobs (`e2e` a matrix of four shards), with `ci-status` as the single required check. The benchmarks live in a separate workflow, `perf.yml`, which is informational and was never one of its dependencies:
 
 | Job | Purpose | Runs On |
 |-----|---------|---------|
@@ -12,7 +12,8 @@ Nine jobs, with `ci-status` as the single required check. The benchmarks live in
 | `build` | Production builds, bundle size report, packs + uploads the headless-artist kit | PRs and pushes |
 | `kit-docker` | Builds the reference headless-artist Docker image and smoke-tests it (a real `docker run` render + `--version`) | PRs and pushes |
 | `standalone` | Offline single-file builds + standalone E2E, then the combined `dist/` build + production-layout (single-origin) E2E | PRs and pushes |
-| `e2e` | Full Playwright suite (journey included) + headless-artist Chromium tests; lists pass-on-retry tests (see below) | PRs and pushes |
+| `e2e` | Full Playwright suite (journey included), split over four `--shard` jobs `e2e (1/4)` … `e2e (4/4)`, + headless-artist Chromium tests (shard 1); each lists its pass-on-retry tests (see below, ESCSUITE-541) | PRs and pushes |
+| `e2e-report` | Merges the e2e shards' flaky lists into the `e2e-flaky` artifact; a report, not a `ci-status` need | Whenever `e2e` ran |
 | `e2e-cross-browser` | The e2e specs a PR adds or changes, in Firefox and WebKit (plus the accessibility suite on a Playwright bump); a no-op success when there are none (see below, ESCSUITE-478) | PRs (no-op on pushes) |
 | `deploy` | Vercel deployment | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
 | `ci-status` | Summary/gate job; `if: always()`, so it is never skipped | PRs and pushes |
@@ -184,6 +185,7 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
 - `build` also runs `pnpm --filter=@escapesuite/headless-artist run pack:kit` and
   uploads the tarball as the `headless-artist-kit` artifact (consumed cross-run
   by `standalone-release.yml`, same pattern as `standalone-builds`)
+- `e2e` runs as four shards (ESCSUITE-541; see **E2E shards** below)
 - Playwright browsers are cached across runs (~1min savings); `e2e` also runs on
   pushes to `main`, so the cache is written from the base branch and fresh PR
   branches can restore it. `services/headless-artist` pins the same Playwright
@@ -203,16 +205,22 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
     paths, so every spec still runs exactly once.
     These specs exist to catch intermittent breakage (a pass-on-retry in a regression spec *is* the
     regression), so a first-attempt failure there fails the job. Everything else keeps `retries: 2`.
-    The step runs `playwright test` with no `--project`, so both projects (and the responsive ones)
-    run; there is no sharding.
+    The step runs `playwright test --shard=<n>/<total>` with no `--project` and no `--retries`, so
+    every shard runs its share of both projects (and the responsive ones) and `chromium-strict`
+    keeps zero retries; see **E2E shards** below.
   - **Every pass-on-retry is reported.** In CI the config adds the JSON reporter
     (`apps/e2e/playwright-results.json`, beside the html and list reporters). The `Report flaky
     tests` step (`if: always()`) runs `apps/e2e/scripts/report-flaky.mjs`, which writes every test
     Playwright marked `flaky` to the job summary and to a `::warning` annotation titled
-    "Flaky e2e test" (spec file, line and test title), and saves the list to `flaky.json`, uploaded
-    as the **`e2e-flaky`** artifact (30 days). A clean run uploads an empty list, so a missing
-    artifact means the step did not run. Tests: `apps/e2e/scripts/report-flaky.test.mjs`
-    (`pnpm test:scripts`).
+    "Flaky e2e test" (spec file, line and test title), and saves the shard's list to `flaky.json`
+    (with `shard: "<n>/<total>"`), uploaded as `e2e-flaky-shard-<n>` (7 days). The `e2e-report`
+    job then merges the shards' lists (`report-flaky.mjs --merge`) into one `flaky.json`, uploaded
+    as the **`e2e-flaky`** artifact (30 days): the same name, the same `flaky` and `annotated`
+    arrays as before sharding, plus a `shards` field (`total`, `reported`, `missing`,
+    `reportMissing`, and `unattributed` for a list from an unknown or repeated shard). If a shard uploaded no list, or its Playwright report was unreadable, the
+    merged file says `reportMissing: true` and still lists what the other shards found. A clean
+    run uploads an empty list, so a missing artifact means `e2e-report` did not run. Tests:
+    `apps/e2e/scripts/report-flaky.test.mjs` (`pnpm test:scripts`).
 - **Reading the flaky list from the last 7 days of `main`** (the steward does this every sweep).
   Run it from inside the repo checkout: `gh api` fills `{owner}/{repo}` from the current
   repository. `--paginate` matters: `main` can have well over 100 CI push runs in a week.
@@ -230,10 +238,12 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   ```
 
   `runs` counts distinct CI runs, not entries (one run can list a test once per project). Any
-  test with `runs` above 1 is "flaky more than once" and gets a ticket. Without downloading, one run's annotations show the
-  same thing: `gh api repos/{owner}/{repo}/check-runs/<e2e job id>/annotations --jq '.[] |
-  select(.title == "Flaky e2e test") | .message'` (GitHub caps annotations per step, so the
-  artifact is the complete list).
+  test with `runs` above 1 is "flaky more than once" and gets a ticket. Runs from before
+  ESCSUITE-541 carry an unsharded `e2e-flaky` of the same shape, so the recipe reads both. Without
+  downloading, one run's annotations show the same thing, one shard at a time: `gh api
+  repos/{owner}/{repo}/check-runs/<e2e (n/4) job id>/annotations --jq '.[] | select(.title ==
+  "Flaky e2e test") | .message'` for each of the four shard jobs (GitHub caps annotations per
+  step, so the artifact is the complete list).
 - **Reported annotations** (ESCSUITE-450). Some behaviour should be counted, not failed on: a
   spec records it with `watchConsoleForAnnotation(page, testInfo, { contains, type })`
   (`apps/e2e/utils/consoleAnnotation.ts`), which turns each matching console line into a test
@@ -262,6 +272,34 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   `flaky.json` says `reportMissing: true`, proves nothing either way, so count those separately.
   For `main`'s CI runs, use the recipe above with this `jq` after `unzip`:
   `'(.annotated // [])[] | select(.type == "reload-fired") + {run: $run}'`.
+
+**E2E shards** (ESCSUITE-541):
+- **Why.** With one Playwright worker per runner (`workers: isCI ? 1 : undefined`), the 146-spec
+  suite took 22–28 min in one job, and `main`'s CI 29–33 min. Merges wait for a fresh green, so
+  that capped merges at about two an hour. Measured on run 46644048445 (2026-12-01): 4m46s before
+  `e2e` started, 23m18s in "Run E2E tests", ~1m of setup, ~1m of `deploy`.
+- **How.** `e2e` is a matrix, `shard: [1, 2, 3, 4]` with `fail-fast: false`, and each leg runs
+  `playwright test --shard=<n>/<total>` (`E2E_SHARD`, total from `strategy.job-total`). Each leg
+  keeps the full setup (install, browser cache, capped browser and apt installs) and still runs one
+  worker, so a leg behaves like the old job on a quarter of the tests; `fullyParallel: true` lets
+  Playwright split by test rather than by file (a `mode: 'serial'` file stays in one shard). The
+  headless-artist Chromium tests are not an `apps/e2e` project, so only shard 1 runs them. The
+  legs need no shared build artifact: like the old job they start the dev servers and only wait
+  for `build` to pass. Target: about 6–7 min per leg, so `main`'s CI at about 13–14 min.
+- **Gating.** The job key is still `e2e`. A `needs: e2e` waits for every leg, and `needs.e2e.result`
+  is `success` only when every leg succeeded, so `ci-status` (unchanged, and still the only required
+  check) fails on a failed, cancelled or timed-out shard, and `deploy` waits for all four.
+- **Flaky list.** Each leg uploads `e2e-flaky-shard-<n>`; `e2e-report` (`needs: e2e`, `if:
+  !cancelled() && needs.e2e.result != 'skipped'`, so failed shards are merged too) downloads them
+  and uploads the merged `e2e-flaky` (see **E2E retries and flaky tests** above). It is not a
+  `ci-status` need: a broken merge never holds a PR. Per-shard artifacts:
+  `playwright-report-shard-<n>` (HTML, 30 days), `test-results-shard-<n>` (on failure, 7 days).
+- **Changing the shard count.** Edit the matrix list and the workflow-level `E2E_SHARD_TOTAL`
+  (what `e2e-report` merges) together; the job names follow. `scripts/ci-status-required-check.test.mjs`
+  (`pnpm test:scripts`) checks they agree and pins the rest of this wiring.
+- **Cost.** Four runners pay the ~1 min setup each: about 3 more runner-minutes per run for
+  roughly 17 fewer wall-clock minutes. On `main` the four legs race to save the browser cache on
+  a miss; one wins and the others log a harmless "unable to reserve cache" warning.
 
 **Release** (`.github/workflows/release.yml`):
 - A release is cut by adding a changeset and merging it to `main`. `changesets/action` (v2) then pushes a `changeset-release/main` branch with the version bump and opens the "Version Packages" PR itself (the org setting "Allow GitHub Actions to create and approve pull requests" is enabled for this repo). CI on that bot-authored PR runs on `pull_request` and is held as "action required" until someone approves it (ESCSUITE-547, see the top of this page). Relaxing the repository's fork-PR approval policy (now `first_time_contributors_new_to_github`) did not change this, so the hold is enforced at the organisation level (Organization → Settings → Actions → General → "Fork pull request workflows from outside collaborators"; org admin only). Approve the run under Actions ("Approve and run") or with `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`. Merging the PR tags each changed package and creates a per-package GitHub Release, with the craft/artist standalone HTML and the headless-artist kit tarball attached to their respective releases.

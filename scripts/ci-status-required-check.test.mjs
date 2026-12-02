@@ -154,3 +154,133 @@ for (const [label, github] of EVERY_EVENT) {
     assert.equal(unquote(ciStatus.name), REQUIRED);
   });
 }
+
+// --- ESCSUITE-541: e2e runs as `--shard` legs that still feed ci-status ---------------
+//
+// The e2e job is a matrix of shards. A `needs: e2e` waits for every leg, and the job's
+// result is `success` only when every leg succeeded, so ci-status and deploy keep reading
+// `needs.e2e.result`. These tests pin the wiring that makes that hold, and the merge of the
+// legs' flaky lists into the one `e2e-flaky` artifact the steward reads.
+
+/** A top-level ci.yml job's text, from its key to the next job. */
+function jobBlock(key) {
+  const body = ciYml.slice(ciYml.indexOf('\njobs:\n'));
+  const starts = [...body.matchAll(/^ {2}([A-Za-z_][\w-]*):\s*$/gm)];
+  const i = starts.findIndex((m) => m[1] === key);
+  if (i < 0) return undefined;
+  return body.slice(starts[i].index, i + 1 < starts.length ? starts[i + 1].index : undefined);
+}
+
+/** A job's `needs:` as a list (`needs: x` or `needs: [x, y]`). */
+function needsOf(block) {
+  const raw = block.match(/^ {4}needs:\s*(.+)$/m)?.[1].trim() ?? '';
+  return raw.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+/** One step of a job, from its `- name:` line to the next step. */
+function step(block, name) {
+  const starts = [...block.matchAll(/^ {6}- name: (.+)$/gm)];
+  const i = starts.findIndex((m) => m[1].trim() === name);
+  if (i < 0) return undefined;
+  return block.slice(starts[i].index, i + 1 < starts.length ? starts[i + 1].index : undefined);
+}
+
+/** Evaluate a job `if:` over `needs` results (subset: ==, !=, &&, ||, !, (), cancelled()). */
+function evaluateIf(expr, needs, { cancelled = false } = {}) {
+  const js = expressionOf(expr) ?? expr;
+  const code = js.replace(/!=/g, '!==').replace(/([^!=])==/g, '$1===').replace(/needs\.([\w-]+)\.result/g, (_, k) => `needs[${JSON.stringify(k)}].result`);
+  return new Function('needs', 'cancelled', 'always', `return (${code});`)(needs, () => cancelled, () => true);
+}
+
+const e2e = jobBlock('e2e');
+const e2eReport = jobBlock('e2e-report');
+const shardTotal = Number(ciYml.match(/^ {2}E2E_SHARD_TOTAL: '(\d+)'$/m)?.[1]);
+const shards = e2e?.match(/^ {8}shard: \[([^\]]*)\]$/m)?.[1].split(',').map((s) => Number(s.trim())) ?? [];
+
+test('e2e is a matrix of 3-4 shards, 1..E2E_SHARD_TOTAL, that all run to the end', () => {
+  assert.ok(e2e, 'ci.yml has no e2e job');
+  assert.ok(shardTotal >= 3 && shardTotal <= 4, `E2E_SHARD_TOTAL is ${shardTotal}; the ticket asks for 3-4 shards`);
+  assert.deepEqual(shards, Array.from({ length: shardTotal }, (_, i) => i + 1), 'the matrix must list shards 1..E2E_SHARD_TOTAL');
+  // fail-fast would cancel the other legs on the first failure: their failures and flaky
+  // tests would go unreported, and the job's result would still be failure.
+  assert.match(e2e, /^ {6}fail-fast: false$/m);
+  // The job key stays `e2e`, so `needs: e2e` (ci-status, deploy, e2e-report) waits for every leg.
+  assert.deepEqual(needsOf(e2e), ['build']);
+  assert.doesNotMatch(e2e, /^ {4}if:/m, 'a skipped e2e would fail ci-status on every run');
+});
+
+test('each leg runs its own shard of the suite, with no CLI retries over chromium-strict', () => {
+  const run = step(e2e, 'Run E2E tests');
+  assert.ok(run, 'e2e has no "Run E2E tests" step');
+  assert.match(run, /playwright test --shard="\$E2E_SHARD"$/m);
+  // The leg's total comes from the matrix, so it can never disagree with the number of legs.
+  assert.match(run, /E2E_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}/);
+  const code = e2e.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+  assert.doesNotMatch(code, /--retries/, '--retries would override chromium-strict\'s retries: 0');
+  assert.doesNotMatch(code, /--project/, 'every CI project runs in every shard');
+  // The headless-artist suite is not an apps/e2e project, so exactly one leg runs it.
+  assert.match(step(e2e, 'Run headless-artist Chromium tests'), /^ {8}if: matrix\.shard == 1$/m);
+});
+
+test('chromium-strict keeps zero retries', () => {
+  const config = readFileSync(join(here, '..', 'apps/e2e/playwright.config.ts'), 'utf8');
+  const strict = config.slice(config.indexOf("name: 'chromium-strict'"));
+  assert.ok(strict.length < config.length, 'playwright.config.ts has no chromium-strict project');
+  assert.match(strict.slice(0, strict.indexOf('\n    },')), /\n\s+retries: 0,/);
+});
+
+test('each leg uploads its artifacts under its own name; none claims e2e-flaky', () => {
+  const names = [...e2e.matchAll(/^ {10}name: (.+)$/gm)].map((m) => m[1].trim());
+  assert.ok(names.length >= 3, `expected the shard uploads, found ${names}`);
+  for (const name of names) {
+    assert.match(name, /\$\{\{ matrix\.shard \}\}$/, `${name}: an artifact name every leg shares makes the second upload fail`);
+  }
+  assert.ok(names.includes('e2e-flaky-shard-${{ matrix.shard }}'));
+  assert.match(step(e2e, 'Report flaky tests'), /E2E_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}/);
+  assert.match(step(e2e, 'Report flaky tests'), /^ {8}if: always\(\)$/m);
+  assert.match(step(e2e, 'Upload flaky test list'), /^ {8}if: always\(\)$/m);
+});
+
+test('e2e-report merges every shard\'s list into the e2e-flaky artifact', () => {
+  assert.ok(e2eReport, 'ci.yml has no e2e-report job');
+  assert.deepEqual(needsOf(e2eReport), ['e2e']);
+  const download = step(e2eReport, "Download the shards' flaky lists");
+  assert.match(download, /pattern: e2e-flaky-shard-\*$/m);
+  assert.match(download, /path: flaky-shards$/m);
+  assert.match(
+    step(e2eReport, 'Merge flaky test lists'),
+    /node apps\/e2e\/scripts\/report-flaky\.mjs --merge flaky-shards apps\/e2e\/flaky\.json --total "\$E2E_SHARD_TOTAL"/
+  );
+  const upload = step(e2eReport, 'Upload flaky test list');
+  // The steward's recipe asks for `artifacts?name=e2e-flaky` and unzips `flaky.json`.
+  assert.match(upload, /^ {10}name: e2e-flaky$/m);
+  assert.match(upload, /^ {10}path: apps\/e2e\/flaky\.json$/m);
+  assert.match(upload, /^ {10}retention-days: 30$/m);
+  const others = workflows.flatMap(({ file, text }) =>
+    [...text.matchAll(/^ +name: e2e-flaky$/gm)].map(() => file)
+  );
+  assert.deepEqual(others, ['ci.yml'], 'exactly one upload is named e2e-flaky');
+});
+
+test('e2e-report runs whenever e2e ran, whatever its legs concluded, and not when it was skipped', () => {
+  const cond = jobKey(e2eReport, 'if');
+  for (const result of ['success', 'failure', 'cancelled']) {
+    assert.equal(evaluateIf(cond, { e2e: { result } }), true, `e2e ${result}: the flaky lists must still be merged`);
+  }
+  assert.equal(evaluateIf(cond, { e2e: { result: 'skipped' } }), false, 'nothing to merge when e2e was skipped');
+  assert.equal(evaluateIf(cond, { e2e: { result: 'failure' } }, { cancelled: true }), false);
+});
+
+test('ci-status and deploy fail on anything but a fully successful e2e', () => {
+  const status = jobBlock('ci-status');
+  assert.ok(needsOf(status).includes('e2e'), 'ci-status does not need e2e');
+  assert.match(status, /if \[ "\$\{\{ needs\.e2e\.result \}\}" != "success" \]; then\n\s+echo "E2E tests failed[^"]*"\n\s+exit 1/);
+  // The report job is not a gate: a broken merge must not hold a merge.
+  assert.ok(!needsOf(status).includes('e2e-report'));
+  const deploy = jobBlock('deploy');
+  assert.ok(needsOf(deploy).includes('e2e'));
+  assert.match(jobKey(deploy, 'if'), /needs\.e2e\.result == 'success'/);
+  // Every job that needs e2e is one of these three; a new one must be looked at too.
+  const dependants = jobs(ciYml).filter((j) => needsOf(jobBlock(j.key)).includes('e2e')).map((j) => j.key);
+  assert.deepEqual(dependants.sort(), ['ci-status', 'deploy', 'e2e-report']);
+});

@@ -23,7 +23,10 @@
   failure (the `chromium` project ignores those paths, so each spec runs exactly once). Those specs exist to catch intermittent failures, so a
   pass-on-retry there must fail CI rather than hide. Anything that passes only on retry elsewhere
   is listed in the job summary, as a `::warning` annotation and in the `e2e-flaky` artifact
-  (`apps/e2e/scripts/report-flaky.mjs`; details in `ci-cd-pipeline.md`). Running one of those
+  (`apps/e2e/scripts/report-flaky.mjs`; details in `ci-cd-pipeline.md`). CI splits the suite over
+  four `--shard` jobs, one worker each (ESCSUITE-541), so a spec must not rely on another spec file
+  having run first: `CI=true pnpm --filter=@escapesuite/e2e exec playwright test --shard=2/4` runs
+  one shard locally. Running one of those
   specs locally with `--project=chromium` finds nothing: use `--project=chromium-strict`, or no
   `--project`. A new regression spec goes under `tests/regressions/` and is strict automatically.
 - **Nightly-only specs** (`@nightly`): a spec too long for the per-PR `e2e` job carries
