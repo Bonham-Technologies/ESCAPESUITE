@@ -5,19 +5,11 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
-  # Trigger for changeset release PRs (created by GITHUB_TOKEN, so pull_request won't fire)
-  # pull_request_target runs in the context of the base branch but triggers for bot PRs
-  # NOTE: Dependabot PRs trigger BOTH pull_request and pull_request_target, so the two
-  # entry-point jobs (lint-and-typecheck, test) filter out pull_request_target for
-  # Dependabot (pull_request handles it). Everything else hangs off those two jobs.
-  # Those skipped jobs still report skipped check runs, so `ci-status` takes a name
-  # expression that is never `ci-status` when it is skipped (ESCSUITE-477).
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  # The changesets "Version Packages" PR runs here too: github-actions[bot]'s pushes to
+  # `changeset-release/main` fire `pull_request`, and its runs wait for the owner's
+  # "Approve and run" (ESCSUITE-547).
 
 # Cancel in-progress runs when a new commit is pushed to the same branch/PR
-# Include event_name to prevent pull_request and pull_request_target from cancelling each other
 # Pushes to main group by commit SHA instead, so every merged commit runs to the end and
 # gets its own ci-status verdict; a burst of merges no longer cancels all but the last
 # (ESCSUITE-382). The deploy job below keeps production deploys in order.
@@ -39,22 +31,9 @@ jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # For pull_request_target, only run for the changesets bot's own PR from THIS repo
-    # (not Dependabot, which uses pull_request; and never a fork, whatever its branch is
-    # named — the head ref is the PR author's to choose, ESCSUITE-122)
-    # This prevents duplicate workflow runs for Dependabot PRs. Every other job depends
-    # (directly or transitively) on this job or `test`, so the filter propagates.
-    if: |
-      github.event_name != 'pull_request_target' ||
-      (github.actor == 'github-actions[bot]' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # For pull_request_target from trusted sources, checkout the PR HEAD
-          # This is safe because we filter to only trusted actors/branches above
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -105,19 +84,13 @@ jobs:
         run: pnpm --filter=@escapesuite/e2e run typecheck
 
   # Entry point 2 — unit tests with coverage. Runs in parallel with
-  # lint-and-typecheck, so it carries the same pull_request_target filter.
+  # lint-and-typecheck.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: |
-      github.event_name != 'pull_request_target' ||
-      (github.actor == 'github-actions[bot]' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -146,7 +119,7 @@ jobs:
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         with:
           files: |
@@ -165,8 +138,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -248,8 +219,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -380,8 +349,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -541,8 +508,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -657,7 +622,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # Hangs off the entry points only (not `build`): it starts its own dev servers, so
-    # it runs beside `e2e` instead of after it, and inherits their pull_request_target filter.
+    # it runs beside `e2e` instead of after it.
     needs: [lint-and-typecheck, test]
     # It runs the PR's own code (install, dev servers, specs) and writes nothing to GitHub.
     permissions:
@@ -667,7 +632,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
           # The whole history, so `git diff <base>...HEAD` finds the merge base (~11 MB).
           fetch-depth: 0
           # Nothing after checkout talks to the remote, so the token is not left in .git/config.
@@ -680,7 +644,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EVENT_NAME" != "pull_request" ] && [ "$EVENT_NAME" != "pull_request_target" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "Not a pull request: the Nightly runs Firefox and WebKit on this branch."
             { echo "specs="; echo "count=0"; echo "playwright_bump=false"; } >> "$GITHUB_OUTPUT"
             exit 0
@@ -862,8 +826,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
 
       - name: Skip production deploy if main has moved on
         id: stale
@@ -913,7 +875,7 @@ jobs:
           echo "Deployed to: $URL"
 
       - name: Comment PR with deployment URL
-        if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
@@ -951,24 +913,15 @@ jobs:
 
   # Summary job that reports overall status — the single required check.
   ci-status:
-    # The check run is `ci-status` exactly when this job runs (the same test as `if:`
-    # below). A skipped job would otherwise report a skipped `ci-status`, which the
-    # ruleset counts as passing: on pull_request_target every PR but the changesets
-    # bot's passed the gate seconds after a push, before the real pull_request run
-    # finished (ESCSUITE-477). GitHub leaves a skipped job's name expression
-    # unevaluated, so the skipped check run is named after this expression's text.
-    name: ${{ (github.event_name != 'pull_request_target' || (github.actor == 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository)) && 'ci-status' || 'ci-status-not-required-here' }}
+    # `main`'s ruleset requires this check run by name, and GitHub counts a skipped check
+    # run as passing (ESCSUITE-477), so this job must never be skipped: `if: always()`
+    # runs it on every event, whatever its needs concluded, and the script below fails
+    # unless they passed. Its name is the literal `ci-status` (ESCSUITE-547).
+    name: ci-status
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [lint-and-typecheck, test, build, standalone, e2e, e2e-cross-browser, kit-docker, deploy]
-    # Always run, but skip for pull_request_target from Dependabot and regular users
-    # (Dependabot PRs use pull_request workflow, not pull_request_target)
-    if: |
-      always() && (
-        github.event_name != 'pull_request_target' ||
-        (github.actor == 'github-actions[bot]' &&
-         github.event.pull_request.head.repo.full_name == github.repository)
-      )
+    if: always()
     # Don't cancel ci-status when new commits are pushed - let it complete
     # This prevents "canceled" status from blocking PRs when commits are pushed quickly
     # On main the group is per commit, like the workflow's: a shared group would let a

@@ -1,26 +1,28 @@
 /**
- * Regression guard for ESCSUITE-477: no workflow may report a *skipped* check
- * run named `ci-status`.
+ * Regression guard for ESCSUITE-477 and ESCSUITE-547: no workflow may report a
+ * *skipped* check run named `ci-status`.
  *
  * `ci-status` is the one check `main`'s ruleset requires, by name, and GitHub
- * counts a skipped check run as passing. ci.yml also runs on
- * `pull_request_target` (for the changesets release PR), and on that event
- * every job is skipped for any PR not opened by `github-actions[bot]`. When
- * the skipped `ci-status` job carried the name `ci-status`, the ruleset was
- * satisfied seconds after a push, while the real `pull_request` run was still
- * going, and auto-merge merged Dependabot #1102 and #1104 on it.
+ * counts a skipped check run as passing. ci.yml used to run on
+ * `pull_request_target` as well (for the changesets release PR), and on that
+ * event every job was skipped for any PR not opened by `github-actions[bot]`.
+ * While the skipped `ci-status` job carried the name `ci-status`, the ruleset
+ * was satisfied seconds after a push, before the real `pull_request` run had
+ * finished, and auto-merge merged Dependabot #1102 and #1104 on it.
  *
- * The fix gives the job a `name:` expression that is `ci-status` exactly when
- * the job runs. GitHub does not evaluate a skipped job's name expression: the
- * check run carries the expression's raw text (probed on 2026-11-17: a skipped
- * job named `${{ a && 'x' || 'y' }}` reported the check run `a && 'x' || 'y'`).
- * And were that ever to change, the expression gives the skipped job a
- * different name anyway.
+ * GitHub blocks `pull_request_target` by default from 2026-12-02, so ci.yml now
+ * runs on `push` and `pull_request` only, and the release PR gets its CI on
+ * `pull_request` once the owner approves the run (ESCSUITE-547). With no event
+ * left on which the job is skipped, `ci-status` is named the literal `ci-status`
+ * and runs on `if: always()`. These tests keep it that way: no workflow uses
+ * `pull_request_target`, the only job named `ci-status` is ci.yml's, and its
+ * `if:` is `always()` (a job without it is skipped when a need fails, and that
+ * skipped `ci-status` would pass the ruleset).
  *
  * Like the other workflow tests here, this reads the YAML text (no YAML
- * dependency) and evaluates the two expressions with a small translation to
- * JavaScript; GitHub's `==`, `!=`, `&&`, `||` and parentheses behave the same
- * for these string operands.
+ * dependency) and evaluates `if:` with a small translation to JavaScript;
+ * GitHub's `==`, `!=`, `&&`, `||` and parentheses behave the same for these
+ * string operands.
  *
  *   pnpm test:scripts
  */
@@ -99,52 +101,56 @@ function context(event_name, actor, headRepo = REPO) {
   };
 }
 
-const RUNS_FOR_REAL = [
+/** The events ci.yml runs on: the top-level keys under `on:`. */
+function triggers(text) {
+  const on = text.match(/^on:\n((?:(?: {2,}.*)?\n)*)/m);
+  assert.ok(on, 'no on: block');
+  return [...on[1].matchAll(/^ {2}([A-Za-z_]+):/gm)].map((m) => m[1]);
+}
+
+const EVERY_EVENT = [
   ['push to main', context('push', 'mrbonha')],
   ['pull_request from the owner', context('pull_request', 'mrbonha')],
   ['pull_request from Dependabot', context('pull_request', 'dependabot[bot]')],
-  ['pull_request_target for the changesets release PR', context('pull_request_target', 'github-actions[bot]')],
-];
-const SKIPPED = [
-  ['pull_request_target from the owner', context('pull_request_target', 'mrbonha')],
-  ['pull_request_target from Dependabot', context('pull_request_target', 'dependabot[bot]')],
-  ['pull_request_target from a fork', context('pull_request_target', 'someone', 'someone/ESCAPESUITE')],
-  [
-    'pull_request_target as github-actions[bot] from a fork',
-    context('pull_request_target', 'github-actions[bot]', 'someone/ESCAPESUITE'),
-  ],
+  ['pull_request from a fork', context('pull_request', 'someone', 'someone/ESCAPESUITE')],
+  ['pull_request for the changesets release PR', context('pull_request', 'github-actions[bot]')],
 ];
 
-const ciStatus = jobs(workflows.find((w) => w.file === 'ci.yml').text).find((j) => j.key === REQUIRED);
+const ciYml = workflows.find((w) => w.file === 'ci.yml').text;
+const ciStatus = jobs(ciYml).find((j) => j.key === REQUIRED);
+
+test('no workflow uses pull_request_target (blocked by default from 2026-12-02)', () => {
+  for (const { file, text } of workflows) {
+    assert.doesNotMatch(text, /pull_request_target/, `${file} mentions pull_request_target`);
+  }
+});
+
+test('ci.yml runs on push and pull_request only', () => {
+  assert.deepEqual(triggers(ciYml).sort(), ['pull_request', 'push']);
+});
 
 test('no workflow job reports a skipped check run named ci-status', () => {
   for (const { file, text } of workflows) {
     for (const job of jobs(text)) {
-      assert.notEqual(
-        skippedCheckName(job),
-        REQUIRED,
-        `${file}: job \`${job.key}\` would report a skipped \`${REQUIRED}\` check run, which the ruleset counts as passing`
+      if (skippedCheckName(job) !== REQUIRED) continue;
+      assert.ok(
+        file === 'ci.yml' && job.key === REQUIRED && job.if === 'always()',
+        `${file}: job \`${job.key}\` is named \`${REQUIRED}\` but can be skipped, and the ruleset counts a skipped check run as passing`
       );
     }
   }
 });
 
-test('ci.yml still has the ci-status job, gated on pull_request_target', () => {
+test('ci.yml has the ci-status job, named the literal ci-status, on if: always()', () => {
   assert.ok(ciStatus, 'ci.yml has no ci-status job');
-  assert.ok(ciStatus.if, 'ci-status has no if:');
-  assert.ok(expressionOf(ciStatus.name), `ci-status's name is not an expression: ${ciStatus.name}`);
+  assert.equal(unquote(ciStatus.name ?? ''), REQUIRED, `ci-status's name is not the literal ci-status: ${ciStatus.name}`);
+  assert.equal(expressionOf(ciStatus.name), undefined, 'ci-status\'s name must not be an expression');
+  assert.equal(ciStatus.if, 'always()', `ci-status's if: must be exactly always(): ${ciStatus.if}`);
 });
 
-for (const [label, github] of RUNS_FOR_REAL) {
+for (const [label, github] of EVERY_EVENT) {
   test(`ci-status runs and reports \`ci-status\` on a ${label}`, () => {
     assert.equal(evaluate(ciStatus.if, github), true, 'the job would be skipped');
-    assert.equal(evaluate(expressionOf(ciStatus.name), github), REQUIRED);
-  });
-}
-
-for (const [label, github] of SKIPPED) {
-  test(`ci-status is skipped, under another name, on a ${label}`, () => {
-    assert.equal(evaluate(ciStatus.if, github), false, 'the job would run');
-    assert.notEqual(evaluate(expressionOf(ciStatus.name), github), REQUIRED);
+    assert.equal(unquote(ciStatus.name), REQUIRED);
   });
 }
