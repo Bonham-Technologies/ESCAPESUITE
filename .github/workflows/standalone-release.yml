@@ -285,8 +285,9 @@ jobs:
     name: Create GitHub Release
     needs: prepare
     # Release only for a push to main (never for PR builds or dev pushes). is_pr is
-    # true only for a `pull_request` run, so the event is checked by name as well: a
-    # CI run from `pull_request_target` must never publish (ESCSUITE-476).
+    # true only for a `pull_request` run, so the event is checked by name as well: only
+    # a CI run triggered by `push` ever publishes, whatever other events CI runs on
+    # (ESCSUITE-476).
     if: needs.prepare.outputs.is_pr == 'false' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20

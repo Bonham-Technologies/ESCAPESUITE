@@ -16,42 +16,43 @@ Ten jobs (`e2e` a matrix of four shards), with `ci-status` as the single require
 | `e2e-report` | Merges the e2e shards' flaky lists into the `e2e-flaky` artifact; a report, not a `ci-status` need | Whenever `e2e` ran |
 | `e2e-cross-browser` | The e2e specs a PR adds or changes, in Firefox and WebKit (plus the accessibility suite on a Playwright bump); a no-op success when there are none (see below, ESCSUITE-478) | PRs (no-op on pushes) |
 | `deploy` | Vercel deployment | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
-| `ci-status` | Summary/gate job | All PRs |
+| `ci-status` | Summary/gate job; `if: always()`, so it is never skipped | PRs and pushes |
 
-**A skipped `ci-status` would pass the ruleset** (ESCSUITE-477). `main`'s ruleset requires a check
-run named `ci-status` (strict), and GitHub counts a skipped check run as passing. `ci.yml` also
-triggers on `pull_request_target`, only so the changesets "Version Packages" PR (opened with
-`GITHUB_TOKEN`, so `pull_request` never fires for it) gets CI. On that event every job, `ci-status`
-included, is skipped unless the actor is `github-actions[bot]` and the head is in this repository
-(ESCSUITE-122), and a skipped job still reports a check run. Until ESCSUITE-477 that check run was
-named `ci-status`, so on every other PR the gate was met seconds after a push, before the real
-`pull_request` run reached `ci-status`; auto-merge merged Dependabot #1102 and #1104 that way while
-their CI was still running.
+**The release PR runs on `pull_request`** (ESCSUITE-547). `ci.yml` triggers on `push` and
+`pull_request` only. It used to trigger on `pull_request_target` as well, only so the changesets
+"Version Packages" PR (opened with `GITHUB_TOKEN`) got `ci-status`. GitHub blocks
+`pull_request_target` by default on public repositories from 2026-12-02
+([changelog](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)),
+and on that day (PR #1194) each push by `github-actions[bot]` to `changeset-release/main` fired
+ordinary `pull_request` runs of CI, DCO and Perf instead. Those runs wait as `action_required`
+until the owner approves them ("Approve and run" under Actions, or
+`gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`), then run
+like any other PR's: every job, `deploy`'s preview included (the head branch is in this
+repository), and then `ci-status`. So the trigger, its actor and fork filters on the two entry
+jobs, the `ref:` expressions that checked out the PR head on that event, and `ci-status`'s name
+expression are gone.
 
-- **The fix.** The `ci-status` job has a `name:` expression that mirrors its `if:`: it is
-  `ci-status` when the job runs (push, `pull_request`, and the bot's `pull_request_target`) and
-  something else otherwise. GitHub does not evaluate a skipped job's name expression; the check
-  run carries the expression's raw text (probed on 2026-11-17 with a throwaway workflow: a skipped
-  job reported `github.event_name == 'pull_request_target' && 'probe-real' || 'probe-skipped-if'`,
-  while a running one reported its evaluated name). Either way the skipped check run is not named
-  `ci-status`, so while the real run is in progress the required check is missing ("Expected")
-  and blocks the merge. The job's key, its `if:`, its `needs:` and every check in its script are
-  unchanged. The other jobs still report skipped check runs on `pull_request_target`
-  (`lint-and-typecheck`, `test`, …); none is required.
-- **How to see it on a PR.** The head commit's checks list one `ci-status`, from the
-  `pull_request` run (pending until the jobs it needs finish), plus a skipped check with the long
-  expression as its name. `gh api repos/{owner}/{repo}/commits/<sha>/check-runs?check_name=ci-status
+- **How the next Version Packages PR gets `ci-status`.** Merging a changeset to `main` makes
+  `changesets/action` push `changeset-release/main` and open or update the PR. Approve the
+  waiting CI run for that push (each new push to the branch needs its own approval); the run
+  reports `ci-status` on the PR's head commit, and the PR merges like any other.
+- **`ci-status` is never skipped** (ESCSUITE-477). `main`'s ruleset requires a check run named
+  `ci-status` (strict), and GitHub counts a skipped check run as passing. While `ci.yml` also ran
+  on `pull_request_target`, every job was skipped on that event for any PR but the bot's, and
+  until ESCSUITE-477 the skipped check run was named `ci-status`, so the gate was met seconds
+  after a push, before the real `pull_request` run finished; auto-merge merged Dependabot #1102
+  and #1104 that way. ESCSUITE-477 gave the job a name expression that was `ci-status` only when
+  it ran. With that event gone there is nothing to skip it on: the job is named the literal
+  `ci-status` and has `if: always()`, so it runs on every push and PR whatever its needs
+  concluded, and its script fails unless they passed. Never give it a narrower `if:`: a skipped
+  `ci-status` passes the ruleset. `gh api repos/{owner}/{repo}/commits/<sha>/check-runs?check_name=ci-status
   --jq '.check_runs[].conclusion'` must never print `skipped`.
-- **Rejected alternatives.** Moving the `pull_request_target` path into its own workflow does not
-  help by itself: the workflow starts for every PR (the trigger cannot filter by actor or head
-  branch), and its skipped jobs report check runs under the same names. A reusable workflow
-  (`workflow_call`) called from two thin entry workflows renames every check to
-  `<caller job> / ci-status`, so the ruleset would need changing in step. Both duplicate or move
-  ~800 lines; the name expression is one line.
-- **Guarded by** `scripts/ci-status-required-check.test.mjs` (`pnpm test:scripts`): no job in any
-  workflow may report a skipped check run named `ci-status`, and evaluating `ci-status`'s `if:` and
-  name for push, `pull_request` and `pull_request_target` (owner, Dependabot, fork, the bot) must
-  give `ci-status` exactly when the job runs. If you change the `if:`, change the name to match.
+- **Guarded by** `scripts/ci-status-required-check.test.mjs` (`pnpm test:scripts`): no workflow
+  mentions `pull_request_target`, `ci.yml` triggers on `push` and `pull_request` only, the only
+  job named `ci-status` is `ci.yml`'s and its `if:` is exactly `always()`, and its name is the
+  literal `ci-status` for a push and for a `pull_request` from the owner, Dependabot, a fork and
+  `github-actions[bot]`. `scripts/dco-check.test.mjs` separately checks that `dco.yml` does not
+  use the trigger.
 
 The `pnpm perf` benchmarks run from `.github/workflows/perf.yml` instead: pushes to `main`/`dev`, PRs labelled `perf`, and `workflow_dispatch`; informational only, never gates, skipped for Dependabot.
 
@@ -301,7 +302,7 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   a miss; one wins and the others log a harmless "unable to reserve cache" warning.
 
 **Release** (`.github/workflows/release.yml`):
-- A release is cut by adding a changeset and merging it to `main`. `changesets/action` (v2) then pushes a `changeset-release/main` branch with the version bump and opens the "Version Packages" PR itself (the org setting "Allow GitHub Actions to create and approve pull requests" is enabled for this repo). CI on that bot-authored PR is held as "action required" until someone approves it. Relaxing the repository's fork-PR approval policy (now `first_time_contributors_new_to_github`) did not change this, so the hold is enforced at the organisation level (Organization → Settings → Actions → General → "Fork pull request workflows from outside collaborators"; org admin only). Approve the run under Actions ("Approve and run") or with `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`. Merging the PR tags each changed package and creates a per-package GitHub Release, with the craft/artist standalone HTML and the headless-artist kit tarball attached to their respective releases.
+- A release is cut by adding a changeset and merging it to `main`. `changesets/action` (v2) then pushes a `changeset-release/main` branch with the version bump and opens the "Version Packages" PR itself (the org setting "Allow GitHub Actions to create and approve pull requests" is enabled for this repo). CI on that bot-authored PR runs on `pull_request` and is held as "action required" until someone approves it (ESCSUITE-547, see the top of this page). Relaxing the repository's fork-PR approval policy (now `first_time_contributors_new_to_github`) did not change this, so the hold is enforced at the organisation level (Organization → Settings → Actions → General → "Fork pull request workflows from outside collaborators"; org admin only). Approve the run under Actions ("Approve and run") or with `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`. Merging the PR tags each changed package and creates a per-package GitHub Release, with the craft/artist standalone HTML and the headless-artist kit tarball attached to their respective releases.
 - Releases are named after the tag (`<pkg>@<version>`) and their body is that version's entry from the package's `CHANGELOG.md`, written by the action itself. The two failure modes differ: if a versioned package has a `CHANGELOG.md` but no entry for the new version, the action throws (`Could not find changelog entry for …`) and fails the job loudly; if the `CHANGELOG.md` is missing entirely, the action silently skips that package's release — a tag and nothing else — and it is the **attach job** that turns the run red: since ESCSUITE-83 it looks each released package's GitHub Release up by tag (`getReleaseByTag`, six attempts ten seconds apart, because the list endpoint did not always show a release published half a minute earlier and six per-package releases shipped with no asset on 2026-09-26) and calls `core.setFailed` naming every tag it could not find, rather than skipping the upload behind an `if (release)` and staying green.
 - `changeset:publish` must stay `changeset git-tag`: the action discovers what to release solely from the `CHANGESETS_OUTPUT` NDJSON events that command writes, so swapping in a different publish script would leave the job green while creating no tags and no releases.
 - `standalone-release.yml` additionally creates an umbrella `v<highest app version>` release — the
@@ -420,7 +421,7 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   `standalone-release.yml` expands event payload text or a step or job output with `${{ }}`;
   those reach the script through `env:`. `standalone-release.yml`'s `prepare` reads the app
   versions from the triggering commit's `package.json` files, which a PR controls, and stops
-  unless each is a plain version (`X.Y.Z` or `X.Y.Z-pre`). Its `release` job also requires the CI run's event to be `push`, so a `pull_request_target` run never publishes.
+  unless each is a plain version (`X.Y.Z` or `X.Y.Z-pre`). Its `release` job also requires the CI run's event to be `push` (ESCSUITE-476), so a CI run on any other event never publishes, whatever events `ci.yml` runs on.
 - **Tests.** `scripts/oss-workflow-hardening.test.mjs` (in `pnpm test:scripts`) checks all of the
   above, plus `CODEOWNERS` covering `/.claude/` and the PR template's plain
   `Ticket: ESCSUITE-N` line.
