@@ -64,7 +64,10 @@ export function AppHeader({
       <div className={styles.headerLeft}>
         {!isStandaloneMode() && (
           <a href="/" className={styles.dashboardLink} title="Back to ESCAPE Suite">
-            ← ESCAPE Suite
+            {/* In a narrow window the words are hidden visually (not from
+                assistive tech), so the link stays one arrow wide and its name
+                stays "← ESCAPE Suite" (ESCSUITE-537, as CRAFT's ESCSUITE-344). */}
+            ←<span className={styles.dashboardLinkLabel}> ESCAPE Suite</span>
           </a>
         )}
         <h1 className={styles.logo}>ESCAPEARTIST</h1>
@@ -117,7 +120,7 @@ export function AppHeader({
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          Export
+          <span>Export</span>
         </button>
       </div>
     </header>

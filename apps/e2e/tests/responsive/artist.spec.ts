@@ -17,8 +17,10 @@ test.describe('ESCAPEARTIST Mobile Layout', () => {
     await waitForAppReady(page, 'artist')
   })
 
+  // toBeInViewport, not toBeVisible: a button pushed past the right edge is
+  // still "visible" (ESCSUITE-537).
   test('editor renders on mobile', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Export video' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
   })
 
   test('toolbar fits within mobile width', async ({ page }) => {
@@ -71,7 +73,7 @@ test.describe('ESCAPEARTIST Panel Auto-Collapse', () => {
     // Prove the page actually rendered the editor before trusting the
     // absence below (ESCSUITE-201 hunt K-U1): a gutted page would also hide
     // this text.
-    await expect(page.getByRole('button', { name: 'Export video' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
 
     // `App.module.css`'s `@media (max-width: 900px)` rule hides the
     // sidebar's expanded header text, shrinking it to a 40px strip.
@@ -98,7 +100,7 @@ test.describe('ESCAPEARTIST Inspector Panel Responsive', () => {
     // ESCSUITE-345: below 900px the slide-out inspector would cover the
     // preview, media library and most of the timeline, so it starts shut and
     // the floating toggle offers to show it.
-    await expect(page.getByRole('button', { name: 'Export video' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
     await expect(inspector(page)).toHaveClass(/inspectorCollapsed/)
     await expect(mobileInspectorToggle(page)).toBeVisible()
     await expect(mobileInspectorToggle(page)).toHaveAttribute('aria-label', 'Show inspector')
@@ -245,7 +247,7 @@ test.describe('ESCAPEARTIST Landscape Mode', () => {
     await page.goto('http://localhost:5175')
     await waitForAppReady(page, 'artist')
 
-    await expect(page.getByRole('button', { name: 'Export video' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
   })
 
   test('preview visible in landscape', async ({ page }) => {
