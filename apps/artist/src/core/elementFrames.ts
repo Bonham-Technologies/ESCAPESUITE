@@ -54,6 +54,7 @@ import {
   drawTextOverlayToCanvasAnimated,
   drawShapeOverlayToCanvasAnimated,
 } from './canvasRenderer';
+import { unloadMediaElement } from './unloadMedia';
 
 /** The `<video>` and `<img>` elements an export draws its media clips from, by source id. */
 export interface ElementSources {
@@ -214,14 +215,19 @@ export function rewindElementSources(sources: ElementSources): VideoPlaybackStat
 }
 
 /**
- * Pause every `<video>` and revoke every object URL — once per source: a
- * source's further elements read the URL its own element holds.
+ * Empty every `<video>`, then revoke every object URL — once per source: a
+ * source's further elements read the URL its own element holds. The URLs are
+ * read first, since emptying an element clears its `src`, and revoked last,
+ * since an element still holding a revoked URL keeps requesting it
+ * (ESCSUITE-538).
  */
 export function releaseElementSources(sources: ElementSources): void {
-  sources.videoElements.forEach((v) => {
-    URL.revokeObjectURL(v.src);
+  const videoUrls = [...sources.videoElements.values()].map((v) => v.src);
+  forEachVideoElement(sources, (v) => {
+    v.pause();
+    unloadMediaElement(v);
   });
-  forEachVideoElement(sources, (v) => v.pause());
+  videoUrls.forEach((url) => URL.revokeObjectURL(url));
   sources.imageElements.forEach((img) => {
     URL.revokeObjectURL(img.src);
   });

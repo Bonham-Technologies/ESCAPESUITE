@@ -3,14 +3,14 @@ import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { execSync } from 'node:child_process'
+import { buildHeadlessOnce } from '../../../../scripts/headless-build-lock.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ARTIST = resolve(__dirname, '../../../artist')
 const FIX = resolve(__dirname, '../../fixtures/headless')
 
-// Both tests share one built bundle. Run them in one worker so beforeAll builds
-// once — two workers building into the same dist-headless/ concurrently would race.
+// Both tests share one built bundle. Run them in one worker per browser project;
+// beforeAll's buildHeadlessOnce() keeps those workers from building at once.
 test.describe.configure({ mode: 'serial' })
 
 // ESCSUITE-177: every test here seeds at least one source, which stores its
@@ -30,8 +30,12 @@ test.skip(
 // Build the headless single-file bundle so the file:// loads below resolve.
 // CI runs the e2e suite without a separate headless build step, so build here
 // (fast: a no-UI Vite single-file build) to keep this spec self-contained.
+// ESCSUITE-528: locally each browser project runs this file in its own worker,
+// and Vite 8.4 refuses a second concurrent build of the same root, so the
+// build runs under a cross-process lock and once per Playwright run; the other
+// workers reuse it. Run on its own, the spec still builds the bundle itself.
 test.beforeAll(() => {
-  execSync('pnpm --filter=@escapesuite/artist run build:headless', { stdio: 'inherit' })
+  buildHeadlessOnce()
 })
 
 test('headless bundle renders a one-clip project to a valid MP4', async ({ page }) => {

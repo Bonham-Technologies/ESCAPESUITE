@@ -37,10 +37,11 @@ cd apps/artist && pnpm exec vite preview --port 5185
 ```
 
 Or exactly what `playwright.standalone.config.ts` runs, from `apps/e2e` (it has no Vite
-config, so neither app's `base`, plugins or preview settings apply):
+config, so neither app's `base`, plugins or preview settings apply; both share it as their
+project root, so `--bypass-lock` lets the second start under Vite 8.4):
 ```bash
-cd apps/e2e && pnpm exec vite preview --outDir ../craft/dist --port 5184 --strictPort
-cd apps/e2e && pnpm exec vite preview --outDir ../artist/dist --port 5185 --strictPort
+cd apps/e2e && pnpm exec vite preview --outDir ../craft/dist --port 5184 --strictPort --bypass-lock
+cd apps/e2e && pnpm exec vite preview --outDir ../artist/dist --port 5185 --strictPort --bypass-lock
 ```
 
 Or open directly in browser (fully offline, `file://` origin):
