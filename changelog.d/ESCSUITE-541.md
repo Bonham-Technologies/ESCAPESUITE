@@ -1,0 +1,1 @@
+- CI: the end-to-end tests now run in four parallel shards instead of one long job, so a change gets its pass or fail verdict in about half the time; the list of tests that passed only on a retry still covers every shard (ESCSUITE-541).
