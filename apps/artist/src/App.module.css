@@ -72,7 +72,11 @@
   font-size: 14px;
   color: var(--text-primary);
   text-align: center;
-  min-width: 200px;
+  /* Its intrinsic width (~215 px) is the size on a wide screen; between 640
+     and ~690 px it shrinks rather than overflow the middle and sit over the
+     logo and the File button (ESCSUITE-537). */
+  min-width: 0;
+  text-overflow: ellipsis;
   transition: all var(--transition-fast);
 }
 
@@ -714,6 +718,14 @@
 
   .headerButton span {
     display: none;
+  }
+
+  /* File sits near the right edge here, so its 200 px menu opens leftward
+     from the button's right edge instead of running off the window
+     (ESCSUITE-537). */
+  .menuDropdown {
+    left: auto;
+    right: 0;
   }
 
   /* Arrow only: "← ESCAPE Suite" wrapped onto three lines out of the header.

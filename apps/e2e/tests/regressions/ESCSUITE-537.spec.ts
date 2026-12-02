@@ -45,14 +45,17 @@ for (const width of [360, 393, 480]) {
       const backBox = (await back.boundingBox())!
       expect(backBox.y).toBeGreaterThanOrEqual(headerBox.y)
       expect(backBox.y + backBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height)
-      const lineHeight = await back.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 0)
-      if (lineHeight > 0) {
-        const contentHeight = await back.evaluate((el) => {
-          const style = getComputedStyle(el)
-          return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-        })
-        expect(contentHeight).toBeLessThan(lineHeight * 1.5)
-      }
+      // The link is inline, so its clientHeight is always 0: count its line
+      // fragments and measure its box instead.
+      const backLines = await back.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+        const height =
+          el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        return { fragments: el.getClientRects().length, height, lineHeight }
+      })
+      expect(backLines.fragments).toBe(1)
+      expect(backLines.height).toBeLessThan(backLines.lineHeight * 1.5)
 
       // The project name field is still there, and stays inside the header.
       const name = page.getByRole('textbox', { name: 'Project name' })
@@ -70,6 +73,8 @@ test('File, Save and Export can be used at 360 px', async ({ page }) => {
   const fileMenu = page.getByRole('button', { name: 'File menu' })
   await fileMenu.click()
   await expect(fileMenu).toHaveAttribute('aria-expanded', 'true')
+  // Its menu opens inside the window too, not off the right edge.
+  await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Escape')
   await expect(fileMenu).toHaveAttribute('aria-expanded', 'false')
 
@@ -77,6 +82,23 @@ test('File, Save and Export can be used at 360 px', async ({ page }) => {
   await seedTextClip(page)
   await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport({ ratio: 1 })
   await openExportDialog(page)
+})
+
+// Just above the 640 px rule the name field keeps its wide-screen styles; it
+// must still give way rather than spread over the logo and the File button.
+test('the name field does not overlap the logo or File at 660 px', async ({ page }) => {
+  await page.setViewportSize({ width: 660, height: 740 })
+  await page.goto(ARTIST_URL)
+  await waitForAppReady(page, 'artist')
+
+  for (const button of headerButtons(page)) {
+    await expect(button).toBeInViewport({ ratio: 1 })
+  }
+  const logo = (await page.getByRole('heading', { name: 'ESCAPEARTIST' }).boundingBox())!
+  const name = (await page.getByRole('textbox', { name: 'Project name' }).boundingBox())!
+  const file = (await page.getByRole('button', { name: 'File menu' }).boundingBox())!
+  expect(name.x).toBeGreaterThanOrEqual(logo.x + logo.width - 0.5)
+  expect(name.x + name.width).toBeLessThanOrEqual(file.x + 0.5)
 })
 
 test('the header is unchanged at 1280 px', async ({ page }) => {
@@ -88,7 +110,10 @@ test('the header is unchanged at 1280 px', async ({ page }) => {
     await expect(button).toBeInViewport({ ratio: 1 })
   }
   // Wide screens keep the full back-link text and the 200 px name field.
-  await expect(page.getByRole('link', { name: /ESCAPE Suite/ })).toHaveText('← ESCAPE Suite')
+  // toHaveText reads the hidden words too, so check the link's width as well.
+  const back = page.getByRole('link', { name: /ESCAPE Suite/ })
+  await expect(back).toHaveText('← ESCAPE Suite')
+  expect((await back.boundingBox())!.width).toBeGreaterThan(80)
   const name = page.getByRole('textbox', { name: 'Project name' })
   expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(200)
 })
