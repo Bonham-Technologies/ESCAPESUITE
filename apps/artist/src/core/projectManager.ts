@@ -12,7 +12,7 @@ import {
   resolveThumbnailUrl,
   revokeSourceThumbnails,
 } from './storage';
-import { loadMediaDuration, resolveStoredDuration } from './videoProcessor';
+import { loadMediaDuration, loadVideoDurationAndSize, resolveStoredDuration } from './videoProcessor';
 import { STORAGE_BLOCKED_MESSAGE, STORAGE_QUOTA_MESSAGE, isQuotaExceeded, isStorageUnavailable } from './storageErrors';
 import { parseProject } from '../store/projectMigration';
 import { extractWaveformData } from '../utils/waveform';
@@ -860,14 +860,14 @@ export async function extractMetadataFromBlob(
   const url = URL.createObjectURL(blob);
   video.src = url;
 
-  const duration = await loadMediaDuration(video, url, savedData.name, 'video');
+  const { duration, width, height } = await loadVideoDurationAndSize(video, url, savedData.name);
 
   return {
     id: savedData.id,
     name: savedData.name,
     duration,
-    width: video.videoWidth,
-    height: video.videoHeight,
+    width,
+    height,
     frameRate: 30,
     frameRateSource: 'assumed',
     mimeType,

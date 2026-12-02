@@ -1177,6 +1177,27 @@ describe('loadVideoElement / loadImageElement', () => {
     revoke.mockRestore()
   })
 
+  // ESCSUITE-538: an element still holding a revoked URL keeps requesting it.
+  it('empties the failed video before revoking its URL', async () => {
+    media.script({ video: { fail: true } })
+    const removeAttribute = vi.spyOn(Element.prototype, 'removeAttribute')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    try {
+      await expect(loadVideoElement(new Blob(['v'], { type: 'video/mp4' }), 'clip.mp4')).rejects.toThrow('Failed to load video')
+      const video = media.videos[0]
+      const emptiedAt = removeAttribute.mock.calls.findIndex(([name], i) => name === 'src' && removeAttribute.mock.contexts[i] === video)
+      expect(emptiedAt).toBeGreaterThanOrEqual(0)
+      expect(video.load).toHaveBeenCalledTimes(1)
+      expect(revoke).toHaveBeenCalledTimes(1)
+      const revokedAt = revoke.mock.invocationCallOrder[0]
+      expect(removeAttribute.mock.invocationCallOrder[emptiedAt]).toBeLessThan(revokedAt)
+      expect(vi.mocked(video.load).mock.invocationCallOrder[0]).toBeLessThan(revokedAt)
+    } finally {
+      removeAttribute.mockRestore()
+      revoke.mockRestore()
+    }
+  })
+
   it('resolves with an image element once it loads', async () => {
     media.script({ image: { naturalWidth: 120, naturalHeight: 80 } })
     const img = await loadImageElement(new Blob(['i'], { type: 'image/png' }), 'logo.png')

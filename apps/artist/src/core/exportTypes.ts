@@ -1234,6 +1234,10 @@ function waitForMediaLoad<E extends HTMLVideoElement | HTMLImageElement>(
     };
     element.onerror = () => {
       detach();
+      // Emptied before the URL goes, as on the deadline above: an element
+      // left holding a revoked URL can keep requesting it (ESCSUITE-538).
+      element.removeAttribute('src');
+      options.release(element);
       if (options.ownsUrl) URL.revokeObjectURL(url);
       reject(new Error(options.failure));
     };

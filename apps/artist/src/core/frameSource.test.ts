@@ -181,6 +181,8 @@ class ScriptedVideoElement {
 
   pause() {}
   load() {}
+  // A failed load empties the element before revoking its URL (ESCSUITE-538).
+  removeAttribute(_name: string) {}
 }
 
 // Mock document.createElement for video elements. The factory is swappable so a

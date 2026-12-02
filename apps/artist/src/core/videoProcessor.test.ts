@@ -8,6 +8,7 @@ import {
   generateImageThumbnail,
   generateThumbnail,
   getSupportedCodecs,
+  loadVideoDurationAndSize,
   isWebCodecsSupported,
   processAudioFile,
   processImageFile,
@@ -478,6 +479,82 @@ describe('videoProcessor', () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+  })
+
+  // ESCSUITE-538: a probe element left holding a revoked object URL keeps
+  // requesting it, each attempt a net::ERR_FILE_NOT_FOUND in DevTools (29 after
+  // one import). Every probe empties its element before the URL goes.
+  describe('emptying the probe element before revoking its URL (ESCSUITE-538)', () => {
+    /** Run `probe`, then check its one element was emptied before its URL was revoked. */
+    async function expectEmptiedBeforeRevoke(
+      element: () => HTMLMediaElement,
+      probe: () => Promise<unknown>
+    ): Promise<void> {
+      const removeAttribute = vi.spyOn(Element.prototype, 'removeAttribute')
+      const revoke = vi.spyOn(URL, 'revokeObjectURL')
+      try {
+        await probe().catch(() => {})
+        const el = element()
+        const emptiedAt = removeAttribute.mock.calls.findIndex(([name], i) => name === 'src' && removeAttribute.mock.contexts[i] === el)
+        expect(emptiedAt).toBeGreaterThanOrEqual(0)
+        expect(el.load).toHaveBeenCalledTimes(1)
+        expect(revoke).toHaveBeenCalledTimes(1)
+        const revokedAt = revoke.mock.invocationCallOrder[0]
+        expect(removeAttribute.mock.invocationCallOrder[emptiedAt]).toBeLessThan(revokedAt)
+        expect(vi.mocked(el.load).mock.invocationCallOrder[0]).toBeLessThan(revokedAt)
+      } finally {
+        removeAttribute.mockRestore()
+        revoke.mockRestore()
+      }
+    }
+
+    it('extractVideoMetadata, after it has measured the frame rate', async () => {
+      await expectEmptiedBeforeRevoke(
+        () => media.videos[0],
+        () => extractVideoMetadata(mediaFile(['v'], 'clip.webm', 'video/webm'))
+      )
+    })
+
+    it('extractVideoMetadata, when the file will not decode', async () => {
+      media.script({ video: { fail: true } })
+      await expectEmptiedBeforeRevoke(
+        () => media.videos[0],
+        () => extractVideoMetadata(mediaFile(['junk'], 'broken.webm', 'video/webm'))
+      )
+    })
+
+    it('extractAudioMetadata (loadMediaDuration)', async () => {
+      await expectEmptiedBeforeRevoke(
+        () => media.audios[0],
+        () => extractAudioMetadata(mediaFile(['a'], 'take.webm', 'audio/webm'))
+      )
+    })
+
+    it('resolveStoredDuration, on a stored take with no usable length', async () => {
+      media.script({ video: { duration: Infinity, durationAfterSeek: 8 } })
+      const stored = { id: 'r', name: 'r.webm', duration: Infinity, width: 1, height: 1, frameRate: 30, mimeType: 'video/webm', size: 1 }
+      await expectEmptiedBeforeRevoke(
+        () => media.videos[0],
+        () => resolveStoredDuration(new Blob(['webm'], { type: 'video/webm' }), stored)
+      )
+    })
+
+    it('loadVideoDurationAndSize reads the picture size before emptying the element', async () => {
+      media.script({ video: { videoWidth: 640, videoHeight: 360 } })
+      const video = document.createElement('video')
+      const url = URL.createObjectURL(new Blob(['v']))
+      video.src = url
+
+      const pending = loadVideoDurationAndSize(video, url, 'saved.webm')
+      // An emptied element reports 0x0, as a browser's does once it has unloaded.
+      vi.mocked(video.load).mockImplementation(() => {
+        Object.defineProperty(video, 'videoWidth', { configurable: true, value: 0 })
+        Object.defineProperty(video, 'videoHeight', { configurable: true, value: 0 })
+      })
+
+      await expect(pending).resolves.toMatchObject({ width: 640, height: 360 })
+      expect(video.load).toHaveBeenCalledTimes(1)
     })
   })
 
