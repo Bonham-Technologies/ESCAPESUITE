@@ -216,7 +216,7 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
     job then merges the shards' lists (`report-flaky.mjs --merge`) into one `flaky.json`, uploaded
     as the **`e2e-flaky`** artifact (30 days): the same name, the same `flaky` and `annotated`
     arrays as before sharding, plus a `shards` field (`total`, `reported`, `missing`,
-    `reportMissing`). If a shard uploaded no list, or its Playwright report was unreadable, the
+    `reportMissing`, and `unattributed` for a list from an unknown or repeated shard). If a shard uploaded no list, or its Playwright report was unreadable, the
     merged file says `reportMissing: true` and still lists what the other shards found. A clean
     run uploads an empty list, so a missing artifact means `e2e-report` did not run. Tests:
     `apps/e2e/scripts/report-flaky.test.mjs` (`pnpm test:scripts`).
