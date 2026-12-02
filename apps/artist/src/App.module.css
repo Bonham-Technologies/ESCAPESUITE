@@ -28,9 +28,13 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
+  /* The middle (the project name) gives way first, so the File, Save and
+     Export buttons never leave the window (ESCSUITE-537). */
+  flex-shrink: 0;
 }
 
 .dashboardLink {
+  white-space: nowrap;
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 13px;
@@ -48,6 +52,9 @@
   flex: 1;
   display: flex;
   justify-content: center;
+  /* A flex item will not shrink below its content without this, and the name
+     field's intrinsic width then pushed the buttons out (ESCSUITE-537). */
+  min-width: 0;
 }
 
 .logo {
@@ -709,8 +716,27 @@
     display: none;
   }
 
+  /* Arrow only: "← ESCAPE Suite" wrapped onto three lines out of the header.
+     The words stay in the accessible name (same technique as .visually-hidden). */
+  .dashboardLinkLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* The name field shrinks to the room left and ends a long name with an
+     ellipsis, instead of keeping its intrinsic width (ESCSUITE-537). */
   .projectName {
-    min-width: 120px;
+    min-width: 0;
+    width: 100%;
+    max-width: 200px;
+    text-overflow: ellipsis;
     font-size: 12px;
   }
 
