@@ -133,7 +133,7 @@ test('every external action is pinned to a full commit SHA with its version in a
 });
 
 test('a ci.yml job that reads a secret on a pull request is behind an Environment and skips forks (GA-5)', () => {
-  // ci.yml runs on pull_request and pull_request_target, so every job is reachable from a PR
+  // ci.yml runs on pull_request, so every job is reachable from a PR
   // unless its own `if:` limits it to pushes.
   const withSecrets = jobs(ciYml).filter(({ text }) => /secrets\.(?!GITHUB_TOKEN\b)/.test(text));
   assert.ok(withSecrets.length > 0, 'expected the deploy job to read VERCEL_TOKEN');
@@ -181,8 +181,8 @@ test('standalone-release.yml rejects app versions that are not plain semver befo
 });
 
 test('standalone-release.yml publishes only for a CI run triggered by a push (GA-3)', () => {
-  // is_pr is true only for `pull_request`, so a `pull_request_target` run of CI
-  // would otherwise count as a push; the release job names the event itself.
+  // is_pr is true only for `pull_request`, so a CI run on any other event would
+  // otherwise count as a push; the release job names the event itself.
   const release = jobs(standaloneReleaseYml).find((job) => job.name === 'release');
   assert.ok(release, 'expected a release job');
   const condition = release.text.match(/^ {4}if:(.*)$/m)?.[1] ?? '';
