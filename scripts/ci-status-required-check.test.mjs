@@ -162,8 +162,6 @@ for (const [label, github] of EVERY_EVENT) {
 // `needs.e2e.result`. These tests pin the wiring that makes that hold, and the merge of the
 // legs' flaky lists into the one `e2e-flaky` artifact the steward reads.
 
-const ciYml = workflows.find((w) => w.file === 'ci.yml').text;
-
 /** A top-level ci.yml job's text, from its key to the next job. */
 function jobBlock(key) {
   const body = ciYml.slice(ciYml.indexOf('\njobs:\n'));
