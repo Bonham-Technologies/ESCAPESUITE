@@ -20,7 +20,13 @@
   exactly once, and the object URL is revoked **exactly once** whichever way the promise settles —
   by `loadMediaDuration`'s own `finally`, or, for `extractVideoMetadata`, which still needs the
   element's source to measure the frame rate, by its `finally` after that — pinned by
-  `toHaveBeenCalledTimes(1)` on the success, timeout and error paths. `processVideoFile` passes the
+  `toHaveBeenCalledTimes(1)` on the success, timeout and error paths. Before that revoke, every
+  probe empties its element (`unloadMediaElement`, `core/unloadMedia.ts`: `onerror` off,
+  `removeAttribute('src')`, `load()`), and so do `releaseElementSources` and a failed
+  `waitForMediaLoad`: an element left holding a revoked URL keeps requesting it, and one import
+  used to show 29 `net::ERR_FILE_NOT_FOUND` requests in DevTools (ESCSUITE-538). A caller that
+  wants a `<video>`'s picture size uses `loadVideoDurationAndSize`, which reads it before the
+  element is emptied (an emptied element reports 0x0). `processVideoFile` passes the
   thumbnail time explicitly as `metadata.duration * 0.1`, because `generateThumbnail` loads its own
   element and would read the same `Infinity`.
   **Thumbnail deadline (ESCSUITE-305)**: `generateThumbnail` gives its element

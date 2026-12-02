@@ -309,6 +309,31 @@ describe('releaseElementSources', () => {
 
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
   })
+
+  // ESCSUITE-538: an element still holding a revoked URL keeps requesting it,
+  // each a net::ERR_FILE_NOT_FOUND in DevTools, so it is emptied first.
+  it('empties the <video> before revoking its URL, and revokes the URL it held', async () => {
+    await store('v1')
+    const sources = await loadElementSources(
+      [makeClip({ id: 'c1', sourceVideoId: 'v1' })],
+      sourceMapOf([makeSourceVideo({ id: 'v1' })]),
+      []
+    )
+    const video = sources.videoElements.get('v1')!
+    const url = video.src
+    const removeAttribute = vi.spyOn(video, 'removeAttribute')
+    vi.mocked(URL.revokeObjectURL).mockClear()
+    vi.mocked(video.load).mockClear()
+
+    releaseElementSources(sources)
+
+    expect(removeAttribute).toHaveBeenCalledWith('src')
+    expect(video.load).toHaveBeenCalledTimes(1)
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(url)
+    const revokedAt = vi.mocked(URL.revokeObjectURL).mock.invocationCallOrder[0]
+    expect(removeAttribute.mock.invocationCallOrder[0]).toBeLessThan(revokedAt)
+    expect(vi.mocked(video.load).mock.invocationCallOrder[0]).toBeLessThan(revokedAt)
+  })
 })
 
 describe('createFrameComposer', () => {
