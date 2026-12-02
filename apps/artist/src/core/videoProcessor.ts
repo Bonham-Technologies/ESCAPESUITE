@@ -7,6 +7,7 @@ import { storeVideo, storeThumbnail } from './storage';
 import { extractWaveformData, resamplePeaks } from '../utils/waveform';
 import { FRAME_RATE_PROBE, measureFrameRate } from './frameRateProbe';
 import { withSeekIndex } from './webmSeekIndex';
+import { unloadMediaElement } from './unloadMedia';
 
 /**
  * Seek target used to make a browser discover a duration it did not read from
@@ -63,7 +64,30 @@ export function loadMediaDuration(
   name: string,
   kind: 'video' | 'audio'
 ): Promise<number> {
-  return settleMediaDuration(element, name, kind).finally(() => URL.revokeObjectURL(objectUrl));
+  return settleMediaDuration(element, name, kind).finally(() => releaseProbe(element, objectUrl));
+}
+
+/**
+ * {@link loadMediaDuration} for a `<video>` whose picture size is wanted too:
+ * the size is read before the element is emptied, which resets it to 0x0.
+ */
+export function loadVideoDurationAndSize(
+  video: HTMLVideoElement,
+  objectUrl: string,
+  name: string
+): Promise<{ duration: number; width: number; height: number }> {
+  return settleMediaDuration(video, name, 'video')
+    .then((duration) => ({ duration, width: video.videoWidth, height: video.videoHeight }))
+    .finally(() => releaseProbe(video, objectUrl));
+}
+
+/**
+ * The end of every probe: empty the element, then revoke its URL. In that
+ * order, or the element keeps requesting the dead URL (ESCSUITE-538).
+ */
+function releaseProbe(element: HTMLMediaElement, objectUrl: string): void {
+  unloadMediaElement(element);
+  URL.revokeObjectURL(objectUrl);
 }
 
 /**
@@ -199,7 +223,7 @@ export async function extractVideoMetadata(file: File): Promise<SourceVideo> {
       size: file.size,
     };
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    releaseProbe(video, objectUrl);
   }
 }
 
