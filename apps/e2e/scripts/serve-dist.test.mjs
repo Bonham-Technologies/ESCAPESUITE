@@ -23,6 +23,7 @@ import {
   assertVercelSettingsSupported,
   createServer,
   headersFor,
+  hostedCspFor,
   matchesSource,
   resolveFile,
   resolveRequestPath,
@@ -72,11 +73,15 @@ test('headersFor tolerates a config with no headers array', () => {
 
 test('headersFor, called with no config, reads the real vercel.json — the server and this test cannot drift apart', () => {
   const headers = headersFor('/artist/')
-  const csp = headers.find((header) => header.key === 'Content-Security-Policy')
-  assert.ok(csp, 'vercel.json should declare a Content-Security-Policy header matching every path')
+  // The Content-Security-Policy comes from the build since ESCSUITE-543
+  // (`hostedCspFor`, below), not from vercel.json.
+  assert.equal(headers.find((header) => header.key === 'Content-Security-Policy'), undefined)
+  const empty = mkdtempSync(join(tmpdir(), 'serve-dist-543-'))
+  const csp = { value: hostedCspFor('/artist/', empty) }
+  rmSync(empty, { recursive: true })
   // The ESCSUITE-121 hotfix this whole ticket exists to keep exercised — read
-  // out of vercel.json itself rather than retyped here, so an edit to the
-  // policy can never silently stop being covered by this assertion.
+  // out of the policy the server sends rather than retyped here, so an edit to
+  // the policy can never silently stop being covered by this assertion.
   assert.match(csp.value, /media-src 'self' blob:/)
   // ESCSUITE-299: ESCAPECRAFT loads its AudioWorklet module from a blob: URL,
   // and a worklet module is fetched under script-src — without this the hosted
@@ -522,6 +527,37 @@ test('HTTP: redirects answer 308 with Location, keeping the query string', async
     const doc = await get('/artist/?loadVideo=abc')
     assert.equal(doc.status, 200)
     assert.match(await doc.text(), /ARTIST/)
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ESCSUITE-543: the server sends the policy a deploy of the bytes it serves
+// would get, one per scope, and follows a page that changes on disk.
+test('HTTP: each scope gets its own hashed Content-Security-Policy, recomputed when a page changes (ESCSUITE-543)', async () => {
+  const { scriptHash } = await import('../../../scripts/offline-csp.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'serve-dist-543-'))
+  const page = (path, script) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), `<!doctype html><meta charset="utf-8"><script>${script}</script>`)
+  }
+  page('index.html', 'hub()')
+  page('404.html', 'hub()')
+  page('craft/index.html', 'craft()')
+  page('artist/index.html', 'artist()')
+  const server = createServer(dir)
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const base = `http://127.0.0.1:${server.address().port}`
+  const scriptSrc = async (path) =>
+    /script-src ([^;]*)/.exec((await fetch(`${base}${path}`)).headers.get('content-security-policy') ?? '')?.[1]
+  try {
+    assert.equal(await scriptSrc('/'), `'self' ${scriptHash('hub()')} blob:`)
+    assert.equal(await scriptSrc('/no-such-page'), `'self' ${scriptHash('hub()')} blob:`)
+    assert.equal(await scriptSrc('/craft/'), `'self' ${scriptHash('craft()')} blob:`)
+    assert.equal(await scriptSrc('/artist/?video=x'), `'self' ${scriptHash('artist()')} blob:`)
+    page('craft/index.html', 'craft(2)')
+    assert.equal(await scriptSrc('/craft/'), `'self' ${scriptHash('craft(2)')} blob:`)
   } finally {
     server.close()
     rmSync(dir, { recursive: true, force: true })

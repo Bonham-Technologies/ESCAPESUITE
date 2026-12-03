@@ -15,6 +15,12 @@
  * └── artist/
  *     └── index.html      (ESCAPEARTIST - single file)
  *
+ * Once `dist/` passes every check below, it is copied to `.vercel/output/static/`
+ * and `.vercel/output/config.json` gets each scope's Content-Security-Policy,
+ * whose `script-src` hashes the pages' own inline scripts (ESCSUITE-543,
+ * `scripts/hosted-csp.mjs`). That Build Output API directory is what Vercel
+ * deploys; `vercel.json`'s headers, redirects and rewrites still apply to it.
+ *
  * Every one of these outputs is mandatory. `turbo build --filter=<pkg>` exits
  * 0 even when the filtered package has no `build` task at all ("0 successful,
  * 0 total"), so a rename, a package split, or a task moved in `turbo.json`
@@ -42,6 +48,7 @@ import {
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
+import { buildOutputProblems, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -218,6 +225,7 @@ if (isDirectRun()) {
 
 function main() {
   const distDir = join(root, 'dist');
+  const buildOutputDir = join(root, '.vercel', 'output');
   const appsDir = join(root, 'apps');
   const failures = [];
 
@@ -229,6 +237,11 @@ function main() {
     rmSync(distDir, { recursive: true });
   }
   mkdirSync(distDir, { recursive: true });
+  // A stale Build Output API directory from an earlier run must never be
+  // deployed in place of this build (ESCSUITE-543). Only what this build
+  // writes is removed: under `vercel build` the directory also holds the
+  // CLI's own builds.json, which `vercel deploy --prebuilt` checks.
+  removeBuildOutput(buildOutputDir);
 
   // Build all apps using Turbo
   console.log('📦 Building all apps with Turbo...\n');
@@ -333,5 +346,21 @@ function main() {
     process.exit(1);
   }
 
-  console.log('\n✅ Build complete! Output in dist/\n');
+  // The hosted Content-Security-Policy (ESCSUITE-543): computed from the built
+  // pages and handed to Vercel with them, then read back so a policy that would
+  // block a page's own inline script never publishes.
+  try {
+    console.log('\n🔒 Writing .vercel/output with the per-route Content-Security-Policy...');
+    for (const { name, files, hashes } of writeBuildOutput(distDir, buildOutputDir)) {
+      console.log(`    ${name}: ${hashes.length} inline script hash(es) from ${files.length} page(s)`);
+    }
+    const problems = buildOutputProblems(buildOutputDir);
+    if (problems.length > 0) throw new Error(problems.join('\n   - '));
+  } catch (error) {
+    removeBuildOutput(buildOutputDir);
+    console.error(`\n❌ Build failed: the hosted Content-Security-Policy:\n   - ${error.message}`);
+    process.exit(1);
+  }
+
+  console.log('\n✅ Build complete! Output in dist/ and .vercel/output/\n');
 }
