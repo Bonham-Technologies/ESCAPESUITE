@@ -231,7 +231,9 @@ describe.each(EXPORTERS)('a %s export whose clip\'s source has no stored bytes (
     } else {
       // The first source's element, its object URL revoked once and paused.
       expect(media.videos).toHaveLength(1)
-      const src = media.videos[0].src
+      // The URL the element was given: by now it has been emptied (ESCSUITE-538).
+      const src = media.srcAssignments[0]
+      expect(src).toMatch(/^blob:/)
       expect(vi.mocked(URL.revokeObjectURL).mock.calls.filter(([url]) => url === src)).toHaveLength(1)
       expect(media.videos[0].pause).toHaveBeenCalled()
     }
