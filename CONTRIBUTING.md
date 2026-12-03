@@ -22,6 +22,17 @@ pnpm test:e2e   # Playwright (Chromium); needs `pnpm build` first
 - Add or update tests for behavior changes.
 - Conventional-commit style titles (`feat:`, `fix:`, `chore:`…) are appreciated.
 
+## Changelog
+
+A PR records its root changelog entry in one new file, `changelog.d/<KEY>.md` (the
+ticket key, such as `changelog.d/ESCSUITE-542.md`), holding one line in the
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) style of the entries in
+`CHANGELOG.md`. Don't edit `CHANGELOG.md` itself: separate files keep parallel PRs
+from conflicting. The release PR moves every fragment's line, and anything left under
+`## Unreleased`, under the new version's heading and deletes the fragments
+(`scripts/changelog-rollup.mjs`). A change users notice also adds a `.changeset/*.md`
+file, which writes the per-app `apps/*/CHANGELOG.md` notes.
+
 ## Developer Certificate of Origin
 
 Every commit in a pull request from a fork must be signed off under the

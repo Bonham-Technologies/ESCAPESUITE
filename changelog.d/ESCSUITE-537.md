@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST on a phone or a narrow window, the File, Save and Export buttons were pushed off screen; they now always fit, and the project name field shrinks instead (ESCSUITE-537).

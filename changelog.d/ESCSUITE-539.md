@@ -1,1 +1,0 @@
-- Tests: a browser test now checks that the clip Speed section's "Not changed" message is announced by screen readers, from a status line that is already on the page before a speed change is refused (ESCSUITE-539).
