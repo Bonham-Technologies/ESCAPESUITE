@@ -56,7 +56,7 @@ pnpm build               # Build all apps (Turbo cached)
 pnpm build:plan          # Build just ESCAPEPLAN
 pnpm build:craft         # Build just ESCAPECRAFT
 pnpm build:artist        # Build just ESCAPEARTIST
-pnpm build:deploy        # Combined build for Vercel (outputs to /dist)
+pnpm build:deploy        # Combined build for Vercel (outputs to /dist and .vercel/output)
 
 # Testing
 pnpm test                # Unit tests for all apps

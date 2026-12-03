@@ -86,7 +86,7 @@ the first visit".
   name the frame — **every** host that frames ARTIST should pass one, whether it frames one editor or
   several (ESCSUITE-332, below). `?video=url` (and the
   inbound `LOAD_VIDEO` message, below) fetch the URL from the page itself, so both are bound by
-  its own `connect-src` — on the hosted deployment (`connect-src 'self' ...` in `vercel.json`)
+  its own `connect-src` — on the hosted deployment (`connect-src 'self'`, `scripts/hosted-csp.mjs`)
   that means a **same-origin URL only**; a cross-origin one is refused before it leaves the page,
   and `loadVideoFromUrl` says so by naming the origin and the likely Content-Security-Policy
   cause, rather than a bare `Failed to fetch` (ESCSUITE-130). A self-hosted build fetches under
@@ -95,8 +95,9 @@ the first visit".
   a `data:` address loads and any network address is refused with the same message. The hosted policy's `script-src` carries
   `blob:` (ESCSUITE-299): ESCAPECRAFT loads its AudioWorklet audio-capture module from a `blob:`
   URL, a worklet module is fetched under `script-src`, and without it every hosted take would
-  quietly fall back to the ScriptProcessorNode capture. It admits nothing an injected script could
-  not already do under the policy's `'unsafe-inline'`. The offline single-file build has no origin:
+  quietly fall back to the ScriptProcessorNode capture. Since ESCSUITE-543 the hosted `script-src`
+  admits inline scripts only by hash, so an injected script cannot run and cannot create such a
+  module; a `blob:` URL can only be made by script the page already trusts. The offline single-file build has no origin:
   opened from `file://`, its module URL is `blob:null/…`, which Chromium's worklet
   loader refuses, so the capture retries the same module as a `data:text/javascript` URL and only
   then falls back (ESCSUITE-317; `blob:` stays first so the hosted policy never has to admit `data:`).
@@ -122,8 +123,8 @@ the first visit".
   cannot parse at all, one with an opaque origin (a `data:` URL, say), or one on any other scheme
   (the http(s)-only check is explicit rather than relying on the opaque-origin check alone,
   because Chromium serialises a `file:` URL's origin as the non-opaque string `'file://'`) is
-  ignored, with one console warning. The hosted deployment (escapesuite.tech) sends `frame-ancestors 'self'` plus
-  `X-Frame-Options: SAMEORIGIN` from `vercel.json`, so it cannot be framed by other origins; a
+  ignored, with one console warning. The hosted deployment (escapesuite.tech) sends `frame-ancestors 'self'` (its
+  Content-Security-Policy, `scripts/hosted-csp.mjs`) plus `X-Frame-Options: SAMEORIGIN` from `vercel.json`, so it cannot be framed by other origins; a
   self-hosted or standalone build must set its own. Its `Permissions-Policy` keeps camera,
   microphone and screen capture to the same origin, which a same-origin host frame already is
   (see `vercel-deployment.md`, "Security headers"). ARTIST's "Transcribe to captions"
