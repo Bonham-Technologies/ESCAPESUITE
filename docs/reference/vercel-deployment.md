@@ -30,7 +30,14 @@ redirects and rewrites to it. Both directories are gitignored. CI deploys with `
 `.vercel/output/config.json`, the CLI's static builder takes that directory as Build Output API v3
 and the CLI merges `vercel.json`'s routes after the build's own `continue` header routes. The build
 replaces only `static/` and `config.json` there, so the `builds.json` the CLI wrote before running
-it survives for `vercel deploy --prebuilt`'s failed-build and target checks.
+it survives for `vercel deploy --prebuilt`'s failed-build and target checks. `vercel build` writes
+the merged route list back to `.vercel/output/config.json`, the file `vercel deploy --prebuilt`
+uploads, and CI's deploy job runs `scripts/verify-vercel-output.mjs` on it between the two: it fails
+the deploy unless the three CSP routes are there, `continue`, ahead of the first `handle` entry and
+of every route that ends routing, no other route sets a CSP, no `script-src` allows
+`'unsafe-inline'`, every page's inline scripts are hashed in the policy that serves it, and the CRAFT
+and ARTIST pages are present. The CLI is pinned (`vercel@68.4.0`, the version whose merge this was
+checked against); bump it on purpose and watch that step.
 
 `scripts/build-all.mjs` (`pnpm build:deploy`) refuses to publish: if `turbo build` left any of
 ESCAPEPLAN, ESCAPECRAFT or ESCAPEARTIST with an empty or missing `dist`, it exits non-zero
@@ -129,7 +136,8 @@ the server sends) and `apps/e2e/tests/production/hosted-csp.spec.ts` (each of `/
 lists every inline script's hash with no `'unsafe-inline'`, and an injected inline script is
 refused).
 
-To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
+To check a deployment by hand: `curl -sI https://www.escapesuite.tech/craft/ | grep -i content-security`
+(the bare apex only redirects to `www.`, so query the `www.` host or add `-L`)
 shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
 
 **Embedding.** The integration API's hosts frame CRAFT and ARTIST from the same origin (cross-origin
