@@ -153,13 +153,26 @@ export function hostedCspRoutes(policies) {
 }
 
 /**
+ * Remove what `writeBuildOutput` writes (`static/` and `config.json`) from
+ * `outputDir`, and nothing else. Under `vercel build` the CLI has already
+ * emptied `.vercel/output` and written its own `builds.json` there before it
+ * runs the build command; `vercel deploy --prebuilt` reads that file to refuse
+ * a failed build or a preview build sent to production, so it must survive.
+ */
+export function removeBuildOutput(outputDir) {
+  rmSync(join(outputDir, 'static'), { recursive: true, force: true })
+  rmSync(join(outputDir, 'config.json'), { force: true })
+}
+
+/**
  * Write the Build Output API directory Vercel deploys: `outputDir/static/` is
  * a copy of `distDir`, and `outputDir/config.json` carries the per-scope CSP
- * routes. Returns the policies written.
+ * routes. Any other file already in `outputDir` (the CLI's `builds.json`) is
+ * kept. Returns the policies written.
  */
 export function writeBuildOutput(distDir, outputDir) {
   const policies = hostedCspPolicies(distDir)
-  rmSync(outputDir, { recursive: true, force: true })
+  removeBuildOutput(outputDir)
   mkdirSync(outputDir, { recursive: true })
   cpSync(distDir, join(outputDir, 'static'), { recursive: true })
   const config = { version: 3, routes: hostedCspRoutes(policies) }

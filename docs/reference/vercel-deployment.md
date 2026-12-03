@@ -25,7 +25,12 @@ dist/
 `.vercel/output/config.json` (Vercel's Build Output API), which carries the per-route
 Content-Security-Policy ("Content-Security-Policy per route" below). Vercel deploys that directory
 (`outputDirectory: "dist"` no longer decides what ships) and still applies `vercel.json`'s headers,
-redirects and rewrites to it. Both directories are gitignored.
+redirects and rewrites to it. Both directories are gitignored. CI deploys with `vercel build` then
+`vercel deploy --prebuilt` (`docs/reference/ci-cd-pipeline.md`): when the build command leaves
+`.vercel/output/config.json`, the CLI's static builder takes that directory as Build Output API v3
+and the CLI merges `vercel.json`'s routes after the build's own `continue` header routes. The build
+replaces only `static/` and `config.json` there, so the `builds.json` the CLI wrote before running
+it survives for `vercel deploy --prebuilt`'s failed-build and target checks.
 
 `scripts/build-all.mjs` (`pnpm build:deploy`) refuses to publish: if `turbo build` left any of
 ESCAPEPLAN, ESCAPECRAFT or ESCAPEARTIST with an empty or missing `dist`, it exits non-zero

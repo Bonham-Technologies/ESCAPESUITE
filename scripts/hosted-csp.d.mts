@@ -31,5 +31,6 @@ export function hostedCspPolicies(
   options?: { read?: (path: string) => string; requireEveryScope?: boolean }
 ): HostedCspPolicy[]
 export function hostedCspRoutes(policies: readonly HostedCspPolicy[]): HostedCspRoute[]
+export function removeBuildOutput(outputDir: string): void
 export function writeBuildOutput(distDir: string, outputDir: string): HostedCspPolicy[]
 export function buildOutputProblems(outputDir: string): string[]

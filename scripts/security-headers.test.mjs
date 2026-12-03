@@ -30,6 +30,7 @@ import {
   hostedCspPolicies,
   htmlFiles,
   inlineScriptHashes,
+  removeBuildOutput,
   scopeForPath,
   writeBuildOutput,
 } from './hosted-csp.mjs';
@@ -274,6 +275,38 @@ test('the build output serves every inline script under a policy with its hash, 
     rmSync(dist, { recursive: true, force: true });
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+test("the build output replaces its own files and keeps the Vercel CLI's builds.json (ESCSUITE-543)", () => {
+  // `vercel build` empties .vercel/output and writes builds.json there before it
+  // runs the build command; `vercel deploy --prebuilt` reads it to refuse a
+  // failed build or a preview build sent to production.
+  const dist = fixtureDist();
+  const out = mkdtempSync(join(tmpdir(), 'escsuite-543-out-'));
+  try {
+    writeFileSync(join(out, 'builds.json'), '{"target":"preview"}');
+    mkdirSync(join(out, 'static', 'stale'), { recursive: true });
+    writeFileSync(join(out, 'static', 'stale', 'index.html'), '<script>stale()</script>');
+    writeBuildOutput(dist, out);
+    assert.equal(readFileSync(join(out, 'builds.json'), 'utf8'), '{"target":"preview"}');
+    assert.ok(!existsSync(join(out, 'static', 'stale')), 'a file from an earlier build is not deployed');
+    assert.deepEqual(buildOutputProblems(out), []);
+    removeBuildOutput(out);
+    assert.ok(!existsSync(join(out, 'static')) && !existsSync(join(out, 'config.json')));
+    assert.ok(existsSync(join(out, 'builds.json')));
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('the deploy build is the one that writes the hosted CSP (ESCSUITE-543)', () => {
+  // vercel.json carries no CSP, so a deploy that skipped build-all.mjs would
+  // ship with none at all. Keep Vercel's build command pointed at it.
+  const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
+  assert.equal(vercelConfig.buildCommand, 'pnpm run build:deploy');
+  assert.equal(pkg.scripts['build:deploy'], 'node scripts/build-all.mjs');
+  assert.match(readFileSync(join(here, 'build-all.mjs'), 'utf8'), /writeBuildOutput\(distDir, buildOutputDir\)/);
 });
 
 test('a page whose script end the browser would place elsewhere is refused, not hashed wrongly', () => {

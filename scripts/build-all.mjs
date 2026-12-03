@@ -48,7 +48,7 @@ import {
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
-import { buildOutputProblems, writeBuildOutput } from './hosted-csp.mjs';
+import { buildOutputProblems, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -238,8 +238,10 @@ function main() {
   }
   mkdirSync(distDir, { recursive: true });
   // A stale Build Output API directory from an earlier run must never be
-  // deployed in place of this build (ESCSUITE-543).
-  rmSync(buildOutputDir, { recursive: true, force: true });
+  // deployed in place of this build (ESCSUITE-543). Only what this build
+  // writes is removed: under `vercel build` the directory also holds the
+  // CLI's own builds.json, which `vercel deploy --prebuilt` checks.
+  removeBuildOutput(buildOutputDir);
 
   // Build all apps using Turbo
   console.log('📦 Building all apps with Turbo...\n');
@@ -355,7 +357,7 @@ function main() {
     const problems = buildOutputProblems(buildOutputDir);
     if (problems.length > 0) throw new Error(problems.join('\n   - '));
   } catch (error) {
-    rmSync(buildOutputDir, { recursive: true, force: true });
+    removeBuildOutput(buildOutputDir);
     console.error(`\n❌ Build failed: the hosted Content-Security-Policy:\n   - ${error.message}`);
     process.exit(1);
   }
