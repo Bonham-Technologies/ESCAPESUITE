@@ -146,6 +146,24 @@ test('a version that already has a heading is not rolled into again; entries and
   assert.ok(existsSync(join(root, 'changelog.d/ESCSUITE-13.md')));
 });
 
+test('a CRLF changelog keeps CRLF, and a fragment saved with a BOM or CRLF loses neither its line nor gains a stray character', () => {
+  const crlf = (text) => text.replace(/\n/g, '\r\n');
+  const changelog = crlf(`${HEADER}\n## Unreleased\n\n- Fixed: direct (ESCSUITE-20).\n\n${RELEASED}`);
+  const result = rollUp(changelog, [{ name: 'ESCSUITE-21.md', text: '﻿- Fixed: bom (ESCSUITE-21).\r\n' }], {
+    version: '3.0.0',
+    date: '2027-01-02',
+  });
+  assert.equal(result.rolled, true);
+  assert.equal(
+    result.changelog,
+    crlf(
+      `${HEADER}\n## Unreleased\n\n## 3.0.0 - 2027-01-02\n\n- Fixed: direct (ESCSUITE-20).\n- Fixed: bom (ESCSUITE-21).\n\n${RELEASED}`,
+    ),
+  );
+  // ...and the already-released guard still sees a CRLF heading.
+  assert.equal(rollUp(result.changelog, [{ name: 'x.md', text: '- y\r\n' }], { version: '2.21.1', date: 'd' }).rolled, false);
+});
+
 test('a changelog without an Unreleased heading fails loudly', () => {
   assert.throws(() => rollUp(`${HEADER}\n${RELEASED}`, [], { version: '1.0.0', date: '2027-01-01' }), /## Unreleased/);
 });

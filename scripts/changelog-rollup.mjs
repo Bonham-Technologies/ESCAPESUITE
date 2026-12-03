@@ -23,11 +23,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const UNRELEASED = /^## Unreleased[ \t]*$/m;
+// The heading alone, without a CRLF file's `\r` (so the body starts at its line break).
+const UNRELEASED = /^## Unreleased[ \t]*(?=\r?$)/m;
 
-/** The non-blank lines of a block of text, without trailing whitespace. */
+/** The non-blank lines of a block of text, without a BOM or trailing whitespace. */
 function entryLines(text) {
   return text
+    .replace(/^﻿/, '')
     .split(/\r?\n/)
     .map((line) => line.trimEnd())
     .filter((line) => line !== '');
@@ -56,7 +58,7 @@ export function rollUp(changelog, fragments, { version, date }) {
   if (lines.length === 0) {
     return { changelog, rolled: false, consumed: [], reason: 'nothing to roll up' };
   }
-  if (new RegExp(`^## ${escapeRegExp(version)}([ \\t]|$)`, 'm').test(changelog)) {
+  if (new RegExp(`^## ${escapeRegExp(version)}([ \\t]|\\r?$)`, 'm').test(changelog)) {
     return {
       changelog,
       rolled: false,
@@ -65,10 +67,12 @@ export function rollUp(changelog, fragments, { version, date }) {
     };
   }
 
+  // Keep a CRLF checkout's line endings (core.autocrlf on Windows).
+  const eol = changelog.includes('\r\n') ? '\r\n' : '\n';
   const rest = changelog.slice(bodyEnd);
-  const section = `## ${version} - ${date}\n\n${lines.join('\n')}\n`;
+  const section = `## ${version} - ${date}${eol}${eol}${lines.join(eol)}${eol}`;
   return {
-    changelog: `${changelog.slice(0, bodyStart)}\n\n${section}${rest ? `\n${rest}` : ''}`,
+    changelog: `${changelog.slice(0, bodyStart)}${eol}${eol}${section}${rest ? `${eol}${rest}` : ''}`,
     rolled: true,
     consumed: fragments.map((fragment) => fragment.name),
   };
