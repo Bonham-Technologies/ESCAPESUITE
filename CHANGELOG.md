@@ -7,8 +7,20 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 ## Unreleased
 
 - Docs: a Product Hunt launch kit for ESCAPE Suite in `docs/launch/product-hunt.md`: name, tagline and description within the launch form's limits, the maker's first comment, launch tags, four gallery shots of the live apps with a 240×240 logo, a script that re-takes them, and a launch-day checklist with draft posts that ask for feedback, never upvotes (ESCSUITE-527).
+
+## 2.21.1 - 2026-12-02
+
 - ESCAPEARTIST: with a clip selected, screen readers hear the inspector's headings in order: the clip's name is now a level-2 heading under the ESCAPEARTIST title instead of skipping to level 3, with the export dialog open too; it looks the same as before (ESCSUITE-524).
 - ESCAPEARTIST: "Export Section" no longer offers a section shorter than one frame. When the in point sits less than a frame before the end of the timeline (after speeding a clip up to 1.5×, the end can fall between two frames), the section can't be exported and the dialog says why, as it does for a section that starts after the end; it used to offer "Export Section (0:03 - 0:03)" (ESCSUITE-526).
+- Offline files: ESCAPECRAFT and ESCAPEARTIST now carry a Content-Security-Policy the browser enforces, so the downloaded page can load only what is inside the file and fetch from or send to no server; a `?video=` address on a server is refused in the offline editor, and Verify your download and the Known limitations page say what the policy does not cover (ESCSUITE-467).
+- Tests: run locally with several browsers, the e2e suite builds the headless render bundle once per run instead of once per browser, so it no longer fails under Vite 8.4, which refuses two builds of the same app at once; the headless kit assembler waits for that build instead of colliding with it (ESCSUITE-528).
+- Security: the build tooling no longer pulls in cross-spawn 7.0.6, which had a command-injection flaw on Windows (GHSA-ghv9-86vm-4v8m); it now uses 7.1.2 (ESCSUITE-536).
+- Fixed: in ESCAPEARTIST on a phone or a narrow window, the File, Save and Export buttons were pushed off screen; they now always fit, and the project name field shrinks instead (ESCSUITE-537).
+- Fixed: after importing a video or exporting, ESCAPEARTIST no longer leaves a hidden player retrying a released file, which showed as a run of failed `blob:` requests in the browser's developer tools (ESCSUITE-538).
+- Tests: a browser test now checks that the clip Speed section's "Not changed" message is announced by screen readers, from a status line that is already on the page before a speed change is refused (ESCSUITE-539).
+
+## 2.21.0 - 2026-11-25
+
 - Tests: an e2e spec edits a sped clip in ESCAPEARTIST the way a user does, in Chromium and Firefox: a 2× clip is split at the playhead, trimmed by its end handle, and every step undone and redone, checking each clip's length on the timeline; the project is saved and reopened in a fresh browser with its speed and lengths intact; and a take recorded as linked screen and microphone parts is set to 0.5×, cut, undone and redone with its two rows in step (ESCSUITE-522).
 - ESCAPEARTIST: when the clip inspector's Speed section can't change a clip's speed, screen readers now announce why, because the line that says so is filled in a status region already in the page instead of appearing with its text in it (ESCSUITE-523).
 - ESCAPEARTIST: changing a clip's speed now says, in one notice, which captions, overlays and markers on other tracks it left where they were, in Remove silences' words (for example "1 clip on other tracks did not move: 1 caption. 1 marker did not move."); there is no notice when nothing was left behind (ESCSUITE-521).
@@ -47,12 +59,14 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 - Tests: a regression spec exports a WebM of a timeline cut into 120 short pieces of a frame-numbered source and checks that every exported frame, each cut's first included, is the source frame the timeline puts there, so an export that writes the frame from before a seek fails in Chromium again (ESCSUITE-479).
 - ESCAPEARTIST: Remove silences and Split keep a clip's Transition Out on the piece at its real end only, so a fade or wipe no longer plays at every cut (ESCSUITE-482).
 - ESCAPEARTIST: stopping a transcription while it listens, or the speech recogniser failing part-way, keeps the captions heard so far on the Captions track (one Ctrl+Z takes them off) and says how many were added and where it stopped, instead of throwing them all away (ESCSUITE-484).
-- Offline files: ESCAPECRAFT and ESCAPEARTIST now carry a Content-Security-Policy the browser enforces, so the downloaded page can load only what is inside the file and fetch from or send to no server; a `?video=` address on a server is refused in the offline editor, and Verify your download and the Known limitations page say what the policy does not cover (ESCSUITE-467).
 - ESCAPECRAFT: a recording is kept on your device while it records, so one whose tab closed or crashed, or that ended in an error, is offered back for recovery the next time ESCAPECRAFT opens. Where the browser cannot keep it, a notice says the recording is in memory only (ESCSUITE-466).
 - ESCAPEARTIST: Translate captions turns the captions into a second caption track in another language with the browser's on-device translation (Chrome on a computer), keeping their timing; the two languages stack on screen, show and export on their own, and each gets its own caption file (ESCSUITE-473).
 - Hosted site: ESCAPEPLAN, ESCAPECRAFT and ESCAPEARTIST work offline after the first visit, each app on its own, in browsers with service workers; Chromium offers to install each one, and a short "Updated" note shows when a new version has been saved. Recordings and projects are stored as before (ESCSUITE-469).
 - CI: a pull request's new or changed end-to-end tests now also run in Firefox and WebKit before it can merge, and a Playwright update runs the accessibility checks in both, so a test that only fails in those browsers is caught on the pull request instead of in the next nightly run on main (ESCSUITE-478).
 - ESCAPECRAFT and ESCAPEARTIST: after the first saved recording, import or project save in a visit, both apps ask the browser to keep their stored recordings and media, and say whether it agreed (under the recordings in ESCAPECRAFT, in the media library's storage bar in ESCAPEARTIST); the Known limitations page explains Safari's seven-day clean-up of stored data (ESCSUITE-468).
+
+## 2.20.0 - 2026-11-16
+
 - Hosted site: sitemap.xml is now generated from the site's routes at build time, so new pages are always listed; a hub page that changed recently also carries the date of that change (ESCSUITE-457).
 - ESCAPEARTIST: the Remove silences dialog starts every opening from its default settings on its own, rather than relying on the editor to close it fully, so values typed in a cancelled session can never show beside pauses found with the defaults (ESCSUITE-463).
 - ESCAPEARTIST: a transcription that fails or is stopped the moment it starts no longer keeps updating its progress afterwards (ESCSUITE-461).
@@ -87,6 +101,9 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 - ESCAPEARTIST: in the light theme, Remove silences' "Nothing was cut" message and the red border around a setting that is out of range are a darker red, so they are easier to read and to spot.
 - ESCAPEARTIST: transcribing to captions uses far less memory (about 230 MB for an hour of timeline), and a timeline over 3 hours is turned down at once with a message that names the limit and suggests a section.
 - ESCAPEARTIST: starting a new project, opening one, or a host page loading one while a transcription runs now stops it, so the old project's captions are no longer added to the new one.
+
+## 2.19.0 - 2026-11-10
+
 - ESCAPEARTIST: the media library's Clear All, Clear Unused and Remove buttons are easier to read, at rest and when you point at them, in both themes.
 - ESCAPEARTIST: in the light theme, the warning that browser storage is nearly full is a darker orange, so it is easier to read.
 - ESCAPEARTIST: in the light theme, progress bars and slider handles are a darker blue, so they stand out from their tracks.
