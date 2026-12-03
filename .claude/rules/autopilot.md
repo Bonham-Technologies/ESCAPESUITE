@@ -1,4 +1,4 @@
-<!-- Vendored from bonham-ops, policy v57. Edit there and re-run bin/vendor-claude-setup. -->
+<!-- Vendored from bonham-ops, policy v60. Edit there and re-run bin/vendor-claude-setup. -->
 # Autopilot policy
 
 This repository is on autopilot. Claude finds improvements, files them, builds them and
@@ -17,7 +17,7 @@ Each run plays the roles named in its prompt, in the order given.
 - **builder**: implements ready tickets and merges them when the gates pass.
 - **dependabot**: triages open Dependabot PRs, security updates first. It runs as a
   sweep over every open Dependabot PR that has no triage comment yet; the builder task
-  runs it before the builder role, and the pilot event task (BORG-101) for the one PR that started it.
+  runs it before the builder role.
 - **scout**: looks outward where the steward looks inward. It researches competing tools, user needs and new capabilities, and files up to 5 feature proposals as
   `ap-decision` tickets. Writes no code and builds nothing.
 - **fleet** (bonham-ops only): reads the six product autopilots' digests and records, posts the owner's one weekly inbox and files policy tickets. Runs in place of the
@@ -26,7 +26,7 @@ Each run plays the roles named in its prompt, in the order given.
   Typefully drafts and starts that week's Post Log page. Writes no code; schedules, publishes and replies to nothing.
 
 Every steward, builder and dependabot run starts with **Main must stay green** and then
-**Reconcile**, below (a steward off its control-panel days stops first, unless catching up). The scout and social roles skip both. The dependabot event task stops first while `Builder paused`, on a red `main` stops without reverting or filing, and leaves **Reconcile** to the nightly run.
+**Reconcile**, below (a steward off its control-panel days stops first, unless catching up). The scout and social roles skip both.
 
 ## Role files
 

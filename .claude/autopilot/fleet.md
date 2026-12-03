@@ -1,4 +1,4 @@
-<!-- Vendored from bonham-ops, policy v57. Edit there and re-run bin/vendor-claude-setup. -->
+<!-- Vendored from bonham-ops, policy v60. Edit there and re-run bin/vendor-claude-setup. -->
 # Autopilot: fleet role
 
 Part of the autopilot policy. `.claude/rules/autopilot.md` and
@@ -47,8 +47,7 @@ For each project, read:
 **Read the source systems, not only the digests.** Digests report what their run saw,
 often before a later merge; a digest-reported version is only a cross-check on input 6.
 Also read, once per run:
-- **the scheduled tasks:** `list_triggers` with `limit: 100` and no `recurring` filter (the dependabot
-  event task has no cron), saved as JSON. If the tool isn't present, write "scheduled tasks: not readable" and skip
+- **the scheduled tasks:** `list_triggers` with `limit: 100` and no `recurring` filter, saved as JSON. If the tool isn't present, write "scheduled tasks: not readable" and skip
   **Drift** and the `last_run` half of **Missed runs**;
 - **the control panel:** the OPS page "Autopilot control panel" as Markdown, saved to a
   file; `bin/fleet check-panel <file>` prints its `Settings check` line, the cells that
@@ -106,7 +105,10 @@ statusCategory != Done`.
    days), with its evidence, labels `ap-site-review`, `ap-seo` and the class step 3 gives; a finding
    with `cls` (SC-3, SC-5) is `ap-decision` and `ap-asked`. Any non-zero exit, a site's `error`, a
    timeout or a crash is "not read" with the reason the tool printed; say so and go on. Then run `bin/bing-webmaster sites` (`docs/seo/bing-webmaster.md`), and `bin/bing-webmaster report --json <site>` and `sitemaps --json <site>` for each fleet site it lists (matched by host, `www.` aside; pass the URL as `sites` prints it); a site it doesn't list is "not in Bing". Exit 3 is "Bing: no access", any other failure "Bing: not read" with the reason; say so and go on. The fleet role never runs `submit-sitemap` or `submit-urls`.
-5. BTS has no builder: the owner has its tickets built from a bonham-ops thread on
+5. Clone `Bonham-Technologies/design-system` once (public), then for each site `bin/fleet designs` lists (pinned; `none` opts out) run `bin/design-sync review <site> --pin <tag> --from <clone>` with a 10-minute command timeout (BORG-127): its version, the newest tag and each finding.
+   File a `behind` finding once per site and version, summary "take design-system <newest>", unless an open ticket there already takes or adopts the design system (then comment the newer version on it), and a `differs` one with its lines as evidence unless an open `ap-site-review` ticket there has it; both in the site's Jira key, labels `ap-owner-merge` and `ap-site-review`.
+   A take ticket names the site's folder and quotes the stamp line `bin/design-sync <scratch dir> <newest>` writes, so a builder without bonham-ops puts it above that tag's `tokens.css` and copies its `fonts/` into `<folder>/design-system/`. The fleet run never opens the PR. A `pin:` line goes in the digest; exit 2 is "not read".
+6. BTS has no builder: the owner has its tickets built from a bonham-ops thread on
    request, and the digest lists its open findings under **Waiting on you**, as
    "bonham.tech".
 
@@ -134,7 +136,7 @@ order, headed by its title (**Products**, **Sites and brand**, **Platform**,
   or whose last run is older than its previous scheduled time (a builder's `builder` cron, the shared
   tasks' `fleetTasks`, in `fleet.json`), is missed: quote the status and time. The expected tasks are `bin/fleet tasks`. Skip this run's own task and a
   run still in progress; a task with no `last_run` is missed only if it was created
-  before its previous scheduled time. A dependabot event task has no cron: it is missed when its `last_run.status` is not SUCCEEDED, or when a Dependabot PR (author `dependabot[bot]`, base `main`) opened after the task was created and over 2 hours ago has no `last_run` at or after its `created_at`: say "dependabot trigger: not firing, check the task's GitHub trigger". With no `last_run` and no such PR it is not missed. The shared steward and scout tasks fire daily, so judge
+  before its previous scheduled time. The shared steward and scout tasks fire daily, so judge
   them per repo by trace alone. Without the task listing, fall back to traces: a
   steward or scout always leaves one per repo on its days (input 3), a digest comment or a Session
   Log entry, so a repo whose day passed with no trace is missed. A builder with nothing to do
@@ -174,7 +176,7 @@ order, headed by its title (**Products**, **Sites and brand**, **Platform**,
   count in its digest's list); the security counts; tickets filed
   (input 4) and shipped (the digest's shipped list).
 - **Public sites:** the product sites checked with each one's SEO errors and warnings (or "not
-  checked"), with `--psi` its LCP, INP and CLS (or "no field data" or "not checked"),
+  checked") and its design-system version (or "not adopted", "not read"), with `--psi` its LCP, INP and CLS (or "no field data" or "not checked"),
   the findings filed (linked), and the oldest open
   finding (`ap-site-review`) with its age, or "none". Then one **Search** line per site:
   `review`'s `line` and the findings filed, or "not read"; under it a short **Bing:** line: `report`'s `line` and its sitemaps' statuses, or "not in Bing", "not read" or "no access".
