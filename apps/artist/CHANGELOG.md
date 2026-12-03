@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.21.2
+
+### Patch Changes
+
+- 20b3cf0: The hosted site at escapesuite.tech now runs only the scripts it was built with. Its Content-Security-Policy used to let any inline script run on its pages; each page now names its own scripts by fingerprint, so a script that found its way into a page some other way is refused by the browser. Nothing changes in how the hub, ESCAPECRAFT or ESCAPEARTIST look or work.
+- 9344917: Removing the last clip of a video or audio file from the timeline, or leaving the editor, no longer leaves the preview's player briefly pointing at a file the editor has already let go of. That gap could show up in the browser's developer tools as a failed `blob:` request; nothing ever left your machine, and the preview looks and plays the same.
+
 ## 2.21.1
 
 ### Patch Changes

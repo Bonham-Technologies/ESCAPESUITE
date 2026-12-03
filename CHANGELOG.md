@@ -6,7 +6,13 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 
 ## Unreleased
 
+## 2.21.2 - 2026-12-03
+
 - Docs: a Product Hunt launch kit for ESCAPE Suite in `docs/launch/product-hunt.md`: name, tagline and description within the launch form's limits, the maker's first comment, launch tags, four gallery shots of the live apps with a 240×240 logo, a script that re-takes them, and a launch-day checklist with draft posts that ask for feedback, never upvotes (ESCSUITE-527).
+- CI: the end-to-end tests now run in four parallel shards instead of one long job, so a change gets its pass or fail verdict in about half the time; the list of tests that passed only on a retry still covers every shard (ESCSUITE-541).
+- Repository: the release pull request now moves pending root changelog entries, and the `changelog.d/` files each change adds, under the new version's heading in `CHANGELOG.md`, and the entries already released are filed under 2.19.0, 2.20.0, 2.21.0 and 2.21.1 (ESCSUITE-542).
+- Security: the hosted site's Content-Security-Policy no longer lets any inline script run; each page lists the fingerprints of its own scripts, so a script injected into a page is refused (ESCSUITE-543).
+- Fixed: in ESCAPEARTIST, removing a file's last clip from the timeline or leaving the editor now stops the preview's player before the file is let go, so it can no longer make a failed `blob:` request in the browser's developer tools (ESCSUITE-546).
 
 ## 2.21.1 - 2026-12-02
 
