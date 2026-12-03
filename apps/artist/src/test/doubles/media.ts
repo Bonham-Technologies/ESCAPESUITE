@@ -194,6 +194,16 @@ export function installMediaElementDoubles(initial: Partial<MediaDoubleScript> =
         queueMicrotask(onAssigned)
       },
     })
+    // Removing the attribute empties the property, as in a browser, which is
+    // how `unloadMediaElement` empties an element (ESCSUITE-538). The real
+    // method is looked up on the element's prototype chain at call time, so a
+    // spy on any prototype (`Element`, `HTMLVideoElement`, `HTMLImageElement`)
+    // still sees the call.
+    const proto = Object.getPrototypeOf(el) as Element
+    own(el, 'removeAttribute', function (this: Element, name: string) {
+      if (name.toLowerCase() === 'src') value = ''
+      return proto.removeAttribute.call(this, name)
+    })
   }
 
   /**

@@ -5,7 +5,7 @@
 // timeline — is the bookkeeping: one object URL per source and no more, the
 // right element type per media type, and the release of both when a clip
 // stops needing them or the editor goes away.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { previewVideoForSlot, usePreviewMedia } from './usePreviewMedia'
 import { addClip, resetStoreForTest, store, video } from '../../test/fixtures/projectStore'
@@ -288,5 +288,86 @@ describe('usePreviewMedia second elements for one source', () => {
     expect(second.pause).toHaveBeenCalled()
     expect(second.src).toBe('')
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ESCSUITE-546: an element still holding a revoked object URL keeps asking for
+// it, each attempt a net::ERR_FILE_NOT_FOUND in DevTools (ESCSUITE-538). The
+// preview empties a source's elements before it revokes that source's URL.
+describe('usePreviewMedia empties elements before revoking their URL', () => {
+  /** Check `element` was emptied (`unloadMediaElement`) before `url` was revoked. */
+  function expectEmptiedBeforeRevoke(
+    removeAttribute: MockInstance<Element['removeAttribute']>,
+    element: HTMLMediaElement,
+    url: string
+  ): void {
+    const revoke = vi.mocked(URL.revokeObjectURL)
+    const revokeCall = revoke.mock.calls.findIndex(([revoked]) => revoked === url)
+    expect(revokeCall).toBeGreaterThanOrEqual(0)
+    const revokedAt = revoke.mock.invocationCallOrder[revokeCall]
+    const emptyCall = removeAttribute.mock.calls.findIndex(
+      ([name], i) => name === 'src' && removeAttribute.mock.contexts[i] === element
+    )
+    expect(emptyCall).toBeGreaterThanOrEqual(0)
+    expect(removeAttribute.mock.invocationCallOrder[emptyCall]).toBeLessThan(revokedAt)
+    const loads = vi.mocked(element.load).mock.invocationCallOrder
+    expect(loads.length).toBeGreaterThan(0)
+    expect(loads[0]).toBeLessThan(revokedAt)
+  }
+
+  it('when a source stops being used, for its <video>, its second <video> and an <audio>', async () => {
+    store().addSourceVideo(audioSource)
+    const clip = addClip('clip1', 0, 2)
+    addMediaClip('song', audioSource.id)
+    const { result } = await mountMedia()
+    const first = result.current.videoElementsRef.current.get(video.id)!
+    const second = previewVideoForSlot(
+      result.current.videoElementsRef.current,
+      result.current.extraVideoElementsRef.current,
+      video.id,
+      1
+    )!
+    const audio = result.current.audioElementsRef.current.get(audioSource.id)!
+    const videoUrl = first.src
+    const audioUrl = audio.src
+    const removeAttribute = vi.spyOn(Element.prototype, 'removeAttribute')
+    try {
+      store().removeClipFromTimeline(clip.id)
+      store().removeClipFromTimeline('song')
+      await settle()
+
+      expectEmptiedBeforeRevoke(removeAttribute, first, videoUrl)
+      expectEmptiedBeforeRevoke(removeAttribute, second, videoUrl)
+      expectEmptiedBeforeRevoke(removeAttribute, audio, audioUrl)
+    } finally {
+      removeAttribute.mockRestore()
+    }
+  })
+
+  it('on unmount, for every <video> and <audio>', async () => {
+    store().addSourceVideo(audioSource)
+    addClip('clip1', 0, 2)
+    addMediaClip('song', audioSource.id)
+    const { result, unmount } = await mountMedia()
+    const first = result.current.videoElementsRef.current.get(video.id)!
+    const second = previewVideoForSlot(
+      result.current.videoElementsRef.current,
+      result.current.extraVideoElementsRef.current,
+      video.id,
+      1
+    )!
+    const audio = result.current.audioElementsRef.current.get(audioSource.id)!
+    const videoUrl = first.src
+    const audioUrl = audio.src
+    const removeAttribute = vi.spyOn(Element.prototype, 'removeAttribute')
+    try {
+      unmount()
+
+      expectEmptiedBeforeRevoke(removeAttribute, first, videoUrl)
+      expectEmptiedBeforeRevoke(removeAttribute, second, videoUrl)
+      expectEmptiedBeforeRevoke(removeAttribute, audio, audioUrl)
+    } finally {
+      removeAttribute.mockRestore()
+    }
   })
 })
