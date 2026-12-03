@@ -1,1 +1,0 @@
-- Security: the build tooling no longer pulls in cross-spawn 7.0.6, which had a command-injection flaw on Windows (GHSA-ghv9-86vm-4v8m); it now uses 7.1.2 (ESCSUITE-536).

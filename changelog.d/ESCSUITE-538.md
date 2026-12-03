@@ -1,1 +1,0 @@
-- Fixed: after importing a video or exporting, ESCAPEARTIST no longer leaves a hidden player retrying a released file, which showed as a run of failed `blob:` requests in the browser's developer tools (ESCSUITE-538).
