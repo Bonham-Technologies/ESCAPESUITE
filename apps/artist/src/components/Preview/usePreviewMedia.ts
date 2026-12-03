@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useEditorStore } from '../../store/projectStore';
 import { getVideoBlob } from '../../core/storage';
+import { unloadMediaElement } from '../../core/unloadMedia';
 
 /** What the preview needs to draw and play the timeline's media. */
 export interface PreviewMedia {
@@ -73,11 +74,21 @@ function createPreviewVideoElement(url: string): HTMLVideoElement {
   return video;
 }
 
-/** Stop, empty and take out of the document one preview `<video>`. */
+/**
+ * Stop, empty and take out of the document one preview `<video>`. Emptied with
+ * `unloadMediaElement`, so it stops reading its source before that source's URL
+ * is revoked (ESCSUITE-546).
+ */
 function releasePreviewVideo(video: HTMLVideoElement): void {
   video.pause();
-  video.src = '';
+  unloadMediaElement(video);
   video.remove();
+}
+
+/** Stop and empty one preview `<audio>`. */
+function releasePreviewAudio(audio: HTMLAudioElement): void {
+  audio.pause();
+  unloadMediaElement(audio);
 }
 
 /**
@@ -211,9 +222,17 @@ export function usePreviewMedia(): PreviewMedia {
         }
       }
 
-      // Cleanup old video URLs that are no longer needed
+      // Cleanup old video URLs that are no longer needed. Each element over a
+      // URL is emptied before the URL goes (ESCSUITE-546): an element still
+      // pointing at a revoked URL keeps requesting it.
       videoUrls.forEach((url, id) => {
         if (!newVideoUrls.has(id)) {
+          const video = videoElementsRef.current.get(id);
+          if (video) {
+            releasePreviewVideo(video);
+            videoElementsRef.current.delete(id);
+          }
+          releaseExtraVideos(extraVideoElementsRef.current, id);
           URL.revokeObjectURL(url);
         }
       });
@@ -225,9 +244,14 @@ export function usePreviewMedia(): PreviewMedia {
         }
       });
 
-      // Cleanup old audio URLs
+      // Cleanup old audio URLs, emptying each element first
       audioUrls.forEach((url, id) => {
         if (!newAudioUrls.has(id)) {
+          const audio = audioElementsRef.current.get(id);
+          if (audio) {
+            releasePreviewAudio(audio);
+            audioElementsRef.current.delete(id);
+          }
           URL.revokeObjectURL(url);
         }
       });
@@ -305,10 +329,7 @@ export function usePreviewMedia(): PreviewMedia {
 
     // Pause and cleanup old audio elements
     existingAudios.forEach((audio, id) => {
-      if (!newAudios.has(id)) {
-        audio.pause();
-        audio.src = '';
-      }
+      if (!newAudios.has(id)) releasePreviewAudio(audio);
     });
 
     audioElementsRef.current = newAudios;
@@ -329,17 +350,15 @@ export function usePreviewMedia(): PreviewMedia {
     // new one put in its place — so the cleanup can hold it from here.
     const extraVideos = extraVideoElementsRef.current;
     return () => {
-      for (const urls of urlsRef.current) {
-        urls.forEach(url => URL.revokeObjectURL(url));
-      }
+      // Elements first, URLs after (ESCSUITE-546).
       videoElementsRef.current.forEach((video, id) => {
         releasePreviewVideo(video);
         releaseExtraVideos(extraVideos, id);
       });
-      audioElementsRef.current.forEach(audio => {
-        audio.pause();
-        audio.src = '';
-      });
+      audioElementsRef.current.forEach(releasePreviewAudio);
+      for (const urls of urlsRef.current) {
+        urls.forEach(url => URL.revokeObjectURL(url));
+      }
     };
   }, []);
 

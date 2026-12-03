@@ -181,7 +181,8 @@ describe('loadElementSources', () => {
     expect((error as ExportError).message).toContain('"Ghost take" is no longer in storage')
     expect((error as ExportError).exportLog).toBe(exportLog)
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith(media.videos[0].src)
+    // The URL the element was given: by now it has been emptied (ESCSUITE-538).
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(media.srcAssignments[0])
   })
 
   it('ignores an overlay clip, which has no source id at all', async () => {

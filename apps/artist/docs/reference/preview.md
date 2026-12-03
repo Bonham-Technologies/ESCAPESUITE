@@ -23,7 +23,7 @@ Hooks:
 
 | Hook | Owns |
 |------|------|
-| `usePreviewMedia.ts` | One object URL and one `<video>`/`<img>`/`<audio>` per source, reconciled as the timeline changes and released on unmount |
+| `usePreviewMedia.ts` | One object URL and one `<video>`/`<img>`/`<audio>` per source, reconciled as the timeline changes and released on unmount; a source's `<video>`s and `<audio>` are emptied (`unloadMediaElement`) before its URL is revoked (ESCSUITE-546) |
 | `usePreviewRenderLoop.ts` | When the canvas repaints: the rAF playback loop, seek-driven redraws, the debounced redraw after a media change, the one paint when a paused frame's video decodes its first frame (ESCSUITE-264); also the display-time publish/subscribe pair the timecode reads (below) |
 | `useTransformHandles.ts` | The pointer state machine — drag/resize/rotate, marquee, double-click into the text editor — and the cursor it reports. A press on a clip whose track is locked **selects it and starts nothing** (no `gestureHistory.begin()`, no drag state, no window listeners), and the cursor over it is `not-allowed` — ESCSUITE-88, see "A locked track is locked for every component" below |
 
