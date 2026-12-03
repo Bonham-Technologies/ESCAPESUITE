@@ -42,8 +42,12 @@
   `dist/` from `pnpm build:deploy`, served on ONE port by `apps/e2e/scripts/serve-dist.mjs`
   (which mirrors `vercel.json`'s rewrites, and — since ESCSUITE-121 part 2 — reads and sends
   `vercel.json`'s `headers` block too, so the suite runs under the real hosted
-  Content-Security-Policy and `X-Frame-Options` rather than none at all; `tests/production/csp-media.spec.ts`
-  is the regression test, proving a `blob:` video source survives that CSP in both apps).
+  `X-Frame-Options` and the rest rather than none at all; since ESCSUITE-543 it also sends the
+  Content-Security-Policy the deploy build computes, from the pages it serves, with
+  `scripts/hosted-csp.mjs`; `tests/production/csp-media.spec.ts`
+  is the regression test, proving a `blob:` video source survives that CSP in both apps, and
+  `tests/production/hosted-csp.spec.ts` that every page loads with no CSP violation and no
+  `'unsafe-inline'`).
   ESCSUITE-240: `vercel.json` gives the hub's content-hashed `/assets/*` chunks
   `Cache-Control: public, max-age=31536000, immutable` (the server keeps a Cache-Control the
   `headers` block sets instead of forcing `no-store`; the craft/artist single files and the

@@ -46,14 +46,24 @@
  * drift apart — a CSP directive missing from `vercel.json` is missing here
  * too, the way ESCSUITE-121 was.
  *
+ * The Content-Security-Policy itself is not in `vercel.json` (ESCSUITE-543):
+ * the build computes it from the built pages, one policy per scope (the hub,
+ * `/craft/…`, `/artist/…`) whose `script-src` hashes their inline scripts,
+ * and hands it to Vercel in `.vercel/output/config.json`. This server computes
+ * the same policy with the same functions (`scripts/hosted-csp.mjs`) from the
+ * directory it serves, re-reading a page only when it changes on disk, so a
+ * test that rewrites a copy of `dist/` (a second build id, the kill switch)
+ * is served the policy a deploy of those bytes would get.
+ *
  * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>]
  */
 
 import { createServer as createHttpServer } from 'node:http'
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vercelConfig from '../../../vercel.json' with { type: 'json' }
+import { hostedCspPolicies, scopeForPath } from '../../../scripts/hosted-csp.mjs'
 
 const scriptDir = fileURLToPath(new URL('.', import.meta.url))
 
@@ -136,6 +146,31 @@ export function headersFor(requestPath, config = vercelConfig) {
     }
   }
   return result
+}
+
+/** Page text by path, kept while the file's size and mtime are unchanged. */
+const pageCache = new Map()
+
+function readPage(path) {
+  const { size, mtimeMs } = statSync(path)
+  const cached = pageCache.get(path)
+  if (cached && cached.size === size && cached.mtimeMs === mtimeMs) return cached.text
+  const text = readFileSync(path, 'utf8')
+  pageCache.set(path, { size, mtimeMs, text })
+  return text
+}
+
+/**
+ * The Content-Security-Policy a deploy of the build in `base` sends for this
+ * request path (ESCSUITE-543): the policy of the scope that serves it, built
+ * from that scope's pages as they are on disk now (a scope with no page, in a
+ * test fixture, gets the policy with no hashes).
+ */
+export function hostedCspFor(requestPath, base = root) {
+  const scope = scopeForPath(requestPath)
+  if (!scope) return null
+  const policies = hostedCspPolicies(base, { read: readPage, requireEveryScope: false })
+  return policies.find(({ name }) => name === scope.name)?.policy ?? null
 }
 
 /**
@@ -267,6 +302,8 @@ function createRequestHandler(base) {
     for (const { key, value } of headersFor(requestPath)) {
       res.setHeader(key, value)
     }
+    const csp = hostedCspFor(requestPath, base)
+    if (csp) res.setHeader('Content-Security-Policy', csp)
 
     const file = resolveFile(requestPath, base)
     if (!file) {

@@ -310,6 +310,10 @@ function runEntryGuardFrom(dirName) {
   cpSync(join(here, 'build-all.mjs'), join(scripts, 'build-all.mjs'));
   // build-all.mjs imports its offline-support step (ESCSUITE-469).
   cpSync(join(here, 'offline.mjs'), join(scripts, 'offline.mjs'));
+  // ...and its hosted Content-Security-Policy step (ESCSUITE-543), which
+  // hashes with offline-csp.mjs.
+  cpSync(join(here, 'hosted-csp.mjs'), join(scripts, 'hosted-csp.mjs'));
+  cpSync(join(here, 'offline-csp.mjs'), join(scripts, 'offline-csp.mjs'));
   try {
     return execFileSync(process.execPath, [join(scripts, 'build-all.mjs')], {
       encoding: 'utf8',

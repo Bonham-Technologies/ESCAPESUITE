@@ -21,6 +21,24 @@ dist/
 # (offline support, see "Offline after the first visit" below)
 ```
 
+`pnpm build:deploy` then copies `dist/` to `.vercel/output/static/` and writes
+`.vercel/output/config.json` (Vercel's Build Output API), which carries the per-route
+Content-Security-Policy ("Content-Security-Policy per route" below). Vercel deploys that directory
+(`outputDirectory: "dist"` no longer decides what ships) and still applies `vercel.json`'s headers,
+redirects and rewrites to it. Both directories are gitignored. CI deploys with `vercel build` then
+`vercel deploy --prebuilt` (`docs/reference/ci-cd-pipeline.md`): when the build command leaves
+`.vercel/output/config.json`, the CLI's static builder takes that directory as Build Output API v3
+and the CLI merges `vercel.json`'s routes after the build's own `continue` header routes. The build
+replaces only `static/` and `config.json` there, so the `builds.json` the CLI wrote before running
+it survives for `vercel deploy --prebuilt`'s failed-build and target checks. `vercel build` writes
+the merged route list back to `.vercel/output/config.json`, the file `vercel deploy --prebuilt`
+uploads, and CI's deploy job runs `scripts/verify-vercel-output.mjs` on it between the two: it fails
+the deploy unless the three CSP routes are there, `continue`, ahead of the first `handle` entry and
+of every route that ends routing, no other route sets a CSP, no `script-src` allows
+`'unsafe-inline'`, every page's inline scripts are hashed in the policy that serves it, and the CRAFT
+and ARTIST pages are present. The CLI is pinned (`vercel@68.4.0`, the version whose merge this was
+checked against); bump it on purpose and watch that step.
+
 `scripts/build-all.mjs` (`pnpm build:deploy`) refuses to publish: if `turbo build` left any of
 ESCAPEPLAN, ESCAPECRAFT or ESCAPEARTIST with an empty or missing `dist`, it exits non-zero
 naming the app instead of assembling and reporting success on a half-shaped `dist/`.
@@ -66,17 +84,61 @@ disagree, so **add a hub page's rewrite, redirect and head with the page**. `app
 
 ## Security headers
 
-`vercel.json` sends these on every path (`/(.*)`). `scripts/security-headers.test.mjs` pins them,
-and `apps/e2e/scripts/serve-dist.mjs` serves the same block to `pnpm test:e2e:production`.
+`vercel.json` sends these on every path (`/(.*)`), except the Content-Security-Policy, which the
+build writes per route (below). `scripts/security-headers.test.mjs` pins them, and
+`apps/e2e/scripts/serve-dist.mjs` serves the same headers to `pnpm test:e2e:production`.
 
 | Header | Value | Why |
 |--------|-------|-----|
-| `Content-Security-Policy` | see `vercel.json` | Only the suite's own origin may load code, media or workers; `frame-ancestors 'self'` refuses framing by other origins. `base-uri 'self'` and `form-action 'self'` (ESCSUITE-416) stop an injected `<base href>` from re-pointing relative loads and a form from posting off-site; neither falls back to `default-src`, so both are set explicitly. `script-src` keeps `'unsafe-inline'` because the CRAFT and ARTIST deploy builds are single files with their code inlined. No Vercel host is allowed (ESCSUITE-459): `vercel.live` and `api.vercel.com` served only Vercel's preview toolbar, so the toolbar cannot load on preview deployments either (turn it off in the Vercel project settings to avoid CSP errors in the console) (Vercel Analytics is same-origin, `/_vercel/insights/`). `frame-src 'none'`: no page frames anything. |
+| `Content-Security-Policy` | see `scripts/hosted-csp.mjs` | Only the suite's own origin may load code, media or workers; `frame-ancestors 'self'` refuses framing by other origins. `base-uri 'self'` and `form-action 'self'` (ESCSUITE-416) stop an injected `<base href>` from re-pointing relative loads and a form from posting off-site; neither falls back to `default-src`, so both are set explicitly. `script-src` is `'self'`, the SHA-256 hash of each inline script the route's pages run, and `blob:` (CRAFT's AudioWorklet module, ESCSUITE-299); never `'unsafe-inline'` (ESCSUITE-543, below). No Vercel host is allowed (ESCSUITE-459): `vercel.live` and `api.vercel.com` served only Vercel's preview toolbar, so the toolbar cannot load on preview deployments either (turn it off in the Vercel project settings to avoid CSP errors in the console) (Vercel Analytics is same-origin, `/_vercel/insights/`). `frame-src 'none'`: no page frames anything. |
 | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Browsers use HTTPS only, for two years, on the host that serves the site and every name under it (ESCSUITE-459; before it, only Vercel's platform default without `includeSubDomains`). No `preload`: that is hard to undo. Vercel adds no `vercel.json` header to a redirect, so the bare apex domain, which only redirects to `www.`, still sends the platform default; sibling subdomains of the apex are covered only once the apex itself sends `includeSubDomains`, a domain setting outside this file. |
 | `X-Frame-Options` | `SAMEORIGIN` | The same framing rule for browsers that ignore `frame-ancestors`. |
 | `X-Content-Type-Options` | `nosniff` | Browsers use the declared MIME type and never sniff a file into a script or stylesheet. |
 | `Referrer-Policy` | `same-origin` | Requests within the suite keep their full referrer; a request or link to any other origin, such as GitHub, sends none (the in-app outbound links already carry `rel="noreferrer"`). Stricter than the browser default `strict-origin-when-cross-origin`. |
 | `Permissions-Policy` | `camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), browsing-topics=()` | CRAFT's capture devices are allowed for the suite's own origin only, never for a frame from another origin. Features the suite never uses are turned off. |
+
+### Content-Security-Policy per route (ESCSUITE-543)
+
+Every hosted page runs inline scripts: CRAFT and ARTIST are single files with their whole bundle
+inlined, and every page carries the offline registration script, whose text includes the build id.
+Until ESCSUITE-543 the policy therefore allowed `script-src 'unsafe-inline'`, so any script injected
+into a page would have run. Now `script-src` lists the SHA-256 hash of each executable inline script
+instead (a JSON-LD `<script type="application/ld+json">` never runs and needs none; a `<script src>`
+is covered by `'self'`).
+
+Those scripts change with every build, so the hashes cannot live in a committed `vercel.json`
+(every app change and dependency bump would need a re-stamp), and Vercel reads `vercel.json` before
+the build command runs, so the build cannot rewrite it either. Instead `scripts/build-all.mjs`, as
+its last step, calls `writeBuildOutput` in `scripts/hosted-csp.mjs`:
+
+- It hashes the built pages with `scripts/offline-csp.mjs`'s functions (the offline single-file
+  builds' policy, ESCSUITE-467), including its check that each `<script>` ends where the browser's
+  parser will end it; a page that fails it stops the build.
+- It writes one policy per scope to `.vercel/output/config.json` as a header route with
+  `continue: true`: `^/craft/.*$` (CRAFT's page), `^/artist/.*$` (ARTIST's page) and
+  `^/(?!craft/|artist/).*$` (the hub: its pages, `404.html` and assets). Every path is in exactly one
+  scope (Vercel matches routes case-insensitively, so `scopeForPath` does too), and `vercel.json`
+  sets no CSP of its own, so every response gets exactly one policy. Every directive but the hashes
+  is the one `vercel.json` sent before.
+- It reads the output back (`buildOutputProblems`): every executable inline script of every page in
+  `.vercel/output/static/` must have its hash in the policy of the route that serves it, and no route
+  may allow `'unsafe-inline'`. Otherwise the build fails and nothing is published, so a page whose
+  inline code changes (a hashed asset name, a new build id) can never ship under a policy that
+  blocks it.
+
+`apps/e2e/scripts/serve-dist.mjs` computes the same policy with the same functions from the
+directory it serves, re-reading a page when it changes on disk, so the offline suite's second-build
+and kill-switch copies get the policy a deploy of those bytes would. Tests:
+`scripts/security-headers.test.mjs` (the directives, the scopes, a fixture build and, after
+`pnpm build:deploy`, the real `.vercel/output`), `apps/e2e/scripts/serve-dist.test.mjs` (the policy
+the server sends) and `apps/e2e/tests/production/hosted-csp.spec.ts` (each of `/`, `/privacy`,
+`/craft/` and `/artist/` loads with zero CSP violations, its registration script runs, its header
+lists every inline script's hash with no `'unsafe-inline'`, and an injected inline script is
+refused).
+
+To check a deployment by hand: `curl -sI https://www.escapesuite.tech/craft/ | grep -i content-security`
+(the bare apex only redirects to `www.`, so query the `www.` host or add `-L`)
+shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
 
 **Embedding.** The integration API's hosts frame CRAFT and ARTIST from the same origin (cross-origin
 framing of the hosted site is already refused by `frame-ancestors 'self'`). A same-origin iframe
@@ -128,7 +190,8 @@ block left out (the block carries the id) and with `offline.mjs`'s own worker an
 source in, so a change to either still makes a new cache. A tab left open from before a deploy loses its
 old lazily loaded files exactly as it did without a worker.
 
-**CSP.** `worker-src 'self' blob:` already allowed the workers; `manifest-src 'self'` is now
+**CSP.** The registration script is inline, so its hash is in each route's `script-src`
+(ESCSUITE-543). `worker-src 'self' blob:` already allowed the workers; `manifest-src 'self'` is now
 explicit. `scripts/security-headers.test.mjs` pins both and the `no-cache` entries.
 
 **Kill switch.** If a worker misbehaves, deploy with the environment variable

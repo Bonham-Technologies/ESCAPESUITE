@@ -911,7 +911,8 @@ jobs:
 
       - name: Install Vercel CLI
         if: steps.stale.outputs.skip != 'true'
-        run: npm install -g vercel@latest
+        # Pinned: the hosted CSP depends on how this CLI merges the build's config.json routes (ESCSUITE-543).
+        run: npm install -g vercel@68.4.0
 
       - name: Pull Vercel Environment
         if: steps.stale.outputs.skip != 'true'
@@ -922,6 +923,12 @@ jobs:
         run: vercel build ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '--prod' || '' }} --token=${{ secrets.VERCEL_TOKEN }}
         env:
           VITE_BUILD_MODE: saas
+
+      - name: Verify the hosted CSP in the Vercel output
+        if: steps.stale.outputs.skip != 'true'
+        # Fails closed: no deploy unless the merged .vercel/output/config.json still sends
+        # each page its hashed Content-Security-Policy (ESCSUITE-543).
+        run: node scripts/verify-vercel-output.mjs
 
       - name: Deploy to Vercel
         id: deploy

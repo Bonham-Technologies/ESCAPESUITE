@@ -4,6 +4,8 @@ node_modules/
 
 # Build outputs
 dist/
+# Vercel Build Output API directory written by pnpm build:deploy (ESCSUITE-543)
+.vercel/
 *.local
 
 # Turbo
