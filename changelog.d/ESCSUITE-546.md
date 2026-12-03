@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST, removing a file's last clip from the timeline or leaving the editor now stops the preview's player before the file is let go, so it can no longer make a failed `blob:` request in the browser's developer tools (ESCSUITE-546).

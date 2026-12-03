@@ -1,1 +1,0 @@
-- Security: the hosted site's Content-Security-Policy no longer lets any inline script run; each page lists the fingerprints of its own scripts, so a script injected into a page is refused (ESCSUITE-543).

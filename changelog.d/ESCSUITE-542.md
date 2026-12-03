@@ -1,1 +1,0 @@
-- Repository: the release pull request now moves pending root changelog entries, and the `changelog.d/` files each change adds, under the new version's heading in `CHANGELOG.md`, and the entries already released are filed under 2.19.0, 2.20.0, 2.21.0 and 2.21.1 (ESCSUITE-542).
