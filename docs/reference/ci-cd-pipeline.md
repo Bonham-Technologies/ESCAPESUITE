@@ -191,8 +191,19 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   branches can restore it. `services/headless-artist` pins the same Playwright
   version (1.65.1) as `apps/e2e`, so its Chromium tests share that cache
 - Playwright browser download and apt system-deps are separate steps, each with
-  `timeout-minutes: 8` and a plain-bash retry, so an apt stall fails fast
-  instead of hanging the job
+  a plain-bash retry, so an apt stall fails fast instead of hanging the job.
+  The browser download step has `timeout-minutes: 8`. The system-deps step
+  (`playwright install-deps`, in `ci.yml`, `nightly.yml` and `perf.yml`) bounds
+  each of its 3 attempts on its own with `timeout -k 30s 4m`, then kills what
+  is left of a failed attempt's process group (`timeout` returns as soon as
+  pnpm dies, so an `apt-get` or `dpkg` under `sudo` that outlived its SIGTERM
+  would otherwise keep apt's lock into the retry), runs
+  `dpkg --configure -a` before a retry, and has `timeout-minutes: 15`, room for
+  all 3 attempts and the 20 s sleeps between them (ESCSUITE-552). Before, one
+  attempt that hung on a slow mirror used up the whole 8-minute step and the
+  retry never ran (two red `main` runs on 2026-12-03).
+  `scripts/playwright-install-deps-retry.test.mjs` fails if a step loses its
+  per-attempt bound or its cleanup, or its attempts no longer fit in its timeout
 
 **E2E retries and flaky tests** (ESCSUITE-352):
 - In CI, `apps/e2e/playwright.config.ts` retries a failing test twice. A test that fails and then
