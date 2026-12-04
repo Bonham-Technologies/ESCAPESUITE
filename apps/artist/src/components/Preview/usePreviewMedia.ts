@@ -142,6 +142,18 @@ export function usePreviewMedia(): PreviewMedia {
   const [audioUrls, setAudioUrls] = useState<Map<string, string>>(new Map());
   const [isLoading, setIsLoading] = useState(false);
 
+  // The URL maps the last load to finish published, set as it publishes them.
+  //
+  // A load reads these, not the state above: its closure's state is the maps
+  // as they were when it started, and the run before it may have published
+  // since. The unmount cleanup reads them too, once, so it needs a live view
+  // that does not make it re-register each time they change.
+  const committedUrlsRef = useRef({
+    video: new Map<string, string>(),
+    image: new Map<string, string>(),
+    audio: new Map<string, string>(),
+  });
+
   const clips = useEditorStore((state) => state.project.timeline.clips);
   const tracks = useEditorStore((state) => state.project.timeline.tracks);
   const sourceVideos = useEditorStore((state) => state.sourceVideos);
@@ -158,7 +170,19 @@ export function usePreviewMedia(): PreviewMedia {
   );
 
   useEffect(() => {
+    // Set when a newer run starts or the hook unmounts (ESCSUITE-549). A run
+    // waits on IndexedDB once per new source, and a run something newer has
+    // superseded must not act on what it found: the newer run already decided
+    // which URLs to keep, from the same maps. It revokes the URLs it made
+    // itself and publishes nothing.
+    let superseded = false;
     const loadAllMedia = async () => {
+      const {
+        video: videoUrls,
+        image: imageUrls,
+        audio: audioUrls,
+      } = committedUrlsRef.current;
+      const created: string[] = [];
       const sourceIds = [...new Set(clips.map(c => c.sourceVideoId).filter(id => id))];
       const newVideoUrls = new Map<string, string>();
       const newImageUrls = new Map<string, string>();
@@ -207,8 +231,10 @@ export function usePreviewMedia(): PreviewMedia {
         try {
           // Repairs and rewrites a row re-indexed with cues on delta frames (ESCSUITE-359).
           const blob = await getVideoBlob(sourceId, { persistRepair: true });
+          if (superseded) break;
           if (blob) {
             const url = URL.createObjectURL(blob);
+            created.push(url);
             if (isImage) {
               newImageUrls.set(sourceId, url);
             } else if (isAudio) {
@@ -220,6 +246,11 @@ export function usePreviewMedia(): PreviewMedia {
         } catch (error) {
           console.error('Failed to load media:', error);
         }
+      }
+
+      if (superseded) {
+        created.forEach(url => URL.revokeObjectURL(url));
+        return;
       }
 
       // Cleanup old video URLs that are no longer needed. Each element over a
@@ -256,6 +287,7 @@ export function usePreviewMedia(): PreviewMedia {
         }
       });
 
+      committedUrlsRef.current = { video: newVideoUrls, image: newImageUrls, audio: newAudioUrls };
       setVideoUrls(newVideoUrls);
       setImageUrls(newImageUrls);
       setAudioUrls(newAudioUrls);
@@ -263,6 +295,9 @@ export function usePreviewMedia(): PreviewMedia {
     };
 
     loadAllMedia();
+    return () => {
+      superseded = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the id strings above on purpose: `clips` and `sourceVideos` change identity on every edit, and the URL maps are this effect's own output, so listing them would reload media on each edit and loop on its own writes
   }, [clipSourceIds, sourceVideoIds]);
 
@@ -335,16 +370,10 @@ export function usePreviewMedia(): PreviewMedia {
     audioElementsRef.current = newAudios;
   }, [audioUrls]);
 
-  // The URLs as they stand right now, for the unmount cleanup below to read.
-  //
-  // That cleanup must run once, on unmount only — the reconcile effect hands
+  // Cleanup. It must run once, on unmount only — the reconcile effect hands
   // URLs from the old map to the new one, so a cleanup keyed on the maps would
-  // revoke URLs that are still in use. A ref gives the one-shot closure a live
-  // view of the maps without making it re-register when they change.
-  const urlsRef = useRef<Map<string, string>[]>([]);
-  urlsRef.current = [videoUrls, imageUrls, audioUrls];
-
-  // Cleanup
+  // revoke URLs that are still in use — and so reads the published URLs from
+  // `committedUrlsRef`. A load still in flight revokes its own (ESCSUITE-549).
   useEffect(() => {
     // One map for the hook's life — further elements are added to it, never a
     // new one put in its place — so the cleanup can hold it from here.
@@ -356,7 +385,7 @@ export function usePreviewMedia(): PreviewMedia {
         releaseExtraVideos(extraVideos, id);
       });
       audioElementsRef.current.forEach(releasePreviewAudio);
-      for (const urls of urlsRef.current) {
+      for (const urls of Object.values(committedUrlsRef.current)) {
         urls.forEach(url => URL.revokeObjectURL(url));
       }
     };
