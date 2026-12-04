@@ -1,0 +1,1 @@
+- Fixed: the footer's "Support & sponsorship" link now opens GitHub Sponsors instead of the top of bonham.tech's home page, and the README no longer points to the removed sponsors list there (ESCSUITE-551).
