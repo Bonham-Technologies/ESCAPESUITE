@@ -164,7 +164,7 @@ describe('Layout', () => {
 
   // ESCSUITE-460, ESCSUITE-551: the footer points teams to GitHub Sponsors, and links Bonham Technologies at
   // https://bonham.tech/ directly rather than through the www redirect.
-  it('links to paid support and to Bonham Technologies without the www redirect', () => {
+  it('links to GitHub Sponsors and to Bonham Technologies without the www redirect', () => {
     const { container } = renderLayout()
     const inFooter = within(container.querySelector('footer') as HTMLElement)
 
