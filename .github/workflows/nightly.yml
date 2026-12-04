@@ -119,9 +119,15 @@ jobs:
         timeout-minutes: 15
         run: |
           for attempt in 1 2 3; do
-            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium firefox webkit; then
+            # `timeout` returns as soon as pnpm dies, so a process under sudo that
+            # outlives its SIGTERM (apt-get, dpkg) would keep holding apt's lock:
+            # kill whatever is left of the attempt's process group before retrying.
+            timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium firefox webkit &
+            pid=$!
+            if wait "$pid"; then
               exit 0
             fi
+            sudo kill -KILL -- "-$pid" 2>/dev/null || true
             echo "::warning::playwright install-deps failed (attempt ${attempt}/3)"
             [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
           done

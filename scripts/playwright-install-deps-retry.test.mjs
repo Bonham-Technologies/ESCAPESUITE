@@ -36,14 +36,14 @@ export function durationSeconds(text) {
 
 /**
  * The steps of a workflow's text whose script runs `playwright install-deps`:
- * each as `{ name, text }`, where `text` runs from its `- name:` line to the
- * next step or job.
+ * each as `{ name, text }`, where `text` runs from the step's `- <key>:` line
+ * (whichever key comes first, `name:` or not) to the next step or job.
  */
 export function installDepsSteps(yml) {
   const lines = yml.split('\n');
   const steps = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const head = /^(\s*)- name: (.*)$/.exec(lines[i]);
+    const head = /^(\s*)- [\w-]+:/.exec(lines[i]);
     if (!head) continue;
     const indent = head[1].length;
     let end = i + 1;
@@ -54,7 +54,9 @@ export function installDepsSteps(yml) {
       end += 1;
     }
     const text = lines.slice(i, end).join('\n');
-    if (/playwright install-deps/.test(text)) steps.push({ name: head[2].trim(), text });
+    if (!/playwright install-deps/.test(text)) continue;
+    const name = /^\s*-?\s*name:\s*(.*)$/m.exec(text);
+    steps.push({ name: name ? name[1].trim() : `(unnamed step, line ${i + 1})`, text });
   }
   return steps;
 }
@@ -77,6 +79,12 @@ export function retryBudgetProblems(stepText) {
     stepText,
   );
   if (!bound) problems.push('the install-deps attempt has no per-attempt `timeout <duration>`');
+
+  // `timeout` returns as soon as pnpm dies; anything under sudo that outlived
+  // its SIGTERM would keep apt's lock into the next attempt.
+  if (bound && !/\bkill\s+-KILL\s+--\s+"-\$pid"/.test(stepText)) {
+    problems.push("a failed attempt doesn't kill what is left of its process group");
+  }
 
   const sleeps = [...stepText.matchAll(/\bsleep\s+(\d+)/g)].map((m) => Number(m[1]));
   const sleep = sleeps.length ? Math.max(...sleeps) : 0;
@@ -136,13 +144,48 @@ test('the checker flags attempts that cannot all fit in the step timeout', () =>
     '        timeout-minutes: 8',
     '        run: |',
     '          for attempt in 1 2 3; do',
-    '            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then',
+    '            timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium &',
+    '            pid=$!',
+    '            if wait "$pid"; then',
     '              exit 0',
     '            fi',
+    '            sudo kill -KILL -- "-$pid" 2>/dev/null || true',
     '            [ "$attempt" = "3" ] || sleep 20',
     '          done',
   ].join('\n');
   const problems = retryBudgetProblems(tight);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /850s exceeds timeout-minutes \(480s\)/);
+});
+
+test('the checker flags a bounded attempt that leaves its process group behind', () => {
+  const leaky = [
+    '      - name: Install Playwright system dependencies',
+    '        timeout-minutes: 15',
+    '        run: |',
+    '          for attempt in 1 2 3; do',
+    '            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then',
+    '              exit 0',
+    '            fi',
+    '            [ "$attempt" = "3" ] || sleep 20',
+    '          done',
+  ].join('\n');
+  assert.deepEqual(retryBudgetProblems(leaky), [
+    "a failed attempt doesn't kill what is left of its process group",
+  ]);
+});
+
+test('a step whose first key is not `name:` is still found', () => {
+  const yml = [
+    '    steps:',
+    '      - id: deps',
+    '        name: Install Playwright system dependencies',
+    '        run: pnpm exec playwright install-deps chromium',
+    '      - name: Next',
+    '        run: echo next',
+  ].join('\n');
+  const steps = installDepsSteps(yml);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].name, 'Install Playwright system dependencies');
+  assert.ok(retryBudgetProblems(steps[0].text).length > 0);
 });
