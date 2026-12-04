@@ -15,7 +15,8 @@ const PLAN_URL = 'http://localhost:5173'
 test('the footer\'s "Support & sponsorship" link opens GitHub Sponsors', async ({ page }) => {
   const external: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('github.com')) external.push(request.url())
+    const host = new URL(request.url()).hostname
+    if (host === 'github.com' || host.endsWith('.github.com')) external.push(request.url())
   })
 
   await page.goto(PLAN_URL)
