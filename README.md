@@ -133,7 +133,7 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and 
 
 ESCAPE Suite is free and will stay free. If it's doing real work for you or your team,
 [sponsoring Bonham Technologies](https://github.com/sponsors/Bonham-Technologies) keeps it
-maintained. Sponsors are listed at [bonham.tech](https://bonham.tech/#sponsors); Maintainer tier
+maintained. Maintainer tier
 and up get a logo here and on [escapesuite.tech](https://escapesuite.tech), and the upper tiers include
 hours with the maintainer each month.
 
