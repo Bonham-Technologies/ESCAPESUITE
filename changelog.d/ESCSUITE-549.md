@@ -1,0 +1,1 @@
+- Fixed: in ESCAPEARTIST, deleting a clip and undoing it while the preview was still loading another file could leave that clip blank in the preview, and leaving the editor mid-load could keep the file held in memory; a load that something newer replaced now lets go only of what it loaded itself (ESCSUITE-549).

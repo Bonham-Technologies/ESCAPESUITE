@@ -6,7 +6,7 @@
 // right element type per media type, and the release of both when a clip
 // stops needing them or the editor goes away.
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { previewVideoForSlot, usePreviewMedia } from './usePreviewMedia'
 import { addClip, resetStoreForTest, store, video } from '../../test/fixtures/projectStore'
 import {
@@ -16,7 +16,9 @@ import {
   settle,
   type PreviewDoubles,
 } from '../../test/renderPreview'
-import { lastObjectUrl } from '../../test/objectUrls'
+import { lastObjectUrl, OBJECT_URL_PATTERN } from '../../test/objectUrls'
+import { getVideoBlob } from '../../core/storage'
+import { useEditorStore } from '../../store/projectStore'
 
 vi.mock('../../core/storage', async () => (await import('../../test/appDoubles')).storageDouble())
 
@@ -369,5 +371,94 @@ describe('usePreviewMedia empties elements before revoking their URL', () => {
     } finally {
       removeAttribute.mockRestore()
     }
+  })
+})
+
+// ESCSUITE-549: the load is async — it waits on IndexedDB once per new source —
+// so a run can still be waiting when the timeline changes again, or when the
+// editor goes away. A run something newer has superseded, or that finishes
+// after unmount, must neither revoke a URL the newer state still uses nor
+// publish its maps, and must revoke the URLs it made itself.
+describe('usePreviewMedia drops a load that something newer superseded', () => {
+  let releaseHeld: () => void = () => {}
+
+  /** Make every `getVideoBlob(sourceId)` wait until `releaseBlobs()` is called. */
+  function holdBlobsOf(sourceId: string): void {
+    const fallback = vi.mocked(getVideoBlob).getMockImplementation()!
+    const waiting: Array<() => void> = []
+    vi.mocked(getVideoBlob).mockImplementation((id, options) =>
+      id === sourceId
+        ? new Promise((resolve) => waiting.push(() => resolve(new Blob(['held']))))
+        : fallback(id, options)
+    )
+    releaseHeld = () => {
+      vi.mocked(getVideoBlob).mockImplementation(fallback)
+      for (const resolve of waiting.splice(0)) resolve()
+    }
+  }
+
+  async function releaseBlobs(): Promise<void> {
+    releaseHeld()
+    await settle()
+  }
+
+  afterEach(() => {
+    releaseHeld()
+    releaseHeld = () => {}
+  })
+
+  /** Every handle minted so far that no live element reads has been revoked. */
+  function expectNoLeakedUrls(held: readonly HTMLMediaElement[]): void {
+    const inUse = new Set(held.map((element) => element.src))
+    const minted = vi.mocked(URL.createObjectURL).mock.results.map((r) => r.value as string)
+    for (const url of minted) {
+      if (!inUse.has(url)) expect(URL.revokeObjectURL).toHaveBeenCalledWith(url)
+    }
+  }
+
+  it('keeps a source removed and re-added while an earlier load waits on IndexedDB', async () => {
+    store().addSourceVideo(audioSource)
+    const clip = addClip('clip1', 0, 2)
+    const { result } = await mountMedia()
+    const loadedUrl = result.current.videoElementsRef.current.get(video.id)!.src
+    holdBlobsOf(audioSource.id)
+
+    // Delete the clip and, in the same edit, bring in a source that has to be
+    // fetched: this run waits on IndexedDB holding the maps as they were.
+    act(() => {
+      useEditorStore.getState().removeClipFromTimeline(clip.id)
+      useEditorStore.getState().addClipToTimeline(
+        { id: 'song', sourceVideoId: audioSource.id, name: 'song', startTime: 0, endTime: 4, duration: 4 },
+        useEditorStore.getState().project.timeline.tracks[0].id,
+        4
+      )
+    })
+    // Put it back (an undo, say) before that fetch returns.
+    addClip('clip1', 0, 2)
+    await releaseBlobs()
+
+    const element = result.current.videoElementsRef.current.get(video.id)!
+    expect(element.src).toBe(loadedUrl)
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(loadedUrl)
+    const audio = result.current.audioElementsRef.current.get(audioSource.id)!
+    expect(audio.src).toMatch(OBJECT_URL_PATTERN)
+    expectNoLeakedUrls([element, audio])
+  })
+
+  it('revokes what a load made when the editor unmounts while it waits', async () => {
+    store().addSourceVideo(audioSource)
+    addClip('clip1', 0, 2)
+    addMediaClip('song', audioSource.id)
+    holdBlobsOf(audioSource.id)
+
+    // The video's blob resolves and gets a URL; the audio's is still pending.
+    const { result, unmount } = await mountMedia()
+    expect(result.current.isLoading).toBe(true)
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+
+    unmount()
+    await releaseBlobs()
+
+    expectNoLeakedUrls([])
   })
 })
