@@ -987,7 +987,10 @@ jobs:
         # behind Deployment Protection: they are checked with the optional
         # VERCEL_AUTOMATION_BYPASS_SECRET, else skipped with a notice.
         # Runs after the PR comment, so a failure here still leaves the preview URL posted.
+        # Normal failures end in about 2 minutes (6 tries); the cap stops a trickling
+        # response from holding the serial production deploy group.
         if: ${{ !cancelled() && steps.stale.outputs.skip != 'true' && steps.deploy.outcome == 'success' }}
+        timeout-minutes: 5
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
