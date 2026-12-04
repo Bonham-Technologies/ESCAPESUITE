@@ -39,6 +39,21 @@ of every route that ends routing, no other route sets a CSP, no `script-src` all
 and ARTIST pages are present. The CLI is pinned (`vercel@68.4.0`, the version whose merge this was
 checked against); bump it on purpose and watch that step.
 
+That gate proves what is uploaded, not what Vercel serves. After the deploy (and the preview-URL
+comment), the job's "Verify the live CSP on the deployment" step runs
+`scripts/verify-live-csp.mjs` (ESCSUITE-550): it requests `/`, `/craft/` and `/artist/` and fails the
+job unless each answers 200 with exactly one `Content-Security-Policy` (header lines are counted from
+the raw response, and a comma-joined policy list counts as several) whose `script-src` lists
+`'sha256-…'` hashes and no `'unsafe-inline'`. A fresh deployment gets a few retries (6 tries, 5 s
+apart). Redirects are not followed, so production is checked on its canonical host,
+`https://escapesuite.tech` (`www.escapesuite.tech` answers 308 to the apex). A preview is checked on its deployment URL, which sits behind Vercel
+Deployment Protection: with the optional `VERCEL_AUTOMATION_BYPASS_SECRET` secret (the project's
+"Protection Bypass for Automation" value, in the `preview` Environment's secrets) the script sends it
+as `x-vercel-protection-bypass`; without it the preview check is skipped with a `::notice::` line and
+the job stays green. No new secret is required. `ci-status` only warns on a failed `deploy`, so a
+failure here marks the deploy job red without blocking the merge. Tests:
+`scripts/verify-live-csp.test.mjs`.
+
 `scripts/build-all.mjs` (`pnpm build:deploy`) refuses to publish: if `turbo build` left any of
 ESCAPEPLAN, ESCAPECRAFT or ESCAPEARTIST with an empty or missing `dist`, it exits non-zero
 naming the app instead of assembling and reporting success on a half-shaped `dist/`.
@@ -136,8 +151,8 @@ the server sends) and `apps/e2e/tests/production/hosted-csp.spec.ts` (each of `/
 lists every inline script's hash with no `'unsafe-inline'`, and an injected inline script is
 refused).
 
-To check a deployment by hand: `curl -sI https://www.escapesuite.tech/craft/ | grep -i content-security`
-(the bare apex only redirects to `www.`, so query the `www.` host or add `-L`)
+To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
+(`www.` only redirects to the apex, so query the apex or add `-L`)
 shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
 
 **Embedding.** The integration API's hosts frame CRAFT and ARTIST from the same origin (cross-origin

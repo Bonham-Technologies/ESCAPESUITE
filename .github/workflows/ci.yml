@@ -979,6 +979,25 @@ jobs:
               });
             }
 
+      - name: Verify the live CSP on the deployment
+        # The gate before "Deploy to Vercel" proves the uploaded config; this proves what
+        # Vercel serves: /, /craft/ and /artist/ must each answer with exactly one hashed
+        # Content-Security-Policy and no 'unsafe-inline' (ESCSUITE-550). Production is
+        # checked on its canonical host, the apex (www. only redirects to it). Previews sit
+        # behind Deployment Protection: they are checked with the optional
+        # VERCEL_AUTOMATION_BYPASS_SECRET, else skipped with a notice.
+        # Runs after the PR comment, so a failure here still leaves the preview URL posted.
+        if: ${{ !cancelled() && steps.stale.outputs.skip != 'true' && steps.deploy.outcome == 'success' }}
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" == "push" ] && [ "$GITHUB_REF" == "refs/heads/main" ]; then
+            node scripts/verify-live-csp.mjs https://escapesuite.tech
+          else
+            node scripts/verify-live-csp.mjs "$DEPLOY_URL" --preview
+          fi
+
   # Summary job that reports overall status — the single required check.
   ci-status:
     # `main`'s ruleset requires this check run by name, and GitHub counts a skipped check

@@ -15,7 +15,7 @@ Ten jobs (`e2e` a matrix of four shards), with `ci-status` as the single require
 | `e2e` | Full Playwright suite (journey included), split over four `--shard` jobs `e2e (1/4)` … `e2e (4/4)`, + headless-artist Chromium tests (shard 1); each lists its pass-on-retry tests (see below, ESCSUITE-541) | PRs and pushes |
 | `e2e-report` | Merges the e2e shards' flaky lists into the `e2e-flaky` artifact; a report, not a `ci-status` need | Whenever `e2e` ran |
 | `e2e-cross-browser` | The e2e specs a PR adds or changes, in Firefox and WebKit (plus the accessibility suite on a Playwright bump); a no-op success when there are none (see below, ESCSUITE-478) | PRs (no-op on pushes) |
-| `deploy` | Vercel deployment (`vercel build`, then `scripts/verify-vercel-output.mjs` refuses an output without the hashed CSP, then `vercel deploy --prebuilt`; CLI pinned, ESCSUITE-543) | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
+| `deploy` | Vercel deployment (`vercel build`, then `scripts/verify-vercel-output.mjs` refuses an output without the hashed CSP, then `vercel deploy --prebuilt`; CLI pinned, ESCSUITE-543; then `scripts/verify-live-csp.mjs` checks the header the deployment actually serves, ESCSUITE-550) | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
 | `ci-status` | Summary/gate job; `if: always()`, so it is never skipped | PRs and pushes |
 
 **The release PR runs on `pull_request`** (ESCSUITE-547). `ci.yml` triggers on `push` and
@@ -414,7 +414,8 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   `pull-requests: write` for the changesets step.
 - **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
   `# vX.Y.Z` comment, and an action has the same pin in every workflow.
-- **Secrets on pull requests.** In `ci.yml` only `deploy` reads a secret (`VERCEL_TOKEN`). It runs
+- **Secrets on pull requests.** In `ci.yml` only `deploy` reads secrets (`VERCEL_TOKEN`, and the
+  optional `VERCEL_AUTOMATION_BYPASS_SECRET` for the live CSP check, ESCSUITE-550). It runs
   behind the `production` (push to `main`) or `preview` Environment, and only for a push or
   for a PR whose head branch is in this repository; a fork's PR skips it (it used to run
   and fail on an empty token).
