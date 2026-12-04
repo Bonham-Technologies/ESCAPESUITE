@@ -158,6 +158,29 @@ test('the CLI skips a preview with a notice when there is no bypass secret, and 
   }
 })
 
+test('the CLI never prints the bypass secret, even when the check fails', async () => {
+  const secret = 'fixture-bypass-must-not-print'
+  const refused = await serve(Object.fromEntries(LIVE_CSP_PATHS.map((path) => [path, { status: 401, headers: [] }])))
+  // A port nothing listens on: the request itself fails.
+  const unreachable = await serve({})
+  const unreachableBase = unreachable.base
+  await unreachable.close()
+  try {
+    const env = { ...process.env, LIVE_CSP_ATTEMPTS: '1', VERCEL_AUTOMATION_BYPASS_SECRET: secret }
+    for (const base of [refused.base, unreachableBase]) {
+      await assert.rejects(run(process.execPath, [cli, base, '--preview'], { env }), (error) => {
+        assert.equal(error.code, 1)
+        assert.match(error.stderr, /\/craft\//)
+        assert.doesNotMatch(`${error.stdout}${error.stderr}`, new RegExp(secret))
+        return true
+      })
+    }
+    assert.ok(refused.seen.every((s) => s.bypass === secret))
+  } finally {
+    await refused.close()
+  }
+})
+
 test('the CLI refuses a missing or non-http base URL', async () => {
   const env = { ...process.env, LIVE_CSP_ATTEMPTS: '1' }
   for (const args of [[], ['not a url'], ['ftp://example.test']]) {
