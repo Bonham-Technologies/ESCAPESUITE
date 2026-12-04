@@ -433,16 +433,20 @@ jobs:
           exit 1
 
       - name: Install Playwright system dependencies
-        timeout-minutes: 8
+        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
+        # that attempt instead of the whole step, apt keeps the packages it already
+        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
+        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
+        timeout-minutes: 15
         run: |
-          for attempt in 1 2; do
-            if pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then
+          for attempt in 1 2 3; do
+            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then
               exit 0
             fi
-            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/2)"
-            [ "$attempt" = "2" ] || sleep 20
+            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/3)"
+            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
           done
-          echo "::error::playwright install-deps chromium failed after 2 attempts"
+          echo "::error::playwright install-deps chromium failed after 3 attempts"
           exit 1
 
       - name: Run standalone E2E tests
@@ -562,16 +566,20 @@ jobs:
           exit 1
 
       - name: Install Playwright system dependencies
-        timeout-minutes: 8
+        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
+        # that attempt instead of the whole step, apt keeps the packages it already
+        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
+        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
+        timeout-minutes: 15
         run: |
-          for attempt in 1 2; do
-            if pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then
+          for attempt in 1 2 3; do
+            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium; then
               exit 0
             fi
-            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/2)"
-            [ "$attempt" = "2" ] || sleep 20
+            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/3)"
+            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
           done
-          echo "::error::playwright install-deps chromium failed after 2 attempts"
+          echo "::error::playwright install-deps chromium failed after 3 attempts"
           exit 1
 
       # services/headless-artist pins the same @playwright/test range as apps/e2e —
@@ -757,16 +765,20 @@ jobs:
 
       - name: Install Playwright system dependencies
         if: steps.specs.outputs.count != '0'
-        timeout-minutes: 8
+        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
+        # that attempt instead of the whole step, apt keeps the packages it already
+        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
+        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
+        timeout-minutes: 15
         run: |
-          for attempt in 1 2; do
-            if pnpm --filter=@escapesuite/e2e exec playwright install-deps firefox webkit; then
+          for attempt in 1 2 3; do
+            if timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps firefox webkit; then
               exit 0
             fi
-            echo "::warning::playwright install-deps failed (attempt ${attempt}/2)"
-            [ "$attempt" = "2" ] || sleep 20
+            echo "::warning::playwright install-deps failed (attempt ${attempt}/3)"
+            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
           done
-          echo "::error::playwright install-deps failed after 2 attempts"
+          echo "::error::playwright install-deps failed after 3 attempts"
           exit 1
 
       # As in nightly.yml (ESCSUITE-389, ESCSUITE-396): without a sound device Firefox's
