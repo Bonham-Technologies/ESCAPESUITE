@@ -1,0 +1,1 @@
+- CI: after each deploy, CI now requests the hub, ESCAPECRAFT and ESCAPEARTIST pages on the live deployment and fails the deploy job unless each is served exactly one Content-Security-Policy that runs its scripts by fingerprint, never `'unsafe-inline'`; previews behind Vercel's login are checked when a bypass secret is set and skipped with a notice otherwise (ESCSUITE-550).

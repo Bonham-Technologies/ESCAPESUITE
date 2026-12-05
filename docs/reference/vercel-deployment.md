@@ -39,6 +39,23 @@ of every route that ends routing, no other route sets a CSP, no `script-src` all
 and ARTIST pages are present. The CLI is pinned (`vercel@68.4.0`, the version whose merge this was
 checked against); bump it on purpose and watch that step.
 
+That gate proves what is uploaded, not what Vercel serves. After the deploy (and the preview-URL
+comment), the job's "Verify the live CSP on the deployment" step runs
+`scripts/verify-live-csp.mjs` (ESCSUITE-550): it requests `/`, `/craft/` and `/artist/` and fails the
+job unless each answers 200 with exactly one `Content-Security-Policy` (header lines are counted from
+the raw response, and a comma-joined policy list counts as several) whose `script-src` lists
+`'sha256-…'` hashes and no `'unsafe-inline'`. A fresh deployment gets a few retries (6 tries, 5 s
+apart). Redirects are not followed, so production is checked on its canonical host,
+`https://escapesuite.tech` (`www.escapesuite.tech` answers 308 to the apex). A preview is checked on its deployment URL, which sits behind Vercel
+Deployment Protection: with the optional `VERCEL_AUTOMATION_BYPASS_SECRET` secret (the project's
+"Protection Bypass for Automation" value, in the `preview` Environment's secrets) the script sends it
+as `x-vercel-protection-bypass`; without it the preview check is skipped with a `::notice::` line and
+the job stays green. No new secret is required. `ci-status` only warns on a failed `deploy`, so a
+failure here marks the deploy job red without blocking the merge. It does fail the CI run, though,
+and Standalone Release runs only after a successful CI run, so on `main` that commit gets
+no standalone release until the failed job is re-run and passes. Tests:
+`scripts/verify-live-csp.test.mjs`.
+
 `scripts/build-all.mjs` (`pnpm build:deploy`) refuses to publish: if `turbo build` left any of
 ESCAPEPLAN, ESCAPECRAFT or ESCAPEARTIST with an empty or missing `dist`, it exits non-zero
 naming the app instead of assembling and reporting success on a half-shaped `dist/`.
@@ -91,7 +108,7 @@ build writes per route (below). `scripts/security-headers.test.mjs` pins them, a
 | Header | Value | Why |
 |--------|-------|-----|
 | `Content-Security-Policy` | see `scripts/hosted-csp.mjs` | Only the suite's own origin may load code, media or workers; `frame-ancestors 'self'` refuses framing by other origins. `base-uri 'self'` and `form-action 'self'` (ESCSUITE-416) stop an injected `<base href>` from re-pointing relative loads and a form from posting off-site; neither falls back to `default-src`, so both are set explicitly. `script-src` is `'self'`, the SHA-256 hash of each inline script the route's pages run, and `blob:` (CRAFT's AudioWorklet module, ESCSUITE-299); never `'unsafe-inline'` (ESCSUITE-543, below). No Vercel host is allowed (ESCSUITE-459): `vercel.live` and `api.vercel.com` served only Vercel's preview toolbar, so the toolbar cannot load on preview deployments either (turn it off in the Vercel project settings to avoid CSP errors in the console) (Vercel Analytics is same-origin, `/_vercel/insights/`). `frame-src 'none'`: no page frames anything. |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Browsers use HTTPS only, for two years, on the host that serves the site and every name under it (ESCSUITE-459; before it, only Vercel's platform default without `includeSubDomains`). No `preload`: that is hard to undo. Vercel adds no `vercel.json` header to a redirect, so the bare apex domain, which only redirects to `www.`, still sends the platform default; sibling subdomains of the apex are covered only once the apex itself sends `includeSubDomains`, a domain setting outside this file. |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Browsers use HTTPS only, for two years, on the host that serves the site and every name under it (ESCSUITE-459; before it, only Vercel's platform default without `includeSubDomains`). No `preload`: that is hard to undo. Vercel adds no `vercel.json` header to a redirect, so `www.`, which only redirects to the apex, still sends the platform default; the apex serves the site and sends `includeSubDomains`, which covers `www.` and every sibling subdomain once a browser has visited it. |
 | `X-Frame-Options` | `SAMEORIGIN` | The same framing rule for browsers that ignore `frame-ancestors`. |
 | `X-Content-Type-Options` | `nosniff` | Browsers use the declared MIME type and never sniff a file into a script or stylesheet. |
 | `Referrer-Policy` | `same-origin` | Requests within the suite keep their full referrer; a request or link to any other origin, such as GitHub, sends none (the in-app outbound links already carry `rel="noreferrer"`). Stricter than the browser default `strict-origin-when-cross-origin`. |
@@ -136,8 +153,8 @@ the server sends) and `apps/e2e/tests/production/hosted-csp.spec.ts` (each of `/
 lists every inline script's hash with no `'unsafe-inline'`, and an injected inline script is
 refused).
 
-To check a deployment by hand: `curl -sI https://www.escapesuite.tech/craft/ | grep -i content-security`
-(the bare apex only redirects to `www.`, so query the `www.` host or add `-L`)
+To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
+(`www.` only redirects to the apex, so query the apex or add `-L`)
 shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
 
 **Embedding.** The integration API's hosts frame CRAFT and ARTIST from the same origin (cross-origin
