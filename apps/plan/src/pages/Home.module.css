@@ -276,8 +276,12 @@
   font-size: 1.125rem;
 }
 
+/* ESCSUITE-553: keep the section's text to a 44rem reading column, left-aligned
+   in the 1200px column. A percentage padding resolves against the section, not
+   the paragraph's 1200px cap, so plain `100% - 44rem` grew past the paragraph on
+   wide screens (one word per line at 1920px); clamp it to the cap first. */
 .cta > p:first-of-type {
-  padding-right: max(0px, calc(100% - 44rem));
+  padding-right: max(0px, calc(min(100%, 1200px) - 44rem));
 }
 
 /* ESCSUITE-401: how to check an offline download. Quieter than the section's
@@ -286,7 +290,7 @@
 .cta .verifyNote {
   margin-top: 2rem;
   margin-bottom: 0;
-  padding-right: max(0px, calc(100% - 44rem));
+  padding-right: max(0px, calc(min(100%, 1200px) - 44rem));
   font-size: 0.95rem;
   line-height: 1.6;
   color: var(--text-secondary);
