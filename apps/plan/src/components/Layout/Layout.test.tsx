@@ -162,14 +162,14 @@ describe('Layout', () => {
     expect(repoLink).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  // ESCSUITE-460: the footer points teams to paid support, and links Bonham Technologies at
+  // ESCSUITE-460, ESCSUITE-551: the footer points teams to GitHub Sponsors, and links Bonham Technologies at
   // https://bonham.tech/ directly rather than through the www redirect.
-  it('links to paid support and to Bonham Technologies without the www redirect', () => {
+  it('links to GitHub Sponsors and to Bonham Technologies without the www redirect', () => {
     const { container } = renderLayout()
     const inFooter = within(container.querySelector('footer') as HTMLElement)
 
     const supportLink = inFooter.getByRole('link', { name: 'Support & sponsorship' })
-    expect(supportLink).toHaveAttribute('href', 'https://bonham.tech/#sponsors')
+    expect(supportLink).toHaveAttribute('href', 'https://github.com/sponsors/Bonham-Technologies')
     expect(supportLink).toHaveAttribute('target', '_blank')
     expect(supportLink).toHaveAttribute('rel', 'noopener noreferrer')
 
