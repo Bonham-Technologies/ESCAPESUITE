@@ -1,5 +1,12 @@
 # @escapesuite/plan
 
+## 2.21.3
+
+### Patch Changes
+
+- b757ec8: The footer's "Support & sponsorship" link now opens our GitHub Sponsors page.
+- feeadc8: The "Free & open source" section on the home page reads as normal paragraphs on wide screens again. On a 1920-pixel-wide window or wider, its two paragraphs used to squeeze down to one word per line.
+
 ## 2.21.2
 
 ### Patch Changes

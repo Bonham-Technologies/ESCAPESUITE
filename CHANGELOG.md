@@ -6,6 +6,12 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 
 ## Unreleased
 
+## 2.21.3 - 2026-12-05
+
+- Fixed: in ESCAPEARTIST, deleting a clip and undoing it while the preview was still loading another file no longer leaves that clip blank in the preview, and leaving the editor while a file is still loading no longer keeps that file held in the browser's memory (ESCSUITE-549).
+- CI: after each deploy, CI now requests the hub, ESCAPECRAFT and ESCAPEARTIST pages on the live deployment and fails the deploy job unless each is served exactly one Content-Security-Policy that runs its scripts by fingerprint, never `'unsafe-inline'`; previews behind Vercel's login are checked when a bypass secret is set and skipped with a notice otherwise (ESCSUITE-550).
+- Fixed: in ESCAPEPLAN, the hub footer's "Support & sponsorship" link now opens GitHub Sponsors instead of the top of bonham.tech's home page, and the README no longer points to the removed sponsors list there (ESCSUITE-551).
+
 ## 2.21.2 - 2026-12-03
 
 - Docs: a Product Hunt launch kit for ESCAPE Suite in `docs/launch/product-hunt.md`: name, tagline and description within the launch form's limits, the maker's first comment, launch tags, four gallery shots of the live apps with a 240×240 logo, a script that re-takes them, and a launch-day checklist with draft posts that ask for feedback, never upvotes (ESCSUITE-527).
