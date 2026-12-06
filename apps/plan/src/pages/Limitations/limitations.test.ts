@@ -209,6 +209,8 @@ describe('LIMITATIONS', () => {
     // browser keeps its reports of them (the Reporting API); requests from then always are.
     expect(body).toMatch(/blocked while the page was still loading/)
     expect(body).toMatch(/an attempt blocked before the app started is not counted/)
+    // A redirect the policy refuses partway: the browser names only this site.
+    expect(body).toMatch(/does not tell the page where it was sent on to/)
     expect(entry.sources.map((s) => s.href)).toEqual(
       expect.arrayContaining([
         REPO_FILE_URL + 'packages/shared/src/network/networkWatch.ts',
