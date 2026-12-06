@@ -1,0 +1,182 @@
+# Air-gapped deployment
+
+How to run ESCAPECRAFT and ESCAPEARTIST on a machine or network with no internet connection,
+and what stops working there. Each claim names the spec or source file it comes from, as the
+[Known limitations](https://escapesuite.tech/limitations) page does.
+
+**Short version.** Use the offline single-file builds, check them before you carry them across
+([Verify your download](VERIFY.md)), and open them from disk. Recording, handing a take to the
+editor, editing and exporting all work with the network off. Transcribe to captions and
+Translate captions need a model that the browser downloads, so they work only if that model was
+installed in the same browser profile before the machine went offline. No documented way to
+install those models without a network was found.
+
+## Choose a build
+
+### The offline single-file builds (recommended)
+
+`ESCAPECRAFT-<version>.html` and `ESCAPEARTIST-<version>.html` from
+[GitHub Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases), or
+`pnpm build:standalone` from a clone (it writes `apps/craft/dist/index.html` and
+`apps/artist/dist/index.html`). Each is one HTML file with everything inside it, and you open it
+from disk (`file://`) with no server at all.
+
+- **One file, nothing beside it.** Each `dist/` holds exactly `index.html`; the video decode
+  worker is inlined (`apps/e2e/tests/standalone/dist-single-file.spec.ts`).
+- **It cannot reach the network.** Each file carries a Content-Security-Policy that admits no
+  network scheme or host, so an injected `fetch`, WebSocket or remote image is refused before
+  any request is made (`scripts/offline-csp.mjs`, `apps/e2e/tests/standalone/offline-csp.spec.ts`).
+  What that policy does not cover (the browser's own traffic, extensions, links you click) is in
+  [VERIFY.md, "What the policy does not block"](VERIFY.md#5-how-the-offline-file-is-locked-down).
+- **No analytics code.** The standalone bundle ships no analytics runtime at all
+  (`docs/reference/vercel-analytics.md`; held by `apps/e2e/tests/standalone/craft.spec.ts`,
+  "makes no requests off the local origin").
+- **No service worker, no manifest.** Neither file registers one or links one, so it never asks
+  for a file that is not there (`apps/e2e/tests/standalone/dist-single-file.spec.ts`).
+- **Opened from disk is a secure context.** Recording needs a secure context (HTTPS, `localhost`
+  or `file:`); ESCAPECRAFT refuses to record outside one and says "Recording requires a secure
+  connection (HTTPS)" (`apps/craft/src/core/permissions.ts`). The file-based specs record from
+  `file://` (`apps/e2e/tests/standalone/craft.spec.ts`, `air-gapped.spec.ts`). If you put the
+  files on an intranet web server instead, serve them over HTTPS.
+
+### The combined build on an internal static host
+
+`pnpm build:deploy` writes `dist/`: ESCAPEPLAN at `/`, ESCAPECRAFT at `/craft/` and ESCAPEARTIST
+at `/artist/`, for any static host ([README, Self-hosting](../README.md#self-hosting)). Use it when
+you want one internal address for everyone and CRAFT's "Open in Editor" button to work. Know
+what differs from the offline files:
+
+- **It is the hosted build, analytics included.** In production mode `@vercel/analytics` loads
+  `/_vercel/insights/script.js` from the page's own host and posts to `/_vercel/insights/` there
+  (`apps/e2e/utils/networkSilence.ts`, `docs/reference/vercel-analytics.md`). On a host that is
+  not Vercel those requests get no useful answer, but they stay on your host:
+  `apps/e2e/tests/production/network-silence.spec.ts` records, edits and exports on this build
+  and fails on any request off its own origin and the one analytics host in
+  `ANALYTICS_ALLOWED_HOSTS` (the debug script, which a production build does not load).
+- **Its security headers are Vercel's.** The hosted Content-Security-Policy and the other
+  headers come from `vercel.json` and `.vercel/output/config.json`
+  (`docs/reference/vercel-deployment.md`). A plain static host sends none of them unless you
+  configure it to; the offline files carry their policy inside the file instead.
+- **Serve it over HTTPS.** Recording needs a secure context (`apps/craft/src/core/permissions.ts`),
+  and the service worker that keeps each app working offline after the first visit registers
+  only in one (`scripts/offline.mjs`, `docs/reference/vercel-deployment.md`, "Offline after the
+  first visit").
+- **The hand-off works.** On one origin, "Open in Editor" opens `/artist/?loadVideo=<id>` and
+  ESCAPEARTIST reads the take from the shared browser storage
+  (`apps/craft/src/utils/sendToEditor.ts`, `apps/e2e/tests/production/network-silence.spec.ts`).
+
+## Verify the download before you carry it across
+
+[Verify your download](VERIFY.md) checks each file against the release's `SHA256SUMS.txt` and its
+GitHub build-provenance attestation. `gh attestation verify` fetches the attestation online by
+default; to verify on the air-gapped side, download the attestation bundle and the trusted root
+on a connected machine first and carry them across with the build
+([VERIFY.md, "On a machine with no internet"](VERIFY.md#on-a-machine-with-no-internet)).
+
+## What works with no network
+
+Proven by `apps/e2e/tests/standalone/air-gapped.spec.ts`, which takes the browser offline
+(`context.setOffline(true)`) before it opens either file from `file://`, and fails on any request
+that is not to disk or in memory:
+
+| Step | How |
+|---|---|
+| Record | ESCAPECRAFT records a take from synthetic camera and screen input. |
+| Hand off | From disk, "Open in Editor" is disabled and says "Download this recording's WebM and import it into the offline ESCAPEARTIST file." (`apps/craft/src/utils/sendToEditor.ts`). The spec downloads the take's WebM and imports it into ESCAPEARTIST. |
+| Edit | The take goes on the timeline and a text overlay is added. |
+| Export | ESCAPEARTIST exports a WebM and downloads it. |
+
+Also from disk, under the file's own policy (these specs block the network with the policy
+rather than with `setOffline`): WebM, MP4 and GIF export, with the MP4's frames decoded by the
+inlined worker (`apps/e2e/tests/standalone/artist-export.spec.ts`); CRAFT's own MP4 download
+(`apps/e2e/tests/standalone/craft.spec.ts`, "converts a recording to MP4 without leaving the
+page"); CRAFT's audio capture through its AudioWorklet and its Float controls window
+(`apps/e2e/tests/standalone/craft.spec.ts`, "opened from file://").
+
+CI runs these in Chromium only, on every pull request and in the nightly
+(`apps/e2e/playwright.standalone.config.ts`, `docs/reference/ci-cd-pipeline.md`). Firefox and Safari are
+not tested offline.
+
+## What needs a download first
+
+Two features use models that the **browser** downloads, not ESCAPESUITE. ESCAPEARTIST ships no
+model and requests none for either.
+
+| Feature | What the browser needs | Offline |
+|---|---|---|
+| **Transcribe to captions** | A speech language pack for each language you transcribe (`SpeechRecognition.install()`). Chrome downloads it from Google. (`apps/artist/docs/reference/on-device-transcription.md`) | Works only if the pack is already installed in that browser profile. Otherwise ESCAPEARTIST asks first, then says "The speech language pack could not be installed." and adds nothing. |
+| **Translate captions** | A translation model for each language pair (`Translator.create()`). (`apps/artist/docs/reference/on-device-translation.md`) | Works only if the model for that pair is already installed in that browser profile. Otherwise ESCAPEARTIST asks first, then says "The translation model could not be downloaded." and adds nothing. |
+| Captions language suggestion (part of Translate) | The browser's Language Detector model. ESCAPEARTIST never downloads it; it uses the detector only when its model is already installed (`apps/artist/docs/reference/on-device-translation.md`, `apps/artist/src/core/translatorLocal.ts`). | Without it you pick the captions' language yourself. Nothing else changes. |
+
+Where the browser answers that no model can be had at all, Transcribe hides itself ("On-device
+speech recognition is not available in this browser.") and Translate says the pair is not
+available. In a browser without either API, neither button is shown
+(`apps/artist/docs/reference/on-device-transcription.md`, `on-device-translation.md`). All of these
+are pinned offline by `apps/e2e/tests/standalone/air-gapped.spec.ts`, with stand-ins for the
+browser APIs (`apps/e2e/utils/speechStub.ts`, `apps/e2e/utils/translatorStub.ts`), because the
+test browser has neither.
+
+Nothing else in either offline file can download anything: its policy refuses every network
+address the page tries (`apps/e2e/tests/standalone/offline-csp.spec.ts`).
+
+### Installing the models without a network: not documented
+
+To use Transcribe or Translate on an air-gapped machine, the model has to be installed in that
+browser profile while it still has a network: press **Transcribe to captions** or **Translate
+captions** once per language (or pair), confirm the download, and only then disconnect. Where the
+browser keeps the model, and whether another profile or another site can use it, is up to the
+browser (`apps/artist/docs/reference/on-device-transcription.md`).
+
+We found no primary source that documents a way to install Chrome's speech language packs or
+translation models without a network, or to copy them from one machine to another. What the
+sources we read do say:
+
+- Chrome's [Translator API documentation](https://developer.chrome.com/docs/ai/translator-api):
+  "the model is downloaded the first time a website uses this API", and translation is "managed
+  with language packs, downloaded on demand". It says nothing about offline installation.
+- MDN's [`SpeechRecognition.install()`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/install_static):
+  it "installs the language packs needed for on-device speech recognition", and resolves `false`
+  when a pack "failed to install" or the browser "declined to download" it. It does not say where
+  packs come from or how else to install them.
+- Chrome's [Summarizer API documentation](https://developer.chrome.com/docs/ai/summarizer-api),
+  for a different built-in model that ESCAPESUITE does not use: "The network requirement is only
+  for the initial download of the model. Subsequent use of the model does not require a network
+  connection." That is the same pattern: download first, then go offline.
+- Chromium's [`GenAILocalFoundationalModelSettings` policy](https://github.com/chromium/chromium/blob/main/components/policy/resources/templates/policy_definitions/GenerativeAI/GenAILocalFoundationalModelSettings.yaml)
+  lets an administrator allow or block the download of Chrome's foundational GenAI model (also not
+  used by ESCAPESUITE). It provisions nothing and does not mention speech or translation packs.
+
+If your browser vendor documents an offline installer for these models, follow it; ESCAPEARTIST
+only asks the browser whether the model is `available`.
+
+## Per browser, with no network
+
+From the offline files opened from disk. The specs run in Playwright's Chromium; "not tested
+offline" means CI does not run it there, and the feature itself is described in the cited
+document.
+
+| | Chrome, Edge (desktop) | Firefox (desktop) | Safari (macOS) |
+|---|---|---|---|
+| Record screen, camera, microphone | Yes, in Chromium (`air-gapped.spec.ts`) | Not tested offline | Not tested offline |
+| System audio | Chrome and Edge only (`docs/reference/key-constraints.md`) | No | No |
+| Export WebM, MP4, GIF | Yes, in Chromium (`air-gapped.spec.ts`, `artist-export.spec.ts`) | Not tested offline; an MP4 has no sound, no AAC encoder (`apps/artist/docs/reference/export-dialog-browser-support.md`) | Not tested offline (`export-dialog-browser-support.md` lists its codecs) |
+| Transcribe to captions | Chrome 139+, only with the language pack already installed; Edge is listed as following Chrome, not verified (`on-device-transcription.md`) | Listed from Firefox 160, not verified (`on-device-transcription.md`) | No: the button is hidden |
+| Translate captions | Chrome 138+, only with the model already installed; other browsers show it once they have the API (`on-device-translation.md`) | No: the button is hidden | No: the button is hidden |
+| Float controls | Yes, in Chromium (`apps/e2e/tests/standalone/craft.spec.ts`) | Shown only if the browser has Document Picture-in-Picture (`apps/craft/src/hooks/useFloatingControlsWindow.ts`) | No |
+| Recovering an unfinished recording | Not on some `file://` pages; ESCAPECRAFT then records in memory and says the take is not protected (`apps/craft/docs/reference/crash-safe-takes.md`) | As Chrome | As Chrome |
+
+## The shared `file://` origin
+
+Opened from disk, Chromium and Firefox give every local HTML file the same origin. Any other HTML
+file opened from disk in the same browser profile can read the recordings and projects the
+offline ESCAPECRAFT and ESCAPEARTIST keep in the browser's storage (IndexedDB)
+([docs/STANDALONE-TEST-BATTERY.md, "Privacy note for the offline build"](STANDALONE-TEST-BATTERY.md#privacy-note-for-the-offline-build)).
+`apps/e2e/tests/standalone/air-gapped.spec.ts` shows it: the ESCAPEARTIST file sees the take the
+ESCAPECRAFT file stored. On a shared or locked-down machine:
+
+- open only HTML files you trust in the profile that holds your recordings, or give the offline
+  tools a browser profile of their own;
+- clearing the browser's data for local files deletes the recordings and projects too, so
+  download or export what you want to keep (`docs/reference/shared-infrastructure.md`).
+
+The combined build on an internal host does not have this property: its origin is its own host.

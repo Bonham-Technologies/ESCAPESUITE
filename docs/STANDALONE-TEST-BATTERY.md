@@ -89,6 +89,10 @@ cd apps/e2e && pnpm exec playwright test --config=playwright.standalone.config.t
 5. No network requests should fail (DevTools Network tab should be empty aside from the initial
    file load)
 
+`apps/e2e/tests/standalone/air-gapped.spec.ts` runs this in Chromium with the browser context
+offline (ESCSUITE-531). What works on a disconnected network, per browser, and what needs a
+download first: [Air-gapped deployment](AIR-GAPPED.md).
+
 ## Single-File Sanity Check
 
 1. Build standalone version

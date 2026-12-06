@@ -35,6 +35,8 @@ describe('LIMITATIONS', () => {
     ['unfinished-recordings', 'apps/craft/docs/reference/crash-safe-takes.md'],
     // ESCSUITE-474
     ['screen-stays-on', 'packages/shared/src/utils/screenWakeLock.ts'],
+    // ESCSUITE-531
+    ['air-gapped', 'docs/AIR-GAPPED.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -51,6 +53,7 @@ describe('LIMITATIONS', () => {
     ['float-controls', 'ESCSUITE-400'],
     ['unfinished-recordings', 'ESCSUITE-466'],
     ['screen-stays-on', 'ESCSUITE-474'],
+    ['air-gapped', 'ESCSUITE-531'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
@@ -186,6 +189,20 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/WebRTC/)
     expect(body).toMatch(/A video address on a server is refused/)
     expect(body).not.toMatch(/blocks (all|every) (network|connection)/i)
+  })
+
+  // ESCSUITE-531: the air-gapped guide's summary names every feature that needs
+  // a download before the network goes, and says no offline installer is documented.
+  it('says what works with no network and what needs a download first', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(entry.sources.map((s) => s.href)).toContain(REPO_FILE_URL + 'apps/e2e/tests/standalone/air-gapped.spec.ts')
+    expect(body).toMatch(/record, hand a recording to ESCAPEARTIST, edit and export/)
+    expect(body).toMatch(/Transcribe to captions/)
+    expect(body).toMatch(/Translate captions/)
+    expect(body).toMatch(/before the computer is disconnected/)
+    expect(body).toMatch(/no documented way/i)
+    expect(body).toMatch(/same origin/)
   })
 
   it('names both apps and the host page in the embedding exception', () => {
