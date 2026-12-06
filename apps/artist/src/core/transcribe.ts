@@ -15,7 +15,8 @@
 // no microphone is opened. The recogniser is created with
 // `processLocally = true` and refused if it does not read that back: by
 // default the API sends audio to the browser vendor's servers, and that is
-// never allowed here. There is no cloud fallback.
+// never allowed here. There is no cloud fallback. Where the recogniser can
+// infer punctuation (`unspokenPunctuation`, ESCSUITE-510) it is asked to.
 //
 // The recogniser reports words, not times. A cue starts a moment before its
 // words were first heard (the first interim result for them) and ends when
@@ -102,10 +103,21 @@ export interface HeardSegment {
  * that constructs a `SpeechRecognition`**, and it sets `processLocally = true`
  * before anything else and throws if the browser does not keep it: without it
  * the browser would send the audio off the device.
+ *
+ * ESCSUITE-510: where the recogniser has `unspokenPunctuation`, it is turned
+ * on, so the words come back with punctuation and capitals inferred from
+ * pauses and grammar (the API's output is unpunctuated by default). Where it
+ * is absent nothing is added. `processLocally` is read back only after that,
+ * so a browser that would punctuate off the device is refused all the same.
+ * `quality` is deliberately left unset: in Chromium 159, `dictation` and
+ * `conversation` made `available()` answer `unavailable` where the default
+ * answered `downloadable`; Google Chrome is not yet measured
+ * (docs/reference/on-device-transcription.md).
  */
 export function createLocalRecognition(Recognition: SpeechRecognitionCtor, lang: string): SpeechRecognitionLike {
   const recognition = new Recognition();
   recognition.processLocally = true;
+  if ('unspokenPunctuation' in recognition) recognition.unspokenPunctuation = true;
   if (recognition.processLocally !== true) {
     try { recognition.abort(); } catch { /* never started */ }
     throw new TranscriptionError('This browser cannot transcribe on this device.');
