@@ -82,6 +82,10 @@ test('the release verify job rebuilds from the tag and compares against SHA256SU
   assert.match(verify, /node scripts\/compare-builds\.mjs --sums \S*SHA256SUMS\.txt rebuild/);
   assert.doesNotMatch(verify, /continue-on-error:\s*true/);
   assert.doesNotMatch(verify, /id-token:\s*write|attestations:\s*write|contents:\s*write/);
+  // The rebuild runs dependencies' install scripts: no checkout leaves a token behind.
+  for (const step of all.filter((s) => /actions\/checkout@/.test(s))) {
+    assert.match(step, /persist-credentials:\s*false/, step);
+  }
 });
 
 test('docs/VERIFY.md says how to rebuild and what is and is not reproducible', () => {

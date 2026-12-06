@@ -454,10 +454,13 @@ jobs:
       attestations: read  # gh attestation verify
 
     steps:
+      # No token left on disk: the rebuild below runs dependencies' install
+      # scripts, and nothing here needs git credentials (gh reads GH_TOKEN).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
       - name: Verify checksums and attestations of every published asset
         env:

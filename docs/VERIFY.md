@@ -243,7 +243,8 @@ It prints `match` for each and ends with `Every offline build is byte-for-byte i
 Anything else exits non-zero and names the file that differs. To check by hand instead, run
 `sha256sum apps/craft/dist/index.html apps/artist/dist/index.html` (`shasum -a 256` on macOS)
 and compare with the lines in `SHA256SUMS.txt`: the built `index.html` files are the release
-files under another name. `pnpm install` downloads the dependencies, so this step needs the
+files under another name. Tags from before this step existed have no
+`scripts/compare-builds.mjs`, so check those by hand, and CI never rebuilt them. `pnpm install` downloads the dependencies, so this step needs the
 internet. Do it on a connected machine.
 
 **What is reproducible, and what is not:**
