@@ -101,7 +101,20 @@ that embeds ARTIST in a **cross-origin** iframe has to delegate it with
   refuses ("This browser cannot transcribe on this device."), before any sound plays. There
   is **no cloud fallback**: the server-based mode (the API's default, which sends audio to the
   browser vendor) is never used.
-- **What it hears:** the export's own mix, the whole timeline, downmixed to **one channel at
+- **Punctuation where the browser offers it (ESCSUITE-510).** The Web Speech API's output is
+  unpunctuated by default (MDN, `SpeechRecognition.unspokenPunctuation`), so a run used to
+  give one lower-case run of words. Where the recogniser has `unspokenPunctuation` (Chrome
+  151 and later infer punctuation from pauses and grammar), `createLocalRecognition` sets it
+  to `true`; where the property is absent nothing is set and the run is as before. It is set
+  **after** `processLocally = true` and **before** `processLocally` is read back, so a browser
+  that turned on-device mode off to punctuate would still be refused. Nothing else changes:
+  the words are kept as the recogniser gives them, and `splitCueText` and `wrapCaptionText`
+  only break lines, so punctuation and capitals reach the caption clips and the sidecars.
+  **`quality` is not set.** Chrome 150 added `quality` (`command`, `dictation`,
+  `conversation`) for `processLocally: true`; the measurement below found that asking for
+  `dictation` or `conversation` turns `available()` from `downloadable` into `unavailable`,
+  so using it could hide the feature. The recogniser keeps the browser's default.
+- **What it hears:** the export's own mix- **What it hears:** the export's own mix, the whole timeline, downmixed to **one channel at
   16 kHz** (`extractSpeechMix`, ESCSUITE-433): the export mix with both channels summed and
   every three 48 kHz frames averaged, written by the mixer straight into the `AudioBuffer`
   that plays it, so it is never copied and the stereo 48 kHz mix is never built. An hour of
@@ -244,6 +257,40 @@ that embeds ARTIST in a **cross-origin** iframe has to delegate it with
   recognition is not available in this browser."; for any other language it stays and says
   "On-device speech recognition is not available for *language* in this browser."
 
+## Punctuation: what was and was not measured (ESCSUITE-510)
+
+Measured on 2026-12-06 in this repository's container, with Playwright's bundled Chromium
+159.0.8154.6 on Linux, on a secure `http://localhost` page (`isSecureContext` true). Two
+builds: the **headless shell** (brands `HeadlessChrome`, `Chromium`) and **full Chromium**
+in new headless mode (brands `Chromium` only). Neither is Google Chrome.
+
+| Question | Headless shell | Full Chromium |
+|---|---|---|
+| `SpeechRecognition` and `webkitSpeechRecognition` with static `available()` and `install()` and `processLocally` | Yes | Yes |
+| `unspokenPunctuation` on the prototype; its default | Yes; `false` | Yes; `false` |
+| `processLocally` and `unspokenPunctuation` both read back `true` after setting both | Yes | Yes |
+| `quality` on the prototype; its default | Yes; `"command"` | Yes; `"command"` |
+| `available({ langs: ['en-US'], processLocally: true })` | Renderer crashed ("Target crashed"), as described above | `downloadable` |
+| …the same with `quality: 'command'` | Not asked again (crashes) | `downloadable` |
+| …with `quality: 'dictation'` | Renderer crashed | **`unavailable`** |
+| …with `quality: 'conversation'` | Not asked (crashes) | **`unavailable`** |
+| `install({ langs: ['en-US'], processLocally: true })` (component updates allowed) | Not asked | No answer within 120 s; `available()` then read `downloading` |
+
+What this settles: the property exists alongside `processLocally` and both stick together,
+so the flag is set without losing on-device mode; and in this build, asking for `dictation`
+or `conversation` quality **narrows availability** (`downloadable` becomes `unavailable`), so
+`quality` stays unused. Whether `quality: 'dictation'` would start a language-pack download of
+its own could not be told: it was never offered one.
+
+**Not measured: whether on-device output is actually punctuated.** No language pack could be
+installed here, so no speech was recognised and no fixture clip was transcribed by a real
+recogniser. The e2e stand-in punctuates when the flag is on (`speechStub.ts`, `punctuation`
+mode), which proves only that ARTIST sets the flag and keeps whatever text comes back. **A
+measurement in real Google Chrome 151 or later is still pending:** transcribe a fixture clip
+with the en-US pack installed and record here whether the captions come back punctuated and
+capitalised, and repeat `available()` with `quality: 'dictation'` there, noting whether it
+answers differently or starts a download.
+
 ## Bundle
 
 `core/speechRecognitionLocal.ts` (the feature probe, `available()` / `install()`),
@@ -333,6 +380,13 @@ on demand.
   `data:` loads are memory, not network: WebKit reports the preview's `<audio>` reading the clip just
   added as a request, sometimes after the spec starts listening, ESCSUITE-481); a `downloadable` pack is
   installed only after the notice.
+- ESCSUITE-510: `core/transcribe.test.ts` ("createLocalRecognition: punctuation"):
+  `unspokenPunctuation` turned on where the recogniser has it, still on device; refused where
+  `processLocally` does not stick, or where turning punctuation on turns it off; nothing added
+  to a recogniser without the property; no `quality` set; punctuation and capitals kept in the
+  cues. `ESCSUITE-404.spec.ts`: with the stub's `punctuation` mode every `start()` has
+  `processLocally: true` and `unspokenPunctuation: true`, and the stub's punctuated words
+  ("Hello from the stub.") become the caption clips; without it no start carries the flag.
 - **No launch flag is needed.** Playwright's Chromium headless shell (what `chromium.launch()`
   runs headless, in CI too) is a bare embedder: `available()` kills its renderer. The editor
   never calls it on load, and the brand gate hides the control there, so every e2e project
