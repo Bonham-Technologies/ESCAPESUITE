@@ -1,0 +1,4 @@
+# Check every text file out with LF line endings on every OS (ESCSUITE-509).
+# The offline builds inline source text, so a CRLF checkout (Windows with
+# core.autocrlf=true) would build different bytes from the release.
+* text=auto eol=lf
