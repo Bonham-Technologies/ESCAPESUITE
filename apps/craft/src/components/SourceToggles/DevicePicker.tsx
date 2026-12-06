@@ -41,9 +41,10 @@ export function DevicePicker({
   disabled,
   onChoose,
 }: DevicePickerProps) {
-  const unnamed = chosenId !== null && devices.length === 0;
-  const listed = chosenId !== null && devices.some((d) => d.id === chosenId);
-  const value = (unnamed || listed) && chosenId !== null ? chosenId : '';
+  // A remembered device the browser cannot name yet, offered as its own entry.
+  const unnamedId = devices.length === 0 ? chosenId : null;
+  const listed = devices.some((d) => d.id === chosenId);
+  const value = unnamedId ?? (listed ? chosenId : null) ?? '';
 
   return (
     <div className={styles.devicePicker}>
@@ -55,7 +56,7 @@ export function DevicePicker({
         onChange={(event) => onChoose(event.target.value || null)}
       >
         <option value="">{defaultLabel}</option>
-        {unnamed && <option value={chosenId ?? ''}>{rememberedLabel}</option>}
+        {unnamedId !== null && <option value={unnamedId}>{rememberedLabel}</option>}
         {devices.map((device) => (
           <option key={device.id} value={device.id}>
             {device.label}

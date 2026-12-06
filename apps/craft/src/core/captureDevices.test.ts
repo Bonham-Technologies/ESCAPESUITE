@@ -99,20 +99,38 @@ describe('remembering the choice', () => {
     expect(readDevicePreferences().voiceProcessing).toBe(true)
   })
 
-  it('falls back to the defaults where storage cannot be read', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError')
+  // A sandboxed frame without allow-same-origin throws on the very access
+  // to `localStorage`.
+  function blockStorage() {
+    storeDevicePreferences({ microphoneId: 'mic-usb', cameraId: 'cam-hd', voiceProcessing: false })
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')!
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('blocked', 'SecurityError')
+      },
     })
-    expect(readDevicePreferences()).toEqual(defaultDevicePreferences)
+    return () => Object.defineProperty(window, 'localStorage', descriptor)
+  }
+
+  it('falls back to the defaults where storage cannot be read', () => {
+    const restore = blockStorage()
+    try {
+      expect(readDevicePreferences()).toEqual(defaultDevicePreferences)
+    } finally {
+      restore()
+    }
   })
 
   it('does not throw where storage cannot be written', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError')
-    })
-    expect(() =>
-      storeDevicePreferences({ microphoneId: 'mic-usb', cameraId: null, voiceProcessing: true })
-    ).not.toThrow()
+    const restore = blockStorage()
+    try {
+      expect(() =>
+        storeDevicePreferences({ microphoneId: 'mic-usb', cameraId: null, voiceProcessing: true })
+      ).not.toThrow()
+    } finally {
+      restore()
+    }
   })
 })
 
