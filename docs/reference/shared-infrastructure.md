@@ -91,7 +91,8 @@
   that heard more attempts gives the count, so one attempt heard both ways counts once. Chromium
   lists a refused `<img>`, `<script src>` or `<link rel=stylesheet>` as a resource entry though
   nothing left the machine, usually of zero duration but not always (0.1 to 0.5 ms are seen), so
-  duration decides nothing: the page's policy is fixed, so `networkLog.ts` counts no entry for
+  duration decides nothing. No directive of the shipped policies admits another site's host (revisit
+  this if one ever does), so `networkLog.ts` counts no entry for
   another site's address that a violation named (fragment and userinfo aside; an origin-only report
   matches nothing) as a request, whichever arrives first. This site's own addresses always stay
   requests: Chromium reports a refused redirect under the first, same-origin address, which the

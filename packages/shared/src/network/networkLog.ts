@@ -9,10 +9,12 @@
  * `<img>`, `<script src>` or `<link rel=stylesheet>`, not a `fetch()`) as a
  * resource entry, though nothing left the machine, and the entry and the
  * violation reach the page in either order. The entry's duration is usually 0
- * but not always (0.1 to 0.5 ms are seen), so it decides nothing. Instead: a
- * page's Content-Security-Policy does not change while it is open, so once the
- * policy refused an address on another site, every entry for that address was
- * refused too, and none of them is a request. The log keeps what each source
+ * but not always (0.1 to 0.5 ms are seen), so it decides nothing. Instead: no
+ * directive of the shipped policies (`scripts/hosted-csp.mjs`,
+ * `scripts/offline-csp.mjs`) admits another site's host, so every load from
+ * another site is refused, and an entry for an address on another site that a
+ * violation named is never a request. If a policy ever admits another site's
+ * host, revisit this rule. The log keeps what each source
  * said and settles it when the report is read. The match is on the whole
  * address (fragment, user name and password aside), so a violation that names
  * less, such as only an origin, takes back no request.
