@@ -65,3 +65,10 @@ no component uses today). The footer (the `?` tip and the version line) is `--te
 carried a local `#606d80` override for the light theme (ESCSUITE-369) until ESCSUITE-421 darkened the
 token itself, so it takes the shared value now (see [`theme-colours.md`](theme-colours.md)).
 `tests/accessibility/core.spec.ts` audits the sheet in the light theme, headings included.
+
+## The sheet's network readout (ESCSUITE-529)
+
+Between the shortcut groups and the footer, the sheet shows the shared `NetworkReadout`: the
+page's own count of its network requests and blocked attempts (root
+`docs/reference/shared-infrastructure.md`). Its `<summary>` and two links are the last stops in
+the sheet's Tab order, after the scrolling body.

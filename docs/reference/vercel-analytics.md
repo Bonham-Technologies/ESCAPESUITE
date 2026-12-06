@@ -31,3 +31,7 @@ custom event tracking:
   `strict-origin-when-cross-origin` policy unless the host sets a looser one. Vercel also derives
   browser, OS, device type and city-level location from the request. The hub's `/limitations`
   page (ESCSUITE-402) states what is sent; change it with any change here.
+- **Shown, not hidden, in the apps' own network readout** (ESCSUITE-529): the request count in
+  CRAFT's Recording Tips and ARTIST's shortcuts sheet counts the analytics script and every page
+  view and event it sends, and names them ("N of them Vercel Web Analytics") in its list by site.
+  See `shared-infrastructure.md`.

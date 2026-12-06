@@ -77,3 +77,23 @@
   recording. Out of scope: OS sleep on lid close. The Known limitations page says the lock only
   holds while the ESCAPECRAFT tab is visible. e2e stubs it on `WakeLock.prototype.request` where
   that exists (WebKit rejects an instance stub), else defines `navigator.wakeLock`.
+- **Network readout** (`packages/shared/src/network/`, `NetworkReadout` in
+  `@escapesuite/shared/components`, ESCSUITE-529): CRAFT's Recording Tips and ARTIST's keyboard
+  shortcuts sheet show, live, "This session: N requests, all to this site" (or "to K sites"; "0
+  requests" from the offline file), a native `<details>` listing each host with its count, the
+  Vercel Web Analytics share named (`/_vercel/insights/` on this site, or `va.vercel-scripts.com`),
+  and "Blocked attempts: N (hosts)". `startNetworkWatch()` runs in `bootstrapApp()` before the
+  first render: a `PerformanceObserver` for `resource` entries with `buffered: true` (so it counts
+  from page load; the document's own `navigation` entry is not counted), plus a capture-phase
+  `securitypolicyviolation` listener, which is not buffered. Only http(s) and ws(s) addresses count;
+  `data:`, `blob:`, `about:`, `file:` and CSP keywords (`inline`, `eval`) never leave the machine and
+  are skipped, as are report-only violations. Its links go to the hub's `/limitations#network-readout`
+  and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
+  (`limitationsUrl()` in `@escapesuite/shared/config`) since a root path there is a file path. It
+  makes no request itself. What it cannot see (WebSockets, workers' and other windows' own
+  requests, the service worker's precache, the browser and extensions) is the Limitations page's
+  `network-readout` entry. Pinned by the unit tests beside it,
+  `apps/e2e/tests/production/network-readout.spec.ts` (hosted: count, live update, analytics
+  named, a blocked cross-origin fetch), `network-silence.spec.ts`, and
+  `apps/e2e/tests/standalone/network-readout.spec.ts` plus `artist-export.spec.ts` (offline: 0
+  after recording, editing and exporting).
