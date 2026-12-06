@@ -41,8 +41,9 @@ A keydown with Cmd, Ctrl or Alt held, or with `e.repeat` set, returns before the
 (ESCSUITE-222): Cmd/Ctrl+S used to stop a live take, +P pause it and +R start one as the page
 reloaded, and a held key repeated its action. Shift is left alone.
 
-Typing is never interrupted either: a keydown whose target is an `<input>` or `<textarea>`
-returns before the switch.
+Typing is never interrupted either: a keydown whose target is an `<input>`, a `<textarea>` or
+a `<select>` returns before the switch. A letter typed in one of the Sources panel's device
+pickers jumps to an option, and must not start a take as well (ESCSUITE-511).
 
 The record button agrees with this table, not just with R: during `countdown` the big button is
 itself wired to cancel (see "The record button only offers what it can deliver" — ESCSUITE-106),

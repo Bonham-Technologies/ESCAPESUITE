@@ -223,6 +223,18 @@ describe('useKeyboardShortcuts binding', () => {
     expect(handlers.handleStartRecording).not.toHaveBeenCalled()
   })
 
+  // ESCSUITE-511: a letter typed in a device picker jumps to an option, and
+  // must not start a take as well.
+  it('stays out of the way of a focused select', () => {
+    mountShortcuts('idle')
+    const select = document.createElement('select')
+    document.body.append(select)
+
+    press('r', select)
+
+    expect(handlers.handleStartRecording).not.toHaveBeenCalled()
+  })
+
   it('stops listening once the screen goes away', () => {
     const { unmount } = mountShortcuts('idle')
 

@@ -1,6 +1,7 @@
 // Permission and capability detection for recording features
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
+import { microphoneConstraints, webcamConstraints } from './captureDevices';
 import type {
   EnvironmentCapabilities,
   DetailedCapabilities,
@@ -312,15 +313,12 @@ export async function requestScreenCapture(
 }
 
 /**
- * Request webcam access.
+ * Request webcam access: the chosen camera exactly, or the browser's default
+ * when `deviceId` is null (ESCSUITE-511, `core/captureDevices.ts`).
  */
-export async function requestWebcam(): Promise<MediaStream> {
+export async function requestWebcam(deviceId: string | null = null): Promise<MediaStream> {
   const constraints: MediaStreamConstraints = {
-    video: {
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      frameRate: { ideal: CAPTURE_FRAME_RATE },
-    },
+    video: webcamConstraints(deviceId),
     audio: false,
   };
 
@@ -336,16 +334,18 @@ export async function requestWebcam(): Promise<MediaStream> {
 }
 
 /**
- * Request microphone access.
+ * Request microphone access: the chosen microphone exactly, or the browser's
+ * default when `deviceId` is null, with the browser's voice processing (echo
+ * cancellation, noise suppression, automatic gain) on unless
+ * `voiceProcessing` is false (ESCSUITE-511, `core/captureDevices.ts`).
  */
-export async function requestMicrophone(): Promise<MediaStream> {
+export async function requestMicrophone({
+  deviceId = null,
+  voiceProcessing = true,
+}: { deviceId?: string | null; voiceProcessing?: boolean } = {}): Promise<MediaStream> {
   const constraints: MediaStreamConstraints = {
     video: false,
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
+    audio: microphoneConstraints(deviceId, voiceProcessing),
   };
 
   try {

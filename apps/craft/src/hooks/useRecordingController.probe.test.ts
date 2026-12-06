@@ -105,7 +105,7 @@ function resetStore(config: Partial<RecordingConfig> = {}): void {
 
 function makeHarness(config: Partial<RecordingConfig> = {}): Harness {
   const stream = screenStream()
-  const acquireStreams = vi.fn(async () => ({ screen: stream, webcam: null, mic: null }))
+  const acquireStreams = vi.fn(async () => ({ screen: stream, webcam: null, mic: null, defaultedDevices: [] }))
   const stopAllStreams = vi.fn()
   const saveRecording = vi.fn(async () => {})
   const capturedThumbnailRef = { current: null as Blob | null }

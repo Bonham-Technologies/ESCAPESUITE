@@ -577,3 +577,35 @@ describe('recorderStore', () => {
     })
   })
 })
+
+// ESCSUITE-511: the chosen microphone and camera, and the "Voice processing"
+// switch, are remembered on this device as they change.
+describe('recorderStore device preferences', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useRecorderStore.setState({
+      devicePreferences: { microphoneId: null, cameraId: null, voiceProcessing: true },
+    })
+  })
+
+  it('starts from the defaults: no device chosen, voice processing on', () => {
+    expect(useRecorderStore.getState().devicePreferences).toEqual({
+      microphoneId: null,
+      cameraId: null,
+      voiceProcessing: true,
+    })
+  })
+
+  it('merges a change and remembers it on the device', () => {
+    useRecorderStore.getState().setDevicePreferences({ microphoneId: 'mic-usb' })
+    useRecorderStore.getState().setDevicePreferences({ voiceProcessing: false })
+
+    expect(useRecorderStore.getState().devicePreferences).toEqual({
+      microphoneId: 'mic-usb',
+      cameraId: null,
+      voiceProcessing: false,
+    })
+    expect(localStorage.getItem('escapecraft-microphone-device')).toBe('mic-usb')
+    expect(localStorage.getItem('escapecraft-voice-processing')).toBe('off')
+  })
+})

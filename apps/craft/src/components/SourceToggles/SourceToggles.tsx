@@ -8,6 +8,8 @@ import type {
 } from '../../store/types';
 import { MicIcon, ScreenIcon, SpeakerIcon, UnavailableIcon, WebcamIcon } from '../icons';
 import { AudioLevelMeters } from './AudioLevelMeters';
+import { DevicePicker } from './DevicePicker';
+import type { CaptureDeviceLists, DevicePreferences } from '../../core/captureDevices';
 import styles from '../../App.module.css';
 
 /** The four capture sources the sidebar can switch on and off. */
@@ -50,7 +52,19 @@ interface SourceTogglesProps {
    */
   capabilitiesReady: boolean;
   onToggleSource: (source: RecordingSource) => void;
+  /**
+   * The microphones and cameras the browser names (ESCSUITE-511). Empty
+   * before the site has permission, when the pickers offer only the default.
+   */
+  devices: CaptureDeviceLists;
+  /** The chosen devices and the "Voice processing" switch. */
+  devicePreferences: DevicePreferences;
+  onChangeDevicePreferences: (preferences: Partial<DevicePreferences>) => void;
 }
+
+/** What the "Voice processing" switch does, read out with it and shown under it. */
+export const VOICE_PROCESSING_HELP =
+  'Echo cancellation, noise suppression and automatic gain for the microphone. Turn off for music, or for a microphone that already processes its sound.';
 
 /**
  * The Sources panel: one row per capture source, plus the audio meters that
@@ -86,8 +100,16 @@ export function SourceToggles({
   systemAudioShared,
   capabilitiesReady,
   onToggleSource,
+  devices,
+  devicePreferences,
+  onChangeDevicePreferences,
 }: SourceTogglesProps) {
   const reasonId = useId();
+  // A picker or the switch is frozen with the rest of the panel during a take,
+  // and off for a source the browser cannot capture at all. Before detection
+  // has answered, "cannot capture" is not known yet, so they stay live.
+  const webcamPickerDisabled = disabled || (capabilitiesReady && !capabilities.webcam);
+  const microphonePickerDisabled = disabled || (capabilitiesReady && !capabilities.microphone);
   const screenOn = config.screenEnabled && (capabilities.screenCapture || !capabilitiesReady);
   const webcamOn = config.webcamEnabled && (capabilities.webcam || !capabilitiesReady);
   const microphoneOn = config.microphoneEnabled && (capabilities.microphone || !capabilitiesReady);
@@ -160,6 +182,16 @@ export function SourceToggles({
           </button>
         </div>
 
+        <DevicePicker
+          label="Webcam device"
+          defaultLabel="Default camera"
+          rememberedLabel="Last chosen camera"
+          devices={devices.cameras}
+          chosenId={devicePreferences.cameraId}
+          disabled={webcamPickerDisabled}
+          onChoose={(cameraId) => onChangeDevicePreferences({ cameraId })}
+        />
+
         <div
           className={`${styles.sourceToggle} ${!detailedCapabilities.microphone.available ? styles.sourceUnavailable : ''}`}
           title={detailedCapabilities.microphone.message}
@@ -187,6 +219,16 @@ export function SourceToggles({
             <span className={styles.toggleKnob} />
           </button>
         </div>
+
+        <DevicePicker
+          label="Microphone device"
+          defaultLabel="Default microphone"
+          rememberedLabel="Last chosen microphone"
+          devices={devices.microphones}
+          chosenId={devicePreferences.microphoneId}
+          disabled={microphonePickerDisabled}
+          onChoose={(microphoneId) => onChangeDevicePreferences({ microphoneId })}
+        />
 
         <div
           className={`${styles.sourceToggle} ${!detailedCapabilities.systemAudio.available ? styles.sourceUnavailable : ''}`}
@@ -216,6 +258,28 @@ export function SourceToggles({
           </button>
         </div>
       </div>
+
+      {/* Not a source row, and deliberately outside the rows' container: it
+          says how the microphone is recorded, not which source is, and e2e
+          specs count the source switches as the pressed buttons in there. */}
+      <div className={styles.voiceProcessingToggle}>
+        <span className={styles.sourceLabel}>Voice processing</span>
+        <button
+          className={`${styles.toggle} ${devicePreferences.voiceProcessing ? styles.active : ''}`}
+          onClick={() =>
+            onChangeDevicePreferences({ voiceProcessing: !devicePreferences.voiceProcessing })
+          }
+          disabled={microphonePickerDisabled}
+          aria-pressed={devicePreferences.voiceProcessing}
+          aria-label="Voice processing"
+          aria-describedby={`${reasonId}-voiceProcessing`}
+        >
+          <span className={styles.toggleKnob} />
+        </button>
+      </div>
+      <p className={styles.mp4BlockedReason} id={`${reasonId}-voiceProcessing`}>
+        {VOICE_PROCESSING_HELP}
+      </p>
 
       {/* Audio meters */}
       {(microphoneOn || config.systemAudioEnabled) && showMeters && (

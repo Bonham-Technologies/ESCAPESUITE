@@ -1,6 +1,9 @@
 <!-- Moved verbatim from apps/craft/CLAUDE.md on 2026-10-19. Edit here; CLAUDE.md only indexes this file. -->
 # Core Modules (`src/core/`)
 - `storage.ts`: Shared IndexedDB layer (same database as ESCAPEARTIST: `video-editor-db`)
+- `captureDevices.ts`: the chosen microphone and camera and the "Voice processing" switch
+  (ESCSUITE-511): the `getUserMedia` constraints a choice becomes, how it is remembered in
+  `localStorage`, and how `enumerateDevices()` becomes the pickers' options (see "Recording Modes")
 - `recorder.ts`: MediaRecorder wrapper with audio mixing and level monitoring (see
   "Audio level meters" for the 80 ms gate both recorders apply)
 - `webcodecs-recorder.ts`: VideoEncoder/AudioEncoder + Mediabunny recorder for every take that
