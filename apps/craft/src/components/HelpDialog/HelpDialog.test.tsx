@@ -135,11 +135,13 @@ describe('HelpDialog keyboard and focus', () => {
     const { container } = renderDialog()
 
     const focusable = [
-      ...container.querySelectorAll<HTMLElement>('button, [tabindex]:not([tabindex="-1"])'),
+      ...container.querySelectorAll<HTMLElement>('button, [href], summary, [tabindex]:not([tabindex="-1"])'),
     ]
     const first = focusable[0]
     const last = focusable[focusable.length - 1]
     expect(focusable.length).toBeGreaterThan(1)
+    // The network readout's last link closes the sheet's Tab order (ESCSUITE-529).
+    expect(last).toHaveAccessibleName('Check for yourself')
 
     last.focus()
     fireEvent.keyDown(document, { key: 'Tab' })
@@ -180,6 +182,19 @@ describe('HelpDialog version line', () => {
 
     expect(screen.getByRole('dialog')).toHaveTextContent(`ESCAPECRAFT v${version}`)
     expect(screen.getByText(`ESCAPECRAFT v${version}`)).toHaveClass(styles.helpVersion)
+  })
+})
+
+// ESCSUITE-529: the page's own count of its network requests.
+describe('HelpDialog network readout', () => {
+  it('shows the request count, blocked attempts and the self-report note', () => {
+    renderDialog()
+    const dialog = screen.getByRole('dialog')
+
+    expect(dialog).toHaveTextContent(/This session: /)
+    expect(dialog).toHaveTextContent('Blocked attempts: 0')
+    expect(dialog).toHaveTextContent('This is the page’s own report.')
+    expect(screen.getByRole('link', { name: 'Check for yourself' })).toHaveAttribute('href', '/limitations#check-it-yourself')
   })
 })
 

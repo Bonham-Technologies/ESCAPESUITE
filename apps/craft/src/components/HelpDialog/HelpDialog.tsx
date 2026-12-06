@@ -1,5 +1,6 @@
 import { appVersionLabel } from '@escapesuite/shared/config';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
+import { NetworkReadout } from '@escapesuite/shared/components';
 import { CloseIcon } from '../icons';
 import { canFloatControls } from '../../hooks/useFloatingControlsWindow';
 import styles from '../../App.module.css';
@@ -126,6 +127,11 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
               </li>
             </ul>
           </section>
+        </div>
+
+        {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}
+        <div className={styles.helpNetwork}>
+          <NetworkReadout />
         </div>
 
         {/* Which build this is, for a bug report (ESCSUITE-369). */}

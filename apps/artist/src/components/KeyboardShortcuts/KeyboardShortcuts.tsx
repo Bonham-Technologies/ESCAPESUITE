@@ -16,6 +16,7 @@
 // did (it did not need to: the cascades below were already gated).
 import { useEffect, useRef } from 'react';
 import { appVersionLabel } from '@escapesuite/shared/config';
+import { NetworkReadout } from '@escapesuite/shared/components';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import {
   currentShortcutPlatform,
@@ -224,6 +225,11 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
               </div>
             </div>
           ))}
+        </div>
+
+        {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}
+        <div className={styles.network}>
+          <NetworkReadout />
         </div>
 
         <div className={styles.footer}>
