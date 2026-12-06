@@ -109,8 +109,10 @@ export interface HeardSegment {
  * pauses and grammar (the API's output is unpunctuated by default). Where it
  * is absent nothing is added. `processLocally` is read back only after that,
  * so a browser that would punctuate off the device is refused all the same.
- * `quality` is deliberately left unset: whether it narrows on-device
- * availability or triggers a language-pack download has not been measured.
+ * `quality` is deliberately left unset: in Chromium 159, `dictation` and
+ * `conversation` made `available()` answer `unavailable` where the default
+ * answered `downloadable`; Google Chrome is not yet measured
+ * (docs/reference/on-device-transcription.md).
  */
 export function createLocalRecognition(Recognition: SpeechRecognitionCtor, lang: string): SpeechRecognitionLike {
   const recognition = new Recognition();

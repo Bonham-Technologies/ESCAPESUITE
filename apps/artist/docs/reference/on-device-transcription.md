@@ -104,17 +104,18 @@ that embeds ARTIST in a **cross-origin** iframe has to delegate it with
 - **Punctuation where the browser offers it (ESCSUITE-510).** The Web Speech API's output is
   unpunctuated by default (MDN, `SpeechRecognition.unspokenPunctuation`), so a run used to
   give one lower-case run of words. Where the recogniser has `unspokenPunctuation` (Chrome
-  151 and later infer punctuation from pauses and grammar), `createLocalRecognition` sets it
+  151 and later, which are meant to infer punctuation from pauses and grammar; whether real
+  on-device output is punctuated is not yet measured, see below), `createLocalRecognition` sets it
   to `true`; where the property is absent nothing is set and the run is as before. It is set
   **after** `processLocally = true` and **before** `processLocally` is read back, so a browser
   that turned on-device mode off to punctuate would still be refused. Nothing else changes:
   the words are kept as the recogniser gives them, and `splitCueText` and `wrapCaptionText`
   only break lines, so punctuation and capitals reach the caption clips and the sidecars.
   **`quality` is not set.** Chrome 150 added `quality` (`command`, `dictation`,
-  `conversation`) for `processLocally: true`; the measurement below found that asking for
-  `dictation` or `conversation` turns `available()` from `downloadable` into `unavailable`,
-  so using it could hide the feature. The recogniser keeps the browser's default.
-- **What it hears:** the export's own mix- **What it hears:** the export's own mix, the whole timeline, downmixed to **one channel at
+  `conversation`) for `processLocally: true`; the measurement below, in Playwright's
+  Chromium 159 (not Google Chrome), found that asking for `dictation` or `conversation` turns
+  `available()` from `downloadable` into `unavailable`, so using it could hide the feature. The recogniser keeps the browser's default.
+- **What it hears:** the export's own mix, the whole timeline, downmixed to **one channel at
   16 kHz** (`extractSpeechMix`, ESCSUITE-433): the export mix with both channels summed and
   every three 48 kHz frames averaged, written by the mixer straight into the `AudioBuffer`
   that plays it, so it is never copied and the stereo 48 kHz mix is never built. An hour of

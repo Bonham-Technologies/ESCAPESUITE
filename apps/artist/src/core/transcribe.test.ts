@@ -171,7 +171,7 @@ describe('createLocalRecognition: punctuation (ESCSUITE-510)', () => {
     expect(recognition.processLocally).toBe(true);
   });
 
-  it('sets no recognition quality (its effect on availability is unmeasured)', () => {
+  it('sets no recognition quality (dictation and conversation narrowed availability in Chromium 159)', () => {
     const recognition = createLocalRecognition(Punctuating, 'en-US');
     expect('quality' in recognition).toBe(false);
   });
