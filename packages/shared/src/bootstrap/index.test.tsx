@@ -40,7 +40,8 @@ describe('bootstrapApp', () => {
   })
 
   // ESCSUITE-529: CSP violation events are not buffered, so the network
-  // readout's watch starts at boot, before the app renders anything.
+  // readout's watch starts at boot, before the app renders anything (the
+  // Reporting API's buffered reports cover the time before, where it has them).
   it('starts the network watch before rendering', async () => {
     const root = document.createElement('div')
     root.id = 'root'

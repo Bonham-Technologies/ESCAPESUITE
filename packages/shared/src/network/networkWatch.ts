@@ -10,11 +10,21 @@ import { createNetworkLog, EMPTY_NETWORK_REPORT, type NetworkLog, type NetworkRe
  *   on) are counted as well as every later one: scripts, images, fetch(),
  *   XMLHttpRequest and beacons alike. The page's own document is a
  *   `navigation` entry, not a `resource` one, so it is not counted.
- * - `securitypolicyviolation` events: an attempt the Content-Security-Policy
- *   refused never becomes a request, so it is counted apart, by host. Only
- *   enforced violations of a network address count; report-only ones and
- *   refused inline scripts do not. These events are not buffered, so the
- *   watch starts as the app boots (`bootstrapApp()`).
+ * - Content-Security-Policy violations: what the policy refused is counted
+ *   apart, by host, as blocked attempts. Only enforced violations of a network
+ *   address count; report-only ones and refused inline scripts do not. A
+ *   refused `fetch()` never becomes a resource entry, but Chromium lists a
+ *   refused `<img>`, `<script src>` or `<link rel=stylesheet>` as one of zero
+ *   duration, though nothing left the machine; `networkLog.ts` counts such an
+ *   entry as the blocked attempt it is, not as a request.
+ *   Violations reach the page two ways. `securitypolicyviolation` events are
+ *   heard only once the watch starts (`bootstrapApp()`, when the app's code
+ *   runs), so the watch also reads the Reporting API's `csp-violation`
+ *   reports with `buffered: true`, which reach back to page load, as Chromium
+ *   does: an attempt refused while the page was still loading counts too. One
+ *   attempt heard both ways counts once. A browser without the Reporting API
+ *   (or without these reports in it) has the events only, and misses the
+ *   attempts refused before the app started; the Known limitations page says so.
  *
  * What neither can see (WebSockets, other windows' and workers' own requests,
  * the browser's and extensions' traffic) is on the hub's Known limitations
@@ -26,6 +36,7 @@ export interface NetworkWatchHost {
   location: Pick<Location, 'protocol' | 'host'>
   document: Pick<Document, 'addEventListener'>
   PerformanceObserver?: typeof PerformanceObserver
+  ReportingObserver?: typeof ReportingObserver
 }
 
 let log: NetworkLog | null = null
@@ -46,7 +57,7 @@ export function startNetworkWatch(host: NetworkWatchHost = window): void {
   if (Observer && (Observer.supportedEntryTypes ?? []).includes('resource')) {
     new Observer((list) => {
       let changed = false
-      for (const entry of list.getEntries()) changed = current.recordRequest(entry.name) || changed
+      for (const entry of list.getEntries()) changed = current.recordRequest(entry.name, entry.duration) || changed
       if (changed) publish()
     }).observe({ type: 'resource', buffered: true })
   } else {
@@ -57,10 +68,26 @@ export function startNetworkWatch(host: NetworkWatchHost = window): void {
     'securitypolicyviolation',
     (event) => {
       if (event.disposition === 'report') return
-      if (current.recordBlocked(event.blockedURI)) publish()
+      if (current.recordBlocked(event.blockedURI, 'event')) publish()
     },
     true
   )
+
+  const Reporting = host.ReportingObserver
+  if (Reporting) {
+    new Reporting(
+      (reports) => {
+        let changed = false
+        for (const { body } of reports) {
+          const violation = body as CSPViolationReportBody | null
+          if (!violation || violation.disposition === 'report') continue
+          changed = current.recordBlocked(violation.blockedURL ?? '', 'report') || changed
+        }
+        if (changed) publish()
+      },
+      { types: ['csp-violation'], buffered: true }
+    ).observe()
+  }
   // A component that rendered before the start re-reads the report.
   publish()
 }

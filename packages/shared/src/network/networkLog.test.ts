@@ -118,6 +118,114 @@ describe('createNetworkLog', () => {
     expect(report.requests).toBe(0)
   })
 
+  describe('a load the policy refused (Chromium still lists it as a resource entry)', () => {
+    // Chromium gives a CSP-refused <img>, <script src> or <link rel=stylesheet>
+    // a Resource Timing entry of zero duration, though nothing left the machine.
+    const REFUSED = 'https://tracker.example/pixel.png?id=1'
+
+    it('counts it as a blocked attempt, not a request, whichever source arrives first', () => {
+      const entryFirst = createNetworkLog('escapesuite.tech')
+      entryFirst.recordRequest('https://escapesuite.tech/craft/app.js', 12.5)
+      entryFirst.recordRequest(`${REFUSED}#frag`, 0)
+      expect(entryFirst.report().requests).toBe(2)
+      expect(entryFirst.recordBlocked(REFUSED)).toBe(true)
+
+      const violationFirst = createNetworkLog('escapesuite.tech')
+      violationFirst.recordRequest('https://escapesuite.tech/craft/app.js', 12.5)
+      violationFirst.recordBlocked(REFUSED)
+      violationFirst.recordRequest(`${REFUSED}#frag`, 0)
+
+      for (const log of [entryFirst, violationFirst]) {
+        const report = log.report()
+        expect(report.requests).toBe(1)
+        expect(report.sites).toEqual([{ host: 'escapesuite.tech', thisSite: true, requests: 1, analytics: 0 }])
+        expect(report.blocked).toBe(1)
+        expect(report.blockedSites).toEqual([{ host: 'tracker.example', attempts: 1 }])
+      }
+    })
+
+    it('drops every zero-duration entry of a refused address (a stylesheet in <head> can leave two)', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordRequest('https://fonts.example/a.css', 0)
+      log.recordRequest('https://fonts.example/a.css', 0)
+      log.recordBlocked('https://fonts.example/a.css')
+      expect(log.report()).toMatchObject({ requests: 0, sites: [], blocked: 1 })
+    })
+
+    it('keeps an entry that took time: a request did go out (a redirect the policy refused partway)', () => {
+      // Chromium reports a refused redirect under the address first asked for.
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordRequest('https://escapesuite.tech/go', 21.4)
+      log.recordBlocked('https://escapesuite.tech/go')
+      expect(log.report()).toMatchObject({ requests: 1, blocked: 1 })
+    })
+
+    it('keeps an entry with no duration given', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordRequest(REFUSED)
+      log.recordBlocked(REFUSED)
+      expect(log.report()).toMatchObject({ requests: 1, blocked: 1 })
+    })
+
+    it('matches the whole address only: a report naming just the origin hides no request', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordRequest('https://tracker.example/pixel.png', 0)
+      log.recordBlocked('https://tracker.example')
+      expect(log.report()).toMatchObject({ requests: 1, blocked: 1 })
+      expect(log.report().sites.map((site) => site.host)).toEqual(['tracker.example'])
+    })
+
+    it('publishes a new report when a late violation takes an entry back', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordRequest(REFUSED, 0)
+      const before = log.report()
+      log.recordBlocked(REFUSED)
+      expect(log.report()).not.toBe(before)
+      expect(log.report().requests).toBe(0)
+    })
+  })
+
+  describe('one violation, two reports of it', () => {
+    // The page hears a violation twice where it can: as a `securitypolicyviolation`
+    // event (from the watch's start) and as a Reporting API report (buffered back
+    // to page load). Per address, the larger count is the number of attempts.
+    const URL_A = 'https://example.com/collect'
+
+    it('counts an attempt reported both ways once', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordBlocked(URL_A, 'report')
+      log.recordBlocked(URL_A, 'event')
+      expect(log.report().blocked).toBe(1)
+    })
+
+    it('counts the attempts only the buffered reports saw, from before the watch started', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordBlocked(URL_A, 'report')
+      log.recordBlocked(URL_A, 'report')
+      log.recordBlocked(URL_A, 'event')
+      log.recordBlocked('https://other.example/x', 'report')
+      expect(log.report().blocked).toBe(3)
+      expect(log.report().blockedSites).toEqual([
+        { host: 'example.com', attempts: 2 },
+        { host: 'other.example', attempts: 1 },
+      ])
+    })
+
+    it('counts the events alone where the browser sends no reports', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordBlocked(URL_A, 'event')
+      log.recordBlocked(URL_A, 'event')
+      expect(log.report().blocked).toBe(2)
+    })
+
+    it('counts an address once whether or not a fragment came with it', () => {
+      const log = createNetworkLog('escapesuite.tech')
+      log.recordBlocked(`${URL_A}#a`, 'report')
+      log.recordBlocked(URL_A, 'event')
+      expect(log.report().blocked).toBe(1)
+    })
+  })
+
   it('returns the same report object until something changes', () => {
     const log = createNetworkLog('escapesuite.tech')
     const first = log.report()

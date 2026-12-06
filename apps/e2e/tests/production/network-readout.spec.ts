@@ -1,6 +1,14 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
-import { openNetworkReadout, openSiteList, requestCount, requestSummary } from '../../utils/networkReadout'
+import {
+  blockedAttempts,
+  loadImage,
+  openNetworkReadout,
+  openSiteList,
+  requestCount,
+  requestSummary,
+  withStylesheetInHead,
+} from '../../utils/networkReadout'
 
 /**
  * ESCSUITE-529: hosted ESCAPECRAFT and ESCAPEARTIST show, live, how many
@@ -76,6 +84,22 @@ for (const app of ['craft', 'artist'] as const) {
       await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
     })
 
+    test('a blocked image load is a blocked attempt, not a request', async ({ page }) => {
+      const dialog = await openNetworkReadout(page, app)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
+      const before = await requestCount(dialog)
+
+      // Chromium lists a load the policy refused as a resource entry all the same.
+      await loadImage(page, `https://${REMOTE}/escsuite-529-pixel.png`)
+
+      await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
+      await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      expect(await requestCount(dialog)).toBe(before)
+      const list = await openSiteList(dialog)
+      await expect(list.getByRole('listitem')).toHaveCount(1)
+      await expect(list).not.toContainText(REMOTE)
+    })
+
     test('says it is the page’s own report and links to the Known limitations page', async ({ page }) => {
       const dialog = await openNetworkReadout(page, app)
       await expect(dialog.getByText('This is the page’s own report.', { exact: false })).toBeVisible()
@@ -88,6 +112,23 @@ for (const app of ['craft', 'artist'] as const) {
         '/limitations#check-it-yourself'
       )
     })
+  })
+}
+
+for (const app of ['craft', 'artist'] as const) {
+  test(`Hosted ${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEARTIST'}: an attempt blocked while the page loads is counted, not a request (ESCSUITE-529)`, async ({
+    context,
+    page,
+  }) => {
+    await standInAnalytics(context)
+    // Asked for by the page's <head>, before the app's scripts run.
+    await withStylesheetInHead(page, `${ORIGIN}/${app}/`, `https://${REMOTE}/escsuite-529-early.css`)
+    await page.goto(`${ORIGIN}/${app}/`)
+    await waitForAppReady(page, app)
+
+    const dialog = await openNetworkReadout(page, app)
+    await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
+    await expect(requestSummary(dialog)).toHaveText(/^This session: \d+ requests?, all to this site$/)
   })
 }
 

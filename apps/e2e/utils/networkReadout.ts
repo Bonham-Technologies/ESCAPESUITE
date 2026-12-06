@@ -44,3 +44,59 @@ export async function openSiteList(dialog: Locator): Promise<Locator> {
   await expect(list).toBeVisible()
   return list
 }
+
+/** The readout's "Blocked attempts: N (hosts)" line. */
+export function blockedAttempts(dialog: Locator): Locator {
+  return dialog.getByText(/^Blocked attempts: /)
+}
+
+/**
+ * Load `address` as an `<img>`, and settle once the load has failed or finished
+ * and the page has listed it as a resource entry, as Chromium does even for a
+ * load the Content-Security-Policy refused. The page's own observers, started
+ * earlier, have seen the entry by then, so a readout that counted it as a
+ * request already would. A browser that lists no entry for it settles a second
+ * after the load fails.
+ */
+export async function loadImage(page: Page, address: string): Promise<void> {
+  await page.evaluate(
+    (target) =>
+      new Promise<void>((resolve) => {
+        let listed = false
+        let settled = false
+        const finish = () => {
+          if (listed && settled) resolve()
+        }
+        new PerformanceObserver((list, observer) => {
+          if (!list.getEntries().some((entry) => entry.name === target)) return
+          observer.disconnect()
+          listed = true
+          finish()
+        }).observe({ type: 'resource', buffered: true })
+        const image = new Image()
+        image.onload = image.onerror = () => {
+          settled = true
+          setTimeout(() => {
+            listed = true
+            finish()
+          }, 1000)
+          finish()
+        }
+        image.src = target
+      }),
+    address
+  )
+}
+
+/**
+ * Serve `url`'s page with a stylesheet from `href` added at the end of its
+ * `<head>`, so the page asks for it while still loading, before its scripts run.
+ */
+export async function withStylesheetInHead(page: Page, url: string, href: string): Promise<void> {
+  await page.route((requested) => requested.href === new URL(url).href, async (route) => {
+    const response = await route.fetch()
+    const html = await response.text()
+    if (!html.includes('</head>')) throw new Error(`No </head> in ${url}`)
+    await route.fulfill({ response, body: html.replace('</head>', `<link rel="stylesheet" href="${href}"></head>`) })
+  })
+}

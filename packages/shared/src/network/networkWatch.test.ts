@@ -9,11 +9,16 @@ import {
 
 // ESCSUITE-529: the browser glue behind the readout, with a fake window.
 
-type ObserverCallback = (list: { getEntries(): Array<{ name: string }> }) => void
+type ObserverCallback = (list: { getEntries(): Array<{ name: string; duration: number }> }) => void
+type FakeReport = { type: string; body: Partial<CSPViolationReportBody> }
+type ReportingCallback = (reports: FakeReport[]) => void
 
-function fakeHost(options: { protocol?: string; host?: string; observer?: 'yes' | 'no-resource' | 'missing' } = {}) {
-  const { protocol = 'https:', host = 'escapesuite.tech', observer = 'yes' } = options
+function fakeHost(
+  options: { protocol?: string; host?: string; observer?: 'yes' | 'no-resource' | 'missing'; reporting?: boolean } = {}
+) {
+  const { protocol = 'https:', host = 'escapesuite.tech', observer = 'yes', reporting = true } = options
   const observers: Array<{ callback: ObserverCallback; options: unknown }> = []
+  const reportingObservers: Array<{ callback: ReportingCallback; options: unknown; observing: boolean }> = []
   let violationListener: ((event: Partial<SecurityPolicyViolationEvent>) => void) | null = null
   let capture: unknown
 
@@ -28,6 +33,17 @@ function fakeHost(options: { protocol?: string; host?: string; observer?: 'yes' 
     }
   }
 
+  class FakeReportingObserver {
+    private record: { callback: ReportingCallback; options: unknown; observing: boolean }
+    constructor(callback: ReportingCallback, reportingOptions: unknown) {
+      this.record = { callback, options: reportingOptions, observing: false }
+      reportingObservers.push(this.record)
+    }
+    observe() {
+      this.record.observing = true
+    }
+  }
+
   const win = {
     location: { protocol, host },
     document: {
@@ -38,14 +54,23 @@ function fakeHost(options: { protocol?: string; host?: string; observer?: 'yes' 
       },
     },
     PerformanceObserver: observer === 'missing' ? undefined : FakeObserver,
+    ReportingObserver: reporting ? FakeReportingObserver : undefined,
   } as unknown as NetworkWatchHost
 
   return {
     win,
     observers,
+    reportingObservers,
     capture: () => capture,
-    deliver: (...names: string[]) => observers[0].callback({ getEntries: () => names.map((name) => ({ name })) }),
+    /** Resource entries, by address; each took 25 ms unless given as `[address, duration]`. */
+    deliver: (...entries: Array<string | [string, number]>) =>
+      observers[0].callback({
+        getEntries: () =>
+          entries.map((entry) => (typeof entry === 'string' ? { name: entry, duration: 25 } : { name: entry[0], duration: entry[1] })),
+      }),
     violate: (event: Partial<SecurityPolicyViolationEvent>) => violationListener!(event),
+    report: (...bodies: Array<Partial<CSPViolationReportBody>>) =>
+      reportingObservers[0].callback(bodies.map((body) => ({ type: 'csp-violation', body }))),
   }
 }
 
@@ -95,6 +120,68 @@ describe('startNetworkWatch', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     expect(getNetworkReport().blocked).toBe(1)
     expect(getNetworkReport().blockedSites).toEqual([{ host: 'example.com', attempts: 1 }])
+  })
+
+  it('counts a load the policy refused as a blocked attempt, not a request, in either order', () => {
+    const fake = fakeHost()
+    startNetworkWatch(fake.win)
+    const listener = vi.fn()
+    subscribeNetworkReport(listener)
+
+    // Chromium lists a refused <img> as a zero-duration resource entry.
+    fake.deliver('https://escapesuite.tech/craft/app.js', ['https://tracker.example/a.png#x', 0])
+    fake.violate({ blockedURI: 'https://tracker.example/a.png', disposition: 'enforce' })
+    fake.violate({ blockedURI: 'https://tracker.example/b.js', disposition: 'enforce' })
+    fake.deliver(['https://tracker.example/b.js', 0])
+
+    expect(listener).toHaveBeenCalledTimes(4)
+    expect(getNetworkReport()).toMatchObject({
+      requests: 1,
+      sites: [{ host: 'escapesuite.tech', thisSite: true, requests: 1, analytics: 0 }],
+      blocked: 2,
+      blockedSites: [{ host: 'tracker.example', attempts: 2 }],
+    })
+  })
+
+  it('also reads the Reporting API, buffered, so attempts refused before it started count', () => {
+    const fake = fakeHost()
+    startNetworkWatch(fake.win)
+    expect(fake.reportingObservers).toEqual([
+      { callback: expect.any(Function), options: { types: ['csp-violation'], buffered: true }, observing: true },
+    ])
+    const listener = vi.fn()
+    subscribeNetworkReport(listener)
+
+    // A stylesheet in <head>, refused while the page was still loading: two entries, one report, no event.
+    fake.deliver(['https://fonts.example/a.css', 0], ['https://fonts.example/a.css', 0])
+    fake.report(
+      { blockedURL: 'https://fonts.example/a.css', disposition: 'enforce' },
+      { blockedURL: 'https://fonts.example/b.css', disposition: 'report' },
+      { blockedURL: 'inline', disposition: 'enforce' }
+    )
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(getNetworkReport()).toMatchObject({ requests: 0, blocked: 1, blockedSites: [{ host: 'fonts.example', attempts: 1 }] })
+
+    // A report with nothing to count publishes nothing.
+    fake.reportingObservers[0].callback([
+      { type: 'csp-violation', body: null as unknown as Partial<CSPViolationReportBody> },
+      { type: 'csp-violation', body: { blockedURL: null, disposition: 'enforce' } },
+      { type: 'csp-violation', body: { blockedURL: 'https://fonts.example/c.css', disposition: 'report' } },
+    ])
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // A later attempt reaches the page both ways and counts once.
+    fake.violate({ blockedURI: 'https://example.com/collect', disposition: 'enforce' })
+    fake.report({ blockedURL: 'https://example.com/collect', disposition: 'enforce' })
+    expect(getNetworkReport().blocked).toBe(2)
+  })
+
+  it('counts violation events alone where the browser has no Reporting API', () => {
+    const fake = fakeHost({ reporting: false })
+    startNetworkWatch(fake.win)
+    expect(fake.reportingObservers).toHaveLength(0)
+    fake.violate({ blockedURI: 'https://example.com/collect', disposition: 'enforce' })
+    expect(getNetworkReport().blocked).toBe(1)
   })
 
   it('starts once, however many times it is called', () => {

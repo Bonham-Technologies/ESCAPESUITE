@@ -84,8 +84,15 @@
   Vercel Web Analytics share named (`/_vercel/insights/` on this site, or `va.vercel-scripts.com`),
   and "Blocked attempts: N (hosts)". `startNetworkWatch()` runs in `bootstrapApp()` before the
   first render: a `PerformanceObserver` for `resource` entries with `buffered: true` (so it counts
-  from page load; the document's own `navigation` entry is not counted), plus a capture-phase
-  `securitypolicyviolation` listener, which is not buffered. Only http(s) and ws(s) addresses count;
+  from page load; the document's own `navigation` entry is not counted), a capture-phase
+  `securitypolicyviolation` listener, which is not buffered, and a `ReportingObserver` for
+  `csp-violation` reports with `buffered: true`, so an attempt refused while the page was still
+  loading counts where the browser keeps those reports (Chromium does); per address the source
+  that heard more attempts gives the count, so one attempt heard both ways counts once. Chromium
+  lists a refused `<img>`, `<script src>` or `<link rel=stylesheet>` as a zero-duration resource
+  entry though nothing left the machine: `networkLog.ts` counts a zero-duration entry for an address
+  a violation named (fragment aside; an origin-only report matches nothing) as the blocked attempt,
+  not a request, whichever arrives first. Only http(s) and ws(s) addresses count;
   `data:`, `blob:`, `about:`, `file:` and CSP keywords (`inline`, `eval`) never leave the machine and
   are skipped, as are report-only violations. Its links go to the hub's `/limitations#network-readout`
   and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
@@ -94,6 +101,7 @@
   requests, the service worker's precache, the browser and extensions) is the Limitations page's
   `network-readout` entry. Pinned by the unit tests beside it,
   `apps/e2e/tests/production/network-readout.spec.ts` (hosted: count, live update, analytics
-  named, a blocked cross-origin fetch), `network-silence.spec.ts`, and
-  `apps/e2e/tests/standalone/network-readout.spec.ts` plus `artist-export.spec.ts` (offline: 0
-  after recording, editing and exporting).
+  named, a blocked cross-origin fetch, a blocked image, a stylesheet refused in `<head>`),
+  `network-silence.spec.ts`, and `apps/e2e/tests/standalone/network-readout.spec.ts` plus
+  `artist-export.spec.ts` (offline: 0 after recording, editing and exporting; blocked fetch, image
+  and `<head>` stylesheet).

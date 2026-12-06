@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test, expect } from './cspGuard'
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
-import { openNetworkReadout, requestSummary } from '../../utils/networkReadout'
+import { blockedAttempts, loadImage, openNetworkReadout, requestSummary, withStylesheetInHead } from '../../utils/networkReadout'
 
 /**
  * ESCSUITE-529: the offline single-file builds report their own network use
@@ -77,6 +77,44 @@ for (const [how, craftUrl, artistUrl] of OPENED) {
         await expect(dialog.getByText(/^Blocked attempts: /)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
         await expect(requestSummary(dialog)).toHaveText('This session: 0 requests')
       })
+
+      test(`${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEARTIST'}: an injected image shows as one blocked attempt, not a request`, async ({ page }) => {
+        await page.context().route(`**://${REMOTE}/**`, (route) => route.abort('blockedbyclient'))
+        await page.goto(url)
+        await waitForAppReady(page, app)
+        const dialog = await openNetworkReadout(page, app)
+
+        // Chromium lists a load the policy refused as a resource entry all the same.
+        await loadImage(page, `https://${REMOTE}/pixel.png`)
+
+        await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
+        await expect(requestSummary(dialog)).toHaveText('This session: 0 requests')
+      })
     }
   })
 }
+
+test.describe('offline files served over http: an attempt blocked while the page loads', () => {
+  test.use({ allowCspViolations: true })
+
+  for (const [app, url] of [
+    ['craft', OPENED[0][1]],
+    ['artist', OPENED[0][2]],
+  ] as const) {
+    test(`${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEARTIST'}: a stylesheet refused in <head> is one blocked attempt, not a request`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'Reads the Reporting API’s buffered reports, which Chromium gives the page')
+      await page.context().route(`**://${REMOTE}/**`, (route) => route.abort('blockedbyclient'))
+      // The file's own page, with the stylesheet asked for before its scripts run.
+      await withStylesheetInHead(page, url, `https://${REMOTE}/early.css`)
+      await page.goto(url)
+      await waitForAppReady(page, app)
+
+      const dialog = await openNetworkReadout(page, app)
+      await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
+      await expect(requestSummary(dialog)).toHaveText('This session: 0 requests')
+    })
+  }
+})

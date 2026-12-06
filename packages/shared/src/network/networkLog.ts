@@ -3,7 +3,19 @@
  * addresses are network requests, which host each went to, and the words the
  * readout shows. Pure, so it is tested without a browser; `networkWatch.ts`
  * feeds it from the page's Resource Timing entries and its
- * Content-Security-Policy violation events.
+ * Content-Security-Policy violation reports.
+ *
+ * The two sources overlap. Chromium lists a load the policy refused (an
+ * `<img>`, `<script src>` or `<link rel=stylesheet>`, not a `fetch()`) as a
+ * resource entry of zero duration, though nothing left the machine, and the
+ * entry and the violation reach the page in either order. So the log keeps
+ * what each source said and settles it when the report is read: a
+ * zero-duration entry for an address the policy reported refusing is a blocked
+ * attempt, not a request. The match is on the whole address (fragment aside),
+ * so a violation that names less, such as only an origin, takes back no
+ * request; and an entry that took time stays a request, since something did
+ * go out (Chromium reports a redirect it refused under the address first asked
+ * for, which the page reached).
  */
 
 /** The URL schemes that reach the network. */
@@ -61,17 +73,33 @@ export interface NetworkReport {
   requests: number
   /** By host: this site first, then the most requests, then by name. */
   sites: SiteRequests[]
-  /** Attempts the Content-Security-Policy refused before they became a request. */
+  /** Attempts the Content-Security-Policy refused before they became a request, a refused load Chromium lists as a resource entry among them. */
   blocked: number
   /** By host: the most attempts, then by name. */
   blockedSites: SiteBlocked[]
 }
 
+/**
+ * How the page heard of a refused attempt: a `securitypolicyviolation` event
+ * (heard only from the watch's start) or a Reporting API report (buffered back
+ * to page load). Where it has both, the page hears each attempt twice.
+ */
+export type BlockedSource = 'event' | 'report'
+
 export interface NetworkLog {
-  /** Count one Resource Timing entry's address; true if it counted. */
-  recordRequest(address: string): boolean
-  /** Count one enforced CSP violation's `blockedURI`; true if it counted. */
-  recordBlocked(blockedURI: string): boolean
+  /**
+   * Count one Resource Timing entry by its address and `duration`; true if the
+   * report may have changed. A zero `duration` is how Chromium lists a load
+   * the policy refused; with none given, the entry is always a request.
+   */
+  recordRequest(address: string, duration?: number): boolean
+  /**
+   * Count one enforced CSP violation by its blocked address, as heard from
+   * `source` (default `'event'`); true if it counted. Per address, the source
+   * that heard more attempts gives the count, so one attempt heard both ways
+   * counts once.
+   */
+  recordBlocked(blockedURI: string, source?: BlockedSource): boolean
   /** The browser cannot list the page's requests. */
   markUnsupported(): void
   /** The current report; the same object until something changes. */
@@ -89,25 +117,64 @@ export const EMPTY_NETWORK_REPORT: NetworkReport = Object.freeze({
 const byCountThenHost = (countA: number, hostA: string, countB: number, hostB: string): number =>
   countB - countA || hostA.localeCompare(hostB)
 
+/** The address a CSP report would name: no fragment, no user name or password. */
+const reportedAddress = (url: URL): string => {
+  const copy = new URL(url.href)
+  copy.hash = ''
+  copy.username = ''
+  copy.password = ''
+  return copy.href
+}
+
+/** The Resource Timing entries for one address. */
+interface AddressRequests {
+  host: string
+  thisSite: boolean
+  analytics: boolean
+  entries: number
+  /** Of `entries`, those of zero duration: a refused load, if the policy says so. */
+  instant: number
+}
+
+/** The refused attempts at one address, as heard from each source. */
+interface AddressBlocked {
+  host: string
+  event: number
+  report: number
+}
+
 /**
  * A log for a page served from `pageHost` (`location.host`), or null for a
  * page with no network origin of its own, such as the offline file opened
  * from disk.
  */
 export function createNetworkLog(pageHost: string | null): NetworkLog {
-  const sites = new Map<string, SiteRequests>()
-  const blockedSites = new Map<string, SiteBlocked>()
+  const requested = new Map<string, AddressRequests>()
+  const refused = new Map<string, AddressBlocked>()
   let supported = true
   let snapshot: NetworkReport | null = null
 
   const report = (): NetworkReport => {
     if (snapshot) return snapshot
-    const siteList = [...sites.values()]
-      .map((site) => ({ ...site }))
-      .sort((a, b) => Number(b.thisSite) - Number(a.thisSite) || byCountThenHost(a.requests, a.host, b.requests, b.host))
-    const blockedList = [...blockedSites.values()]
-      .map((site) => ({ ...site }))
-      .sort((a, b) => byCountThenHost(a.attempts, a.host, b.attempts, b.host))
+    const sites = new Map<string, SiteRequests>()
+    for (const [address, entry] of requested) {
+      const requests = refused.has(address) ? entry.entries - entry.instant : entry.entries
+      if (requests === 0) continue
+      const site = sites.get(entry.host) ?? { host: entry.host, thisSite: entry.thisSite, requests: 0, analytics: 0 }
+      site.requests += requests
+      if (entry.analytics) site.analytics += requests
+      sites.set(entry.host, site)
+    }
+    const blockedSites = new Map<string, SiteBlocked>()
+    for (const attempt of refused.values()) {
+      const site = blockedSites.get(attempt.host) ?? { host: attempt.host, attempts: 0 }
+      site.attempts += Math.max(attempt.event, attempt.report)
+      blockedSites.set(attempt.host, site)
+    }
+    const siteList = [...sites.values()].sort(
+      (a, b) => Number(b.thisSite) - Number(a.thisSite) || byCountThenHost(a.requests, a.host, b.requests, b.host)
+    )
+    const blockedList = [...blockedSites.values()].sort((a, b) => byCountThenHost(a.attempts, a.host, b.attempts, b.host))
     snapshot = {
       supported,
       requests: siteList.reduce((sum, site) => sum + site.requests, 0),
@@ -119,25 +186,31 @@ export function createNetworkLog(pageHost: string | null): NetworkLog {
   }
 
   return {
-    recordRequest(address) {
+    recordRequest(address, duration) {
       const url = networkUrl(address)
       if (!url) return false
+      const key = reportedAddress(url)
       const thisSite = url.host === pageHost
-      const site = sites.get(url.host) ?? { host: url.host, thisSite, requests: 0, analytics: 0 }
-      site.requests++
-      if (ANALYTICS_HOSTS.includes(url.hostname) || (thisSite && url.pathname.startsWith(ANALYTICS_PATH))) {
-        site.analytics++
+      const entry = requested.get(key) ?? {
+        host: url.host,
+        thisSite,
+        analytics: ANALYTICS_HOSTS.includes(url.hostname) || (thisSite && url.pathname.startsWith(ANALYTICS_PATH)),
+        entries: 0,
+        instant: 0,
       }
-      sites.set(url.host, site)
+      entry.entries++
+      if (duration === 0) entry.instant++
+      requested.set(key, entry)
       snapshot = null
       return true
     },
-    recordBlocked(blockedURI) {
+    recordBlocked(blockedURI, source = 'event') {
       const url = networkUrl(blockedURI)
       if (!url) return false
-      const site = blockedSites.get(url.host) ?? { host: url.host, attempts: 0 }
-      site.attempts++
-      blockedSites.set(url.host, site)
+      const key = reportedAddress(url)
+      const attempt = refused.get(key) ?? { host: url.host, event: 0, report: 0 }
+      attempt[source]++
+      refused.set(key, attempt)
       snapshot = null
       return true
     },
