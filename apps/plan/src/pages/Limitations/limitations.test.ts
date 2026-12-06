@@ -188,6 +188,31 @@ describe('LIMITATIONS', () => {
     expect(body).not.toMatch(/blocks (all|every) (network|connection)/i)
   })
 
+  // ESCSUITE-529: the in-app readout is the page's own report; say what it
+  // cannot see, with the browser's documentation as the source.
+  it('says what the in-app network readout cannot see', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'network-readout')!
+    expect(entry).toBeDefined()
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/page’s own report/)
+    expect(body).toMatch(/Resource Timing/)
+    expect(body).toMatch(/WebSocket/)
+    expect(body).toMatch(/worker/)
+    expect(body).toMatch(/service worker/)
+    expect(body).toMatch(/extensions/)
+    expect(body).toMatch(/other window/i)
+    expect(body).toMatch(/data: and blob:/)
+    expect(body).toMatch(/developer tools/)
+    expect(entry.sources.map((s) => s.href)).toEqual(
+      expect.arrayContaining([
+        REPO_FILE_URL + 'packages/shared/src/network/networkWatch.ts',
+        `${MDN_URL}Web/API/PerformanceResourceTiming`,
+        `${MDN_URL}Web/API/SecurityPolicyViolationEvent`,
+      ])
+    )
+    expect(entry.sources.some((s) => s.label === 'ESCSUITE-529')).toBe(true)
+  })
+
   it('names both apps and the host page in the embedding exception', () => {
     const body = LIMITATIONS.find((l) => l.id === 'hosted-analytics')!.body.join(' ')
     expect(body).toMatch(/embeds ESCAPECRAFT or ESCAPEARTIST/)

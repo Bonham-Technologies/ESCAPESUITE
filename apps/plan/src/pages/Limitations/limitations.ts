@@ -226,4 +226,19 @@ export const LIMITATIONS: Limitation[] = [
       { label: 'Privacy Policy', href: '/privacy' },
     ],
   },
+  {
+    id: 'network-readout',
+    title: 'The request count in ESCAPECRAFT and ESCAPEARTIST: what it can’t see',
+    body: [
+      'ESCAPECRAFT’s Recording Tips and ESCAPEARTIST’s keyboard shortcuts sheet (press ?) show how many network requests the page has made since it opened, and to which sites, plus how many attempts the site’s Content-Security-Policy blocked. It is the page’s own report: it reads the browser’s Resource Timing list and the browser’s reports of blocked attempts. A copy of the page that had been changed could report anything, so your browser’s developer tools (see “Check it yourself” below) remain the independent check.',
+      'The count starts when the app starts. Requests made while the page was still loading are included from the browser’s own record. Loading the page itself is not counted, and neither are data: and blob: addresses, which hold their contents in the address or in the tab’s memory and never leave your computer.',
+      'Resource Timing does not list WebSocket or WebRTC connections, so an open one would not be counted, though a blocked WebSocket attempt is. It lists only this page’s requests: a background worker keeps its own list, so a request a worker makes itself does not appear, and neither does what the hosted site’s service worker downloads to save the app for offline use (those go to escapesuite.tech too). Another window the app opens is not in this page’s count: the ESCAPEARTIST window “Open in Editor” opens shows its own, and the Float controls window has none. The browser’s own traffic and browser extensions are not seen at all.',
+    ],
+    sources: [
+      repoFile('packages/shared/src/network/networkWatch.ts'),
+      { label: 'MDN: PerformanceResourceTiming', href: `${MDN_URL}Web/API/PerformanceResourceTiming` },
+      { label: 'MDN: SecurityPolicyViolationEvent', href: `${MDN_URL}Web/API/SecurityPolicyViolationEvent` },
+      ticket('ESCSUITE-529'),
+    ],
+  },
 ]
