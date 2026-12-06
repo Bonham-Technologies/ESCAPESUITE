@@ -7,6 +7,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { PickedFolderDouble, asDirectoryHandle } from '../test/doubles/pickedFolder'
 
+const { isEmbedded } = vi.hoisted(() => ({ isEmbedded: vi.fn(() => false) }))
+vi.mock('@escapesuite/shared/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@escapesuite/shared/config')>()),
+  isEmbedded,
+}))
+
 const settings = new Map<string, unknown>()
 vi.mock('./storage', () => ({
   getSetting: vi.fn(async (key: string) => settings.get(key)),
@@ -62,6 +68,12 @@ describe('canSaveToFolder', () => {
   it('is true where it has one, on the top-level page', () => {
     installPicker()
     expect(canSaveToFolder()).toBe(true)
+  })
+
+  it('is false inside another page (an embed), where the picker may be refused', () => {
+    installPicker()
+    isEmbedded.mockReturnValueOnce(true)
+    expect(canSaveToFolder()).toBe(false)
   })
 })
 
@@ -210,6 +222,35 @@ describe('copyTakeToFolder', () => {
     // The file the failed write made is not left behind empty.
     expect(folder.removed).toEqual(['a.webm'])
     expect([...folder.files.keys()]).toEqual(['b.webm'])
+  })
+
+  it('reports the first failure when several files fail, and an abort that throws changes nothing', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    folder.abortError = new DOMException('closed', 'InvalidStateError')
+    const outcome = await copyTakeToFolder(take('a.webm'))
+    expect(outcome).toMatchObject({ reason: 'the disk is full' })
+
+    folder.writeErrorAt = 0
+    folder.abortError = null
+    let n = 0
+    folder.getFileHandleError = null
+    const getFileHandle = folder.getFileHandle.bind(folder)
+    folder.getFileHandle = async (name: string, options?: { create?: boolean }) => {
+      if (options?.create) {
+        n += 1
+        throw new DOMException('x', n === 1 ? 'NotFoundError' : 'QuotaExceededError')
+      }
+      return getFileHandle(name, options)
+    }
+    expect(await copyTakeToFolder(take('a.webm', 'b.webm'))).toEqual({
+      kind: 'failed',
+      folderName: 'Takes',
+      reason: 'the folder was moved or deleted',
+      failedCount: 2,
+      count: 2,
+    })
   })
 
   it('leaves a file that was already there when writing over it fails', async () => {

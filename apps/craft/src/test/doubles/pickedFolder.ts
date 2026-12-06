@@ -35,6 +35,7 @@ export class PickedFileDouble {
         open = false
         pending = []
         folder.aborts += 1
+        if (folder.abortError) throw folder.abortError
       },
     }
   }
@@ -56,6 +57,8 @@ export class PickedFolderDouble {
   writeErrorAt = 0
   writeError: DOMException | null = null
   createWritableError: DOMException | null = null
+  /** What `abort()` throws after discarding the write, if anything. */
+  abortError: DOMException | null = null
   getFileHandleError: DOMException | null = null
 
   readonly name: string

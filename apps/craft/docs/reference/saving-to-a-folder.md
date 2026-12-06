@@ -9,10 +9,10 @@ there as ordinary files. The library works exactly as before: the folder holds a
 
 ## The setting (`components/RecordingFolderSetting/`, `hooks/useRecordingFolder.ts`)
 
-- **Only where it can work.** `canSaveToFolder()` is the picker's presence plus the same
-  top-level-or-same-origin test ARTIST's `mayPickSaveFile` uses (Chromium refuses the picker in a
-  cross-origin frame). Where it is false, `RecordingFolderSetting` renders nothing at all, so
-  Firefox, Safari, phones and an embed on another site see no setting and no change.
+- **Only where it can work.** `canSaveToFolder()` is the picker's presence and `!isEmbedded()`,
+  the rule Float controls use (Chromium refuses the picker in a cross-origin frame, and CRAFT
+  cannot tell a host's origin apart reliably, so any frame is left out). Where it is false, `RecordingFolderSetting` renders nothing at all, so
+  Firefox, Safari, phones and an embedded CRAFT see no setting and no change.
 - **Opt-in.** A checkbox, "Save recordings to a folder", in its own sidebar section under the
   library. Off by default. Ticking it calls `chooseFolder()` straight from the click (the picker
   needs transient user activation, so nothing is awaited first); a cancelled picker (`AbortError`)

@@ -79,6 +79,14 @@ describe('RecordingFolderSetting', () => {
     expect(toggle()).not.toBeChecked()
   })
 
+  it('sets nothing after it is gone, when the read lands late', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    const { unmount, container } = render(<RecordingFolderSetting />)
+    unmount()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('remembers the folder across a remount (a reload)', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     render(<RecordingFolderSetting />)

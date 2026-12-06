@@ -76,7 +76,13 @@ async function folderFiles(page: Page): Promise<Record<string, number>> {
     }
     const files: Record<string, number> = {}
     for await (const [name, handle] of (dir as unknown as Entries).entries()) {
-      if (handle.kind === 'file') files[name] = (await (handle as FileSystemFileHandle).getFile()).size
+      // A write in progress can list a swap file that is gone a moment later.
+      if (handle.kind !== 'file' || name.endsWith('.crswap')) continue
+      try {
+        files[name] = (await (handle as FileSystemFileHandle).getFile()).size
+      } catch {
+        // Gone between listing and reading: polled again.
+      }
     }
     return files
   }, FOLDER)
@@ -131,10 +137,10 @@ test.describe('ESCSUITE-530: saving takes to a chosen folder', () => {
 
       await recordATake(page)
 
-      await expect.poll(async () => Object.keys(await folderFiles(page)).length, { timeout: 15_000 }).toBe(1)
+      // The folder holds what each row's own Download gives: the same names, the same sizes.
       const downloaded = await downloadEveryRow(page)
       expect(Object.keys(downloaded)).toHaveLength(1)
-      expect(await folderFiles(page)).toEqual(downloaded)
+      await expect.poll(() => folderFiles(page), { timeout: 15_000 }).toEqual(downloaded)
 
       await page.reload()
       await waitForAppReady(page, 'craft')
@@ -166,10 +172,9 @@ test.describe('ESCSUITE-530: saving takes to a chosen folder', () => {
       // Screen, webcam and microphone: three rows, three files.
       await expect(page.getByRole('button', { name: /^Play / })).toHaveCount(3, { timeout: 30_000 })
 
-      await expect.poll(async () => Object.keys(await folderFiles(page)).length, { timeout: 15_000 }).toBe(3)
       const downloaded = await downloadEveryRow(page)
       expect(Object.keys(downloaded)).toHaveLength(3)
-      expect(await folderFiles(page)).toEqual(downloaded)
+      await expect.poll(() => folderFiles(page), { timeout: 15_000 }).toEqual(downloaded)
       expect(Object.keys(downloaded).some((name) => name.endsWith('_webcam.webm'))).toBe(true)
       expect(Object.keys(downloaded).some((name) => name.endsWith('_microphone.webm'))).toBe(true)
     })

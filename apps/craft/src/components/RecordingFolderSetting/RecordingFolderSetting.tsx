@@ -1,4 +1,5 @@
 import { useRecordingFolder } from '../../hooks/useRecordingFolder';
+import { allowFolder, chooseFolder, forgetFolder } from '../../core/recordingFolder';
 import { useRecorderStore } from '../../store/recorderStore';
 import { folderNotChosen } from '../../utils/notices';
 import styles from '../../App.module.css';
@@ -16,13 +17,15 @@ import styles from '../../App.module.css';
  * saved to the library only, each with a notice saying the copy failed.
  */
 export function RecordingFolderSetting() {
-  const { available, loaded, folder, permission, choose, allow, forget } = useRecordingFolder();
+  const { available, loaded, folder, permission } = useRecordingFolder();
   const setNotice = useRecorderStore((s) => s.setNotice);
 
   if (!available || !loaded) return null;
 
+  // Each reaches the picker or the permission prompt before any await, so the
+  // click's user activation is still there.
   const chooseFromClick = () => {
-    choose().catch((error: unknown) => setNotice(folderNotChosen(error)));
+    chooseFolder().catch((error: unknown) => setNotice(folderNotChosen(error)));
   };
 
   const on = folder !== null;
@@ -34,7 +37,7 @@ export function RecordingFolderSetting() {
         <input
           type="checkbox"
           checked={on}
-          onChange={() => (on ? void forget() : chooseFromClick())}
+          onChange={() => (on ? void forgetFolder() : chooseFromClick())}
         />
         Save recordings to a folder
       </label>
@@ -52,7 +55,7 @@ export function RecordingFolderSetting() {
           </p>
           <div className={styles.folderActions}>
             {!granted && (
-              <button type="button" className={styles.folderButton} onClick={() => void allow()}>
+              <button type="button" className={styles.folderButton} onClick={() => void allowFolder(folder)}>
                 Allow again
               </button>
             )}

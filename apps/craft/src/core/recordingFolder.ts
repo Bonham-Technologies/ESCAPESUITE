@@ -14,6 +14,7 @@
 // "prompt", and asking again (`requestPermission`) needs a click. The copy
 // never asks; it only reads the permission, and a take saved without it stays
 // in the library and says so. The setting offers the click that gives it back.
+import { isEmbedded } from '@escapesuite/shared/config'
 import { getSetting, setSetting } from './storage'
 
 /** Where the chosen folder's handle is kept, in the shared `settings` store. */
@@ -31,19 +32,16 @@ interface PermissionCalls {
 }
 
 /**
- * Whether this page can offer a folder: the browser has the picker, and the
- * page is the top-level page or from the same origin as it. Chromium refuses
- * the picker in a frame from another origin (`SecurityError`), so CRAFT
- * embedded by another site offers nothing, as in a browser without the API.
+ * Whether this page can offer a folder: the browser has the picker, and CRAFT
+ * is not inside another page's frame. Chromium refuses the picker in a frame
+ * from another origin (`SecurityError`), so an embedded CRAFT offers nothing,
+ * as in a browser without the API (the same rule as Float controls).
  */
 export function canSaveToFolder(): boolean {
-  if (typeof (window as unknown as Partial<WindowWithDirectoryPicker>).showDirectoryPicker !== 'function') return false
-  try {
-    return window.top === window || window.top?.location.origin === window.location.origin
-  } catch {
-    // Reading another origin's location throws: a cross-origin frame.
-    return false
-  }
+  return (
+    typeof (window as unknown as Partial<WindowWithDirectoryPicker>).showDirectoryPicker === 'function' &&
+    !isEmbedded()
+  )
 }
 
 const listeners = new Set<() => void>()
