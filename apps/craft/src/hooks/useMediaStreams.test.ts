@@ -14,6 +14,7 @@ import { useRecorderStore } from '../store/recorderStore'
 import { defaultConfig, type RecordingConfig } from '../store/types'
 import { allCapabilities, permissionsOverrides, resetAppDoubles } from '../test/appDoubles'
 import { createStreamDouble, createTrackDouble, type TrackDouble } from '../test/doubles/mediastream'
+import { CaptureRequestError } from '../core/permissions'
 
 vi.mock('../core/permissions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../core/permissions')>()
@@ -23,7 +24,11 @@ vi.mock('../core/permissions', async (importOriginal) => {
 
 beforeEach(() => {
   resetAppDoubles()
-  useRecorderStore.setState({ screenStream: null, webcamStream: null })
+  useRecorderStore.setState({
+    screenStream: null,
+    webcamStream: null,
+    devicePreferences: { microphoneId: null, cameraId: null, voiceProcessing: true },
+  })
   document.body.innerHTML = ''
 })
 
@@ -68,7 +73,7 @@ describe('useMediaStreams acquiring', () => {
 
     expect(permissionsOverrides.requestScreenCapture).toHaveBeenCalledWith(true)
     expect(permissionsOverrides.requestWebcam).not.toHaveBeenCalled()
-    expect(acquired).toEqual({ screen, webcam: null, mic, micUnavailable: false, webcamError: null })
+    expect(acquired).toEqual({ screen, webcam: null, mic, micUnavailable: false, webcamError: null, defaultedDevices: [] })
   })
 
   it('skips a source the environment cannot provide', async () => {
@@ -83,7 +88,7 @@ describe('useMediaStreams acquiring', () => {
 
     expect(permissionsOverrides.requestScreenCapture).not.toHaveBeenCalled()
     expect(permissionsOverrides.requestMicrophone).not.toHaveBeenCalled()
-    expect(acquired).toEqual({ screen: null, webcam, mic: null, micUnavailable: false, webcamError: null })
+    expect(acquired).toEqual({ screen: null, webcam, mic: null, micUnavailable: false, webcamError: null, defaultedDevices: [] })
   })
 
   // ESCSUITE-342 (owner decision A1). A camera that cannot be opened no
@@ -105,7 +110,7 @@ describe('useMediaStreams acquiring', () => {
     const { result } = mountStreams(deps({ screenEnabled: true, webcamEnabled: true, microphoneEnabled: true }))
     const acquired = await result.current.acquireStreams(onPartial)
 
-    expect(acquired).toEqual({ screen, webcam: null, mic, micUnavailable: false, webcamError: cameraError })
+    expect(acquired).toEqual({ screen, webcam: null, mic, micUnavailable: false, webcamError: cameraError, defaultedDevices: [] })
     expect(screenTrack.stop).not.toHaveBeenCalled()
     expect(permissionsOverrides.requestMicrophone).toHaveBeenCalledTimes(1)
     // The camera stage is reported even though it produced nothing, so the
@@ -128,7 +133,7 @@ describe('useMediaStreams acquiring', () => {
     const { result } = mountStreams(deps({ screenEnabled: true, webcamEnabled: true, microphoneEnabled: true }))
     const acquired = await result.current.acquireStreams()
 
-    expect(acquired).toEqual({ screen, webcam: null, mic: null, micUnavailable: true, webcamError: cameraError })
+    expect(acquired).toEqual({ screen, webcam: null, mic: null, micUnavailable: true, webcamError: cameraError, defaultedDevices: [] })
   })
 
   it('still fails a take with no screen when the camera cannot be opened — it would record no picture', async () => {
@@ -159,7 +164,7 @@ describe('useMediaStreams acquiring', () => {
     )
     const acquired = await result.current.acquireStreams()
 
-    expect(acquired).toEqual({ screen, webcam: null, mic: null, micUnavailable: true, webcamError: null })
+    expect(acquired).toEqual({ screen, webcam: null, mic: null, micUnavailable: true, webcamError: null, defaultedDevices: [] })
     expect(screenTrack.stop).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledWith(
       'Microphone could not be opened — recording without it:',
@@ -197,7 +202,7 @@ describe('useMediaStreams acquiring', () => {
     )
     const acquired = await result.current.acquireStreams()
 
-    expect(acquired).toEqual({ screen: null, webcam, mic: null, micUnavailable: true, webcamError: null })
+    expect(acquired).toEqual({ screen: null, webcam, mic: null, micUnavailable: true, webcamError: null, defaultedDevices: [] })
     expect(webcamTrack.stop).not.toHaveBeenCalled()
   })
 
@@ -245,7 +250,7 @@ describe('useMediaStreams acquiring', () => {
     const onPartial = vi.fn()
     const acquired = await result.current.acquireStreams(onPartial)
 
-    expect(acquired).toEqual({ screen, webcam, mic, micUnavailable: false, webcamError: null })
+    expect(acquired).toEqual({ screen, webcam, mic, micUnavailable: false, webcamError: null, defaultedDevices: [] })
     expect(onPartial).toHaveBeenNthCalledWith(1, { screen, webcam: null, mic: null })
     expect(onPartial).toHaveBeenNthCalledWith(2, { screen, webcam, mic: null })
     expect(onPartial).toHaveBeenNthCalledWith(3, { screen, webcam, mic })
@@ -264,6 +269,106 @@ describe('useMediaStreams acquiring', () => {
 
     expect(onPartial).toHaveBeenCalledTimes(1)
     expect(onPartial).toHaveBeenCalledWith({ screen, webcam: null, mic: null })
+  })
+})
+
+// ESCSUITE-511: the chosen devices and the "Voice processing" switch reach
+// the requests, and a chosen device that is gone falls back to the default.
+describe('useMediaStreams chosen devices', () => {
+  /** The rejection a request for an exact device id that matches nothing gets. */
+  function deviceGone(source: 'webcam' | 'microphone'): CaptureRequestError {
+    return new CaptureRequestError(source, 'gone', {
+      cause: new DOMException('no such device', 'OverconstrainedError'),
+    })
+  }
+
+  it('asks for the chosen camera and microphone, with voice processing as set', async () => {
+    useRecorderStore.setState({
+      devicePreferences: { microphoneId: 'mic-usb', cameraId: 'cam-hd', voiceProcessing: false },
+    })
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestWebcam.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestMicrophone.mockResolvedValue(streamWith(createTrackDouble('audio')))
+
+    const { result } = mountStreams(deps({ webcamEnabled: true, microphoneEnabled: true }))
+    const acquired = await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestWebcam).toHaveBeenCalledExactlyOnceWith('cam-hd')
+    expect(permissionsOverrides.requestMicrophone).toHaveBeenCalledExactlyOnceWith({
+      deviceId: 'mic-usb',
+      voiceProcessing: false,
+    })
+    expect(acquired.defaultedDevices).toEqual([])
+  })
+
+  it('asks for the defaults, voice processing on, when nothing was chosen', async () => {
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestWebcam.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestMicrophone.mockResolvedValue(streamWith(createTrackDouble('audio')))
+
+    const { result } = mountStreams(deps({ webcamEnabled: true, microphoneEnabled: true }))
+    await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestWebcam).toHaveBeenCalledExactlyOnceWith(null)
+    expect(permissionsOverrides.requestMicrophone).toHaveBeenCalledExactlyOnceWith({
+      deviceId: null,
+      voiceProcessing: true,
+    })
+  })
+
+  it('falls back to the default devices when the chosen ones are gone, and says which', async () => {
+    useRecorderStore.setState({
+      devicePreferences: { microphoneId: 'mic-gone', cameraId: 'cam-gone', voiceProcessing: true },
+    })
+    const webcam = streamWith(createTrackDouble('video', { id: 'default-camera' }))
+    const mic = streamWith(createTrackDouble('audio', { id: 'default-mic' }))
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestWebcam.mockRejectedValueOnce(deviceGone('webcam')).mockResolvedValue(webcam)
+    permissionsOverrides.requestMicrophone
+      .mockRejectedValueOnce(deviceGone('microphone'))
+      .mockResolvedValue(mic)
+
+    const { result } = mountStreams(deps({ webcamEnabled: true, microphoneEnabled: true }))
+    const acquired = await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestWebcam.mock.calls).toEqual([['cam-gone'], [null]])
+    expect(permissionsOverrides.requestMicrophone.mock.calls).toEqual([
+      [{ deviceId: 'mic-gone', voiceProcessing: true }],
+      [{ deviceId: null, voiceProcessing: true }],
+    ])
+    expect(acquired).toMatchObject({ webcam, mic, micUnavailable: false, webcamError: null })
+    expect(acquired.defaultedDevices).toEqual(['webcam', 'microphone'])
+  })
+
+  it('does not retry a refusal — only a device that is not there', async () => {
+    useRecorderStore.setState({
+      devicePreferences: { microphoneId: 'mic-usb', cameraId: null, voiceProcessing: true },
+    })
+    const screen = streamWith(createTrackDouble('video'))
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(screen)
+    permissionsOverrides.requestMicrophone.mockRejectedValue(
+      new CaptureRequestError('microphone', 'denied', {
+        cause: new DOMException('denied', 'NotAllowedError'),
+      })
+    )
+
+    const { result } = mountStreams(deps({ microphoneEnabled: true }))
+    const acquired = await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestMicrophone).toHaveBeenCalledTimes(1)
+    expect(acquired).toMatchObject({ screen, mic: null, micUnavailable: true, defaultedDevices: [] })
+  })
+
+  it('does not retry the default when it is the default that is missing', async () => {
+    const screen = streamWith(createTrackDouble('video'))
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(screen)
+    permissionsOverrides.requestMicrophone.mockRejectedValue(deviceGone('microphone'))
+
+    const { result } = mountStreams(deps({ microphoneEnabled: true }))
+    const acquired = await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestMicrophone).toHaveBeenCalledTimes(1)
+    expect(acquired).toMatchObject({ micUnavailable: true, defaultedDevices: [] })
   })
 })
 

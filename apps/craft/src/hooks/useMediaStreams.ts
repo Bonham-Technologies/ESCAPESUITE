@@ -18,6 +18,7 @@ import {
   requestMicrophone,
   stopStream,
 } from '../core/permissions';
+import { isMissingDeviceError, type CaptureDeviceKind } from '../core/captureDevices';
 import type { Compositor } from '../core/compositor';
 import { useRecorderStore } from '../store/recorderStore';
 import type { EnvironmentCapabilities, RecordingConfig } from '../store/types';
@@ -58,6 +59,34 @@ export interface AcquisitionResult extends AcquiredStreams {
    * controller can say *why*, the way a failed start does (ESCSUITE-341).
    */
   webcamError: unknown;
+  /**
+   * The sources whose chosen device was not there, so the browser's default
+   * was opened instead (ESCSUITE-511), webcam first; empty when every source
+   * opened the device chosen for it, or none was chosen. The controller says
+   * so through the notice channel.
+   */
+  defaultedDevices: CaptureDeviceKind[];
+}
+
+/**
+ * Open the chosen device, or the default when none was chosen. A chosen device
+ * that is not there any more (unplugged, or its id rotated by the browser)
+ * fails with `OverconstrainedError` or `NotFoundError`; the default is then
+ * asked for instead, and `defaulted` says so. Any other failure — a refusal, a
+ * device in use — is the caller's, exactly as before.
+ */
+async function openChosen(
+  deviceId: string | null,
+  open: (deviceId: string | null) => Promise<MediaStream>
+): Promise<{ stream: MediaStream; defaulted: boolean }> {
+  if (deviceId === null) return { stream: await open(null), defaulted: false };
+  try {
+    return { stream: await open(deviceId), defaulted: false };
+  } catch (error) {
+    if (!isMissingDeviceError(error)) throw error;
+    console.warn('The chosen device is not connected — opening the default instead:', error);
+    return { stream: await open(null), defaulted: true };
+  }
 }
 
 export interface MediaStreams {
@@ -169,6 +198,11 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
     let mic: MediaStream | null = null;
     let micUnavailable = false;
     let webcamError: unknown = null;
+    const defaultedDevices: CaptureDeviceKind[] = [];
+    // Read here, synchronously, rather than closed over: a choice made in the
+    // Sources panel is in the store the moment it is made, and nothing may be
+    // awaited before the share picker's request (see useRecordingController).
+    const { devicePreferences } = useRecorderStore.getState();
 
     try {
       // Get screen capture if enabled
@@ -180,7 +214,9 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
       // Get webcam if enabled
       if (config.webcamEnabled && capabilities.webcam) {
         try {
-          webcam = await requestWebcam();
+          const opened = await openChosen(devicePreferences.cameraId, (id) => requestWebcam(id));
+          webcam = opened.stream;
+          if (opened.defaulted) defaultedDevices.push('webcam');
         } catch (error) {
           // ESCSUITE-342 (owner decision A1): a camera that cannot be opened
           // degrades the take instead of costing it, the way the microphone
@@ -206,7 +242,11 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
       // Get microphone if enabled (separate from webcam)
       if (config.microphoneEnabled && capabilities.microphone) {
         try {
-          mic = await requestMicrophone();
+          const opened = await openChosen(devicePreferences.microphoneId, (id) =>
+            requestMicrophone({ deviceId: id, voiceProcessing: devicePreferences.voiceProcessing })
+          );
+          mic = opened.stream;
+          if (opened.defaulted) defaultedDevices.push('microphone');
         } catch (error) {
           // ESCSUITE-184: the microphone is the one source whose refusal does
           // not cost the take. It is asked for last, so by the time this
@@ -232,7 +272,7 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
         onPartial?.({ screen, webcam, mic });
       }
 
-      return { screen, webcam, mic, micUnavailable, webcamError };
+      return { screen, webcam, mic, micUnavailable, webcamError, defaultedDevices };
     } catch (error) {
       // Clean up any acquired streams on error
       stopStream(screen);

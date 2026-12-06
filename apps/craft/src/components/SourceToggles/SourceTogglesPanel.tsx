@@ -1,5 +1,6 @@
 import { useRecorderStore } from '../../store/recorderStore';
 import { SourceToggles, type RecordingSource } from './SourceToggles';
+import { useCaptureDevices } from '../../hooks/useCaptureDevices';
 
 interface SourceTogglesPanelProps {
   /**
@@ -48,6 +49,12 @@ export function SourceTogglesPanel({ disabled, showMeters, onToggleSource }: Sou
   const audioLevels = useRecorderStore((s) => s.audioLevels);
   const systemAudioShared = useRecorderStore((s) => s.systemAudioShared);
   const capabilitiesReady = useRecorderStore((s) => s.capabilitiesReady);
+  // The device pickers (ESCSUITE-511): the list is this panel's own, read
+  // from the browser; the choices live in the store, where the capture reads
+  // them at Start.
+  const devicePreferences = useRecorderStore((s) => s.devicePreferences);
+  const setDevicePreferences = useRecorderStore((s) => s.setDevicePreferences);
+  const devices = useCaptureDevices();
 
   return (
     <SourceToggles
@@ -60,6 +67,9 @@ export function SourceTogglesPanel({ disabled, showMeters, onToggleSource }: Sou
       systemAudioShared={systemAudioShared}
       capabilitiesReady={capabilitiesReady}
       onToggleSource={onToggleSource}
+      devices={devices}
+      devicePreferences={devicePreferences}
+      onChangeDevicePreferences={setDevicePreferences}
     />
   );
 }
