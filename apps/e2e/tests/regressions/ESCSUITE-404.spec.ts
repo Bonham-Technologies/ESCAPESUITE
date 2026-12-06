@@ -7,6 +7,7 @@ import { timelineClips } from '../../utils/timeline'
 import {
   CHROME_BRANDS,
   CHROMIUM_ONLY_BRANDS,
+  STUB_PUNCTUATED_WORDS,
   STUB_WORDS,
   installSpeechStub,
   stubRecord,
@@ -30,6 +31,10 @@ import {
  * step and written by the .srt / .vtt sidecar; the app makes no fetch or XHR
  * of its own while it transcribes; and a `downloadable` language pack is
  * downloaded only after the notice.
+ *
+ * ESCSUITE-510: where the recogniser has `unspokenPunctuation` the editor
+ * turns it on, still on device, and the punctuated words become the captions;
+ * where it has none, nothing is set on it.
  */
 
 const CLIP_SECONDS = 10
@@ -131,6 +136,8 @@ test.describe('ESCSUITE-404: transcribe to captions on this device', () => {
     expect(record.starts.length).toBeGreaterThanOrEqual(1)
     for (const start of record.starts) {
       expect(start).toEqual({ processLocally: true, isTrack: true, kind: 'audio', readyState: 'live' })
+      // ESCSUITE-510: a recogniser with no unspokenPunctuation is given none.
+      expect(start.unspokenPunctuation).toBeUndefined()
     }
     expect(record.available).toEqual([{ langs: [await page.evaluate(() => navigator.language)], processLocally: true }])
     expect(record.maxLevel, 'the timeline’s sound reached the recogniser’s track').toBeGreaterThan(0.01)
@@ -159,6 +166,25 @@ test.describe('ESCSUITE-404: transcribe to captions on this device', () => {
     await page.keyboard.press('Control+z')
     await expect(timelineClips(page)).toHaveCount(1)
     await expect(page.getByText(/^1 clip · 1 track$/)).toBeVisible()
+  })
+
+  test('ESCSUITE-510: a recogniser that can punctuate is asked to, on device, and its punctuated words become the captions', async ({ page }) => {
+    await installSpeechStub(page, { api: 'local', answer: 'available', punctuation: true })
+    await openWithTone(page)
+    await expect(timelineClips(page)).toHaveCount(1)
+
+    await transcribeButton(page).click()
+    await expect(page.getByText('Transcribed 2 captions onto the Captions track.')).toBeVisible({ timeout: 30_000 })
+
+    const record = await stubRecord(page)
+    expect(record.constructed).toBe(1)
+    expect(record.starts.length).toBeGreaterThanOrEqual(1)
+    for (const start of record.starts) {
+      expect(start).toEqual({ processLocally: true, unspokenPunctuation: true, isTrack: true, kind: 'audio', readyState: 'live' })
+    }
+
+    await expect(timelineClips(page)).toHaveCount(3)
+    for (const words of STUB_PUNCTUATED_WORDS) await expect(timelineClips(page).filter({ hasText: words })).toHaveCount(1)
   })
 
   test('a downloadable language pack is downloaded only after the notice, on device', async ({ page }) => {

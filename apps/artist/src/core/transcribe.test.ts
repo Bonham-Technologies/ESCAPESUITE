@@ -127,6 +127,62 @@ describe('createLocalRecognition (ESCSUITE-404)', () => {
   });
 });
 
+// ESCSUITE-510: where the recogniser can infer punctuation, it is asked to.
+describe('createLocalRecognition: punctuation (ESCSUITE-510)', () => {
+  /** A recogniser that has `unspokenPunctuation`, as Chrome's does from 151. */
+  class PunctuatingRecognition extends FakeRecognition {
+    /** When true, turning punctuation on drops processLocally (a browser that would punctuate off the device). */
+    static punctuationLeavesDevice = false;
+    private punctuation = false;
+    get unspokenPunctuation() {
+      return this.punctuation;
+    }
+    set unspokenPunctuation(value: boolean) {
+      this.punctuation = value;
+      if (PunctuatingRecognition.punctuationLeavesDevice) this.processLocally = undefined;
+    }
+  }
+  const Punctuating = PunctuatingRecognition as unknown as SpeechRecognitionCtor;
+
+  beforeEach(() => {
+    PunctuatingRecognition.punctuationLeavesDevice = false;
+  });
+
+  it('turns unspokenPunctuation on where the recogniser has it, still on device', () => {
+    const recognition = createLocalRecognition(Punctuating, 'en-US');
+    expect(recognition.unspokenPunctuation).toBe(true);
+    expect(recognition.processLocally).toBe(true);
+  });
+
+  it('still refuses a punctuating recogniser that does not keep processLocally', () => {
+    FakeRecognition.keepsProcessLocally = false;
+    expect(() => createLocalRecognition(Punctuating, 'en-US')).toThrow(TranscriptionError);
+    expect(FakeRecognition.instances[0].abort).toHaveBeenCalled();
+  });
+
+  it('refuses a recogniser whose punctuation would turn processLocally off', () => {
+    PunctuatingRecognition.punctuationLeavesDevice = true;
+    expect(() => createLocalRecognition(Punctuating, 'en-US')).toThrow('This browser cannot transcribe on this device.');
+  });
+
+  it('leaves a recogniser without unspokenPunctuation as it was: nothing is added to it', () => {
+    const recognition = createLocalRecognition(Recognition, 'en-US');
+    expect('unspokenPunctuation' in recognition).toBe(false);
+    expect(recognition.processLocally).toBe(true);
+  });
+
+  it('sets no recognition quality (its effect on availability is unmeasured)', () => {
+    const recognition = createLocalRecognition(Punctuating, 'en-US');
+    expect('quality' in recognition).toBe(false);
+  });
+
+  it('keeps punctuation and capitals in the cues it makes', () => {
+    expect(cuesFromSegments([{ text: 'Hello, world. How are you?', heardAt: 1, finalAt: 3 }], 10)).toEqual([
+      { start: 1 - HEARD_LEAD_SECONDS, end: 3, text: 'Hello, world. How are you?' },
+    ]);
+  });
+});
+
 // --- Words into cues ----------------------------------------------------------
 
 describe('cuesFromSegments', () => {
