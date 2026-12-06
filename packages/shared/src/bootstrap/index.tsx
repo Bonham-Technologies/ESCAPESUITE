@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { BUILD_MODE } from '../config'
 import { analyticsBeforeSend } from '../analytics/beforeSend'
 import { ErrorBoundary } from '../components/ErrorBoundary'
+import { startNetworkWatch } from '../network/networkWatch'
 
 export interface BootstrapConfig {
   /** The root element ID (default: 'root') */
@@ -49,6 +50,12 @@ export function bootstrapApp(config: BootstrapConfig): void {
   if (!rootElement) {
     throw new Error(`Root element #${rootId} not found`)
   }
+
+  // The help sheets' network readout (ESCSUITE-529) counts from here: its
+  // Resource Timing observer is buffered back to page load, but a refused
+  // request's `securitypolicyviolation` event is not, so it must be listening
+  // before the app can make one.
+  startNetworkWatch()
 
   createRoot(rootElement).render(
     <StrictMode>

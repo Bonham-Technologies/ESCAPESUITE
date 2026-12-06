@@ -1,0 +1,27 @@
+/* ESCSUITE-529: the help sheets' network readout. Colours are inherited, so it
+   reads at the contrast of the text around it in both apps and both themes. */
+.readout {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.readout p,
+.readout ul {
+  margin: 0;
+}
+
+.readout summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.readout ul {
+  padding-left: 1.25rem;
+}
+
+.readout a {
+  color: inherit;
+  text-decoration: underline;
+}
