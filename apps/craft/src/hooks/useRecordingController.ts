@@ -40,6 +40,7 @@ import {
   CAMERA_AND_MIC_UNAVAILABLE,
   CAPTURE_REFUSED,
   CAPTURE_UNANSWERED,
+  chosenDeviceMissing,
   captureFailed,
   MIC_UNAVAILABLE,
   webcamUnavailable,
@@ -662,6 +663,15 @@ export function useRecordingController({
       const systemAudioShared =
         !config.systemAudioEnabled || (screen !== null && hasSystemAudio(screen));
       setSystemAudioShared(systemAudioShared);
+      // A chosen camera or microphone was not connected, so the default was
+      // opened instead (ESCSUITE-511). Said first, so every notice below wins
+      // the one channel over it: they name something missing from the
+      // recording, while this take still has both sources, just not the ones
+      // chosen.
+      if (acquired.defaultedDevices.length > 0) {
+        setNotice(chosenDeviceMissing(acquired.defaultedDevices));
+      }
+
       // Only a display capture can carry system audio, so only a display
       // capture that came back without it means the tick box was missed.
       if (!systemAudioShared && screen !== null) {

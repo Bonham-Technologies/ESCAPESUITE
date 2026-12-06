@@ -7,7 +7,7 @@ header's existing `aria-live="polite" aria-atomic="true"` region, and
 `handleStartRecording` clears it when the next take begins. Every string lives in
 `src/utils/notices.ts` — `SAVE_FAILED`, `NOT_SEEKABLE`, `CAPTURE_REFUSED`,
 `CAPTURE_UNANSWERED`, `START_FAILED`, `LIBRARY_UNREADABLE`, `DETECTION_FAILED`,
-`NO_SYSTEM_AUDIO`, `MIC_UNAVAILABLE`, `CAMERA_AND_MIC_UNAVAILABLE`, `MP4_SAVED_WITHOUT_AUDIO`, `UPLOAD_UNAVAILABLE`,
+`NO_SYSTEM_AUDIO`, `MIC_UNAVAILABLE`, `CAMERA_AND_MIC_UNAVAILABLE`, `chosenDeviceMissing()`, `MP4_SAVED_WITHOUT_AUDIO`, `UPLOAD_UNAVAILABLE`,
 `UPLOAD_NO_HOST_ORIGIN`,
 `SEPARATE_TRACK_NOT_SAVED`, `MP4_SAVED_WITHOUT_WEBCAM`, `DELETE_FAILED`,
 `RECORDING_UNAVAILABLE`, `TAKE_NOT_CRASH_PROTECTED`, `TAKE_PROTECTION_LOST`,
@@ -110,6 +110,14 @@ Two related rules follow from it:
   one sentence. A webcam-only take still fails with `captureFailed('webcam', …)`. There is no
   toggle-time probe for the camera or the microphone (owner decision B2): both are found out, and
   reported, at Start.
+
+- **`chosenDeviceMissing(kinds)`** is the fifth (ESCSUITE-511): a camera or microphone chosen in
+  the Sources panel is not connected, so the browser's default is used instead (see "Choosing the
+  microphone and camera" in [`recording-modes.md`](recording-modes.md)). One sentence for the
+  camera, the microphone or both. A take raises it **first**, before `NO_SYSTEM_AUDIO`, so every
+  notice that names something missing from the recording wins the channel over it — this take
+  still has both sources, just not the ones chosen. While idle, `useCaptureDevices` raises it once
+  per disappearance, and only when the channel is free.
 
 **`RECORDING_UNAVAILABLE`** covers three more paths through the same channel, on any row —
 companion or primary. `useRecordingLibrary`'s `handlePlayRecording` and `handleDownload` each

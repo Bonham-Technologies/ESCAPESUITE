@@ -7,6 +7,7 @@
 // Anything that needs a second channel needs a design discussion first, not a
 // second store field.
 import type { CaptureSource } from '../core/permissions'
+import type { CaptureDeviceKind } from '../core/captureDevices'
 import type { FolderCopyOutcome } from '../core/recordingFolder'
 
 export const SAVE_FAILED =
@@ -175,6 +176,23 @@ export const webcamUnavailable = (reason: CaptureFailureReason): string =>
  */
 export const CAMERA_AND_MIC_UNAVAILABLE =
   'The camera and the microphone could not be opened — recording the screen without them: neither is in this recording.'
+
+/**
+ * A microphone or camera chosen in the Sources panel is not connected, so the
+ * browser's default is used instead (ESCSUITE-511). Said when the panel finds
+ * the remembered device missing from the browser's list, and again by a take
+ * that asked for it and got the default. Unlike the sentences above, nothing
+ * is missing from the recording, so a take raises it first and lets any of
+ * them take the channel.
+ */
+export function chosenDeviceMissing(kinds: readonly CaptureDeviceKind[]): string {
+  if (kinds.includes('webcam') && kinds.includes('microphone')) {
+    return 'The chosen camera and microphone are not connected — recording with the defaults.'
+  }
+  return kinds.includes('webcam')
+    ? 'The chosen camera is not connected — recording with the default camera.'
+    : 'The chosen microphone is not connected — recording with the default microphone.'
+}
 
 /**
  * Said after a conversion that ran in a browser with no AAC encoder. The codec

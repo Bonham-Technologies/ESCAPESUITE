@@ -18,6 +18,7 @@ import {
   hasSpaceForRecording,
 } from '../core/storage';
 import { orderTakes } from '../utils/takeOrder';
+import { readDevicePreferences, storeDevicePreferences } from '../core/captureDevices';
 
 /**
  * What one take is assumed to cost, for the storage headroom check.
@@ -73,6 +74,8 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   countdownValue: 0,
   audioLevels: { microphone: 0, system: 0 },
 
+  devicePreferences: readDevicePreferences(),
+
   // Streams
   screenStream: null,
   webcamStream: null,
@@ -82,6 +85,12 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     set((state) => ({
       config: { ...state.config, ...config },
     })),
+
+  setDevicePreferences: (preferences) => {
+    const devicePreferences = { ...get().devicePreferences, ...preferences };
+    storeDevicePreferences(devicePreferences);
+    set({ devicePreferences });
+  },
 
   setCapabilities: (capabilities: EnvironmentCapabilities) =>
     set({ capabilities }),

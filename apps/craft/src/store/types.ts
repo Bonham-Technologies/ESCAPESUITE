@@ -8,6 +8,7 @@ export type {
 } from '@escapesuite/shared/types'
 
 import type { MediaType, RecordingRole } from '@escapesuite/shared/types'
+import type { DevicePreferences } from '../core/captureDevices'
 
 // Recording-specific types
 
@@ -249,12 +250,23 @@ export interface RecorderStore {
   countdownValue: number;
   audioLevels: AudioLevels;
 
+  /**
+   * Which microphone and camera a take asks for, and whether the browser's
+   * voice processing is on (ESCSUITE-511). Read from this device's storage
+   * when the store is created and written back by `setDevicePreferences`;
+   * kept out of `config` because it is a fact about this machine, not about
+   * the take, and the recorders never read it — only `useMediaStreams` does.
+   */
+  devicePreferences: DevicePreferences;
+
   // Streams (not persisted)
   screenStream: MediaStream | null;
   webcamStream: MediaStream | null;
 
   // Actions
   setConfig: (config: Partial<RecordingConfig>) => void;
+  /** Change the device choices and remember them on this device. */
+  setDevicePreferences: (preferences: Partial<DevicePreferences>) => void;
   setCapabilities: (caps: EnvironmentCapabilities) => void;
   setDetailedCapabilities: (caps: DetailedCapabilities) => void;
   setCapabilitiesReady: (ready: boolean) => void;

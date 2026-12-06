@@ -361,6 +361,26 @@ describe('permissions', () => {
       )
     })
 
+    // ESCSUITE-511: a chosen camera is asked for exactly, and the default is
+    // asked for with no device id at all.
+    it('asks for no particular camera by default', async () => {
+      await requestWebcam()
+
+      const video = vi.mocked(navigator.mediaDevices.getUserMedia).mock.lastCall?.[0]?.video
+      expect(video).not.toHaveProperty('deviceId')
+    })
+
+    it('asks for the chosen camera exactly', async () => {
+      await requestWebcam('cam-hd')
+
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          audio: false,
+          video: expect.objectContaining({ deviceId: { exact: 'cam-hd' } }),
+        })
+      )
+    })
+
     it('maps NotAllowedError to a permission-denied message', async () => {
       vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(
         Object.assign(new Error('denied'), { name: 'NotAllowedError' })
@@ -415,6 +435,32 @@ describe('permissions', () => {
       expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(
         expect.objectContaining({ video: false })
       )
+    })
+
+    // ESCSUITE-511: today's processing stays the default; a chosen
+    // microphone is asked for exactly; "Voice processing" off turns all three
+    // constraints off together.
+    it('keeps voice processing on and asks for no particular microphone by default', async () => {
+      await requestMicrophone()
+
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenLastCalledWith({
+        video: false,
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
+    })
+
+    it('asks for the chosen microphone exactly, with voice processing off', async () => {
+      await requestMicrophone({ deviceId: 'mic-usb', voiceProcessing: false })
+
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenLastCalledWith({
+        video: false,
+        audio: {
+          deviceId: { exact: 'mic-usb' },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      })
     })
 
     it('maps NotAllowedError to a permission-denied message', async () => {
