@@ -199,6 +199,8 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/WebSocket/)
     expect(body).toMatch(/worker/)
     expect(body).toMatch(/service worker/)
+    expect(body).toMatch(/attempt by a worker that the policy blocks is not counted/)
+    expect(body).toMatch(/from its own cache/)
     expect(body).toMatch(/extensions/)
     expect(body).toMatch(/other window/i)
     expect(body).toMatch(/data: and blob:/)

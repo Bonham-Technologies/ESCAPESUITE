@@ -4,7 +4,7 @@ import { mockSyntheticMedia, grantMediaPermissions } from '../../utils/media-moc
 import { openExportAdvancedOptions, openExportDialog, exportButtonName } from '../../utils/artist'
 import { canConvertToMp4 } from '../../utils/webcodecs'
 import { waitForAppReady } from '../../utils/ready'
-import { openNetworkReadout, requestSummary } from '../../utils/networkReadout'
+import { openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
 import {
   ANALYTICS_ALLOWED_HOSTS,
   assertNetworkSilence,
@@ -143,13 +143,19 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
 
     // ESCSUITE-529: each app's own readout agrees, and opening it sent nothing.
     await test.step('both apps report every request went to this site', async () => {
+      const before = tracker.requests().length
       const craftReadout = await openNetworkReadout(page, 'craft')
       await expect(requestSummary(craftReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
+      await openSiteList(craftReadout)
       const artistReadout = await openNetworkReadout(artist, 'artist')
       await expect(requestSummary(artistReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
       await expect(artistReadout.getByText(/^Blocked attempts: /)).toHaveText('Blocked attempts: 0')
+      await openSiteList(artistReadout)
       await artist.waitForTimeout(500)
       assertNetworkSilence(tracker)
+      // Not even a same-origin one: showing the readout and its list by site
+      // sent no request at all.
+      expect(tracker.requests().slice(before)).toEqual([])
     })
 
     await context.close()
