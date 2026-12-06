@@ -54,7 +54,16 @@ test('build:standalone pins NODE_ENV=production in both apps', () => {
 
 test('the reproducible-build workflow builds twice in separate directories and compares', () => {
   const yml = read('.github/workflows/reproducible-build.yml');
-  assert.match(yml, /^on:\s*\n(?:[ \t]+.*\n)*?[ \t]+pull_request:/m);
+  // Line by line, not one regex over the block (CodeQL: backtracking).
+  const lines = yml.split('\n');
+  const on = lines.findIndex((line) => /^on:\s*$/.test(line));
+  assert.ok(on >= 0, 'expected an on: block');
+  const triggers = [];
+  for (const line of lines.slice(on + 1)) {
+    if (!/^[ \t]/.test(line)) break;
+    triggers.push(line.trim());
+  }
+  assert.ok(triggers.includes('pull_request:'), `expected a pull_request trigger, got ${triggers}`);
   assert.match(yml, /^permissions:\s*\n\s+contents: read\s*$/m);
   const checkouts = [...yml.matchAll(/uses:\s*actions\/checkout@[0-9a-f]{40}[^\n]*\n(?:\s+with:\s*\n)?((?:\s{10}.*\n)+)/g)];
   const paths = checkouts.map((match) => match[1].match(/path:\s*(\S+)/)?.[1]);
