@@ -19,6 +19,17 @@ export const isStandaloneMode = (): boolean => BUILD_MODE === 'standalone'
 export const appVersionLabel = (app: string, version: string): string =>
   `${app} v${version}${isStandaloneMode() ? ' · offline file' : ''}`
 
+// The hosted site, for a link out of the offline file (ESCSUITE-529). Only
+// ever a link the user clicks: nothing fetches it.
+export const HOSTED_SITE_URL = 'https://escapesuite.tech'
+
+// The hub's Known limitations page, at a section's anchor. Hosted, CRAFT and
+// ARTIST share the hub's origin, so the root-relative path is right (as the
+// header's "← ESCAPE Suite" link's `/` is); from the offline file it would be a
+// file path, so it names the hosted site.
+export const limitationsUrl = (anchor: string): string =>
+  `${isStandaloneMode() ? HOSTED_SITE_URL : ''}/limitations#${anchor}`
+
 // True when the current document is running inside a frame (e.g. ESCAPEARTIST
 // embedded in a host page). Safe to call during SSR / in workers where
 // `window` does not exist.

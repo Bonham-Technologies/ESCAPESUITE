@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { BUILD_MODE } from '../config'
 import { analyticsBeforeSend } from '../analytics/beforeSend'
 import { ErrorBoundary } from '../components/ErrorBoundary'
+import { startNetworkWatch } from '../network/networkWatch'
 
 export interface BootstrapConfig {
   /** The root element ID (default: 'root') */
@@ -49,6 +50,15 @@ export function bootstrapApp(config: BootstrapConfig): void {
   if (!rootElement) {
     throw new Error(`Root element #${rootId} not found`)
   }
+
+  // The help sheets' network readout (ESCSUITE-529) counts from here, before
+  // the first render. Its Resource Timing observer and its Reporting API
+  // observer are buffered back to page load; a refused attempt's
+  // `securitypolicyviolation` event is not, so the events are heard only from
+  // now on. Where the browser keeps no reports, an attempt refused earlier,
+  // while the page was still loading, is missed (the Known limitations page's
+  // `network-readout` entry says so).
+  startNetworkWatch()
 
   createRoot(rootElement).render(
     <StrictMode>

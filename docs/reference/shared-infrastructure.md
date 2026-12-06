@@ -77,3 +77,39 @@
   recording. Out of scope: OS sleep on lid close. The Known limitations page says the lock only
   holds while the ESCAPECRAFT tab is visible. e2e stubs it on `WakeLock.prototype.request` where
   that exists (WebKit rejects an instance stub), else defines `navigator.wakeLock`.
+- **Network readout** (`packages/shared/src/network/`, `NetworkReadout` in
+  `@escapesuite/shared/components`, ESCSUITE-529): CRAFT's Recording Tips and ARTIST's keyboard
+  shortcuts sheet show, live, "This session: N requests, all to this site" (or "to K sites"; "0
+  requests" from the offline file), a native `<details>` listing each host with its count, the
+  Vercel Web Analytics share named (`/_vercel/insights/` on this site, or `va.vercel-scripts.com`),
+  and "Blocked attempts: N (hosts)". `startNetworkWatch()` runs in `bootstrapApp()` before the
+  first render: a `PerformanceObserver` for `resource` entries with `buffered: true` (so it counts
+  from page load; the document's own `navigation` entry is not counted), a capture-phase
+  `securitypolicyviolation` listener, which is not buffered, and a `ReportingObserver` for
+  `csp-violation` reports with `buffered: true`, so an attempt refused while the page was still
+  loading counts where the browser keeps those reports (Chromium does); per address the source
+  that heard more attempts gives the count, so one attempt heard both ways counts once. Chromium
+  lists a refused `<img>`, `<script src>` or `<link rel=stylesheet>` as a resource entry though
+  nothing left the machine, usually of zero duration but not always (0.1 to 0.5 ms are seen), so
+  duration decides nothing. No directive of the shipped policies admits another site's host (revisit
+  this if one ever does), so `networkLog.ts` counts no entry for
+  another site's address that a violation named (fragment and userinfo aside; an origin-only report
+  matches nothing) as a request, whichever arrives first. This site's own addresses always stay
+  requests: Chromium reports a refused redirect under the first, same-origin address, which the
+  request did reach, so that blocked attempt is named after this site's host. Blocked attempts come
+  from violations only (a `<head>` stylesheet can leave two entries for one violation); events
+  count repeats of one address, the Reporting API sends one report for them, so repeats refused
+  before the watch started count once. Only http(s) and ws(s) addresses count;
+  `data:`, `blob:`, `about:`, `file:` and CSP keywords (`inline`, `eval`) never leave the machine and
+  are skipped, as are report-only violations. Its links go to the hub's `/limitations#network-readout`
+  and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
+  (`limitationsUrl()` in `@escapesuite/shared/config`) since a root path there is a file path. It
+  makes no request itself. What it cannot see (WebSockets, workers' and other windows' own
+  requests, the service worker's precache, the browser and extensions) is the Limitations page's
+  `network-readout` entry. Pinned by the unit tests beside it,
+  `apps/e2e/tests/production/network-readout.spec.ts` (hosted: count, live update, analytics
+  named, a blocked cross-origin fetch, a blocked image, a stylesheet refused in `<head>`, a refused
+  redirect),
+  `network-silence.spec.ts`, and `apps/e2e/tests/standalone/network-readout.spec.ts` plus
+  `artist-export.spec.ts` (offline: 0 after recording, editing and exporting; blocked fetch, image
+  and `<head>` stylesheet).

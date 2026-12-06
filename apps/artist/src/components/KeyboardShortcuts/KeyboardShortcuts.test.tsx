@@ -198,12 +198,13 @@ describe('KeyboardShortcuts', () => {
 
     it('wraps Tab from the last focusable back to the first', () => {
       const { container } = render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
-      // The scrolling body is the sheet's second and last focusable: it holds
-      // no controls of its own, so it carries tabIndex={0} for a keyboard to
-      // scroll it (axe: scrollable-region-focusable).
-      const content = container.querySelector<HTMLElement>(`.${styles.content}`)!
-      expect(content).toHaveAttribute('tabindex', '0')
-      content.focus()
+      // The scrolling body holds no controls of its own, so it carries
+      // tabIndex={0} for a keyboard to scroll it (axe:
+      // scrollable-region-focusable).
+      expect(container.querySelector(`.${styles.content}`)).toHaveAttribute('tabindex', '0')
+      // The network readout below it (ESCSUITE-529) ends the sheet's Tab
+      // order with its "Check for yourself" link.
+      screen.getByRole('link', { name: 'Check for yourself' }).focus()
 
       fireEvent.keyDown(document, { key: 'Tab' })
 
@@ -211,12 +212,12 @@ describe('KeyboardShortcuts', () => {
     })
 
     it('wraps Shift+Tab from the first focusable round to the last', () => {
-      const { container } = render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+      render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
       screen.getByRole('button', { name: /close/i }).focus()
 
       fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
 
-      expect(container.querySelector(`.${styles.content}`)).toHaveFocus()
+      expect(screen.getByRole('link', { name: 'Check for yourself' })).toHaveFocus()
     })
 
     it('closes on Escape, through the shared hook rather than its own listener', () => {
@@ -285,6 +286,19 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     }
     expect(chordRows.length).toBeGreaterThan(5)
     expect(unbound).toEqual([])
+  })
+})
+
+// ESCSUITE-529: the page's own count of its network requests.
+describe('KeyboardShortcuts network readout', () => {
+  it('shows the request count, blocked attempts and the self-report note', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    expect(dialog).toHaveTextContent(/This session: /)
+    expect(dialog).toHaveTextContent('Blocked attempts: 0')
+    expect(dialog).toHaveTextContent('This is the page’s own report.')
+    expect(screen.getByRole('link', { name: 'What it can’t see' })).toHaveAttribute('href', '/limitations#network-readout')
   })
 })
 

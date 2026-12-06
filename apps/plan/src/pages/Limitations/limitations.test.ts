@@ -214,6 +214,40 @@ describe('LIMITATIONS', () => {
     expect(body).not.toMatch(/blocks (all|every) (network|connection)/i)
   })
 
+  // ESCSUITE-529: the in-app readout is the page's own report; say what it
+  // cannot see, with the browser's documentation as the source.
+  it('says what the in-app network readout cannot see', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'network-readout')!
+    expect(entry).toBeDefined()
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/page’s own report/)
+    expect(body).toMatch(/Resource Timing/)
+    expect(body).toMatch(/WebSocket/)
+    expect(body).toMatch(/worker/)
+    expect(body).toMatch(/service worker/)
+    expect(body).toMatch(/attempt by a worker that the policy blocks is not counted/)
+    expect(body).toMatch(/from its own cache/)
+    expect(body).toMatch(/extensions/)
+    expect(body).toMatch(/other window/i)
+    expect(body).toMatch(/data: and blob:/)
+    expect(body).toMatch(/developer tools/)
+    // Blocked attempts from before the app started are counted only where the
+    // browser keeps its reports of them (the Reporting API); requests from then always are.
+    expect(body).toMatch(/blocked while the page was still loading/)
+    expect(body).toMatch(/an attempt blocked before the app started is not counted/)
+    // A redirect the policy refuses partway: the browser names only this site.
+    expect(body).toMatch(/does not tell the page where it was sent on to/)
+    expect(entry.sources.map((s) => s.href)).toEqual(
+      expect.arrayContaining([
+        REPO_FILE_URL + 'packages/shared/src/network/networkWatch.ts',
+        `${MDN_URL}Web/API/PerformanceResourceTiming`,
+        `${MDN_URL}Web/API/SecurityPolicyViolationEvent`,
+        `${MDN_URL}Web/API/ReportingObserver`,
+      ])
+    )
+    expect(entry.sources.some((s) => s.label === 'ESCSUITE-529')).toBe(true)
+  })
+
   // ESCSUITE-531: the air-gapped guide's summary names every feature that needs
   // a download before the network goes, and says no offline installer is documented.
   it('says what works with no network and what needs a download first', () => {

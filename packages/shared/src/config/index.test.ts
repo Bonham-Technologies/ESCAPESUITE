@@ -4,6 +4,8 @@ import {
   isFileOrigin,
   BUILD_MODE,
   appVersionLabel,
+  limitationsUrl,
+  HOSTED_SITE_URL,
   isSaaSMode,
   isStandaloneMode,
   EDITOR_URL,
@@ -52,6 +54,26 @@ describe('appVersionLabel (ESCSUITE-369)', () => {
     const config = await import('./index')
 
     expect(config.appVersionLabel('ESCAPEARTIST', '2.18.27')).toBe('ESCAPEARTIST v2.18.27 · offline file')
+  })
+})
+
+describe('limitationsUrl (ESCSUITE-529)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('points at the hub page on this site in the hosted build', () => {
+    expect(limitationsUrl('check-it-yourself')).toBe('/limitations#check-it-yourself')
+  })
+
+  it('points at the hosted site from the offline file, where /limitations would be a file path', async () => {
+    vi.stubEnv('VITE_BUILD_MODE', 'standalone')
+    vi.resetModules()
+    const config = await import('./index')
+
+    expect(HOSTED_SITE_URL).toBe('https://escapesuite.tech')
+    expect(config.limitationsUrl('network-readout')).toBe('https://escapesuite.tech/limitations#network-readout')
   })
 })
 

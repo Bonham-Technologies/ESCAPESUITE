@@ -39,6 +39,24 @@ describe('bootstrapApp', () => {
     vi.clearAllMocks()
   })
 
+  // ESCSUITE-529: CSP violation events are not buffered, so the network
+  // readout's watch starts at boot, before the app renders anything (the
+  // Reporting API's buffered reports cover the time before, where it has them).
+  it('starts the network watch before rendering', async () => {
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+    const network = await import('../network/networkWatch')
+    const start = vi.spyOn(network, 'startNetworkWatch')
+    const { createRoot } = await import('react-dom/client')
+    const { bootstrapApp } = await import('./index')
+
+    act(() => bootstrapApp({ App: () => <div>App</div> }))
+
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(start.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createRoot).mock.invocationCallOrder[0])
+  })
+
   it('throws when the default #root element is missing', async () => {
     const { bootstrapApp } = await import('./index')
     const App = () => <div>App</div>
