@@ -88,14 +88,16 @@ that is not to disk or in memory:
 
 Also from disk, under the file's own policy (these specs block the network with the policy
 rather than with `setOffline`): WebM, MP4 and GIF export, with the MP4's frames decoded by the
-inlined worker (`apps/e2e/tests/standalone/artist-export.spec.ts`); CRAFT's own MP4 download
+inlined worker (`apps/e2e/tests/standalone/artist-export.spec.ts`); CRAFT's audio capture
+through its AudioWorklet and its Float controls window (`apps/e2e/tests/standalone/craft.spec.ts`,
+"opened from file://"). CRAFT's own MP4 download is tested on the same file served over `http`
+from `localhost` rather than from disk, under the same policy
 (`apps/e2e/tests/standalone/craft.spec.ts`, "converts a recording to MP4 without leaving the
-page"); CRAFT's audio capture through its AudioWorklet and its Float controls window
-(`apps/e2e/tests/standalone/craft.spec.ts`, "opened from file://").
+page").
 
-CI runs these in Chromium only, on every pull request and in the nightly
-(`apps/e2e/playwright.standalone.config.ts`, `docs/reference/ci-cd-pipeline.md`). Firefox and Safari are
-not tested offline.
+CI runs the standalone specs in Chromium only, on every pull request; the nightly runs
+`air-gapped.spec.ts` again (`apps/e2e/playwright.standalone.config.ts`,
+`docs/reference/ci-cd-pipeline.md`). Firefox and Safari are not tested offline.
 
 ## What needs a download first
 

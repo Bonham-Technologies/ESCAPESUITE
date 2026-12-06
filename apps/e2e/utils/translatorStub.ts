@@ -21,8 +21,10 @@ export const STUB_TRANSLATIONS: Record<string, string> = {
 
 /**
  * `offline` (ESCSUITE-531): the browser has no network to fetch a model with,
- * so `create()` for a pair whose model is not installed rejects, as Chrome's
- * documentation says it does when the download fails. An installed pair
+ * so `create()` for a pair whose model is not installed rejects, the failure
+ * `apps/artist/docs/reference/on-device-translation.md` describes. (Chrome's
+ * documentation says only that a failed download stops the `downloadprogress`
+ * events and rejects a `ready` promise.) An installed pair
  * (`answer: 'available'`) still translates.
  */
 export type TranslatorStubMode =
