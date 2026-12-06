@@ -1327,3 +1327,25 @@
   gap: 0.75rem;
   justify-content: flex-end;
 }
+
+/* ESCSUITE-530: "Save recordings to a folder". The lines under it reuse
+   .storagePersistence's muted text. */
+.folderToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.folderActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.folderButton {
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+}
