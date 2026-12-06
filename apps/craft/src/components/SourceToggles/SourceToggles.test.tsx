@@ -17,6 +17,12 @@ import type {
   EnvironmentCapabilities,
 } from '../../store/types'
 import styles from '../../App.module.css'
+import {
+  defaultDevicePreferences,
+  emptyDeviceLists,
+  type CaptureDeviceLists,
+  type DevicePreferences,
+} from '../../core/captureDevices'
 
 function allCapabilities(): EnvironmentCapabilities {
   return {
@@ -56,10 +62,14 @@ interface Options {
   systemAudioShared?: boolean
   /** Whether capability detection has finished. Defaults to `true`. */
   capabilitiesReady?: boolean
+  /** The pickers' options (ESCSUITE-511). Defaults to none: before permission. */
+  devices?: CaptureDeviceLists
+  devicePreferences?: Partial<DevicePreferences>
 }
 
 function renderToggles(options: Options = {}) {
   const onToggleSource = vi.fn<(source: RecordingSource) => void>()
+  const onChangeDevicePreferences = vi.fn<(preferences: Partial<DevicePreferences>) => void>()
   const { container } = render(
     <SourceToggles
       config={{ ...defaultConfig, ...options.config }}
@@ -71,9 +81,12 @@ function renderToggles(options: Options = {}) {
       systemAudioShared={options.systemAudioShared ?? true}
       capabilitiesReady={options.capabilitiesReady ?? true}
       onToggleSource={onToggleSource}
+      devices={options.devices ?? emptyDeviceLists}
+      devicePreferences={{ ...defaultDevicePreferences, ...options.devicePreferences }}
+      onChangeDevicePreferences={onChangeDevicePreferences}
     />
   )
-  return { onToggleSource, container }
+  return { onToggleSource, onChangeDevicePreferences, container }
 }
 
 function toggle(name: string): HTMLButtonElement {
@@ -211,6 +224,9 @@ describe('SourceToggles availability', () => {
       systemAudioShared: true,
       capabilitiesReady: true,
       onToggleSource: vi.fn<(source: RecordingSource) => void>(),
+      devices: emptyDeviceLists,
+      devicePreferences: defaultDevicePreferences,
+      onChangeDevicePreferences: vi.fn(),
     }
     const { rerender } = render(
       <SourceToggles
@@ -395,5 +411,107 @@ describe('SourceToggles system audio that never arrived', () => {
     const meter = screen.getByText('System').closest(`.${styles.audioMeter}`) as HTMLElement
     expect(meter).not.toHaveClass(styles.meterUnavailable)
     expect(meter).not.toHaveAttribute('title')
+  })
+})
+
+// ESCSUITE-511: which microphone and camera a take records, and the "Voice
+// processing" switch.
+describe('SourceToggles device pickers', () => {
+  const devices: CaptureDeviceLists = {
+    microphones: [
+      { id: 'mic-usb', label: 'USB Microphone' },
+      { id: 'mic-headset', label: 'Headset Microphone' },
+    ],
+    cameras: [
+      { id: 'cam-hd', label: 'HD Webcam' },
+      { id: 'cam-laptop', label: 'Laptop Camera' },
+    ],
+  }
+  const picker = (name: 'Microphone device' | 'Webcam device') =>
+    screen.getByRole('combobox', { name }) as HTMLSelectElement
+  const optionTexts = (select: HTMLSelectElement) => Array.from(select.options, (o) => o.text)
+
+  it('offers only the default before permission', () => {
+    renderToggles()
+    expect(optionTexts(picker('Microphone device'))).toEqual(['Default microphone'])
+    expect(optionTexts(picker('Webcam device'))).toEqual(['Default camera'])
+    expect(picker('Microphone device').value).toBe('')
+  })
+
+  it('lists the devices by name once the browser shows them', () => {
+    renderToggles({ devices })
+    expect(optionTexts(picker('Microphone device'))).toEqual([
+      'Default microphone',
+      'USB Microphone',
+      'Headset Microphone',
+    ])
+    expect(optionTexts(picker('Webcam device'))).toEqual(['Default camera', 'HD Webcam', 'Laptop Camera'])
+  })
+
+  it('shows the remembered devices as chosen', () => {
+    renderToggles({ devices, devicePreferences: { microphoneId: 'mic-headset', cameraId: 'cam-laptop' } })
+    expect(picker('Microphone device').value).toBe('mic-headset')
+    expect(picker('Webcam device').value).toBe('cam-laptop')
+  })
+
+  it('reports a choice, and the default as null', async () => {
+    const user = userEvent.setup()
+    const { onChangeDevicePreferences } = renderToggles({
+      devices,
+      devicePreferences: { cameraId: 'cam-hd' },
+    })
+
+    await user.selectOptions(picker('Microphone device'), 'Headset Microphone')
+    expect(onChangeDevicePreferences).toHaveBeenLastCalledWith({ microphoneId: 'mic-headset' })
+
+    await user.selectOptions(picker('Webcam device'), 'Default camera')
+    expect(onChangeDevicePreferences).toHaveBeenLastCalledWith({ cameraId: null })
+  })
+
+  it('shows a remembered device the browser does not name yet as the last chosen one', () => {
+    renderToggles({ devicePreferences: { microphoneId: 'mic-usb' } })
+    expect(optionTexts(picker('Microphone device'))).toEqual(['Default microphone', 'Last chosen microphone'])
+    expect(picker('Microphone device').value).toBe('mic-usb')
+  })
+
+  it('shows the default for a remembered device that is not connected', () => {
+    renderToggles({ devices, devicePreferences: { microphoneId: 'mic-gone', cameraId: 'cam-gone' } })
+    expect(picker('Microphone device').value).toBe('')
+    expect(picker('Webcam device').value).toBe('')
+  })
+
+  it('freezes both pickers and the switch while a take is live', () => {
+    renderToggles({ devices, disabled: true })
+    expect(picker('Microphone device')).toBeDisabled()
+    expect(picker('Webcam device')).toBeDisabled()
+    expect(toggle('Voice processing')).toBeDisabled()
+  })
+
+  it('disables a picker whose source the browser cannot capture', () => {
+    renderToggles({ devices, capabilities: { microphone: false, webcam: false } })
+    expect(picker('Microphone device')).toBeDisabled()
+    expect(picker('Webcam device')).toBeDisabled()
+    expect(toggle('Voice processing')).toBeDisabled()
+  })
+
+  it('draws "Voice processing" on by default and reports turning it off', async () => {
+    const user = userEvent.setup()
+    const { onChangeDevicePreferences } = renderToggles()
+    const voice = toggle('Voice processing')
+
+    expect(voice).toHaveAttribute('aria-pressed', 'true')
+    expect(voice).toHaveAccessibleDescription(/echo cancellation, noise suppression and automatic gain/i)
+    await user.click(voice)
+    expect(onChangeDevicePreferences).toHaveBeenCalledWith({ voiceProcessing: false })
+  })
+
+  it('draws "Voice processing" off when it was turned off', () => {
+    renderToggles({ devicePreferences: { voiceProcessing: false } })
+    expect(toggle('Voice processing')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('keeps the four source switches the only pressed buttons in the source rows', () => {
+    const { container } = renderToggles({ devices })
+    expect(container.querySelectorAll('[class*="sourceToggle"] button[aria-pressed]')).toHaveLength(4)
   })
 })
