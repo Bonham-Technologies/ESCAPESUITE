@@ -1053,6 +1053,38 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     expect(notices[0]).toBe('Saved in your library, but not copied to the folder “Takes”: the disk is full.')
   })
 
+  // A lost part is the library losing data; a failed folder copy is only a
+  // missing copy. There is one notice channel, so the copy (which finishes
+  // later) must not replace "a separate track was not saved": its failure
+  // goes to the console instead.
+  it('keeps "a separate track was not saved" when the folder copy also fails', async () => {
+    recorderTypeRef.current = 'webcodecs'
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // The primary's write is real; the first companion written (the mic, as
+    // companions are written in reverse role order) rejects.
+    const actual = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    vi.mocked(storeVideo)
+      .mockImplementationOnce(actual.storeVideo)
+      .mockRejectedValueOnce(new Error('quota exceeded'))
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    const parts = [
+      { role: 'webcam' as const, blob: new Blob(['webcam-bytes']), startOffset: 0 },
+      { role: 'mic' as const, blob: new Blob(['mic-bytes']), startOffset: 0 },
+    ]
+    const { result } = mountSave()
+    await result.current(RAW, 3, parts, captured({ separateTracks: true, webcamEnabled: true }))
+
+    expect(added.map((r) => r.role).sort()).toEqual(['screen', 'webcam'])
+    await vi.waitFor(() =>
+      expect(consoleWarn).toHaveBeenCalledWith(
+        'Saved in your library, but 1 of its 2 files was not copied to the folder “Takes”: the disk is full.',
+      ),
+    )
+    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(folder.committedNames()).toHaveLength(1)
+  })
+
   it('writes nothing for a save that failed', async () => {
     vi.mocked(storeVideo).mockRejectedValueOnce(new Error('quota'))
     const { result } = mountSave()

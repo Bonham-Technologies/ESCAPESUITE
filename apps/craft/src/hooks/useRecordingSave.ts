@@ -425,10 +425,16 @@ export function useRecordingSave({
     // user chose, primary first. Not awaited: writing a long take to disk can
     // take a while, and the library already has it. Only a failure says
     // anything (one notice, which also names the folder); with no folder
-    // chosen this reads one setting and returns.
+    // chosen this reads one setting and returns. A take that lost a part to
+    // the library already says so (SEPARATE_TRACK_NOT_SAVED), and the copy
+    // finishes later on the same single channel: a missing folder copy must
+    // not replace the news that the library itself lost a track, so then its
+    // failure goes to the console only.
     folderFiles.unshift(folderFile(sourceVideo.name, blob));
     void copyTakeToFolder(folderFiles).then((outcome) => {
-      if (outcome.kind === 'failed') setNotice(folderCopyFailed(outcome));
+      if (outcome.kind !== 'failed') return;
+      if (lostAPart) console.warn(folderCopyFailed(outcome));
+      else setNotice(folderCopyFailed(outcome));
     });
 
     // ESCSUITE-468: the take is stored, so ask the browser to keep the

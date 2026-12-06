@@ -59,15 +59,18 @@ also written there as ordinary files. The library works exactly as before: the f
   folder” to give it back"), `QuotaExceededError` "the disk is full", `NotFoundError` "the folder
   was moved or deleted", `NoModificationAllowedError`/`InvalidStateError` "another program is
   using the file", anything else in its own words. The console has each file's error. The copy
-  finishes after the save, so its notice replaces one the save raised (`NOT_SEEKABLE`,
-  `SEPARATE_TRACK_NOT_SAVED`) in the rare take that has both; there is one channel.
+  finishes after the save, on the same single channel. When the save lost a part to the library
+  (`SEPARATE_TRACK_NOT_SAVED`), that notice stays: a missing copy must not hide that the library
+  itself lost a track, so the folder notice then goes to the console only. Otherwise the folder
+  notice replaces one the save raised (`NOT_SEEKABLE`) in the rare take that has both.
 
 ## Testing
 
 - Unit: `core/recordingFolder.test.ts` (against `test/doubles/pickedFolder.ts`, an in-memory
   directory whose writable commits on `close()`), the ESCSUITE-530 block in
   `hooks/useRecordingSave.test.ts` (names match Download, every part of a separate-tracks take, a
-  lapsed permission and a failed write leave the take listed with one notice), and
+  lapsed permission and a failed write leave the take listed with one notice; a take that lost a
+  part keeps `SEPARATE_TRACK_NOT_SAVED` when its folder copy fails too), and
   `components/RecordingFolderSetting/RecordingFolderSetting.test.tsx`.
 - E2E: every e2e config launches Chromium without its local file pickers
   (`apps/e2e/utils/filePickers.ts`), so `showDirectoryPicker` is missing and every other spec
