@@ -100,6 +100,27 @@ for (const app of ['craft', 'artist'] as const) {
       await expect(list).not.toContainText(REMOTE)
     })
 
+    test('a redirect the policy refuses partway is a request to this site and a blocked attempt named after it', async ({
+      page,
+    }) => {
+      // This site answers, then sends the image on to another site, which the policy refuses.
+      await page.context().route(`${ORIGIN}/escsuite-529-redirect.png`, (route) =>
+        route.fulfill({ status: 302, headers: { Location: `https://${REMOTE}/escsuite-529-redirected.png` } })
+      )
+      const dialog = await openNetworkReadout(page, app)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
+      const before = await requestCount(dialog)
+
+      await loadImage(page, `${ORIGIN}/escsuite-529-redirect.png`)
+
+      // Chromium names only the address first asked for, on this site; the request did reach it.
+      await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${HOST})`)
+      await expect.poll(() => requestCount(dialog)).toBe(before + 1)
+      await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      const list = await openSiteList(dialog)
+      await expect(list).not.toContainText(REMOTE)
+    })
+
     test('says it is the page’s own report and links to the Known limitations page', async ({ page }) => {
       const dialog = await openNetworkReadout(page, app)
       await expect(dialog.getByText('This is the page’s own report.', { exact: false })).toBeVisible()

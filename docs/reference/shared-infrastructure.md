@@ -89,10 +89,16 @@
   `csp-violation` reports with `buffered: true`, so an attempt refused while the page was still
   loading counts where the browser keeps those reports (Chromium does); per address the source
   that heard more attempts gives the count, so one attempt heard both ways counts once. Chromium
-  lists a refused `<img>`, `<script src>` or `<link rel=stylesheet>` as a zero-duration resource
-  entry though nothing left the machine: `networkLog.ts` counts a zero-duration entry for an address
-  a violation named (fragment aside; an origin-only report matches nothing) as the blocked attempt,
-  not a request, whichever arrives first. Only http(s) and ws(s) addresses count;
+  lists a refused `<img>`, `<script src>` or `<link rel=stylesheet>` as a resource entry though
+  nothing left the machine, usually of zero duration but not always (0.1 to 0.5 ms are seen), so
+  duration decides nothing: the page's policy is fixed, so `networkLog.ts` counts no entry for
+  another site's address that a violation named (fragment and userinfo aside; an origin-only report
+  matches nothing) as a request, whichever arrives first. This site's own addresses always stay
+  requests: Chromium reports a refused redirect under the first, same-origin address, which the
+  request did reach, so that blocked attempt is named after this site's host. Blocked attempts come
+  from violations only (a `<head>` stylesheet can leave two entries for one violation); events
+  count repeats of one address, the Reporting API sends one report for them, so repeats refused
+  before the watch started count once. Only http(s) and ws(s) addresses count;
   `data:`, `blob:`, `about:`, `file:` and CSP keywords (`inline`, `eval`) never leave the machine and
   are skipped, as are report-only violations. Its links go to the hub's `/limitations#network-readout`
   and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
@@ -101,7 +107,8 @@
   requests, the service worker's precache, the browser and extensions) is the Limitations page's
   `network-readout` entry. Pinned by the unit tests beside it,
   `apps/e2e/tests/production/network-readout.spec.ts` (hosted: count, live update, analytics
-  named, a blocked cross-origin fetch, a blocked image, a stylesheet refused in `<head>`),
+  named, a blocked cross-origin fetch, a blocked image, a stylesheet refused in `<head>`, a refused
+  redirect),
   `network-silence.spec.ts`, and `apps/e2e/tests/standalone/network-readout.spec.ts` plus
   `artist-export.spec.ts` (offline: 0 after recording, editing and exporting; blocked fetch, image
   and `<head>` stylesheet).

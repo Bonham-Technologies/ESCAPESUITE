@@ -7,15 +7,30 @@
  *
  * The two sources overlap. Chromium lists a load the policy refused (an
  * `<img>`, `<script src>` or `<link rel=stylesheet>`, not a `fetch()`) as a
- * resource entry of zero duration, though nothing left the machine, and the
- * entry and the violation reach the page in either order. So the log keeps
- * what each source said and settles it when the report is read: a
- * zero-duration entry for an address the policy reported refusing is a blocked
- * attempt, not a request. The match is on the whole address (fragment aside),
- * so a violation that names less, such as only an origin, takes back no
- * request; and an entry that took time stays a request, since something did
- * go out (Chromium reports a redirect it refused under the address first asked
- * for, which the page reached).
+ * resource entry, though nothing left the machine, and the entry and the
+ * violation reach the page in either order. The entry's duration is usually 0
+ * but not always (0.1 to 0.5 ms are seen), so it decides nothing. Instead: a
+ * page's Content-Security-Policy does not change while it is open, so once the
+ * policy refused an address on another site, every entry for that address was
+ * refused too, and none of them is a request. The log keeps what each source
+ * said and settles it when the report is read. The match is on the whole
+ * address (fragment, user name and password aside), so a violation that names
+ * less, such as only an origin, takes back no request.
+ *
+ * An address on this site stays a request even when a violation names it.
+ * Chromium reports a redirect the policy refused under the address first asked
+ * for, and that first request did reach this site; the blocked attempt is then
+ * named after this site's host, since the browser does not tell the page where
+ * the redirect pointed. (The hosted policy allows this site for everything but
+ * frames, so this site's own addresses are otherwise not refused.)
+ *
+ * Blocked attempts are counted from the violations alone, never from entries:
+ * Chromium can list one refused load twice (a stylesheet in `<head>`) but
+ * reports it once. It sends a
+ * `securitypolicyviolation` event for every refused load, repeats included,
+ * yet only one Reporting API report for repeats of the same address; so where
+ * only the buffered reports saw them (before the watch started), repeated
+ * refusals of one address count once.
  */
 
 /** The URL schemes that reach the network. */
@@ -73,7 +88,7 @@ export interface NetworkReport {
   requests: number
   /** By host: this site first, then the most requests, then by name. */
   sites: SiteRequests[]
-  /** Attempts the Content-Security-Policy refused before they became a request, a refused load Chromium lists as a resource entry among them. */
+  /** Attempts the Content-Security-Policy refused, a refused load Chromium lists as a resource entry among them. */
   blocked: number
   /** By host: the most attempts, then by name. */
   blockedSites: SiteBlocked[]
@@ -88,11 +103,11 @@ export type BlockedSource = 'event' | 'report'
 
 export interface NetworkLog {
   /**
-   * Count one Resource Timing entry by its address and `duration`; true if the
-   * report may have changed. A zero `duration` is how Chromium lists a load
-   * the policy refused; with none given, the entry is always a request.
+   * Count one Resource Timing entry by its address; true if the report may
+   * have changed. An entry for an address on another site that the policy
+   * refused, before or after, is not counted as a request.
    */
-  recordRequest(address: string, duration?: number): boolean
+  recordRequest(address: string): boolean
   /**
    * Count one enforced CSP violation by its blocked address, as heard from
    * `source` (default `'event'`); true if it counted. Per address, the source
@@ -132,8 +147,6 @@ interface AddressRequests {
   thisSite: boolean
   analytics: boolean
   entries: number
-  /** Of `entries`, those of zero duration: a refused load, if the policy says so. */
-  instant: number
 }
 
 /** The refused attempts at one address, as heard from each source. */
@@ -158,11 +171,11 @@ export function createNetworkLog(pageHost: string | null): NetworkLog {
     if (snapshot) return snapshot
     const sites = new Map<string, SiteRequests>()
     for (const [address, entry] of requested) {
-      const requests = refused.has(address) ? entry.entries - entry.instant : entry.entries
-      if (requests === 0) continue
+      // Another site's address the policy refused: every entry for it was a refused load.
+      if (!entry.thisSite && refused.has(address)) continue
       const site = sites.get(entry.host) ?? { host: entry.host, thisSite: entry.thisSite, requests: 0, analytics: 0 }
-      site.requests += requests
-      if (entry.analytics) site.analytics += requests
+      site.requests += entry.entries
+      if (entry.analytics) site.analytics += entry.entries
       sites.set(entry.host, site)
     }
     const blockedSites = new Map<string, SiteBlocked>()
@@ -186,7 +199,7 @@ export function createNetworkLog(pageHost: string | null): NetworkLog {
   }
 
   return {
-    recordRequest(address, duration) {
+    recordRequest(address) {
       const url = networkUrl(address)
       if (!url) return false
       const key = reportedAddress(url)
@@ -196,10 +209,8 @@ export function createNetworkLog(pageHost: string | null): NetworkLog {
         thisSite,
         analytics: ANALYTICS_HOSTS.includes(url.hostname) || (thisSite && url.pathname.startsWith(ANALYTICS_PATH)),
         entries: 0,
-        instant: 0,
       }
       entry.entries++
-      if (duration === 0) entry.instant++
       requested.set(key, entry)
       snapshot = null
       return true

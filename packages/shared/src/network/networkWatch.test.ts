@@ -122,26 +122,47 @@ describe('startNetworkWatch', () => {
     expect(getNetworkReport().blockedSites).toEqual([{ host: 'example.com', attempts: 1 }])
   })
 
-  it('counts a load the policy refused as a blocked attempt, not a request, in either order', () => {
-    const fake = fakeHost()
-    startNetworkWatch(fake.win)
-    const listener = vi.fn()
-    subscribeNetworkReport(listener)
+  // Chromium lists a refused <img>, <script src> or <link rel=stylesheet> as a
+  // resource entry, usually of zero duration but not always (0.1 to 0.5 ms are
+  // seen), so the entry's duration must decide nothing.
+  it.each([0, 0.1, 0.5, 30])(
+    'counts an entry of %s ms for a refused address on another site as a blocked attempt, in either order',
+    (duration) => {
+      const fake = fakeHost()
+      startNetworkWatch(fake.win)
+      const listener = vi.fn()
+      subscribeNetworkReport(listener)
 
-    // Chromium lists a refused <img> as a zero-duration resource entry.
-    fake.deliver('https://escapesuite.tech/craft/app.js', ['https://tracker.example/a.png#x', 0])
-    fake.violate({ blockedURI: 'https://tracker.example/a.png', disposition: 'enforce' })
-    fake.violate({ blockedURI: 'https://tracker.example/b.js', disposition: 'enforce' })
-    fake.deliver(['https://tracker.example/b.js', 0])
+      fake.deliver('https://escapesuite.tech/craft/app.js', ['https://tracker.example/a.png#x', duration])
+      fake.violate({ blockedURI: 'https://tracker.example/a.png', disposition: 'enforce' })
+      fake.violate({ blockedURI: 'https://tracker.example/b.js', disposition: 'enforce' })
+      fake.deliver(['https://tracker.example/b.js', duration])
 
-    expect(listener).toHaveBeenCalledTimes(4)
-    expect(getNetworkReport()).toMatchObject({
-      requests: 1,
-      sites: [{ host: 'escapesuite.tech', thisSite: true, requests: 1, analytics: 0 }],
-      blocked: 2,
-      blockedSites: [{ host: 'tracker.example', attempts: 2 }],
-    })
-  })
+      expect(listener).toHaveBeenCalledTimes(4)
+      expect(getNetworkReport()).toMatchObject({
+        requests: 1,
+        sites: [{ host: 'escapesuite.tech', thisSite: true, requests: 1, analytics: 0 }],
+        blocked: 2,
+        blockedSites: [{ host: 'tracker.example', attempts: 2 }],
+      })
+    }
+  )
+
+  it.each([0, 0.3, 4.7])(
+    'keeps an entry of %s ms on this site a request: a redirect refused partway is reported under it',
+    (duration) => {
+      const fake = fakeHost()
+      startNetworkWatch(fake.win)
+      fake.deliver(['https://escapesuite.tech/go', duration])
+      fake.violate({ blockedURI: 'https://escapesuite.tech/go', disposition: 'enforce' })
+      expect(getNetworkReport()).toMatchObject({
+        requests: 1,
+        sites: [{ host: 'escapesuite.tech', thisSite: true, requests: 1, analytics: 0 }],
+        blocked: 1,
+        blockedSites: [{ host: 'escapesuite.tech', attempts: 1 }],
+      })
+    }
+  )
 
   it('also reads the Reporting API, buffered, so attempts refused before it started count', () => {
     const fake = fakeHost()
@@ -153,7 +174,7 @@ describe('startNetworkWatch', () => {
     subscribeNetworkReport(listener)
 
     // A stylesheet in <head>, refused while the page was still loading: two entries, one report, no event.
-    fake.deliver(['https://fonts.example/a.css', 0], ['https://fonts.example/a.css', 0])
+    fake.deliver(['https://fonts.example/a.css', 0], ['https://fonts.example/a.css', 0.2])
     fake.report(
       { blockedURL: 'https://fonts.example/a.css', disposition: 'enforce' },
       { blockedURL: 'https://fonts.example/b.css', disposition: 'report' },

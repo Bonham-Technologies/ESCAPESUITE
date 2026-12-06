@@ -14,9 +14,10 @@ import { createNetworkLog, EMPTY_NETWORK_REPORT, type NetworkLog, type NetworkRe
  *   apart, by host, as blocked attempts. Only enforced violations of a network
  *   address count; report-only ones and refused inline scripts do not. A
  *   refused `fetch()` never becomes a resource entry, but Chromium lists a
- *   refused `<img>`, `<script src>` or `<link rel=stylesheet>` as one of zero
- *   duration, though nothing left the machine; `networkLog.ts` counts such an
- *   entry as the blocked attempt it is, not as a request.
+ *   refused `<img>`, `<script src>` or `<link rel=stylesheet>` as one, though
+ *   nothing left the machine; `networkLog.ts` counts the entries for another
+ *   site's address the policy refused as the blocked attempt they are, not as
+ *   requests.
  *   Violations reach the page two ways. `securitypolicyviolation` events are
  *   heard only once the watch starts (`bootstrapApp()`, when the app's code
  *   runs), so the watch also reads the Reporting API's `csp-violation`
@@ -57,7 +58,7 @@ export function startNetworkWatch(host: NetworkWatchHost = window): void {
   if (Observer && (Observer.supportedEntryTypes ?? []).includes('resource')) {
     new Observer((list) => {
       let changed = false
-      for (const entry of list.getEntries()) changed = current.recordRequest(entry.name, entry.duration) || changed
+      for (const entry of list.getEntries()) changed = current.recordRequest(entry.name) || changed
       if (changed) publish()
     }).observe({ type: 'resource', buffered: true })
   } else {
