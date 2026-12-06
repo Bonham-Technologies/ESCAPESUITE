@@ -23,8 +23,16 @@ export const STUB_WORDS = ['hello from the stub', 'captions made on this device'
 /**
  * `stopNeverEnds` (ESCSUITE-438): `stop()` stops listening but never fires
  * `onend`, as a recogniser that hangs would.
+ *
+ * `offline` (ESCSUITE-531): the browser has no network to fetch a language pack
+ * with, so `install()` resolves `false`, which MDN gives as its answer when "the
+ * language pack for a supported language failed to install". An installed pack
+ * (`answer: 'available'`) still recognises.
  */
-export type StubMode = { api: 'none' } | { api: 'no-local' } | { api: 'local'; answer: string; stopNeverEnds?: boolean }
+export type StubMode =
+  | { api: 'none' }
+  | { api: 'no-local' }
+  | { api: 'local'; answer: string; stopNeverEnds?: boolean; offline?: boolean }
 export type Brand = { brand: string; version: string }
 
 export const CHROME_BRANDS: Brand[] = [
@@ -129,6 +137,7 @@ export async function installSpeechStub(page: Page, mode: StubMode, brands: Bran
           },
           install: async (options: unknown) => {
             record.install.push(options)
+            if (mode.offline) return false
             mode.answer = 'available'
             return true
           },

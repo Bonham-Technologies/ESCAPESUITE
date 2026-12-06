@@ -19,9 +19,15 @@ export const STUB_TRANSLATIONS: Record<string, string> = {
   'Made on this device.': 'Hecho en este dispositivo.',
 }
 
+/**
+ * `offline` (ESCSUITE-531): the browser has no network to fetch a model with,
+ * so `create()` for a pair whose model is not installed rejects, as Chrome's
+ * documentation says it does when the download fails. An installed pair
+ * (`answer: 'available'`) still translates.
+ */
 export type TranslatorStubMode =
   | { api: 'none' }
-  | { api: 'translator'; answer: string; detected?: string | null }
+  | { api: 'translator'; answer: string; detected?: string | null; offline?: boolean }
 
 export interface TranslatorStubRecord {
   availability: unknown[]
@@ -55,6 +61,9 @@ export async function installTranslatorStub(page: Page, mode: TranslatorStubMode
           record.created.push({ sourceLanguage: options.sourceLanguage, targetLanguage: options.targetLanguage, monitor: typeof options.monitor === 'function' })
           const monitor = new EventTarget()
           options.monitor?.(monitor)
+          if (answer !== 'available' && mode.offline) {
+            throw new DOMException('The translation model could not be fetched.', 'NetworkError')
+          }
           if (answer !== 'available') {
             for (const loaded of [0, 0.5, 1]) {
               await new Promise((resolve) => setTimeout(resolve, 100))
