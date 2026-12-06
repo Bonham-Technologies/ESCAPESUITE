@@ -197,6 +197,27 @@ jobs:
           SOAK_CYCLES: '200'
           SOAK_RELOADS: '30'
 
+      # ESCSUITE-531: the air-gapped journey (docs/AIR-GAPPED.md): record, hand off, edit and
+      # export in the offline single-file builds with the browser context offline. The suite
+      # above never runs tests/standalone/, which needs these builds and its own config; ci.yml's
+      # standalone job also runs the spec on every PR. Its own output folder inside
+      # test-results/, so the run does not wipe the e2e step's failure artifacts. PULSE_SERVER
+      # keeps Chromium off the PulseAudio sink, as playwright.config.ts does for the step above.
+      - name: Build the offline single-file builds
+        id: standalone-build
+        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      - name: Run the air-gapped journey (offline files, network off)
+        if: ${{ !cancelled() && steps.standalone-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.standalone.config.ts tests/standalone/air-gapped.spec.ts --output=test-results/air-gapped --reporter=list
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+
       - name: Report flaky tests
         if: always()
         working-directory: apps/e2e

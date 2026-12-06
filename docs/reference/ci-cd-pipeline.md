@@ -60,7 +60,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
-| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -78,6 +78,14 @@ The reproducible-build check (`.github/workflows/reproducible-build.yml`, ESCSUI
      every other run skips through `grepInvert`), and `SOAK_CYCLES=200` / `SOAK_RELOADS=30` for
      `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
      `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
+  3. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
+     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/AIR-GAPPED.md`) under
+     `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped` so it
+     does not empty the e2e step's `test-results/`, and `PULSE_SERVER` pointed nowhere so Chromium
+     stays off the audio sink. `playwright.config.ts` ignores `tests/standalone/`, hence the
+     separate step; `ci.yml`'s `standalone` job runs the same spec on every PR. A failure here
+     fails the job but is not in the "Nightly summary" list, which reads the e2e step's report:
+     read this step's log.
 - **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever

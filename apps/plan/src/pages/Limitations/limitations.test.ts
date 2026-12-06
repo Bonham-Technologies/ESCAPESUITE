@@ -37,6 +37,8 @@ describe('LIMITATIONS', () => {
     ['screen-stays-on', 'packages/shared/src/utils/screenWakeLock.ts'],
     // ESCSUITE-530
     ['save-recordings-to-a-folder', 'apps/craft/docs/reference/saving-to-a-folder.md'],
+    // ESCSUITE-531
+    ['air-gapped', 'docs/AIR-GAPPED.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -54,6 +56,7 @@ describe('LIMITATIONS', () => {
     ['unfinished-recordings', 'ESCSUITE-466'],
     ['screen-stays-on', 'ESCSUITE-474'],
     ['save-recordings-to-a-folder', 'ESCSUITE-530'],
+    ['air-gapped', 'ESCSUITE-531'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
@@ -209,6 +212,32 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/WebRTC/)
     expect(body).toMatch(/A video address on a server is refused/)
     expect(body).not.toMatch(/blocks (all|every) (network|connection)/i)
+  })
+
+  // ESCSUITE-531: the air-gapped guide's summary names every feature that needs
+  // a download before the network goes, and says no offline installer is documented.
+  it('says what works with no network and what needs a download first', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(entry.sources.map((s) => s.href)).toContain(REPO_FILE_URL + 'apps/e2e/tests/standalone/air-gapped.spec.ts')
+    expect(body).toMatch(/record, hand a recording to ESCAPEARTIST, edit and export/)
+    expect(body).toMatch(/Transcribe to captions/)
+    expect(body).toMatch(/Translate captions/)
+    expect(body).toMatch(/before the computer is disconnected/)
+    expect(body).toMatch(/no documented way/i)
+    expect(body).toMatch(/same origin/)
+  })
+
+  // ESCSUITE-531 QC: only Chromium is tested, so the shared file:// origin is
+  // scoped to Chromium-based browsers, with Firefox and Safari named as untested.
+  it('scopes the shared file:// origin to Chromium-based browsers', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/Chromium-based browser, every local HTML file in a browser profile has the same origin/)
+    expect(body).toMatch(/Firefox and Safari are not tested and may keep each local file’s storage separate/)
+    expect(body).toMatch(/unless you have checked your browser, assume this applies/)
+    expect(body).not.toMatch(/Opened from disk, every local HTML file/)
+    expect(entry.sources.map((s) => s.href)).toContain(`${MDN_URL}Web/Security/Same-origin_policy#file_origins`)
   })
 
   it('names both apps and the host page in the embedding exception', () => {
