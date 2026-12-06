@@ -105,6 +105,8 @@ interface AcquisitionDoubles extends AcquiredDoubles {
   micUnavailable: boolean
   /** Why the camera could not be opened in a take that went ahead without it (ESCSUITE-342). */
   webcamError: unknown
+  /** The sources whose chosen device was gone, so the default opened instead (ESCSUITE-511). */
+  defaultedDevices: ('webcam' | 'microphone')[]
 }
 
 interface Harness {
@@ -163,7 +165,8 @@ function resetStore(config: Partial<RecordingConfig> = {}): void {
 /** Build the controller's inputs, with the capture side as plain doubles. */
 function makeHarness(config: Partial<RecordingConfig> = {}, acquired?: Partial<AcquisitionDoubles>): Harness {
   const streams: AcquisitionDoubles = {
-    screen: screenStream(), webcam: null, mic: null, micUnavailable: false, webcamError: null, ...acquired,
+    screen: screenStream(), webcam: null, mic: null, micUnavailable: false, webcamError: null,
+    defaultedDevices: [], ...acquired,
   }
   const acquireStreams = vi.fn(async () => streams)
   const stopAllStreams = vi.fn()
@@ -521,6 +524,42 @@ describe('useRecordingController notices', () => {
     await startTake(result)
 
     expect(useRecorderStore.getState().systemAudioShared).toBe(false)
+    expect(useRecorderStore.getState().notice).toBe(
+      'The microphone could not be opened — recording without it.'
+    )
+  })
+
+  // ESCSUITE-511: a remembered device that is gone falls back to the default,
+  // and the take says so — but only while nothing that names a source missing
+  // from the recording has the channel.
+  it.each([
+    ['microphone', ['microphone'], 'The chosen microphone is not connected — recording with the default microphone.'],
+    ['camera', ['webcam'], 'The chosen camera is not connected — recording with the default camera.'],
+    [
+      'camera and microphone',
+      ['webcam', 'microphone'],
+      'The chosen camera and microphone are not connected — recording with the defaults.',
+    ],
+  ] as const)('says the chosen %s was not connected and the default was used', async (_label, kinds, sentence) => {
+    const { result } = mountController(
+      { microphoneEnabled: true, countdownSeconds: 0 },
+      { mic: micStreamWithTrack(), defaultedDevices: [...kinds] }
+    )
+
+    await startTake(result)
+
+    expect(state()).toBe('recording')
+    expect(useRecorderStore.getState().notice).toBe(sentence)
+  })
+
+  it('lets a lost microphone win the channel over a defaulted camera', async () => {
+    const { result } = mountController(
+      { microphoneEnabled: true, countdownSeconds: 0 },
+      { mic: null, micUnavailable: true, defaultedDevices: ['webcam'] }
+    )
+
+    await startTake(result)
+
     expect(useRecorderStore.getState().notice).toBe(
       'The microphone could not be opened — recording without it.'
     )
@@ -2290,6 +2329,7 @@ describe('useRecordingController teardown', () => {
         harness.acquireStreams.mockImplementation(async () => {
           const streams: AcquisitionDoubles = {
             screen: screenStream(), webcam: null, mic: null, micUnavailable: false, webcamError: null,
+            defaultedDevices: [],
           }
           acquired.push(streams)
           return streams
@@ -2502,6 +2542,7 @@ describe('useRecordingController teardown', () => {
               mic: micStreamWithTrack(),
               micUnavailable: false,
               webcamError: null,
+              defaultedDevices: [],
             }
             let release!: () => void
             const gate = new Promise<void>(resolve => { release = resolve })
