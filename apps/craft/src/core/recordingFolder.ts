@@ -183,12 +183,14 @@ function folderWriteReason(error: unknown): string {
 /** Write one file whole, or (on a failure) leave what was there. */
 async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Promise<void> {
   // Whether this write makes the file: only then is it removed on a failure,
-  // so a failed copy does not leave an empty file named like the take.
+  // so a failed copy does not leave an empty file named like the take. Only a
+  // NotFoundError proves nothing was there; any other failure (a directory of
+  // that name, a passing error) may hide the user's own entry, which stays.
   let made = false
   try {
     await folder.getFileHandle(file.name)
-  } catch {
-    made = true
+  } catch (error) {
+    made = errorName(error) === 'NotFoundError'
   }
   const removeIfMade = async () => {
     if (made) await folder.removeEntry(file.name).catch(() => {})

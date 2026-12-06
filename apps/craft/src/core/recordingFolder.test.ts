@@ -263,6 +263,25 @@ describe('copyTakeToFolder', () => {
     expect(folder.files.has('a.webm')).toBe(true)
   })
 
+  it('never removes an entry it could not read, only one it is sure it made', async () => {
+    // The existence check fails for a reason other than "not found" (a
+    // directory of that name, a transient error); the entry may be the user's.
+    settings.set(FOLDER_SETTING_KEY, folder)
+    await folder.getFileHandle('a.webm', { create: true })
+    const realGetFileHandle = folder.getFileHandle.bind(folder)
+    let checks = 0
+    folder.getFileHandle = async (name, options) => {
+      checks += 1
+      if (checks === 1) throw new DOMException('busy', 'InvalidStateError')
+      return realGetFileHandle(name, options)
+    }
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed' })
+    expect(folder.removed).toEqual([])
+    expect(folder.files.has('a.webm')).toBe(true)
+  })
+
   it('removes the file it made when the stream cannot be opened', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     folder.createWritableError = new DOMException('busy', 'NoModificationAllowedError')
