@@ -1,0 +1,79 @@
+name: Reproducible build
+
+# Builds the offline ESCAPECRAFT and ESCAPEARTIST files twice, from two separate
+# checkouts of the same commit, and fails on any byte difference (ESCSUITE-509).
+# The second build runs in a deeper directory with another time zone, locale and
+# umask, so a build that picks up its absolute path, the clock or the shell's
+# environment turns this red. docs/VERIFY.md ("Rebuild it yourself") gives users
+# the same check against a release's SHA256SUMS.txt.
+#
+# A separate workflow, not a job of ci.yml: it is not part of the required
+# ci-status check.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The Node.js major the release builds use (ci.yml's NODE_VERSION).
+  NODE_VERSION: '24'
+
+jobs:
+  reproducible:
+    name: Offline builds are byte-for-byte reproducible
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the first copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: first
+          persist-credentials: false
+
+      - name: Check out the second copy, in another directory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: second/elsewhere/escapesuite
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: first/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+          cache-dependency-path: first/pnpm-lock.yaml
+
+      - name: Build the first copy
+        working-directory: first
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm build:standalone
+
+      - name: Build the second copy, with another time zone, locale and umask
+        working-directory: second/elsewhere/escapesuite
+        env:
+          TZ: Pacific/Kiritimati
+          LANG: C
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          umask 077
+          pnpm install --frozen-lockfile
+          pnpm build:standalone
+
+      - name: Compare the two builds byte for byte
+        run: node first/scripts/compare-builds.mjs first second/elsewhere/escapesuite

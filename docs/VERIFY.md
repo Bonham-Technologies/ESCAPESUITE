@@ -15,6 +15,10 @@ release that carries them also carries:
   build, with versions, licences and package URLs, and an **SBOM attestation** that ties it to
   the build's exact bytes. See [step 4](#4-check-the-sbom).
 
+The two offline files are also **reproducible**: build the release's source yourself and you
+get the same bytes, so the same SHA-256 as `SHA256SUMS.txt`. See
+[step 6](#6-rebuild-it-yourself).
+
 Check both before you copy a build onto an isolated network. Releases published before this
 check existed (v2.18.27 and earlier) carry neither: if a release has no `SHA256SUMS.txt`, use
 a newer one. Releases published before the SBOMs existed carry no `.spdx.json` files.
@@ -209,10 +213,70 @@ MP4 and GIF), the decode worker and transcription (with a stand-in recogniser, a
 browser has none) run with no violation. Firefox and Safari enforce the same `<meta>` policy,
 but CI does not run these checks in them.
 
+## 6. Rebuild it yourself
+
+The offline files `ESCAPECRAFT-<version>.html` and `ESCAPEARTIST-<version>.html`, and their
+`-latest.html` copies, are reproducible. Build the source of the release they came from and
+you get byte-for-byte the same files. Checksums and the attestation tell you that GitHub's
+release workflow built a file. A rebuild also shows that the file holds nothing but this
+repository's public source and the dependency versions its lockfile pins, without relying on
+GitHub.
+
+You need [git](https://git-scm.com/), **Node.js 24** (the version the release workflow uses)
+and **pnpm 9.15.4** (the version `package.json` names in `packageManager`; `corepack enable`
+installs it for you). Use the `SHA256SUMS.txt` of the `v<version>` release: its tag names
+the commit the files were built from.
+
+```bash
+git clone --depth 1 --branch v<version> https://github.com/Bonham-Technologies/ESCAPESUITE.git
+cd ESCAPESUITE
+corepack enable          # may need sudo; or: npm install -g pnpm@9.15.4
+pnpm install --frozen-lockfile
+pnpm build:standalone
+node scripts/compare-builds.mjs --sums /path/to/SHA256SUMS.txt
+```
+
+The last command hashes the two files the build wrote, `apps/craft/dist/index.html` and
+`apps/artist/dist/index.html`, and compares them with the release's entries for
+`ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html` and their `-latest.html` copies.
+It prints `match` for each and ends with `Every offline build is byte-for-byte identical.`
+Anything else exits non-zero and names the file that differs. To check by hand instead, run
+`sha256sum apps/craft/dist/index.html apps/artist/dist/index.html` (`shasum -a 256` on macOS)
+and compare with the lines in `SHA256SUMS.txt`: the built `index.html` files are the release
+files under another name. `pnpm install` downloads the dependencies, so this step needs the
+internet. Do it on a connected machine.
+
+**What is reproducible, and what is not:**
+
+- **The two offline files are.** CI builds them twice for every change, from two checkouts
+  in different directories, with different time zones, locales and umasks. It fails on any
+  byte difference (workflow `reproducible-build.yml`). After each `v<version>` release, the
+  release workflow rebuilds both files from the new tag and checks them against that
+  release's `SHA256SUMS.txt`. The build reads no clock, no absolute path and no machine
+  name.
+- **Operating system.** CI proves this on Linux (x86-64). The build uses some native tools
+  that differ by platform, so macOS and Windows should give the same bytes, but CI does not
+  check them. On Windows, the repository's `.gitattributes` checks every file out with LF
+  line endings, whatever `core.autocrlf` says. A CRLF checkout builds different files.
+- **Node.js version.** Use Node.js 24. A Node.js 22 build has given the same bytes too, but
+  CI checks only Node.js 24. Always use the pnpm version above, with `--frozen-lockfile`, so
+  you get exactly the dependency versions the release used.
+- **Your environment.** `pnpm build:standalone` sets `VITE_BUILD_MODE` and `NODE_ENV` itself.
+  Two things still change the bytes, and a release build uses neither: a `VITE_EDITOR_URL`
+  (or any other `VITE_` variable) set in your shell, and a `.env` file in `apps/craft/` or
+  `apps/artist/`. On a mismatch, `compare-builds.mjs` lists any it finds.
+- **The headless render kit, `escapesuite-headless-artist-<version>.tgz`, is not
+  reproducible**, or at least nothing checks that it is. Rely on its checksum and attestation
+  (steps 2 and 3). The same goes for the `.spdx.json` SBOMs and `SHA256SUMS.txt` itself.
+- **Per-package `@escapesuite/...` releases** are built by another workflow, and only the
+  `v<version>` releases are rebuilt and compared after publishing. Rebuild against a
+  `v<version>` release's `SHA256SUMS.txt`.
+
 ## What this does not cover
 
-- The builds are not code-signed with a certificate, and the builds are not reproducible: the
-  attestation shows where a file came from, not that rebuilding the source gives the same bytes.
+- The builds are not code-signed with a certificate.
+- Only the two offline HTML files rebuild to the same bytes (step 6). The headless kit
+  tarball, the SBOMs and `SHA256SUMS.txt` are not checked that way.
 - PR preview builds (the `standalone-release` workflow artifact on a pull request) have no
   checksums file and no attestation. Use a release.
 
@@ -222,9 +286,13 @@ Both release workflows check what they have just published:
 `standalone-release.yml` (job **Verify Published Release**) and `release.yml` (the last step of
 **Attach Standalone Builds**) run `scripts/verify-release-assets.sh`, which downloads the
 release and runs both checks above on every asset, then checks that every build has its
-`.spdx.json` and an SBOM attestation (step 4). A red result means users cannot verify
-that release. Read the job log: it names the file and the check that failed. A transient
+`.spdx.json` and an SBOM attestation (step 4). The standalone job then rebuilds both offline
+files from the new tag and compares them with the release's `SHA256SUMS.txt`, as step 6 does.
+A red result means users cannot verify that release. Read the job log: it names the file and the check that failed. A transient
 failure (GitHub not serving the new release or attestation yet) passes on a re-run of the
-failed job. Otherwise fix the cause, delete the release, and re-run the workflow:
+failed job. If the rebuild comparison fails, the published files do not rebuild from their
+tag. Rebuild the tag locally with step 6's commands, then build a second checkout of it in
+another directory and run `node scripts/compare-builds.mjs <checkout-a> <checkout-b>`. It
+prints the first differing byte, which points at the input that varies. Fix the cause, delete the release, and re-run the workflow:
 `standalone-release.yml` only publishes a `v<version>` release that does not exist yet, and
 only from the run for `main`'s head commit.
