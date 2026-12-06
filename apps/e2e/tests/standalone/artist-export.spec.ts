@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './cspGuard'
 import { importMediaAndAddToTimeline, openExportAdvancedOptions, openExportDialog } from '../../utils/artist'
 import { waitForAppReady } from '../../utils/ready'
+import { openNetworkReadout, requestSummary } from '../../utils/networkReadout'
 
 /**
  * ESCSUITE-467: the offline ESCAPEARTIST file does its real work under its own
@@ -81,6 +82,14 @@ for (const [how, url] of [
 
     expect(await exportAs(page, 'WebM')).toMatch(/\.webm$/)
     expect(await exportAs(page, 'GIF')).toMatch(/\.gif$/)
+
+    // ESCSUITE-529: after an edit and two exports, the page's own count is
+    // still nothing at all. Before MP4, which some browsers skip.
+    const readout = await openNetworkReadout(page, 'artist')
+    await expect(requestSummary(readout)).toHaveText('This session: 0 requests')
+    await expect(readout.getByText(/^Blocked attempts: /)).toHaveText('Blocked attempts: 0')
+    await page.keyboard.press('Escape')
+    await expect(readout).toBeHidden()
 
     const mp4 = await exportAs(page, 'MP4')
     test.skip(mp4 === 'unsupported', 'This browser has no H.264 encoder; MP4 export is disabled with its reason')
