@@ -64,6 +64,8 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
+The reproducible-build check (`.github/workflows/reproducible-build.yml`, ESCSUITE-509) is a fifth workflow, also outside `ci-status`. On every push to `main`/`dev` and every PR, its one job checks the commit out twice (`first/` and `second/elsewhere/escapesuite/`), runs `pnpm install --frozen-lockfile` and `pnpm build:standalone` in each, the second with another `TZ`, locale and `umask 077`, and then runs `node scripts/compare-builds.mjs first second/elsewhere/escapesuite`, which fails on any byte difference in `apps/{craft,artist}/dist/index.html` and prints the first differing offset. It is informational until the owner adds it to `main`'s ruleset (or folds it into `ci-status`). What is and is not reproducible, and the user's rebuild steps: `docs/VERIFY.md`, step 6. Tests: `scripts/compare-builds.test.mjs` (the script) and `scripts/reproducible-build.test.mjs` (the wiring, `.gitattributes` and the `NODE_ENV` pin).
+
 **Nightly** (ESCSUITE-353):
 - **What it runs**, one job, in order:
   1. The ESCSUITE-349 timeline property tests
@@ -376,6 +378,10 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   which downloads the published release (retrying while GitHub catches up), fails unless
   `SHA256SUMS.txt` lists exactly the other assets, runs `sha256sum -c`, and runs
   `gh attestation verify --signer-workflow .../standalone-release.yml` on every asset.
+  It then checks out the release's tag into `rebuild/`, runs `pnpm install --frozen-lockfile` and
+  `pnpm build:standalone` there (Node 24, no pnpm cache), downloads the release's
+  `SHA256SUMS.txt` and runs `node scripts/compare-builds.mjs --sums ... rebuild`, so a release
+  whose offline files do not rebuild byte for byte from its tag turns the job red (ESCSUITE-509).
   `release.yml`'s `upload-standalone` job does the same for the per-package releases: one
   `SHA256SUMS.txt` per release, an attestation over every build and sums file, the notes line
   appended to the changelog body, and a final step that runs the same script for each release it
@@ -417,8 +423,8 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
   trailing comment, which Dependabot keeps up to date
 
 **Workflow hardening** (ESCSUITE-476, the open-source checklist's GA items):
-- **Permissions.** `ci.yml`, `standalone-release.yml`, `dco.yml`, `nightly.yml` and `perf.yml`
-  declare workflow-level `permissions: contents: read`. A job that needs more widens its own
+- **Permissions.** `ci.yml`, `standalone-release.yml`, `dco.yml`, `nightly.yml`, `perf.yml` and
+  `reproducible-build.yml` declare workflow-level `permissions: contents: read`. A job that needs more widens its own
   block: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), and
   `standalone-release.yml`'s `prepare` (`actions: read`), `comment-pr` and `release`.
   `release.yml` (push to `main` only) keeps its workflow-level `contents: write` and

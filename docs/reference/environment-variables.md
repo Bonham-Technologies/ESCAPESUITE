@@ -13,3 +13,8 @@ VITE_BUILD_MODE=standalone   # produces the offline single-file build
 # Optional — defaults to /artist/ if unset
 VITE_EDITOR_URL=/artist/     # where CRAFT sends recordings for editing
 ```
+
+`pnpm build:standalone` sets `VITE_BUILD_MODE=standalone` and `NODE_ENV=production` itself, so the
+offline files rebuild byte for byte (ESCSUITE-509). `VITE_EDITOR_URL`, or a `.env` file in
+`apps/craft/` or `apps/artist/`, still changes them. The release builds set neither, so leave both
+unset to reproduce a release (`docs/VERIFY.md`, step 6).
