@@ -21,6 +21,12 @@ import type { Page } from '@playwright/test'
 export const STUB_WORDS = ['hello from the stub', 'captions made on this device']
 
 /**
+ * What the stub says instead when it has `unspokenPunctuation` and the editor
+ * turned it on (ESCSUITE-510): the same words, punctuated and capitalised.
+ */
+export const STUB_PUNCTUATED_WORDS = ['Hello from the stub.', 'Captions made on this device.']
+
+/**
  * `stopNeverEnds` (ESCSUITE-438): `stop()` stops listening but never fires
  * `onend`, as a recogniser that hangs would.
  *
@@ -28,11 +34,16 @@ export const STUB_WORDS = ['hello from the stub', 'captions made on this device'
  * with, so `install()` resolves `false`, which MDN gives as its answer when "the
  * language pack for a supported language failed to install". An installed pack
  * (`answer: 'available'`) still recognises.
+ *
+ * `punctuation` (ESCSUITE-510): the recogniser has `unspokenPunctuation`
+ * (off until set), as Chrome's does from 151, and says
+ * `STUB_PUNCTUATED_WORDS` when it was turned on before `start()`. Without it
+ * the recogniser has no such property, as before.
  */
 export type StubMode =
   | { api: 'none' }
   | { api: 'no-local' }
-  | { api: 'local'; answer: string; stopNeverEnds?: boolean; offline?: boolean }
+  | { api: 'local'; answer: string; stopNeverEnds?: boolean; offline?: boolean; punctuation?: boolean }
 export type Brand = { brand: string; version: string }
 
 export const CHROME_BRANDS: Brand[] = [
@@ -48,7 +59,14 @@ export const CHROMIUM_ONLY_BRANDS: Brand[] = [
 export interface StubRecord {
   available: unknown[]
   install: unknown[]
-  starts: Array<{ processLocally: unknown; isTrack: boolean; kind: string | null; readyState: string | null }>
+  /** `unspokenPunctuation` is left out where the recogniser has none and nothing set it. */
+  starts: Array<{
+    processLocally: unknown
+    unspokenPunctuation?: unknown
+    isTrack: boolean
+    kind: string | null
+    readyState: string | null
+  }>
   constructed: number
   maxLevel: number
   /** Every result it has reported, in order (ESCSUITE-484: a test can wait for words to be heard). */
@@ -57,7 +75,7 @@ export interface StubRecord {
 
 export async function installSpeechStub(page: Page, mode: StubMode, brands: Brand[] = CHROME_BRANDS): Promise<void> {
   await page.addInitScript(
-    ({ mode, words, brands }) => {
+    ({ mode, words: plainWords, punctuatedWords, brands }) => {
       const w = window as unknown as Record<string, unknown>
       Object.defineProperty(navigator, 'userAgentData', {
         configurable: true,
@@ -84,8 +102,11 @@ export async function installSpeechStub(page: Page, mode: StubMode, brands: Bran
           record.constructed++
         }
         start(track?: MediaStreamTrack) {
+          const punctuation = (this as { unspokenPunctuation?: unknown }).unspokenPunctuation
+          const words = punctuation === true ? punctuatedWords : plainWords
           record.starts.push({
             processLocally: (this as { processLocally?: unknown }).processLocally,
+            unspokenPunctuation: punctuation,
             isTrack: track instanceof MediaStreamTrack,
             kind: track?.kind ?? null,
             readyState: track?.readyState ?? null,
@@ -130,6 +151,13 @@ export async function installSpeechStub(page: Page, mode: StubMode, brands: Bran
           set(v: boolean) { (this as { local: boolean }).local = v },
           configurable: true,
         })
+        if (mode.punctuation) {
+          Object.defineProperty(StubRecognition.prototype, 'unspokenPunctuation', {
+            get() { return (this as { punctuate?: boolean }).punctuate ?? false },
+            set(v: boolean) { (this as { punctuate?: boolean }).punctuate = v },
+            configurable: true,
+          })
+        }
         Object.assign(StubRecognition, {
           available: async (options: unknown) => {
             record.available.push(options)
@@ -145,7 +173,7 @@ export async function installSpeechStub(page: Page, mode: StubMode, brands: Bran
       }
       w.SpeechRecognition = StubRecognition
     },
-    { mode, words: STUB_WORDS, brands }
+    { mode, words: STUB_WORDS, punctuatedWords: STUB_PUNCTUATED_WORDS, brands }
   )
 }
 
