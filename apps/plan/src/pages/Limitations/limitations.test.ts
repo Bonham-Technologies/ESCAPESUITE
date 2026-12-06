@@ -205,6 +205,18 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/same origin/)
   })
 
+  // ESCSUITE-531 QC: only Chromium is tested, so the shared file:// origin is
+  // scoped to Chromium-based browsers, with Firefox and Safari named as untested.
+  it('scopes the shared file:// origin to Chromium-based browsers', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/Chromium-based browser, every local HTML file in a browser profile has the same origin/)
+    expect(body).toMatch(/Firefox and Safari are not tested and may keep each local file’s storage separate/)
+    expect(body).toMatch(/unless you have checked your browser, assume this applies/)
+    expect(body).not.toMatch(/Opened from disk, every local HTML file/)
+    expect(entry.sources.map((s) => s.href)).toContain(`${MDN_URL}Web/Security/Same-origin_policy#file_origins`)
+  })
+
   it('names both apps and the host page in the embedding exception', () => {
     const body = LIMITATIONS.find((l) => l.id === 'hosted-analytics')!.body.join(' ')
     expect(body).toMatch(/embeds ESCAPECRAFT or ESCAPEARTIST/)

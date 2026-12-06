@@ -185,13 +185,20 @@ export const LIMITATIONS: Limitation[] = [
     body: [
       'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording’s WebM and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change; Firefox and Safari are not tested offline.',
       'Transcribe to captions and Translate captions use models your browser downloads: a speech language pack for each language, and a translation model for each pair of languages. With no network they work only if that model was already installed in the same browser profile, so use each one once, for each language you need, before the computer is disconnected. Otherwise ESCAPEARTIST asks first, then says the download failed and adds nothing. We found no documented way to install these models without a network.',
-      'Opened from disk, every local HTML file in a browser profile has the same origin, so another HTML file you open from disk can read the recordings and projects the offline files keep. Open only files you trust in that profile, or give the offline tools a profile of their own.',
+      'Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile has the same origin, so another HTML file you open from disk can read the recordings and projects the offline files keep. We test this in Chromium. Firefox and Safari are not tested and may keep each local file’s storage separate, so unless you have checked your browser, assume this applies: open only files you trust in that profile, or give the offline tools a profile of their own.',
       'The Air-gapped deployment guide covers checking the files before you carry them across, serving the suite from an internal web server instead, and each browser in turn.',
     ],
     sources: [
       repoFile('docs/AIR-GAPPED.md'),
       repoFile('apps/e2e/tests/standalone/air-gapped.spec.ts'),
-      repoFile('docs/STANDALONE-TEST-BATTERY.md'),
+      {
+        label: 'MDN: Same-origin policy, file origins',
+        href: `${MDN_URL}Web/Security/Same-origin_policy#file_origins`,
+      },
+      {
+        label: 'MDN: Firefox 68 release notes, security',
+        href: `${MDN_URL}Mozilla/Firefox/Releases/68#security`,
+      },
       ticket('ESCSUITE-531'),
     ],
   },

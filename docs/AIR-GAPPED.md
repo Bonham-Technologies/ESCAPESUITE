@@ -169,12 +169,22 @@ document.
 
 ## The shared `file://` origin
 
-Opened from disk, Chromium and Firefox give every local HTML file the same origin. Any other HTML
-file opened from disk in the same browser profile can read the recordings and projects the
-offline ESCAPECRAFT and ESCAPEARTIST keep in the browser's storage (IndexedDB)
-([docs/STANDALONE-TEST-BATTERY.md, "Privacy note for the offline build"](STANDALONE-TEST-BATTERY.md#privacy-note-for-the-offline-build)).
-`apps/e2e/tests/standalone/air-gapped.spec.ts` shows it: the ESCAPEARTIST file sees the take the
-ESCAPECRAFT file stored. On a shared or locked-down machine:
+Opened from disk in Chromium, every local HTML file has the same origin for storage: any other
+HTML file opened from disk in the same browser profile can read the recordings and projects the
+offline ESCAPECRAFT and ESCAPEARTIST keep in the browser's storage (IndexedDB).
+`apps/e2e/tests/standalone/air-gapped.spec.ts` shows it in Chromium: the ESCAPEARTIST file sees
+the take the ESCAPECRAFT file stored. Expect the same in Chrome, Edge and other Chromium-based
+browsers; only Playwright's Chromium is tested.
+
+Firefox and Safari are not tested, and may keep each local file's storage separate. The URL
+standard leaves the origin of a local file to each browser, and modern browsers usually treat it
+as opaque ([MDN, "Same-origin policy", File origins](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy#file_origins));
+since Firefox 68, Firefox treats files in the same directory as different origins
+([MDN, Firefox 68 release notes, Security](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/68#security)).
+Neither page says how either browser keys stored data for a local file, so treat the caveat as
+applying in every browser unless you have checked yours.
+
+On a shared or locked-down machine:
 
 - open only HTML files you trust in the profile that holds your recordings, or give the offline
   tools a browser profile of their own;
