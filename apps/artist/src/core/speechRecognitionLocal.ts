@@ -50,6 +50,12 @@ export interface SpeechRecognitionLike {
   continuous: boolean;
   interimResults: boolean;
   processLocally?: boolean;
+  /**
+   * Infer punctuation and capitals from pauses and grammar (Chrome 151+).
+   * Absent where the browser does not have it; ESCSUITE-510 sets it only
+   * where it is present.
+   */
+  unspokenPunctuation?: boolean;
   onresult: ((event: SpeechResultEventLike) => void) | null;
   onerror: ((event: SpeechErrorEventLike) => void) | null;
   onend: (() => void) | null;
