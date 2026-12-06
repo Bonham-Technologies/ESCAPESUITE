@@ -3,16 +3,20 @@
 A take otherwise lives only in the browser's storage for the site (IndexedDB) until someone
 clicks Download, and the browser may delete that storage (Safari's seven-day rule, clearing site
 data, eviction under storage pressure; see `/limitations`). Where the browser has the File System
-Access API's directory picker (`window.showDirectoryPicker`: Chrome and Edge on a computer, not
-Baseline), the user can choose a folder once, and every take saved after that is also written
-there as ordinary files. The library works exactly as before: the folder holds a copy.
+Access API's directory picker (`window.showDirectoryPicker`, not Baseline: Chrome and Edge on a
+computer and other Chromium-based browsers; per MDN's browser-compat-data also Chrome for Android
+132+, Android WebView 132+ and Samsung Internet 29+, untested there; not Firefox, Safari or any
+browser on iOS/iPadOS), the user can choose a folder once, and every take saved after that is
+also written there as ordinary files. The library works exactly as before: the folder holds a copy.
 
 ## The setting (`components/RecordingFolderSetting/`, `hooks/useRecordingFolder.ts`)
 
 - **Only where it can work.** `canSaveToFolder()` is the picker's presence and `!isEmbedded()`,
   the rule Float controls use (Chromium refuses the picker in a cross-origin frame, and CRAFT
   cannot tell a host's origin apart reliably, so any frame is left out). Where it is false, `RecordingFolderSetting` renders nothing at all, so
-  Firefox, Safari, phones and an embedded CRAFT see no setting and no change.
+  Firefox, Safari, every iOS/iPadOS browser and an embedded CRAFT see no setting and no change.
+  There is deliberately no desktop-only gate: Chromium on Android 132+ has the picker, so it sees
+  the setting; that path is unverified (no automated test runs a phone build).
 - **Opt-in.** A checkbox, "Save recordings to a folder", in its own sidebar section under the
   library. Off by default. Ticking it calls `chooseFolder()` straight from the click (the picker
   needs transient user activation, so nothing is awaited first); a cancelled picker (`AbortError`)

@@ -3,10 +3,12 @@
 // A take otherwise lives only in the browser's storage for the site until
 // someone clicks Download, and the browser may delete that storage (Safari's
 // seven-day rule, clearing site data). Where the browser has the File System
-// Access API's directory picker (`window.showDirectoryPicker`, Chromium on a
-// computer), the user can choose a folder once; every take saved after that is
-// also written there as ordinary files, under the names Download would give
-// them. The library works exactly as before: the folder is a copy.
+// Access API's directory picker (`window.showDirectoryPicker`: Chromium-based
+// browsers such as Chrome and Edge on a computer, and Chrome for Android 132+
+// and Samsung Internet 29+, untested there; not Firefox or Safari), the user
+// can choose a folder once; every take saved after that is also written there
+// as ordinary files, under the names Download would give them. The library
+// works exactly as before: the folder is a copy.
 //
 // The folder's handle is remembered in IndexedDB (a handle is
 // structured-cloneable), so it survives a reload. Its write permission may not:

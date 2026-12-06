@@ -7,7 +7,7 @@ import { waitForAppReady } from '../../utils/ready'
 /**
  * ESCSUITE-530: ESCAPECRAFT saves every finished take into a folder the user
  * chooses, as ordinary files, where the browser has `showDirectoryPicker`
- * (Chromium on a computer). Before, a take lived only in the browser's storage
+ * (Chromium-based browsers; not Firefox or Safari). Before, a take lived only in the browser's storage
  * for the site until someone clicked Download.
  *
  * Headless Chromium has no dialog to show, and every e2e config launches it

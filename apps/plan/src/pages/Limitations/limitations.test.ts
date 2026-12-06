@@ -65,8 +65,14 @@ describe('LIMITATIONS', () => {
   it('says where saving to a folder works, what a lapsed permission does, and what is unverified', () => {
     const entry = LIMITATIONS.find((l) => l.id === 'save-recordings-to-a-folder')!
     const body = entry.body.join(' ')
+    // MDN browser-compat-data: showDirectoryPicker in Chrome and Edge 86,
+    // Chrome for Android 132, Samsung Internet 29; not Firefox, not Safari
+    // (nor any browser on iPhone or iPad, which all use Safari's engine).
+    expect(entry.title).not.toMatch(/computer only/)
+    expect(body).not.toMatch(/phones do not have it/)
     expect(body).toMatch(/Chrome and Edge on a computer/)
-    expect(body).toMatch(/Firefox, Safari and phones do not have it/)
+    expect(body).toMatch(/Chrome for Android \(version 132 and later\) and Samsung Internet \(version 29 and later\) also have it, but it has not been tested there/)
+    expect(body).toMatch(/Firefox and Safari do not have it, nor does any browser on an iPhone or iPad/)
     expect(body).toMatch(/same names Download gives them/)
     expect(body).toMatch(/Allow again/)
     expect(body).toMatch(/still saved in your library/)
