@@ -125,4 +125,22 @@ describe('RecordingFolderSetting', () => {
     expect(settings.get(FOLDER_SETTING_KEY)).toBeUndefined()
     expect(screen.queryByText(/Takes/)).toBeNull()
   })
+
+  it('says so, and stays on, when the folder cannot be forgotten', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    const { setSetting } = await import('../../core/storage')
+    vi.mocked(setSetting).mockRejectedValueOnce(new DOMException('The database is closed.', 'InvalidStateError'))
+    render(<RecordingFolderSetting />)
+    await waitFor(() => expect(toggle()).toBeChecked())
+
+    await userEvent.click(toggle())
+
+    await waitFor(() =>
+      expect(useRecorderStore.getState().notice).toBe(
+        'Still saving recordings to the folder — it could not be turned off: The database is closed.',
+      ),
+    )
+    expect(toggle()).toBeChecked()
+    expect(settings.get(FOLDER_SETTING_KEY)).toBe(folder)
+  })
 })

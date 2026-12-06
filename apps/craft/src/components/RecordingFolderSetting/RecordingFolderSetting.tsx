@@ -1,7 +1,7 @@
 import { useRecordingFolder } from '../../hooks/useRecordingFolder';
 import { allowFolder, chooseFolder, forgetFolder } from '../../core/recordingFolder';
 import { useRecorderStore } from '../../store/recorderStore';
-import { folderNotChosen } from '../../utils/notices';
+import { folderNotChosen, folderNotForgotten } from '../../utils/notices';
 import styles from '../../App.module.css';
 
 /**
@@ -27,6 +27,11 @@ export function RecordingFolderSetting() {
   const chooseFromClick = () => {
     chooseFolder().catch((error: unknown) => setNotice(folderNotChosen(error)));
   };
+  // A storage write that fails leaves the folder remembered, so the box stays
+  // ticked; say why rather than leave an unhandled rejection.
+  const forget = () => {
+    forgetFolder().catch((error: unknown) => setNotice(folderNotForgotten(error)));
+  };
 
   const on = folder !== null;
   const granted = permission === 'granted';
@@ -37,7 +42,7 @@ export function RecordingFolderSetting() {
         <input
           type="checkbox"
           checked={on}
-          onChange={() => (on ? void forgetFolder() : chooseFromClick())}
+          onChange={() => (on ? forget() : chooseFromClick())}
         />
         Save recordings to a folder
       </label>

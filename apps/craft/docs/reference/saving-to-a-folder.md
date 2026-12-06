@@ -21,7 +21,9 @@ also written there as ordinary files. The library works exactly as before: the f
   library. Off by default. Ticking it calls `chooseFolder()` straight from the click (the picker
   needs transient user activation, so nothing is awaited first); a cancelled picker (`AbortError`)
   leaves it off, and any other failure raises `folderNotChosen` ("No folder was chosen: …").
-  Unticking forgets the folder; the files already in it stay. "Change folder…" picks again.
+  Unticking forgets the folder; the files already in it stay. If the browser's storage refuses
+  that write, the box stays ticked and `folderNotForgotten` says so ("Still saving recordings to
+  the folder — it could not be turned off: …"). "Change folder…" picks again.
 - **Remembered across reloads.** The handle is kept in the shared database's `settings` store
   under `craft:recordingFolder` (a `FileSystemDirectoryHandle` is structured-cloneable), so no
   `DB_VERSION` change. The picker is opened with `mode: 'readwrite'`, `id: 'escapecraft-recordings'`

@@ -329,10 +329,21 @@ export const NOTHING_TO_RECOVER =
  * reason other than the user cancelling ("File picker already active.") or
  * could not remember the folder (ESCSUITE-530). Nothing changed.
  */
-export const folderNotChosen = (error: unknown): string => {
+export const folderNotChosen = (error: unknown): string => `No folder was chosen: ${inOwnWords(error)}`
+
+/**
+ * Said when unticking "Save recordings to a folder" could not forget the
+ * folder (the browser's storage refused the write, ESCSUITE-530): the setting
+ * stays on, so recordings are still copied there.
+ */
+export const folderNotForgotten = (error: unknown): string =>
+  `Still saving recordings to the folder — it could not be turned off: ${inOwnWords(error)}`
+
+/** An error's own message, or the value itself when it has none. */
+function inOwnWords(error: unknown): string {
   const message =
     typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
-  return `No folder was chosen: ${typeof message === 'string' && message ? message : String(error)}`
+  return typeof message === 'string' && message ? message : String(error)
 }
 
 /**
