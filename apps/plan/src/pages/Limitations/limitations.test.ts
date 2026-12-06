@@ -205,11 +205,16 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/other window/i)
     expect(body).toMatch(/data: and blob:/)
     expect(body).toMatch(/developer tools/)
+    // Blocked attempts from before the app started are counted only where the
+    // browser keeps its reports of them (the Reporting API); requests from then always are.
+    expect(body).toMatch(/blocked while the page was still loading/)
+    expect(body).toMatch(/an attempt blocked before the app started is not counted/)
     expect(entry.sources.map((s) => s.href)).toEqual(
       expect.arrayContaining([
         REPO_FILE_URL + 'packages/shared/src/network/networkWatch.ts',
         `${MDN_URL}Web/API/PerformanceResourceTiming`,
         `${MDN_URL}Web/API/SecurityPolicyViolationEvent`,
+        `${MDN_URL}Web/API/ReportingObserver`,
       ])
     )
     expect(entry.sources.some((s) => s.label === 'ESCSUITE-529')).toBe(true)
