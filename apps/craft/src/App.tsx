@@ -17,6 +17,7 @@ import type { RecordingSource } from './components/SourceToggles/SourceToggles';
 import { SourceTogglesPanel } from './components/SourceToggles/SourceTogglesPanel';
 import { WebcamOverlaySettingsPanel } from './components/WebcamOverlaySettings/WebcamOverlaySettingsPanel';
 import { RecordingsListPanel } from './components/RecordingsList/RecordingsListPanel';
+import { RecordingFolderSetting } from './components/RecordingFolderSetting/RecordingFolderSetting';
 import { ConfirmDialog } from './components/ConfirmDialog/ConfirmDialog';
 import { useConfirmRequest } from './utils/confirmAction';
 import { RecordingPreview } from './components/RecordingPreview/RecordingPreview';
@@ -293,6 +294,9 @@ function App() {
             onSendToEditor={handleSendToEditor}
             onDelete={handleDeleteRecording}
           />
+
+          {/* ESCSUITE-530: drawn only where the browser has a directory picker. */}
+          <RecordingFolderSetting />
         </aside>
 
         {/* Content area */}

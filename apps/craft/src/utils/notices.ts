@@ -322,3 +322,14 @@ export const RECOVERY_FAILED =
 /** Recover was chosen and the take held no whole frame or sound. */
 export const NOTHING_TO_RECOVER =
   'The unfinished recording held nothing that could be played, so it was discarded.'
+
+/**
+ * Said when "Save recordings to a folder" could not open its picker for a
+ * reason other than the user cancelling ("File picker already active.") or
+ * could not remember the folder (ESCSUITE-530). Nothing changed.
+ */
+export const folderNotChosen = (error: unknown): string => {
+  const message =
+    typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  return `No folder was chosen: ${typeof message === 'string' && message ? message : String(error)}`
+}
