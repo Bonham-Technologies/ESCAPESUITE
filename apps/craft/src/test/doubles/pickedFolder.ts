@@ -48,6 +48,8 @@ export class PickedFolderDouble {
   /** What `requestPermission({ mode: 'readwrite' })` answers, and leaves `permission` at. */
   requestAnswer: PermissionState = 'granted'
   requests = 0
+  /** Names `removeEntry` took away. */
+  removed: string[] = []
   writes = 0
   aborts = 0
   /** Fail the Nth write (1-based) with `writeError`. */
@@ -82,6 +84,11 @@ export class PickedFolderDouble {
       this.files.set(name, file)
     }
     return file
+  }
+
+  async removeEntry(name: string): Promise<void> {
+    if (!this.files.delete(name)) throw new DOMException(`${name} not found`, 'NotFoundError')
+    this.removed.push(name)
   }
 
   /** The committed text of `name`, or null when nothing was committed there. */

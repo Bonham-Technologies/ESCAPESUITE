@@ -1,0 +1,81 @@
+# Saving to a folder (`src/core/recordingFolder.ts`, ESCSUITE-530)
+
+A take otherwise lives only in the browser's storage for the site (IndexedDB) until someone
+clicks Download, and the browser may delete that storage (Safari's seven-day rule, clearing site
+data, eviction under storage pressure; see `/limitations`). Where the browser has the File System
+Access API's directory picker (`window.showDirectoryPicker`: Chrome and Edge on a computer, not
+Baseline), the user can choose a folder once, and every take saved after that is also written
+there as ordinary files. The library works exactly as before: the folder holds a copy.
+
+## The setting (`components/RecordingFolderSetting/`, `hooks/useRecordingFolder.ts`)
+
+- **Only where it can work.** `canSaveToFolder()` is the picker's presence plus the same
+  top-level-or-same-origin test ARTIST's `mayPickSaveFile` uses (Chromium refuses the picker in a
+  cross-origin frame). Where it is false, `RecordingFolderSetting` renders nothing at all, so
+  Firefox, Safari, phones and an embed on another site see no setting and no change.
+- **Opt-in.** A checkbox, "Save recordings to a folder", in its own sidebar section under the
+  library. Off by default. Ticking it calls `chooseFolder()` straight from the click (the picker
+  needs transient user activation, so nothing is awaited first); a cancelled picker (`AbortError`)
+  leaves it off, and any other failure raises `folderNotChosen` ("No folder was chosen: …").
+  Unticking forgets the folder; the files already in it stay. "Change folder…" picks again.
+- **Remembered across reloads.** The handle is kept in the shared database's `settings` store
+  under `craft:recordingFolder` (a `FileSystemDirectoryHandle` is structured-cloneable), so no
+  `DB_VERSION` change. The picker is opened with `mode: 'readwrite'`, `id: 'escapecraft-recordings'`
+  (Chromium reopens there next time) and `startIn: 'videos'`.
+- **Permission can lapse.** After a reload Chromium may answer `queryPermission({ mode:
+  'readwrite' })` with `prompt`, and `requestPermission` needs a click. The setting reads the
+  permission on mount and whenever `recordingFolder` reports a change (`subscribeFolder`: a folder
+  chosen or forgotten, permission asked for, a copy that found it gone). When it is not
+  `granted` the line reads `Not saving to “<folder>” until you allow it again.` and an
+  "Allow again" button calls `allowFolder` from its own click. A request refused outright (no
+  activation) answers `denied`. Granted, the line reads `Saving each recording to “<folder>”.`
+
+## The copy (`useRecordingSave`)
+
+- **After the library has it.** Once every part of the take is stored and listed,
+  `useRecordingSave` hands `copyTakeToFolder` the files that reached the library: the primary
+  first, then each companion part that was stored (a part lost to `SEPARATE_TRACK_NOT_SAVED` is
+  not written). Each is named `downloadFileStem(name, createdAt) + '.webm'`, exactly what that
+  row's Download WebM uses, so a separate-tracks take writes `recording_<stamp>.webm`,
+  `…_webcam.webm`, `…_microphone.webm`, `…_system_audio.webm`. A recovered take (ESCSUITE-466)
+  goes through the same save and is copied too. A save that fails writes nothing.
+- **Not awaited.** Writing a long take to disk can take a while and the library already has it,
+  so the save returns (and the controller goes back to idle) without waiting for the copy.
+- **It never asks.** The copy only reads the permission: at save time there is no click to ask
+  from. Not `granted`, it writes nothing and fails with "permission to write there has lapsed".
+- **Whole files or none.** Each file is written through `createWritable()` (no
+  `keepExistingData`, so a file of the same name, the same take downloaded there before, ends up
+  holding this take) and committed by `close()`. A failed write `abort()`s, and a file this copy
+  made (it did not exist before) is removed, so a failed copy leaves no empty file named like the
+  take. Every file is tried; one that fails costs only itself.
+- **One notice.** A failure raises one notice through the usual channel (`folderCopyFailed`):
+  `Saved in your library, but not copied to the folder “<folder>”: <reason>.`, or `… but 1 of its
+  4 files was not copied …` when only some failed. Reasons: permission lapsed (`prompt`/`denied`,
+  `NotAllowedError`, `SecurityError`, with "Press “Allow again” under “Save recordings to a
+  folder” to give it back"), `QuotaExceededError` "the disk is full", `NotFoundError` "the folder
+  was moved or deleted", `NoModificationAllowedError`/`InvalidStateError` "another program is
+  using the file", anything else in its own words. The console has each file's error. The copy
+  finishes after the save, so its notice replaces one the save raised (`NOT_SEEKABLE`,
+  `SEPARATE_TRACK_NOT_SAVED`) in the rare take that has both; there is one channel.
+
+## Testing
+
+- Unit: `core/recordingFolder.test.ts` (against `test/doubles/pickedFolder.ts`, an in-memory
+  directory whose writable commits on `close()`), the ESCSUITE-530 block in
+  `hooks/useRecordingSave.test.ts` (names match Download, every part of a separate-tracks take, a
+  lapsed permission and a failed write leave the take listed with one notice), and
+  `components/RecordingFolderSetting/RecordingFolderSetting.test.tsx`.
+- E2E: every e2e config launches Chromium without its local file pickers
+  (`apps/e2e/utils/filePickers.ts`), so `showDirectoryPicker` is missing and every other spec
+  sees no setting. `apps/e2e/tests/regressions/ESCSUITE-530.spec.ts` puts a stand-in picker back
+  over the origin-private file system (as ESCSUITE-470's spec does for the save picker), answers
+  the permission calls from a localStorage flag so a case can reload into a lapsed permission,
+  and checks the folder's files against each row's real download (names and sizes), for a plain
+  take and a separate-tracks take; a lapsed permission and a full disk leave the take in the
+  library with the notice and nothing in the folder; and without the stand-in there is no
+  setting.
+- Unverified: the offline single-file build (`file://`). Chromium offers the picker there (checked:
+  `showDirectoryPicker` is a function on a `file://` page and IndexedDB opens), so the setting
+  appears, but remembering a real picked folder and writing to it from a `file://` page have not
+  been tested; `/limitations` says so. A real picker dialog and Chromium's real permission
+  prompts are not exercised by any automated test.

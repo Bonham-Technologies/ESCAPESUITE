@@ -7,6 +7,7 @@
 // Anything that needs a second channel needs a design discussion first, not a
 // second store field.
 import type { CaptureSource } from '../core/permissions'
+import type { FolderCopyOutcome } from '../core/recordingFolder'
 
 export const SAVE_FAILED =
   'The recording could not be saved — it is not in your library.'
@@ -332,4 +333,16 @@ export const folderNotChosen = (error: unknown): string => {
   const message =
     typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
   return `No folder was chosen: ${typeof message === 'string' && message ? message : String(error)}`
+}
+
+/**
+ * Said when a take saved while "Save recordings to a folder" is on could not
+ * be copied there (ESCSUITE-530): the take is in the library, which folder,
+ * and why (the reason is worded by `core/recordingFolder.ts`).
+ */
+export function folderCopyFailed(outcome: Extract<FolderCopyOutcome, { kind: 'failed' }>): string {
+  const where = `the folder “${outcome.folderName}”: ${outcome.reason}.`
+  if (outcome.failedCount >= outcome.count) return `Saved in your library, but not copied to ${where}`
+  const verb = outcome.failedCount === 1 ? 'was' : 'were'
+  return `Saved in your library, but ${outcome.failedCount} of its ${outcome.count} files ${verb} not copied to ${where}`
 }

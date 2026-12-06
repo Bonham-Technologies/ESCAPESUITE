@@ -20,9 +20,9 @@ import {
   type CapturedTake,
 } from '../utils/recordingMetadata';
 import { COMPANION_PARTS } from '../utils/companionParts';
-import { copyTakeToFolder, folderCopyFailed, type TakeFile } from '../core/recordingFolder';
+import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
 import { downloadFileStem } from '../utils/recordingFormat';
-import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED } from '../utils/notices';
+import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED, folderCopyFailed } from '../utils/notices';
 import type { CompanionPart, Recording, RecordingState } from '../store/types';
 
 export interface RecordingSaveDeps {

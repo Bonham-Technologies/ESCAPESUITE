@@ -13,7 +13,8 @@ header's existing `aria-live="polite" aria-atomic="true"` region, and
 `RECORDING_UNAVAILABLE`, `TAKE_NOT_CRASH_PROTECTED`, `TAKE_PROTECTION_LOST`,
 `TAKE_STORAGE_FAILED`, `RECOVERY_FAILED`, `NOTHING_TO_RECOVER` (the crash-safe-takes set, see
 [`crash-safe-takes.md`](crash-safe-takes.md)),
-`captureFailed()`, `webcamUnavailable()` and `mp4ConversionFailed()` —
+`captureFailed()`, `webcamUnavailable()`, `mp4ConversionFailed()`, and `folderCopyFailed()` and
+`folderNotChosen()` (the save-to-a-folder pair, see [`saving-to-a-folder.md`](saving-to-a-folder.md)) —
 so the vocabulary is readable in one place. `mp4ConversionFailed` is the one that takes an
 argument, because the browser's own words for why an encode failed are the useful half; it
 is still one string through the same `setNotice`, and it says "Conversion failed: …" rather

@@ -184,16 +184,34 @@ function folderWriteReason(error: unknown): string {
 
 /** Write one file whole, or (on a failure) leave what was there. */
 async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Promise<void> {
-  const handle = await folder.getFileHandle(file.name, { create: true })
-  // Without `keepExistingData` the stream starts empty, so a file of the same
-  // name (the same take downloaded there before) ends up holding this take.
-  const stream = await handle.createWritable()
+  // Whether this write makes the file: only then is it removed on a failure,
+  // so a failed copy does not leave an empty file named like the take.
+  let made = false
+  try {
+    await folder.getFileHandle(file.name)
+  } catch {
+    made = true
+  }
+  const removeIfMade = async () => {
+    if (made) await folder.removeEntry(file.name).catch(() => {})
+  }
+  let stream: FileSystemWritableFileStream
+  try {
+    const handle = await folder.getFileHandle(file.name, { create: true })
+    // Without `keepExistingData` the stream starts empty, so a file of the
+    // same name (the same take downloaded there before) ends up holding this take.
+    stream = await handle.createWritable()
+  } catch (error) {
+    await removeIfMade()
+    throw error
+  }
   try {
     await stream.write(file.blob)
     await stream.close()
   } catch (error) {
     // Writes land in a copy the browser swaps in on close; abort deletes it.
     await stream.abort().catch(() => {})
+    await removeIfMade()
     throw error
   }
 }
@@ -230,12 +248,4 @@ export async function copyTakeToFolder(files: TakeFile[]): Promise<FolderCopyOut
   if (failedCount === 0) return { kind: 'copied', folderName, count }
   if (folderWriteReason(firstError) === FOLDER_PERMISSION_LAPSED) folderChanged()
   return { kind: 'failed', folderName, reason: folderWriteReason(firstError), failedCount, count }
-}
-
-/** The one notice a failed copy raises: the take is in the library, which folder, and why. */
-export function folderCopyFailed(outcome: Extract<FolderCopyOutcome, { kind: 'failed' }>): string {
-  const where = `the folder “${outcome.folderName}”: ${outcome.reason}.`
-  if (outcome.failedCount >= outcome.count) return `Saved in your library, but not copied to ${where}`
-  const verb = outcome.failedCount === 1 ? 'was' : 'were'
-  return `Saved in your library, but ${outcome.failedCount} of its ${outcome.count} files ${verb} not copied to ${where}`
 }

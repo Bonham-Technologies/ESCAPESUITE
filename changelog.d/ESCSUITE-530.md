@@ -1,0 +1,1 @@
+- Added: ESCAPECRAFT can save every recording into a folder you choose, as ordinary files with the names Download uses, where the browser allows it (Chrome and Edge on a computer); the "Known limitations" page says which browsers have it (ESCSUITE-530).

@@ -21,13 +21,13 @@ import {
   canSaveToFolder,
   chooseFolder,
   copyTakeToFolder,
-  folderCopyFailed,
   folderPermission,
   forgetFolder,
   loadFolder,
   subscribeFolder,
 } from './recordingFolder'
 import { getSetting } from './storage'
+import { folderCopyFailed } from '../utils/notices'
 
 type PickerWindow = { showDirectoryPicker?: (options?: unknown) => Promise<unknown> }
 
@@ -207,6 +207,26 @@ describe('copyTakeToFolder', () => {
     expect(outcome).toEqual({ kind: 'failed', folderName: 'Takes', reason: 'the disk is full', failedCount: 1, count: 2 })
     expect(folder.aborts).toBe(1)
     expect(folder.committedNames()).toEqual(['b.webm'])
+    // The file the failed write made is not left behind empty.
+    expect(folder.removed).toEqual(['a.webm'])
+    expect([...folder.files.keys()]).toEqual(['b.webm'])
+  })
+
+  it('leaves a file that was already there when writing over it fails', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    await folder.getFileHandle('a.webm', { create: true })
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    await copyTakeToFolder(take('a.webm'))
+    expect(folder.removed).toEqual([])
+    expect(folder.files.has('a.webm')).toBe(true)
+  })
+
+  it('removes the file it made when the stream cannot be opened', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    folder.createWritableError = new DOMException('busy', 'NoModificationAllowedError')
+    await copyTakeToFolder(take('a.webm'))
+    expect(folder.removed).toEqual(['a.webm'])
   })
 
   it.each([

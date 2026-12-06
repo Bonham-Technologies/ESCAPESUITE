@@ -125,6 +125,24 @@ export const LIMITATIONS: Limitation[] = [
     ],
   },
   {
+    id: 'save-recordings-to-a-folder',
+    title: 'Saving recordings to a folder: Chrome and Edge on a computer only',
+    body: [
+      'Where the browser lets a site write to a folder you choose, ESCAPECRAFT offers “Save recordings to a folder” under your recordings. Turn it on and pick a folder, and every recording saved after that is also written there as ordinary files, with the same names Download gives them, so it no longer depends on the browser keeping its storage. Your recordings stay in the library as before. Today that means Chrome and Edge on a computer, and other browsers built on the same engine that have it. Firefox, Safari and phones do not have it, so ESCAPECRAFT shows no such setting there and works exactly as before. It is also not offered when ESCAPECRAFT is embedded in another site’s page.',
+      'ESCAPECRAFT remembers the folder, but after you reload or reopen it the browser may want your permission again before ESCAPECRAFT can write there. The setting then says so and offers “Allow again”. Until you allow it, recordings are still saved in your library, and each one tells you it was not copied to the folder and why. The same happens if a copy fails, for example because the disk is full or the folder was moved.',
+      'Whether it works when ESCAPECRAFT is opened as a file on your computer (the offline download) has not been verified. Chrome offers the folder picker to a page opened from a file, so the setting appears there, but remembering the folder and writing into it from such a page have not been tested.',
+    ],
+    sources: [
+      {
+        label: 'MDN: Window.showDirectoryPicker()',
+        href: `${MDN_URL}Web/API/Window/showDirectoryPicker`,
+      },
+      repoFile('apps/craft/docs/reference/saving-to-a-folder.md'),
+      repoFile('apps/craft/src/core/recordingFolder.ts'),
+      ticket('ESCSUITE-530'),
+    ],
+  },
+  {
     id: 'safari-private-browsing',
     title: 'Safari Private Browsing keeps nothing',
     body: [
