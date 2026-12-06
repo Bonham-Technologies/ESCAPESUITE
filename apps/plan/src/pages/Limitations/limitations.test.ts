@@ -35,6 +35,10 @@ describe('LIMITATIONS', () => {
     ['unfinished-recordings', 'apps/craft/docs/reference/crash-safe-takes.md'],
     // ESCSUITE-474
     ['screen-stays-on', 'packages/shared/src/utils/screenWakeLock.ts'],
+    // ESCSUITE-530
+    ['save-recordings-to-a-folder', 'apps/craft/docs/reference/saving-to-a-folder.md'],
+    // ESCSUITE-531
+    ['air-gapped', 'docs/AIR-GAPPED.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -51,12 +55,34 @@ describe('LIMITATIONS', () => {
     ['float-controls', 'ESCSUITE-400'],
     ['unfinished-recordings', 'ESCSUITE-466'],
     ['screen-stays-on', 'ESCSUITE-474'],
+    ['save-recordings-to-a-folder', 'ESCSUITE-530'],
+    ['air-gapped', 'ESCSUITE-531'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
   })
 
   // ESCSUITE-466: name every take that is not kept, and what a full disk asks of the user.
+  // ESCSUITE-530: which browsers can save recordings to a folder, that a lapsed
+  // permission loses no recording, and that the offline file is unverified.
+  it('says where saving to a folder works, what a lapsed permission does, and what is unverified', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'save-recordings-to-a-folder')!
+    const body = entry.body.join(' ')
+    // MDN browser-compat-data: showDirectoryPicker in Chrome and Edge 86,
+    // Chrome for Android 132, Samsung Internet 29; not Firefox, not Safari
+    // (nor any browser on iPhone or iPad, which all use Safari's engine).
+    expect(entry.title).not.toMatch(/computer only/)
+    expect(body).not.toMatch(/phones do not have it/)
+    expect(body).toMatch(/Chrome and Edge on a computer/)
+    expect(body).toMatch(/Chrome for Android \(version 132 and later\) and Samsung Internet \(version 29 and later\) also have it, but it has not been tested there/)
+    expect(body).toMatch(/Firefox and Safari do not have it, nor does any browser on an iPhone or iPad/)
+    expect(body).toMatch(/same names Download gives them/)
+    expect(body).toMatch(/Allow again/)
+    expect(body).toMatch(/still saved in your library/)
+    expect(body).toMatch(/opened as a file on your computer \(the offline download\) has not been verified/)
+    expect(entry.sources.some((s) => s.href?.endsWith('Web/API/Window/showDirectoryPicker'))).toBe(true)
+  })
+
   it('says which recordings are not kept for recovery, and that recovering needs space free', () => {
     const body = LIMITATIONS.find((l) => l.id === 'unfinished-recordings')!.body.join(' ')
     expect(body).toMatch(/writes MP4 rather than WebM, such as older versions of Safari/)
@@ -220,6 +246,32 @@ describe('LIMITATIONS', () => {
       ])
     )
     expect(entry.sources.some((s) => s.label === 'ESCSUITE-529')).toBe(true)
+  })
+
+  // ESCSUITE-531: the air-gapped guide's summary names every feature that needs
+  // a download before the network goes, and says no offline installer is documented.
+  it('says what works with no network and what needs a download first', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(entry.sources.map((s) => s.href)).toContain(REPO_FILE_URL + 'apps/e2e/tests/standalone/air-gapped.spec.ts')
+    expect(body).toMatch(/record, hand a recording to ESCAPEARTIST, edit and export/)
+    expect(body).toMatch(/Transcribe to captions/)
+    expect(body).toMatch(/Translate captions/)
+    expect(body).toMatch(/before the computer is disconnected/)
+    expect(body).toMatch(/no documented way/i)
+    expect(body).toMatch(/same origin/)
+  })
+
+  // ESCSUITE-531 QC: only Chromium is tested, so the shared file:// origin is
+  // scoped to Chromium-based browsers, with Firefox and Safari named as untested.
+  it('scopes the shared file:// origin to Chromium-based browsers', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'air-gapped')!
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/Chromium-based browser, every local HTML file in a browser profile has the same origin/)
+    expect(body).toMatch(/Firefox and Safari are not tested and may keep each local file’s storage separate/)
+    expect(body).toMatch(/unless you have checked your browser, assume this applies/)
+    expect(body).not.toMatch(/Opened from disk, every local HTML file/)
+    expect(entry.sources.map((s) => s.href)).toContain(`${MDN_URL}Web/Security/Same-origin_policy#file_origins`)
   })
 
   it('names both apps and the host page in the embedding exception', () => {

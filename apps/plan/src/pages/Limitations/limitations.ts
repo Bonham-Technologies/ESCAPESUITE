@@ -125,6 +125,24 @@ export const LIMITATIONS: Limitation[] = [
     ],
   },
   {
+    id: 'save-recordings-to-a-folder',
+    title: 'Saving recordings to a folder: Chrome, Edge and other Chromium browsers only',
+    body: [
+      'Where the browser lets a site write to a folder you choose, ESCAPECRAFT offers “Save recordings to a folder” under your recordings. Turn it on and pick a folder, and every recording saved after that is also written there as ordinary files, with the same names Download gives them, so it no longer depends on the browser keeping its storage. Your recordings stay in the library as before. Today that means Chrome and Edge on a computer, and other browsers built on the same engine (Chromium) that have the folder picker. Chrome for Android (version 132 and later) and Samsung Internet (version 29 and later) also have it, but it has not been tested there. Firefox and Safari do not have it, nor does any browser on an iPhone or iPad, so ESCAPECRAFT shows no such setting there and works exactly as before. It is also not offered when ESCAPECRAFT is embedded in another page.',
+      'ESCAPECRAFT remembers the folder, but after you reload or reopen it the browser may want your permission again before ESCAPECRAFT can write there. The setting then says so and offers “Allow again”. Until you allow it, recordings are still saved in your library, and each one tells you it was not copied to the folder and why. The same happens if a copy fails, for example because the disk is full or the folder was moved.',
+      'Whether it works when ESCAPECRAFT is opened as a file on your computer (the offline download) has not been verified. Chrome offers the folder picker to a page opened from a file, so the setting appears there, but remembering the folder and writing into it from such a page have not been tested.',
+    ],
+    sources: [
+      {
+        label: 'MDN: Window.showDirectoryPicker()',
+        href: `${MDN_URL}Web/API/Window/showDirectoryPicker`,
+      },
+      repoFile('apps/craft/docs/reference/saving-to-a-folder.md'),
+      repoFile('apps/craft/src/core/recordingFolder.ts'),
+      ticket('ESCSUITE-530'),
+    ],
+  },
+  {
     id: 'safari-private-browsing',
     title: 'Safari Private Browsing keeps nothing',
     body: [
@@ -178,6 +196,29 @@ export const LIMITATIONS: Limitation[] = [
       'Because the file contacts no server, ESCAPEARTIST’s ?video= address works there only when it carries the video itself (a data: address). A video address on a server is refused, and the editor says so.',
     ],
     sources: [repoFile('docs/VERIFY.md'), repoFile('scripts/offline-csp.mjs'), ticket('ESCSUITE-467')],
+  },
+  {
+    id: 'air-gapped',
+    title: 'On a computer with no network: what works, and what needs a download first',
+    body: [
+      'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording’s WebM and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change; Firefox and Safari are not tested offline.',
+      'Transcribe to captions and Translate captions use models your browser downloads: a speech language pack for each language, and a translation model for each pair of languages. With no network they work only if that model was already installed in the same browser profile, so use each one once, for each language you need, before the computer is disconnected. Otherwise ESCAPEARTIST asks first, then says the download failed and adds nothing. We found no documented way to install these models without a network.',
+      'Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile has the same origin, so another HTML file you open from disk can read the recordings and projects the offline files keep. We test this in Chromium. Firefox and Safari are not tested and may keep each local file’s storage separate, so unless you have checked your browser, assume this applies: open only files you trust in that profile, or give the offline tools a profile of their own.',
+      'The Air-gapped deployment guide covers checking the files before you carry them across, serving the suite from an internal web server instead, and each browser in turn.',
+    ],
+    sources: [
+      repoFile('docs/AIR-GAPPED.md'),
+      repoFile('apps/e2e/tests/standalone/air-gapped.spec.ts'),
+      {
+        label: 'MDN: Same-origin policy, file origins',
+        href: `${MDN_URL}Web/Security/Same-origin_policy#file_origins`,
+      },
+      {
+        label: 'MDN: Firefox 68 release notes, security',
+        href: `${MDN_URL}Mozilla/Firefox/Releases/68#security`,
+      },
+      ticket('ESCSUITE-531'),
+    ],
   },
   {
     id: 'screen-stays-on',

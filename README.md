@@ -23,7 +23,7 @@ Each hosted app works offline after the first visit: open it once while online (
 | **ESCAPECRAFT** | Screen & webcam recorder | [escapesuite.tech/craft](https://escapesuite.tech/craft) |
 | **ESCAPEARTIST** | Video editor with timeline & effects | [escapesuite.tech/artist](https://escapesuite.tech/artist) |
 
-Or download the offline build from [Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest) — a single HTML file that runs air-gapped, no internet required.
+Or download the offline build from [Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest) — a single HTML file that runs air-gapped, no internet required. Putting it on a disconnected network? [Air-gapped deployment](docs/AIR-GAPPED.md) covers which build to use, checking it, what works per browser, and which features need a download before you disconnect.
 
 What it can't do yet, what the hosted site sends, and how to check for yourself that nothing leaves your machine: [Known limitations](https://escapesuite.tech/limitations).
 

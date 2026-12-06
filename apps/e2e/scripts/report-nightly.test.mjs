@@ -158,6 +158,21 @@ test('nightly.yml gives Firefox an audio sink before the e2e step', () => {
   assert.match(playwrightConfig, /PULSE_SERVER: /)
 })
 
+// ESCSUITE-531: playwright.config.ts ignores tests/standalone/, so the nightly builds the
+// offline files and runs the air-gapped journey on them in a step of its own.
+test('nightly.yml runs the air-gapped journey on freshly built offline files', () => {
+  const build = nightlyYml.indexOf('- name: Build the offline single-file builds')
+  const run = nightlyYml.indexOf('- name: Run the air-gapped journey (offline files, network off)')
+  assert.ok(build > 0 && run > build, 'the nightly builds the offline files, then runs the journey')
+  assert.match(nightlyYml.slice(build, run), /run: pnpm build:standalone/)
+  const step = nightlyYml.slice(run, nightlyYml.indexOf('\n      - name:', run + 1))
+  assert.match(step, /--config=playwright\.standalone\.config\.ts tests\/standalone\/air-gapped\.spec\.ts/)
+  // Its own output folder: Playwright empties its output folder first, and the e2e step's
+  // failure artifacts live in test-results/.
+  assert.match(step, /--output=test-results\/air-gapped/)
+  assert.match(step, /PULSE_SERVER: /)
+})
+
 test('ci-status does not depend on the nightly', () => {
   const ciStatus = ciYml.slice(ciYml.indexOf('\n  ci-status:'))
   assert.ok(ciStatus.length > 1, 'ci.yml has no ci-status job')

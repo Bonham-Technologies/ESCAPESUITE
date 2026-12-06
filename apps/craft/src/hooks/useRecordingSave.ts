@@ -20,7 +20,9 @@ import {
   type CapturedTake,
 } from '../utils/recordingMetadata';
 import { COMPANION_PARTS } from '../utils/companionParts';
-import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED } from '../utils/notices';
+import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
+import { downloadFileStem } from '../utils/recordingFormat';
+import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED, folderCopyFailed } from '../utils/notices';
 import type { CompanionPart, Recording, RecordingState } from '../store/types';
 
 export interface RecordingSaveDeps {
@@ -300,6 +302,14 @@ export function useRecordingSave({
     // what the console is for.
     let lostAPart = false;
 
+    // ESCSUITE-530: every file of the take that reached the library, under the
+    // name its own Download would give it, for the chosen folder (if any).
+    const folderFiles: TakeFile[] = [];
+    const folderFile = (name: string, bytes: Blob): TakeFile => ({
+      name: `${downloadFileStem(name, now)}.webm`,
+      blob: bytes,
+    });
+
     // Reverse role order, because `addRecording` prepends: adding system,
     // then mic, then webcam, then the primary leaves the list as
     // [primary, webcam, mic, system] — the order `orderTakes` rebuilds after
@@ -385,6 +395,7 @@ export function useRecordingSave({
           }
         }
 
+        folderFiles.push(folderFile(companionSourceVideo.name, companion.blob));
         addRecording(buildRecordingEntry({
           sourceVideo: companionSourceVideo,
           now,
@@ -409,6 +420,22 @@ export function useRecordingSave({
       hasWebcam: captured.webcamEnabled,
       hasAudio,
     }));
+
+    // ESCSUITE-530: the take is in the library, so copy it to the folder the
+    // user chose, primary first. Not awaited: writing a long take to disk can
+    // take a while, and the library already has it. Only a failure says
+    // anything (one notice, which also names the folder); with no folder
+    // chosen this reads one setting and returns. A take that lost a part to
+    // the library already says so (SEPARATE_TRACK_NOT_SAVED), and the copy
+    // finishes later on the same single channel: a missing folder copy must
+    // not replace the news that the library itself lost a track, so then its
+    // failure goes to the console only.
+    folderFiles.unshift(folderFile(sourceVideo.name, blob));
+    void copyTakeToFolder(folderFiles).then((outcome) => {
+      if (outcome.kind !== 'failed') return;
+      if (lostAPart) console.warn(folderCopyFailed(outcome));
+      else setNotice(folderCopyFailed(outcome));
+    });
 
     // ESCSUITE-468: the take is stored, so ask the browser to keep the
     // library from its automatic clean-up. Only the session's first save
