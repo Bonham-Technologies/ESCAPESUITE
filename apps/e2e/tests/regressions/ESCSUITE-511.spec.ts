@@ -177,6 +177,12 @@ test.describe('ESCSUITE-511: choosing the microphone and camera', () => {
     ])
     await micPicker(page).selectOption({ label: 'Headset Microphone' })
     await camPicker(page).selectOption({ label: 'Laptop Camera' })
+    // A webcam-only take, recorded by the WebCodecs recorder in every engine.
+    // With the screen on too the take would be composited picture-in-picture,
+    // which MediaRecorder records, and Playwright's Linux WebKit build has no
+    // MediaRecorder (Safari does): the take could not start there at all.
+    await sourceSwitch(page, 'Screen').click()
+    await expect(sourceSwitch(page, 'Screen')).toHaveAttribute('aria-pressed', 'false')
     await sourceSwitch(page, 'Webcam').click()
     await expect(sourceSwitch(page, 'Webcam')).toHaveAttribute('aria-pressed', 'true')
 
@@ -252,7 +258,7 @@ test.describe('ESCSUITE-511: choosing the microphone and camera', () => {
     await expect(page.getByRole('button', { name: /^Play / })).toBeVisible({ timeout: 30_000 })
   })
 
-  test('plugging and unplugging updates the list, and never touches a running take', async ({ page }) => {
+  test('plugging and unplugging updates the list, and never touches a running take', async ({ page, browserName }) => {
     await installDevices(page, { granted: true, mics: MICS.slice(0, 1), cams: CAMS })
     await openCraft(page)
 
@@ -284,8 +290,29 @@ test.describe('ESCSUITE-511: choosing the microphone and camera', () => {
     await page.getByRole('button', { name: 'Stop recording' }).click()
     await expect(page.getByRole('button', { name: /^Play / })).toBeVisible({ timeout: 30_000 })
 
-    // Once the take is over, the missing choice is said.
+    // Once the take is over, the missing choice is said, when the one notice
+    // channel is free. Playwright's Linux WebKit cannot keep a take on the
+    // device as it records, so its take ends still saying "kept in memory
+    // only", which holds the channel until the next take; there the next take
+    // says it instead, below.
+    if (browserName === 'webkit') {
+      await expect(page.getByText(/kept in memory only/)).toBeVisible()
+    } else {
+      await expect(page.getByText(MIC_MISSING)).toBeVisible()
+    }
+
+    // The next take, in every engine, asks for the unplugged microphone
+    // exactly, is refused, records the default instead and says so.
+    await page.getByRole('button', { name: 'Start recording' }).click()
+    await expect(page.getByRole('button', { name: 'Pause recording' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(MIC_MISSING)).toBeVisible()
+    const audio = (await gumCalls(page)).slice(before).filter((c) => c.audio).map((c) => c.audio)
+    expect(audio).toEqual([
+      { deviceId: { exact: 'mic-usb' }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    ])
+    await page.getByRole('button', { name: 'Stop recording' }).click()
+    await expect(page.getByRole('button', { name: /^Play / })).toHaveCount(2, { timeout: 30_000 })
   })
 
   for (const theme of ['dark', 'light'] as const) {
