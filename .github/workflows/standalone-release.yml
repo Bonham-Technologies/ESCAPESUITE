@@ -448,16 +448,19 @@ jobs:
     # paths above leave an older release as it is.
     if: needs.release.outputs.created == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read      # checkout, and download the release assets
       attestations: read  # gh attestation verify
 
     steps:
+      # No token left on disk: the rebuild below runs dependencies' install
+      # scripts, and nothing here needs git credentials (gh reads GH_TOKEN).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
       - name: Verify checksums and attestations of every published asset
         env:
@@ -465,3 +468,41 @@ jobs:
           REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: bash scripts/verify-release-assets.sh "v${VERSION}" "$REPO" "${REPO}/.github/workflows/standalone-release.yml"
+
+      # Rebuilds the two offline files from the release's tag, in a fresh
+      # checkout, the way docs/VERIFY.md ("Rebuild it yourself") tells users to,
+      # and fails unless they match SHA256SUMS.txt byte for byte (ESCSUITE-509).
+      # No pnpm cache: the rebuild starts from nothing the release's build left.
+      - name: Check out the release tag to rebuild it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ needs.prepare.outputs.version }}
+          path: rebuild
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: rebuild/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Rebuild the offline files from the tag
+        working-directory: rebuild
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm build:standalone
+
+      - name: Compare the rebuilt files against the release's SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "v${VERSION}" --repo "$REPO" --pattern SHA256SUMS.txt --dir release-sums
+          node scripts/compare-builds.mjs --sums release-sums/SHA256SUMS.txt rebuild

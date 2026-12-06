@@ -8,6 +8,7 @@
 // second store field.
 import type { CaptureSource } from '../core/permissions'
 import type { CaptureDeviceKind } from '../core/captureDevices'
+import type { FolderCopyOutcome } from '../core/recordingFolder'
 
 export const SAVE_FAILED =
   'The recording could not be saved — it is not in your library.'
@@ -340,3 +341,37 @@ export const RECOVERY_FAILED =
 /** Recover was chosen and the take held no whole frame or sound. */
 export const NOTHING_TO_RECOVER =
   'The unfinished recording held nothing that could be played, so it was discarded.'
+
+/**
+ * Said when "Save recordings to a folder" could not open its picker for a
+ * reason other than the user cancelling ("File picker already active.") or
+ * could not remember the folder (ESCSUITE-530). Nothing changed.
+ */
+export const folderNotChosen = (error: unknown): string => `No folder was chosen: ${inOwnWords(error)}`
+
+/**
+ * Said when unticking "Save recordings to a folder" could not forget the
+ * folder (the browser's storage refused the write, ESCSUITE-530): the setting
+ * stays on, so recordings are still copied there.
+ */
+export const folderNotForgotten = (error: unknown): string =>
+  `Still saving recordings to the folder — it could not be turned off: ${inOwnWords(error)}`
+
+/** An error's own message, or the value itself when it has none. */
+function inOwnWords(error: unknown): string {
+  const message =
+    typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  return typeof message === 'string' && message ? message : String(error)
+}
+
+/**
+ * Said when a take saved while "Save recordings to a folder" is on could not
+ * be copied there (ESCSUITE-530): the take is in the library, which folder,
+ * and why (the reason is worded by `core/recordingFolder.ts`).
+ */
+export function folderCopyFailed(outcome: Extract<FolderCopyOutcome, { kind: 'failed' }>): string {
+  const where = `the folder “${outcome.folderName}”: ${outcome.reason}.`
+  if (outcome.failedCount >= outcome.count) return `Saved in your library, but not copied to ${where}`
+  const verb = outcome.failedCount === 1 ? 'was' : 'were'
+  return `Saved in your library, but ${outcome.failedCount} of its ${outcome.count} files ${verb} not copied to ${where}`
+}
