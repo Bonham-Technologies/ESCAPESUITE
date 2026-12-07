@@ -1,0 +1,78 @@
+# OpenSSF Scorecard
+
+[OpenSSF Scorecard](https://github.com/ossf/scorecard) checks a repository's supply-chain
+practices (branch rules, pinned dependencies, token permissions, signed releases and so on)
+and scores each check from 0 to 10. It gives an outside reader an independent view of the
+hardening this repository already has: read-only workflow permissions, SHA-pinned actions,
+the tag ruleset, CodeQL, SBOMs and build-provenance attestations (ESCSUITE-514).
+
+- Badge: the README's "OpenSSF Scorecard" badge, served by `api.scorecard.dev`.
+- Full results, per check, with the reasons: the
+  [public viewer](https://scorecard.dev/viewer/?uri=github.com/Bonham-Technologies/ESCAPESUITE)
+  or `curl -s https://api.scorecard.dev/projects/github.com/Bonham-Technologies/ESCAPESUITE`.
+
+## The workflow
+
+`.github/workflows/scorecard.yml` runs `ossf/scorecard-action` (pinned to a commit SHA, like
+every action here) every Monday at 06:27 UTC, so time-based checks such as Maintained stay
+current, and on every push to `main`. It publishes the results to `api.scorecard.dev`, which
+is what updates the badge and the viewer, and keeps the SARIF file as a run artifact for five
+days. It is not part of `ci-status` and never gates a merge.
+
+Publishing signs the results with the job's OIDC token, and the Scorecard API rejects results
+from a workflow that breaks its
+[workflow restrictions](https://github.com/ossf/scorecard-action#workflow-restrictions). So:
+
+| Rule | How `scorecard.yml` keeps it |
+|---|---|
+| No workflow-level write permissions | `permissions: {}` at the top; the job grants only `contents: read` and `id-token: write` |
+| Only the Scorecard job holds `id-token: write` | It is the workflow's only job |
+| No workflow- or job-level `env` or `defaults`, no containers or services | None are set |
+| A GitHub-hosted Ubuntu runner | `runs-on: ubuntu-latest` |
+| Only approved actions in the job | `actions/checkout`, `ossf/scorecard-action`, `actions/upload-artifact`; no `run:` steps |
+| The default branch only | The job's `if:` compares the ref with the default branch |
+
+`fail_on_publish_error: true` turns a rejection into a failed run instead of a warning; an API
+outage still only warns. The workflow also sets `cache-mode: none`, as Scorecard's own example
+does, since it needs no cache.
+
+The results are not uploaded to GitHub code scanning, so the job needs no
+`security-events: write`. Adding that upload later means one more approved action
+(`github/codeql-action/upload-sarif`, SHA-pinned) and that one permission.
+
+`scripts/oss-workflow-hardening.test.mjs` (`pnpm test:scripts`) checks every rule in the
+table, the weekly and `main` triggers and `publish_results: true`. It also keeps an explicit
+list of the jobs, in any workflow, allowed `id-token: write`: the two release jobs that sign
+attestations and Scorecard's analysis job. Any other job, or any workflow-level grant, fails it.
+
+## Scores
+
+Not recorded yet. The workflow can only run once it is on `main`, and the public Scorecard
+dataset had no result for this repository when the workflow was added (`api.scorecard.dev`
+answered 404). After the first run, record each check's score here, with the date and the
+commit it scored, from the viewer or the API above.
+
+| Check | Score | Note |
+|---|---|---|
+| _after the first run_ | | |
+
+Each check that can be fixed and scores under 7 gets its own ticket rather than a change to
+this workflow.
+
+### Checks a one-maintainer project scores low on by nature
+
+Some checks measure the size of the team, or need outside services, more than how safely the
+code is built, and tend to stay low for a project with one maintainer:
+
+- **Contributors** wants recent commits from people at three or more organisations.
+- **Code-Review** wants each recent change approved by a second person, or merged by someone
+  other than its author. Reviews by bots, AI reviewers included, don't count.
+- **CII-Best-Practices** reads the project's OpenSSF Best Practices badge, which is
+  self-certified by hand at bestpractices.dev; a "passing" badge scores 5, and the gold
+  badge (10) needs more than one developer.
+- **Fuzzing** looks for OSS-Fuzz or ClusterFuzzLite, which a browser-only media app is unlikely
+  to join, or for fuzz and property-based tests it recognises. For JavaScript and TypeScript
+  that includes fast-check, which ARTIST's timeline property tests use, so this one may score
+  higher than the others.
+
+Read a low score on these as a fact about the project's size, not as a gap in its hardening.

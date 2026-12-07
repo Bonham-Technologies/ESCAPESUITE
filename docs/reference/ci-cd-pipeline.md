@@ -66,6 +66,8 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
 
 The reproducible-build check (`.github/workflows/reproducible-build.yml`, ESCSUITE-509) is a fifth workflow, also outside `ci-status`. On every push to `main`/`dev` and every PR, its one job checks the commit out twice (`first/` and `second/elsewhere/escapesuite/`), runs `pnpm install --frozen-lockfile` and `pnpm build:standalone` in each, the second with another `TZ`, locale and `umask 077`, and then runs `node scripts/compare-builds.mjs first second/elsewhere/escapesuite`, which fails on any byte difference in `apps/{craft,artist}/dist/index.html` and prints the first differing offset. It is informational until the owner adds it to `main`'s ruleset (or folds it into `ci-status`). What is and is not reproducible, and the user's rebuild steps: `docs/VERIFY.md`, step 6. Tests: `scripts/compare-builds.test.mjs` (the script) and `scripts/reproducible-build.test.mjs` (the wiring, `.gitattributes` and the `NODE_ENV` pin).
 
+The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a sixth workflow, also outside `ci-status`. Every Monday and on every push to `main`, its one job runs OpenSSF Scorecard (`ossf/scorecard-action`) on the default branch and publishes the results to `api.scorecard.dev`, which feeds the README badge. It holds `id-token: write` to sign them, with `permissions: {}` at workflow level, and keeps to the Scorecard API's workflow restrictions (no `run:` steps, approved actions only). The restrictions, the scores and what a low score means: `docs/reference/scorecard.md`. Test: `scripts/oss-workflow-hardening.test.mjs`.
+
 **Nightly** (ESCSUITE-353):
 - **What it runs**, one job, in order:
   1. The ESCSUITE-349 timeline property tests
