@@ -13,7 +13,15 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { hostedCsp } from './hosted-csp.mjs'
-import { LIVE_CSP_PATHS, checkLiveCsp, liveCspProblems } from './verify-live-csp.mjs'
+import { CONNECTION_ALLOWLIST } from './connection-allowlist.mjs'
+import {
+  LIVE_CONNECTION_ALLOWLIST_PATHS,
+  LIVE_CSP_PATHS,
+  checkLiveCsp,
+  liveConnectionAllowlistProblems,
+  liveCspProblems,
+  livePageProblems,
+} from './verify-live-csp.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const cli = join(here, 'verify-live-csp.mjs')
@@ -75,7 +83,41 @@ async function serve(answers, seen = []) {
   return { base: `http://127.0.0.1:${port}`, seen, close: () => new Promise((resolve) => server.close(resolve)) }
 }
 
-const allGood = Object.fromEntries(LIVE_CSP_PATHS.map((path) => [path, { status: 200, headers: [['Content-Security-Policy', GOOD]] }]))
+const allow = (value) => ['Connection-Allowlist', value]
+
+test('the Connection-Allowlist is checked on CRAFT and ARTIST, not on the hub (ESCSUITE-512)', () => {
+  assert.deepEqual([...LIVE_CONNECTION_ALLOWLIST_PATHS], ['/craft/', '/artist/'])
+  assert.deepEqual(livePageProblems('/craft/', response(200, csp(GOOD), allow(CONNECTION_ALLOWLIST))), [])
+  // Insignificant spacing is not a failure: the value is compared parsed.
+  assert.deepEqual(livePageProblems('/artist/', response(200, csp(GOOD), ['connection-allowlist', ' (  response-origin ) '])), [])
+  assert.deepEqual(livePageProblems('/', response(200, csp(GOOD))), [], 'the hub needs none')
+  // A page that is not a 200 reports that, not a missing header as well.
+  assert.equal(livePageProblems('/craft/', response(404)).length, 1)
+})
+
+const allowlistFailures = [
+  ['no Connection-Allowlist', [], /\/craft\/: no Connection-Allowlist header/],
+  ['two header lines', [allow(CONNECTION_ALLOWLIST), allow(CONNECTION_ALLOWLIST)], /2 Connection-Allowlist header lines, not 1/],
+  ['a malformed value (Chromium then blocks everything)', [allow("('self')")], /Connection-Allowlist not a Structured Field List/],
+  ['a value that allows WebRTC', [allow('(response-origin);webrtc=allow')], /webrtc="allow" allows webrtc/],
+  ['a report-to endpoint', [allow('(response-origin);report-to=e')], /report-to sends violation reports/],
+  ['another origin', [allow('(response-origin "https://other.example")')], /is "\(response-origin \\"https:\/\/other\.example\\"\)", not "\(response-origin\)"/],
+]
+
+for (const [name, headers, expected] of allowlistFailures) {
+  test(`fails: ${name} on /craft/ (ESCSUITE-512)`, () => {
+    const problems = liveConnectionAllowlistProblems('/craft/', response(200, csp(GOOD), ...headers))
+    assert.ok(problems.length > 0, 'expected at least one problem')
+    assert.match(problems.join('\n'), expected)
+    assert.deepEqual(livePageProblems('/craft/', response(200, csp(GOOD), ...headers)), problems)
+  })
+}
+
+const pageHeaders = (path) => [
+  ['Content-Security-Policy', GOOD],
+  ...(LIVE_CONNECTION_ALLOWLIST_PATHS.includes(path) ? [['Connection-Allowlist', CONNECTION_ALLOWLIST]] : []),
+]
+const allGood = Object.fromEntries(LIVE_CSP_PATHS.map((path) => [path, { status: 200, headers: pageHeaders(path) }]))
 
 test('checkLiveCsp passes a deployment that serves every page its hashed policy, and sends the bypass secret', async () => {
   const server = await serve(allGood)
@@ -92,7 +134,7 @@ test('checkLiveCsp passes a deployment that serves every page its hashed policy,
 test('checkLiveCsp counts duplicate header lines that Node would merge', async () => {
   const server = await serve({
     ...allGood,
-    '/artist/': { status: 200, headers: [['Content-Security-Policy', GOOD], ['Content-Security-Policy', GOOD]] },
+    '/artist/': { status: 200, headers: [...pageHeaders('/artist/'), ['Content-Security-Policy', GOOD]] },
   })
   try {
     const results = await checkLiveCsp(server.base, { attempts: 1 })
@@ -126,12 +168,17 @@ test('checkLiveCsp retries a page until it passes', async () => {
 })
 
 test('the CLI exits non-zero naming each failing page', async () => {
-  const server = await serve({ ...allGood, '/craft/': { status: 200, headers: [['Content-Security-Policy', UNSAFE]] } })
+  const server = await serve({
+    ...allGood,
+    '/craft/': { status: 200, headers: [['Content-Security-Policy', UNSAFE], ['Connection-Allowlist', CONNECTION_ALLOWLIST]] },
+    '/artist/': { status: 200, headers: [['Content-Security-Policy', GOOD]] },
+  })
   try {
     const env = { ...process.env, LIVE_CSP_ATTEMPTS: '1', VERCEL_AUTOMATION_BYPASS_SECRET: '' }
     await assert.rejects(run(process.execPath, [cli, server.base], { env }), (error) => {
       assert.equal(error.code, 1)
       assert.match(error.stderr, /\/craft\/: script-src allows 'unsafe-inline'/)
+      assert.match(error.stderr, /\/artist\/: no Connection-Allowlist header/)
       return true
     })
   } finally {
@@ -150,7 +197,7 @@ test('the CLI skips a preview with a notice when there is no bypass secret, and 
     const checked = await run(process.execPath, [cli, server.base, '--preview'], {
       env: { ...env, VERCEL_AUTOMATION_BYPASS_SECRET: 'fixture-bypass' },
     })
-    assert.match(checked.stdout, /✅/)
+    assert.match(checked.stdout, /✅.*Connection-Allowlist: \(response-origin\)/)
     assert.doesNotMatch(checked.stdout, /fixture-bypass/, 'the secret is never printed')
     assert.equal(server.seen.length, LIVE_CSP_PATHS.length)
   } finally {

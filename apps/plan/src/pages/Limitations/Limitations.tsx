@@ -82,6 +82,22 @@ export default function Limitations() {
             see anything else, please report it on GitHub.
           </p>
 
+          <h3>From the response headers</h3>
+          <p>
+            On escapesuite.tech, ESCAPECRAFT and ESCAPEARTIST are sent with a{' '}
+            <code>Connection-Allowlist: (response-origin)</code> header. It tells the browser to refuse
+            every connection the page tries to open to any site but escapesuite.tech itself, including
+            ones the Content-Security-Policy does not cover, such as links, WebRTC and DNS prefetching.
+            To see it:
+          </p>
+          <p>
+            <code>curl -sI https://escapesuite.tech/craft/ | grep -i connection-allowlist</code>
+          </p>
+          <p>
+            Chrome, Edge and other Chromium browsers (version 152 and later) enforce it. Firefox and
+            Safari ignore it; the Content-Security-Policy still applies there.
+          </p>
+
           <h3>From the source code</h3>
           <p>
             Clone the repository. <code>pnpm build:standalone</code> then{' '}

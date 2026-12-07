@@ -82,4 +82,17 @@ describe('Limitations', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect(THREAT_MODEL_URL).toBe('https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/docs/THREAT-MODEL.md')
   })
+
+  it('names the Connection-Allowlist header with a curl -I line, and says which browsers ignore it (ESCSUITE-512)', () => {
+    renderPage()
+    const section = screen.getByRole('heading', { level: 2, name: 'Check it yourself' }).closest('section') as HTMLElement
+    const inSection = within(section)
+
+    expect(inSection.getByRole('heading', { level: 3, name: 'From the response headers' })).toBeInTheDocument()
+    expect(inSection.getByText('Connection-Allowlist: (response-origin)')).toBeInTheDocument()
+    expect(
+      inSection.getByText('curl -sI https://escapesuite.tech/craft/ | grep -i connection-allowlist')
+    ).toBeInTheDocument()
+    expect(inSection.getByText(/Firefox and\s+Safari ignore it/)).toBeInTheDocument()
+  })
 })

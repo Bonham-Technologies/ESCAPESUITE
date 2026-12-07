@@ -48,7 +48,10 @@
   `scripts/hosted-csp.mjs`; `tests/production/csp-media.spec.ts`
   is the regression test, proving a `blob:` video source survives that CSP in both apps, and
   `tests/production/hosted-csp.spec.ts` that every page loads with no CSP violation and no
-  `'unsafe-inline'`).
+  `'unsafe-inline'`; `tests/production/connection-allowlist.spec.ts` that CRAFT and ARTIST are
+  served `Connection-Allowlist: (response-origin)` and, in Chromium, can reach no other origin by
+  `fetch`, WebSocket, `sendBeacon`, a `blob:` worker, WebRTC or a link, while every in-app link
+  still opens, ESCSUITE-512).
   ESCSUITE-240: `vercel.json` gives the hub's content-hashed `/assets/*` chunks
   `Cache-Control: public, max-age=31536000, immutable` (the server keeps a Cache-Control the
   `headers` block sets instead of forcing `no-store`; the craft/artist single files and the

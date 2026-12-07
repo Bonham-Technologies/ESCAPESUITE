@@ -204,8 +204,12 @@ test.describe('The network-silence check itself (ESCSUITE-402 negative cases)', 
     const context = await browser.newContext()
     const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
     const page = await context.newPage()
-    await page.goto(`${ORIGIN}/craft/`)
-    await waitForAppReady(page, 'craft')
+    // The hub, not CRAFT: CRAFT's and ARTIST's Connection-Allowlist (ESCSUITE-512)
+    // refuses a window to another site before it becomes a request at all
+    // (`connection-allowlist.spec.ts`), so only a page without it can show
+    // the tracker catching one.
+    await page.goto(`${ORIGIN}/`)
+    await waitForAppReady(page, 'plan')
 
     assertNetworkSilence(tracker)
 
