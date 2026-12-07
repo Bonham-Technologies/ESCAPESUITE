@@ -48,8 +48,15 @@ prop is optional on the picker, because the dialog is complete without a listene
 picker's own tests render it bare; it is **required** on `MediaLibrarySidebar`, so `App` cannot
 forget it.
 
-There is no sixth: `ResolutionMismatchDialog`, the "ask on import" the project decided against
-(media auto-fits instead), sat unimported for months and was deleted with its stylesheet and test.
+There is no sixth: `ResolutionMismatchDialog`, the "ask on import" the project decided against,
+sat unimported for months and was deleted with its stylesheet and test. Nothing asks because a
+clip is **fitted when it is added** (ESCSUITE-540): "Add to timeline" (`addClipToTimeline`) gives
+a clip whose picture is not the canvas's size the same uniform scale the inspector's Fit to
+Canvas writes (`utils/canvasFit.ts`), so it is letterboxed, centred and fully visible, filling
+one axis; a clip the canvas's own size stays at scale 1, native pixels. The scale is stored on
+the clip, so a saved project reopens as saved and a later resolution change refits nothing. A
+take handed over by ESCAPECRAFT is the one exception: `placeTakeOnTimeline` places its parts at
+native pixels so the webcam corner keeps its maths (see `integration-api.md`).
 
 Two shapes worth knowing, both about `isOpen`: `SessionRestorePrompt` is rendered only while
 open (`App` holds the `{showSessionPrompt && pendingSession && …}` guard), so "closed" is
