@@ -136,6 +136,26 @@ for (const app of ['craft', 'artist'] as const) {
       await expect(list).not.toContainText(REMOTE)
     })
 
+    test('in Chromium the Connection-Allowlist refuses that redirect first: a request to this site, no blocked attempt (ESCSUITE-512)', async ({
+      page,
+    }) => {
+      // What a Chromium user of the hosted app sees, and what /limitations#network-readout says.
+      await page.context().route(`${ORIGIN}/escsuite-529-redirect.png`, (route) =>
+        route.fulfill({ status: 302, headers: { Location: `https://${REMOTE}/escsuite-529-redirected.png` } })
+      )
+      const dialog = await openNetworkReadout(page, app)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
+      const before = await requestCount(dialog)
+
+      await loadImage(page, `${ORIGIN}/escsuite-529-redirect.png`)
+
+      await expect.poll(() => requestCount(dialog)).toBe(before + 1)
+      await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
+      const list = await openSiteList(dialog)
+      await expect(list).not.toContainText(REMOTE)
+    })
+
     test('says it is the page’s own report and links to the Known limitations page', async ({ page }) => {
       const dialog = await openNetworkReadout(page, app)
       await expect(dialog.getByText('This is the page’s own report.', { exact: false })).toBeVisible()

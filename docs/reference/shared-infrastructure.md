@@ -104,10 +104,13 @@
   are skipped, as are report-only violations. A connection the hosted `Connection-Allowlist`
   refuses (ESCSUITE-512, Chromium only; `docs/reference/vercel-deployment.md`) raises no
   `securitypolicyviolation` and, with no `report-to`, no report either, so it is not a blocked
-  attempt here: the CSP is asked first, so this only misses what the CSP would have let through
-  (a same-origin request that redirects, a link to another site), and
-  `apps/e2e/tests/production/network-readout.spec.ts` strips the header for its redirect case,
-  which is what Firefox and Safari show. Its links go to the hub's `/limitations#network-readout`
+  attempt here. For `fetch`, WebSockets and subresources the CSP is asked first and reports as
+  usual; what the readout misses is a link to another site and any redirect, which the allowlist
+  refuses before the CSP sees where it points, even one to another site the CSP would have
+  refused: the first request counts as one to this site, and no blocked attempt is counted (the
+  hub's `/limitations#network-readout` says so).
+  `apps/e2e/tests/production/network-readout.spec.ts` pins that Chromium case, and strips the
+  header for its CSP redirect case, which is what Firefox and Safari show. Its links go to the hub's `/limitations#network-readout`
   and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
   (`limitationsUrl()` in `@escapesuite/shared/config`) since a root path there is a file path. It
   makes no request itself. What it cannot see (WebSockets, workers' and other windows' own
