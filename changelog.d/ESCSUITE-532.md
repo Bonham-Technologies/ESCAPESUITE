@@ -1,0 +1,1 @@
+- Added: the README has a "How we know it works" section and a nightly-run badge, pointing to the network-silence check, the end-to-end journey tests, the coverage policy, the property and fuzz tests and the Known limitations page; a script test keeps its links and coverage figures in step with the repo (ESCSUITE-532).
