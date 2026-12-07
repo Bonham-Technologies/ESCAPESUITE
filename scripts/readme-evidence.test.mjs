@@ -10,7 +10,8 @@
  *   pnpm test:scripts
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -59,6 +60,24 @@ test('coverageThresholds finds every package with a test:coverage script', () =>
   ]);
   for (const { thresholds } of coverageThresholds(root)) {
     assert.deepEqual(Object.keys(thresholds).sort(), ['branches', 'functions', 'lines', 'statements']);
+  }
+});
+
+test('coverageThresholds reads a fractional floor whole, not just its integer part', () => {
+  const fixture = mkdtempSync(join(tmpdir(), 'readme-evidence-'));
+  try {
+    const dir = join(fixture, 'packages', 'demo');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { 'test:coverage': 'vitest run --coverage' } }));
+    writeFileSync(
+      join(dir, 'vitest.config.ts'),
+      'export default { test: { coverage: { thresholds: { lines: 99.5, statements: 99, branches: 93.25, functions: 100 } } } };\n',
+    );
+    assert.deepEqual(coverageThresholds(fixture), [
+      { dir: 'packages/demo', thresholds: { lines: 99.5, statements: 99, branches: 93.25, functions: 100 } },
+    ]);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });
 

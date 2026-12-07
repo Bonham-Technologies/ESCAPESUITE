@@ -87,7 +87,7 @@ function configThresholds(dir) {
     const block = readFileSync(path, 'utf8').match(/thresholds:\s*\{([^}]*)\}/);
     if (!block) continue;
     return Object.fromEntries(
-      [...block[1].matchAll(/(lines|statements|branches|functions):\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]),
+      [...block[1].matchAll(/(lines|statements|branches|functions):\s*(\d+(?:\.\d+)?)/g)].map((m) => [m[1], Number(m[2])]),
     );
   }
   return null;
