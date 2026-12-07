@@ -78,6 +78,9 @@ describe('PreviewPlayer drawing', () => {
   it('draws an image clip from the <img> element at its natural size', async () => {
     store().addSourceVideo(imageSource)
     addMediaClip('pic', imageSource.id)
+    // Added clips are fitted to the canvas (ESCSUITE-540); this case is about
+    // the renderer's reading of scale 1 as the element's natural size.
+    store().updateClipTransform('pic', { scaleX: 1, scaleY: 1 })
 
     const preview = await renderPreview()
 
@@ -85,6 +88,18 @@ describe('PreviewPlayer drawing', () => {
     expect(draw.args[0]).toBe(doubles.media.images[0])
     // 800x600 centred on a 1920x1080 canvas.
     expect(destBox(draw.args)).toEqual([560, 240, 800, 600])
+  })
+
+  it('draws an added image clip fitted to the canvas (ESCSUITE-540)', async () => {
+    store().addSourceVideo(imageSource)
+    addMediaClip('pic', imageSource.id)
+
+    const preview = await renderPreview()
+
+    const [draw] = preview.frame().of('drawImage')
+    // 800x600 is 4:3, so it fills the 1080 height at 1.8x: 1440x1080,
+    // centred, with 240-pixel bars at the sides and nothing cut off.
+    expect(destBox(draw.args)).toEqual([240, 0, 1440, 1080])
   })
 
   it('never draws an audio clip', async () => {

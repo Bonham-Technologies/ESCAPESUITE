@@ -105,6 +105,12 @@ async function openFixture(page: Page, copies: 1 | 2 = 1): Promise<void> {
   await importMediaAndAddToTimeline(page, FIXTURE)
   const project = await getProject(page)
   project.resolution = { width: WIDTH, height: HEIGHT }
+  // The clip was added to the default 1080p project, which fits it at 3x
+  // (ESCSUITE-540); in a project of its own size it is native pixels.
+  const added = project.timeline.clips[0] as ProjectShape['timeline']['clips'][number] & {
+    transform: { scaleX: number; scaleY: number }
+  }
+  added.transform = { ...added.transform, scaleX: 1, scaleY: 1 }
   if (copies === 2) {
     const first = project.timeline.clips[0] as ProjectShape['timeline']['clips'][number] & { timelinePosition: number }
     project.timeline.clips.push({ ...first, id: `${first.id}-copy`, timelinePosition: first.timelinePosition + CLIP_SECONDS } as typeof first)

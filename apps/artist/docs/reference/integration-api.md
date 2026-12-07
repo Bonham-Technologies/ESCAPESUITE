@@ -166,9 +166,13 @@ Timeline section). Its border is not — the thumbnail shows the shape only.
 **The corner is the screen recording's, not the canvas's.** `overlayPlacementToTransform`
 takes an optional fourth argument — the **frame**, a rectangle in canvas pixels — and both the
 inset and the overlay's width are fractions of `frame.width`. `placeTakeOnTimeline` computes it
-from the take's primary: every part imports at native pixels centred on the canvas, so a
-1280x720 screen recording in a 1920x1080 project is drawn in a rectangle 320 across and 180
-down, and the camera sat in a corner of *that* while recording. Measuring from the canvas
+from the take's primary: every part of a handed-over take is placed at native pixels centred
+on the canvas, so a 1280x720 screen recording in a 1920x1080 project is drawn in a rectangle 320
+across and 180 down, and the camera sat in a corner of *that* while recording. This is the one
+exception to fit on add (ESCSUITE-540): a clip added with "Add to timeline" is fitted to the
+canvas (`dialogs.md`), but `placeTakeOnTimeline` does not fit, so a take's corner maths is
+unchanged; a take the canvas's size is at scale 1 either way, and Fit to Canvas fits any part
+afterwards. Measuring from the canvas
 instead would drop the camera over the middle of the picture on every take whose capture is not
 the project's own size. The frame defaults to the whole canvas — which is what it *is* when the
 two match, and what a primary with no stored dimensions falls back to.
