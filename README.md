@@ -1,6 +1,7 @@
 # ESCAPE Suite
 
 [![CI](https://github.com/Bonham-Technologies/ESCAPESUITE/actions/workflows/ci.yml/badge.svg)](https://github.com/Bonham-Technologies/ESCAPESUITE/actions/workflows/ci.yml)
+[![Nightly](https://github.com/Bonham-Technologies/ESCAPESUITE/actions/workflows/nightly.yml/badge.svg)](https://github.com/Bonham-Technologies/ESCAPESUITE/actions/workflows/nightly.yml)
 [![License](https://img.shields.io/github/license/Bonham-Technologies/ESCAPESUITE)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Bonham-Technologies/ESCAPESUITE)](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest)
 [![Sponsor](https://img.shields.io/badge/sponsor-Bonham%20Technologies-f59e0b?logo=githubsponsors)](https://github.com/sponsors/Bonham-Technologies)
@@ -124,6 +125,17 @@ Recording works in all modern browsers (Chrome, Edge, Firefox, Safari). Exportin
 pnpm test                # Unit tests for all apps
 pnpm test:e2e             # Playwright E2E tests (Chromium)
 ```
+
+## How we know it works
+
+Every change must pass CI before it merges. A [nightly run](.github/workflows/nightly.yml) adds what is too slow for every change: the full end-to-end suite in Chromium, Firefox and WebKit, and longer randomised runs.
+
+- **Nothing leaves your machine.** [`network-silence.spec.ts`](apps/e2e/tests/production/network-silence.spec.ts) records, edits and exports in the hosted build and fails on any request to another host, apart from the analytics allow-list.
+- **Whole tasks work end to end.** The [journey specs](apps/e2e/tests/journeys/) record in ESCAPECRAFT, open the recording in ESCAPEARTIST, edit it and export a file.
+- **The code is tested.** Every app and library package must keep at least 99% line coverage and 93% branch coverage, or CI fails; the [coverage policy](docs/reference/coverage-policy.md) has each package's floors.
+- **Edits and bad files don't break it.** [Property tests](apps/artist/src/store/__tests__/timelineInvariants.property.test.ts) check the timeline's rules hold after random sequences of edits, and seeded [fuzz tests](apps/artist/src/test/fuzz.ts) feed broken project files, captions and render jobs to the parsers that read them, which must accept each one or refuse it by name.
+
+What it can't do yet, and how to check the network claims yourself: [Known limitations](https://escapesuite.tech/limitations).
 
 ## Contributing
 

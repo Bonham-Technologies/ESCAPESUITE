@@ -31,6 +31,10 @@ never above what the suite actually achieves. Measured 2026-11-13 (ESCSUITE-439)
   whole-percent floor leaves essentially no headroom, so a single new untested branch
   turns CI red there. That is by design: the fix is to test the branch, not to lower the
   floor.
+- **The README quotes the lowest floors.** Its "How we know it works" section states the lowest
+  line and branch floors across these packages; `scripts/readme-evidence.test.mjs`
+  (`pnpm test:scripts`, ESCSUITE-532) fails when a raised floor changes either, so update the
+  README in the same PR.
 - **Every `src` file counts.** Each config sets `coverage.include: ['src/**/*.{ts,tsx}']`
   so a file the test suite never imports still appears in the report at 0%, instead of
   being silently omitted from the denominator. Beyond `src/test/**`, `.d.ts` and config
