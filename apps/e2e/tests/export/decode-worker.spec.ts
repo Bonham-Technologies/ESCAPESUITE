@@ -678,7 +678,12 @@ async function splitIntoSameSourceCrossfade(page: Page): Promise<void> {
   const project = (await getProject(page)) as unknown as {
     timeline: { duration: number; clips: Array<Record<string, unknown>> }
   }
-  const [clip] = project.timeline.clips
+  const [added] = project.timeline.clips
+  // At native pixels (scale 1), as `drawAtNativeSize` does for the parity
+  // cases: "Add to timeline" fitted the 160x120 source nine times over
+  // (ESCSUITE-540), and the compared region is meant to be the source's own
+  // pixels, not the middle of an upscaled blur.
+  const clip: Record<string, unknown> = { ...added, transform: { ...(added.transform as Record<string, unknown>), scaleX: 1, scaleY: 1 } }
   const a = { ...clip, startTime: 0, endTime: 0.5, duration: 0.5, timelinePosition: 0, transition: { type: 'fade', duration: 0.3 } }
   const b = {
     ...clip, id: `${String(clip.id)}-b`, startTime: 1.0, endTime: 1.5, duration: 0.5, timelinePosition: 0.5,
