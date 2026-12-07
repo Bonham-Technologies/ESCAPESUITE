@@ -264,8 +264,31 @@ async function trimClipStart(page: Page, seconds: number): Promise<void> {
   await expect.poll(async () => (await getProject(page)).timeline.clips[0].startTime, { timeout: 15_000 }).toBe(seconds)
 }
 
+/**
+ * Put the one clip back at native pixels (scale 1), through `LOAD_PROJECT`.
+ * "Add to timeline" fits a clip to the canvas (ESCSUITE-540), which would
+ * blow a 160x120 source up nine times; the parity cases compare the source's
+ * own pixels, not an upscaled blur of them.
+ */
+async function drawAtNativeSize(page: Page): Promise<void> {
+  const project = await getProject(page)
+  const [clip] = project.timeline.clips
+  clip.transform = { ...clip.transform, scaleX: 1, scaleY: 1 }
+  await page.evaluate((payload) => window.postMessage({ type: 'LOAD_PROJECT', payload }, '*'), project)
+  await expect.poll(async () => (await getProject(page)).timeline.clips[0].transform.scaleX, { timeout: 15_000 }).toBe(1)
+}
+
 interface ProjectShape {
-  timeline: { duration: number; clips: Array<{ startTime: number; duration: number; endTime: number; timelinePosition: number }> }
+  timeline: {
+    duration: number
+    clips: Array<{
+      startTime: number
+      duration: number
+      endTime: number
+      timelinePosition: number
+      transform: Record<string, unknown> & { scaleX: number; scaleY: number }
+    }>
+  }
 }
 
 /** The editor's project, through `GET_STATE`. */
@@ -294,6 +317,8 @@ async function importAndExportMp4(
   { resolution, trimStart }: Pick<ExportOptions, 'resolution' | 'trimStart'>
 ): Promise<ExportRun> {
   const logs = await openWithSource(page, file)
+  // At the project's own resolution the parity cases compare native pixels.
+  if (resolution === 'project') await drawAtNativeSize(page)
   if (trimStart !== undefined) await trimClipStart(page, trimStart)
   const bytes = await exportMp4FromDialog(page, resolution)
   return { bytes, logs, ...(await readProbes(page)) }
@@ -653,7 +678,12 @@ async function splitIntoSameSourceCrossfade(page: Page): Promise<void> {
   const project = (await getProject(page)) as unknown as {
     timeline: { duration: number; clips: Array<Record<string, unknown>> }
   }
-  const [clip] = project.timeline.clips
+  const [added] = project.timeline.clips
+  // At native pixels (scale 1), as `drawAtNativeSize` does for the parity
+  // cases: "Add to timeline" fitted the 160x120 source nine times over
+  // (ESCSUITE-540), and the compared region is meant to be the source's own
+  // pixels, not the middle of an upscaled blur.
+  const clip: Record<string, unknown> = { ...added, transform: { ...(added.transform as Record<string, unknown>), scaleX: 1, scaleY: 1 } }
   const a = { ...clip, startTime: 0, endTime: 0.5, duration: 0.5, timelinePosition: 0, transition: { type: 'fade', duration: 0.3 } }
   const b = {
     ...clip, id: `${String(clip.id)}-b`, startTime: 1.0, endTime: 1.5, duration: 0.5, timelinePosition: 0.5,
