@@ -13,6 +13,12 @@ export const REPO_FILE_URL = `${GITHUB_URL}/blob/main/`
 /** The e2e spec that fails if the hosted build's record, edit and export path leaves the origin. */
 export const NETWORK_SILENCE_SPEC_URL = `${REPO_FILE_URL}apps/e2e/tests/production/network-silence.spec.ts`
 
+/**
+ * The threat model (ESCSUITE-513): each privacy claim, the control that
+ * enforces it, the test that holds it, and the risks it does not cover.
+ */
+export const THREAT_MODEL_URL = `${REPO_FILE_URL}docs/THREAT-MODEL.md`
+
 /** MDN's documentation, the one outside source: for a browser's own behaviour (ESCSUITE-468). */
 export const MDN_URL = 'https://developer.mozilla.org/en-US/docs/'
 

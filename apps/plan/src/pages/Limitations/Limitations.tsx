@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useRouteSeo } from '../../lib/seo'
 import legal from '../Legal/Legal.module.css'
 import styles from './Limitations.module.css'
-import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, type LimitationSource } from './limitations'
+import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL, type LimitationSource } from './limitations'
 
 function SourceRef({ source }: { source: LimitationSource }) {
   if (source.href === undefined) return <span>{source.label}</span>
@@ -30,6 +30,14 @@ export default function Limitations() {
             ESCAPE Suite records, edits and exports entirely in your browser. Here is what it cannot
             do yet, and what the hosted site does send. Each point names the document, source file or
             ticket it comes from.
+          </p>
+          <p>
+            The{' '}
+            <a href={THREAT_MODEL_URL} target="_blank" rel="noopener noreferrer">
+              threat model
+            </a>{' '}
+            goes further: for each privacy claim it names what enforces it, the test that checks it,
+            and the risks it does not protect you from.
           </p>
         </div>
 

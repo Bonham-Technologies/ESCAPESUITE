@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Limitations from './Limitations'
-import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL } from './limitations'
+import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL } from './limitations'
 
 function renderPage() {
   return render(
@@ -70,6 +70,17 @@ describe('Limitations', () => {
       'href',
       NETWORK_SILENCE_SPEC_URL
     )
+  })
+
+  // ESCSUITE-513: the threat model maps each claim on this page to the control
+  // and the test behind it, so the page links to it.
+  it('links to the threat model on GitHub', () => {
+    renderPage()
+    const link = screen.getByRole('link', { name: 'threat model' })
+    expect(link).toHaveAttribute('href', THREAT_MODEL_URL)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(THREAT_MODEL_URL).toBe('https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/docs/THREAT-MODEL.md')
   })
 
   it('names the Connection-Allowlist header with a curl -I line, and says which browsers ignore it (ESCSUITE-512)', () => {
