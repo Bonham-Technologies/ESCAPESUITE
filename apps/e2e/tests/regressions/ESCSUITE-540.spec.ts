@@ -24,6 +24,13 @@ import { previewCanvas } from '../../utils/mediaHealth'
  *
  * The export runs at 480p to keep the encode short: the export scales the
  * whole project frame, so the corners are still the corners.
+ *
+ * WebKit's Linux port paints a `<video>` outside the document black, so the
+ * in-page WebM export there has no picture to check (see ESCSUITE-454 and
+ * ESCSUITE-475): the first case probes that by reading the fixture itself the
+ * way it reads the export, and skips only its export half in WebKit when the
+ * probe sees black, after the preview and the stored scale have been checked.
+ * Anywhere else a black export fails.
  */
 
 const FIXTURES = resolvePath(dirname(fileURLToPath(import.meta.url)), '../../fixtures')
@@ -178,9 +185,15 @@ async function openArtist(page: Page): Promise<void> {
 }
 
 test.describe('ESCSUITE-540: a clip added to the timeline fits the canvas', () => {
-  test('a 2560x1440 clip in a 1080p project shows all four corners, in the preview and the export', async ({ page }) => {
+  test('a 2560x1440 clip in a 1080p project shows all four corners, in the preview and the export', async ({ page, browserName }) => {
     test.setTimeout(180_000)
     await openArtist(page)
+
+    // Read the source the way the export is read below: an engine that paints
+    // a detached <video> black sees black here too, so its export can't be judged.
+    const probe = await exportedColours(page, readFileSync(LARGE), CORNERS)
+    const blackDetachedVideo = browserName === 'webkit' && probe.every((c) => c === 'black')
+
     await importMediaAndAddToTimeline(page, LARGE)
 
     // The preview's four corners are the source's four corners, and its
@@ -198,6 +211,10 @@ test.describe('ESCSUITE-540: a clip added to the timeline fits the canvas', () =
     expect(scale.scaleY).toBeCloseTo(0.75, 10)
 
     // The export draws what the preview drew.
+    test.skip(
+      blackDetachedVideo,
+      'This engine paints a <video> outside the document black (WebKit’s Linux port does), so the in-page export draws no picture to check'
+    )
     const bytes = await exportWebm480p(page)
     expect(await exportedColours(page, bytes, [...CORNERS, [0.5, 0.5]]), 'the exported frame').toEqual([
       ...CORNER_COLOURS,
