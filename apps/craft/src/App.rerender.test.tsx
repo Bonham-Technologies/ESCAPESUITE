@@ -191,6 +191,30 @@ describe('an audio-level push and the React tree', () => {
   });
 });
 
+// ESCSUITE-533: the speaker notes box subscribes to the notes itself, so a
+// keystroke redraws it and nothing above it.
+describe('a speaker-notes keystroke and the React tree', () => {
+  it('re-renders none of the counted components, App included', async () => {
+    const { counters, mounted } = await renderCountingApp();
+
+    for (const notes of ['I', 'In', 'Int', 'Intr', 'Intro']) {
+      act(() => {
+        useRecorderStore.getState().setSpeakerNotes(notes);
+      });
+    }
+
+    expect(since(counters, mounted)).toEqual({
+      app: 0,
+      appHeader: 0,
+      recordingsList: 0,
+      recorderControls: 0,
+      recordingPreview: 0,
+      sourceToggles: 0,
+    });
+    expect(document.querySelector('textarea')).toHaveValue('Intro');
+  });
+});
+
 describe('a state change and the React tree', () => {
   it('re-renders App exactly once when the recorder state changes', async () => {
     const { counters, mounted } = await renderCountingApp();

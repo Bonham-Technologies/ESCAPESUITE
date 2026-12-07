@@ -11,6 +11,7 @@ import {
   canFloatControls,
   useFloatingControlsWindow,
   FLOATING_WINDOW_SIZE,
+  FLOATING_WINDOW_WITH_NOTES_SIZE,
   FLOATING_WINDOW_TITLE,
 } from './useFloatingControlsWindow'
 import {
@@ -76,6 +77,43 @@ describe('useFloatingControlsWindow', () => {
     expect(pip.requestWindow).toHaveBeenCalledTimes(1)
     expect(pip.requestWindow).toHaveBeenCalledWith({ width: 360, height: 160 })
     expect(result.current.floatingWindow).toBe(opened.window)
+  })
+
+  // ESCSUITE-533: speaker notes need room, so the window grows when there are
+  // notes to show, and keeps its 360x160 when there are none.
+  it('keeps to 360x160 and shows no notes when there are none to show', async () => {
+    pip = installDocumentPictureInPicture()
+    const { result } = renderHook(() => useFloatingControlsWindow({ withNotes: () => false }))
+
+    await openWindow(result)
+
+    expect(pip.requestWindow).toHaveBeenCalledWith({ width: 360, height: 160 })
+    expect(result.current.notesShown).toBe(false)
+  })
+
+  it('asks for a taller window, and shows the notes, when there are notes as it opens', async () => {
+    pip = installDocumentPictureInPicture()
+    let notes = true
+    const { result } = renderHook(() => useFloatingControlsWindow({ withNotes: () => notes }))
+    expect(result.current.notesShown).toBe(false)
+
+    const opened = await openWindow(result)
+
+    expect(FLOATING_WINDOW_WITH_NOTES_SIZE).toEqual({ width: 360, height: 360 })
+    expect(pip.requestWindow).toHaveBeenCalledWith({ width: 360, height: 360 })
+    expect(result.current.notesShown).toBe(true)
+
+    // Decided once, as the window opens: clearing the notes does not pull the
+    // box out from under the user mid-take.
+    notes = false
+    expect(result.current.notesShown).toBe(true)
+
+    act(() => opened.close())
+    expect(result.current.notesShown).toBe(false)
+
+    await openWindow(result)
+    expect(pip.requestWindow).toHaveBeenLastCalledWith({ width: 360, height: 160 })
+    expect(result.current.notesShown).toBe(false)
   })
 
   it("gives the window the page's stylesheets, in order, plus a language and a title", async () => {

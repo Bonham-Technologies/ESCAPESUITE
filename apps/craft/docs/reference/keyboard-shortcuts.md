@@ -43,7 +43,10 @@ reloaded, and a held key repeated its action. Shift is left alone.
 
 Typing is never interrupted either: a keydown whose target is an `<input>`, a `<textarea>` or
 a `<select>` returns before the switch. A letter typed in one of the Sources panel's device
-pickers jumps to an option, and must not start a take as well (ESCSUITE-511).
+pickers jumps to an option, and must not start a take as well (ESCSUITE-511). The check is by tag name, not
+`instanceof`: the speaker notes box in the Float controls window belongs to that window's realm,
+where the page's `HTMLTextAreaElement` does not match, and "s" typed there stopped the take
+(ESCSUITE-533).
 
 The record button agrees with this table, not just with R: during `countdown` the big button is
 itself wired to cancel (see "The record button only offers what it can deliver" — ESCSUITE-106),
@@ -76,6 +79,9 @@ owns the window.
   "Paused", "Saving..." and, once a save puts a new take at the top of the library, "Saved"; and
   a blocked Record button's reason is printed under the bar as its `aria-describedby` target,
   as on the page. It all still fits 360x160.
+- **Speaker notes (ESCSUITE-533).** When there are notes as the window opens, it asks for
+  360x360 instead and shows them under the controls, scrollable and resizable, while the page's
+  box steps aside; with none it is the 360x160 window above. See `speaker-notes.md`.
 - **Keys.** R / P / S / Esc pressed in the window reach the same handler with the same gates
   (`useKeyboardShortcuts`' `floatingWindow`).
 - **Closing it** (its own close button, the page's toggle) ends only the window: the take keeps

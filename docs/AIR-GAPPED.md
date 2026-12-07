@@ -55,7 +55,8 @@ what differs from the offline files:
   `ANALYTICS_ALLOWED_HOSTS` (the debug script, which a production build does not load).
 - **Its security headers are Vercel's.** The hosted Content-Security-Policy and the other
   headers come from `vercel.json` and `.vercel/output/config.json`
-  (`docs/reference/vercel-deployment.md`). A plain static host sends none of them unless you
+  (`docs/reference/vercel-deployment.md`), including the `Connection-Allowlist: (response-origin)`
+  that `vercel.json` sends on `/craft/` and `/artist/` (Chromium only; Firefox and Safari ignore it). A plain static host sends none of them unless you
   configure it to; the offline files carry their policy inside the file instead.
 - **Serve it over HTTPS.** Recording needs a secure context (`apps/craft/src/core/permissions.ts`),
   and the service worker that keeps each app working offline after the first visit registers

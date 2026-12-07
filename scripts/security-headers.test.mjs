@@ -34,6 +34,13 @@ import {
   scopeForPath,
   writeBuildOutput,
 } from './hosted-csp.mjs';
+import {
+  CONNECTION_ALLOWLIST,
+  CONNECTION_ALLOWLIST_SOURCES,
+  StructuredFieldError,
+  connectionAllowlistProblems,
+  parseStructuredList,
+} from './connection-allowlist.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vercelConfig = JSON.parse(readFileSync(join(here, '..', 'vercel.json'), 'utf8'));
@@ -332,3 +339,159 @@ test(
     }
   }
 );
+
+// ---------------------------------------------------------------------------
+// Connection-Allowlist (ESCSUITE-512)
+// ---------------------------------------------------------------------------
+
+/** Every Connection-Allowlist value `vercel.json` sends for `path`, in order. */
+function connectionAllowlistsFor(path) {
+  return vercelConfig.headers
+    .filter(({ source }) => new RegExp(`^${source}$`).test(path))
+    .flatMap(({ headers }) => headers.filter(({ key }) => key.toLowerCase() === 'connection-allowlist'))
+    .map(({ value }) => value);
+}
+
+/** A parsed list with each `Map` of parameters turned into a plain object, for deepEqual. */
+function plain(list) {
+  const params = (map) => Object.fromEntries([...map].map(([key, { type, value }]) => [key, { type, value }]));
+  return list.map((member) =>
+    member.type === 'inner-list'
+      ? { type: member.type, items: member.items.map((item) => ({ type: item.type, value: item.value, params: params(item.params) })), params: params(member.params) }
+      : { type: member.type, value: member.value, params: params(member.params) }
+  );
+}
+
+test('the Structured Field parser reads Lists, Inner Lists, every bare item type and parameters (RFC 9651)', () => {
+  assert.deepEqual(plain(parseStructuredList('(response-origin)')), [
+    { type: 'inner-list', items: [{ type: 'token', value: 'response-origin', params: {} }], params: {} },
+  ]);
+  // The spec's own example (with the RFC 8792 line wrap undone).
+  const example = parseStructuredList(
+    '(response-origin "https://cdn.example" "https://*.example.:tld" "https://api.example:*"); report-to=ReportingAPIEndpoint'
+  );
+  assert.equal(example.length, 1);
+  assert.deepEqual(example[0].items.map((item) => [item.type, item.value]), [
+    ['token', 'response-origin'],
+    ['string', 'https://cdn.example'],
+    ['string', 'https://*.example.:tld'],
+    ['string', 'https://api.example:*'],
+  ]);
+  assert.deepEqual(Object.fromEntries(example[0].params), { 'report-to': { type: 'token', value: 'ReportingAPIEndpoint' } });
+  // RFC 9651's own examples (sections 3.1, 3.1.1, 3.1.2 and 3.3).
+  assert.deepEqual(plain(parseStructuredList('sugar, tea, rum')).map((m) => m.value), ['sugar', 'tea', 'rum']);
+  assert.deepEqual(plain(parseStructuredList('("foo" "bar"), ("baz"), ("bat" "one"), ()')).map((m) => m.items.length), [2, 1, 2, 0]);
+  assert.deepEqual(plain(parseStructuredList('abc;a=1;b=2; cde_456, (ghi;jk=4 l);q="9";r=w')), [
+    { type: 'token', value: 'abc', params: { a: { type: 'integer', value: 1 }, b: { type: 'integer', value: 2 }, cde_456: { type: 'boolean', value: true } } },
+    {
+      type: 'inner-list',
+      items: [
+        { type: 'token', value: 'ghi', params: { jk: { type: 'integer', value: 4 } } },
+        { type: 'token', value: 'l', params: {} },
+      ],
+      params: { q: { type: 'string', value: '9' }, r: { type: 'token', value: 'w' } },
+    },
+  ]);
+  assert.deepEqual(plain(parseStructuredList('-42, 4.5, ?0, ?1, :cHJldGVuZCB0aGlzIGlzIGJpbmFyeQ==:, @1659578233, "a \\"q\\" \\\\ b", foo/bar:baz, *x')).map((m) => [m.type, m.value]), [
+    ['integer', -42],
+    ['decimal', 4.5],
+    ['boolean', false],
+    ['boolean', true],
+    ['bytes', 'cHJldGVuZCB0aGlzIGlzIGJpbmFyeQ=='],
+    ['date', 1659578233],
+    ['string', 'a "q" \\ b'],
+    ['token', 'foo/bar:baz'],
+    ['token', '*x'],
+  ]);
+  // Whitespace: SP around the field, OWS around commas, one or more SP inside an inner list.
+  assert.deepEqual(plain(parseStructuredList('  (  a   b  ) ,\t c  ')).map((m) => m.type), ['inner-list', 'token']);
+  assert.deepEqual(parseStructuredList(''), [], 'an empty field is an empty list');
+  // A repeated parameter keeps its last value.
+  assert.deepEqual(Object.fromEntries(parseStructuredList('(a);webrtc=allow;webrtc=block')[0].params), { webrtc: { type: 'token', value: 'block' } });
+});
+
+test('the Structured Field parser refuses malformed fields (RFC 9651 parse failures)', () => {
+  const malformed = [
+    "('self')", // single quotes are not a string delimiter
+    "(response-origin 'https://cdn.example')",
+    '(response-origin', // unterminated inner list
+    'response-origin)', // stray parenthesis
+    '(response-origin "https://cdn.example)', // unterminated string
+    '(response-origin)(x)', // inner lists need a comma between them
+    '(response-origin),', // trailing comma
+    ',(response-origin)', // leading comma
+    '(response-origin),,(x)',
+    '(a,b)', // commas do not separate inner list items
+    '(a\tb)', // only SP separates inner list items
+    '(response-origin);Report-To=x', // parameter keys are lowercase
+    '(response-origin); =x',
+    '(response-origin);redirects=', // a parameter value must be an item
+    '(1.)', // a decimal ends in a digit
+    '(1.2345)', // at most three fractional digits
+    '(1234567890123456)', // at most fifteen integer digits
+    '(?2)',
+    '(:not base64!:)',
+    '("tab\there")', // strings are printable ASCII only
+    '("\\n")', // only \\" and \\\\ are escapes
+    '("café")',
+    '(<response-origin>)',
+    '%"display string"', // not supported here, and not used by any header
+  ];
+  for (const value of malformed) {
+    assert.throws(() => parseStructuredList(value), StructuredFieldError, `${JSON.stringify(value)} should not parse`);
+    assert.match(connectionAllowlistProblems(value)[0], /^not a Structured Field List \(Chromium blocks every connection\)/);
+  }
+});
+
+test('connectionAllowlistProblems flags a value the browser would skip, loosen or report from', () => {
+  assert.deepEqual(connectionAllowlistProblems('(response-origin)'), []);
+  assert.deepEqual(connectionAllowlistProblems('(response-origin "https://cdn.example/*");redirects=block;webrtc=block'), []);
+  const cases = [
+    ['', /^empty/],
+    ['response-origin', /not an Inner List/],
+    ['(response-origin), ("https://other.example")', /2 list members/],
+    ['(self)', /token "self" is neither response-origin nor a URL pattern string/],
+    ['(response-origin "/relative")', /"\/relative" is not an absolute URL pattern/],
+    ['(response-origin;x)', /item parameters \(x\) are ignored/],
+    ['(response-origin);redirects=allow', /redirects="allow" allows redirects/],
+    ['(response-origin);webrtc=allow', /webrtc="allow" allows webrtc/],
+    ['(response-origin);webrtc', /webrtc=true allows webrtc/],
+    ['(response-origin);report-to=endpoint', /report-to sends violation reports/],
+    ['(response-origin);allow-navigation=cross-origin', /allow-navigation is not part of Connection-Allowlist/],
+  ];
+  for (const [value, expected] of cases) {
+    assert.match(connectionAllowlistProblems(value).join('\n'), expected, JSON.stringify(value));
+  }
+});
+
+test('CRAFT and ARTIST send Connection-Allowlist: (response-origin), a well-formed list with nothing else (ESCSUITE-512)', () => {
+  assert.equal(CONNECTION_ALLOWLIST, '(response-origin)');
+  assert.deepEqual(connectionAllowlistProblems(CONNECTION_ALLOWLIST), []);
+  assert.deepEqual(plain(parseStructuredList(CONNECTION_ALLOWLIST)), [
+    { type: 'inner-list', items: [{ type: 'token', value: 'response-origin', params: {} }], params: {} },
+  ]);
+  for (const source of CONNECTION_ALLOWLIST_SOURCES) {
+    const entries = vercelConfig.headers.filter((h) => h.source === source);
+    assert.equal(entries.length, 1, `vercel.json has no headers entry for ${source}`);
+  }
+  for (const { source, headers } of vercelConfig.headers) {
+    for (const { key, value } of headers) {
+      if (key.toLowerCase() !== 'connection-allowlist') continue;
+      assert.ok(CONNECTION_ALLOWLIST_SOURCES.includes(source), `${source} sends a Connection-Allowlist; only CRAFT and ARTIST do`);
+      assert.equal(value, CONNECTION_ALLOWLIST, `${source}: the value is not the one scripts/connection-allowlist.mjs pins`);
+      assert.deepEqual(connectionAllowlistProblems(value), [], `${source}: ${value}`);
+    }
+  }
+});
+
+test('every CRAFT and ARTIST response gets exactly one Connection-Allowlist, the hub none (ESCSUITE-512)', () => {
+  // The pages, their service workers, ARTIST's decode worker, manifests and icons.
+  for (const path of ['/craft/', '/craft/?video=x', '/craft/sw.js', '/craft/manifest.webmanifest', '/craft/icon.svg',
+    '/artist/', '/artist/sw.js', '/artist/decodeWorker-abc.js', '/artist/manifest.webmanifest']) {
+    assert.deepEqual(connectionAllowlistsFor(path.replace(/\?.*$/, '')), [CONNECTION_ALLOWLIST], path);
+  }
+  // The hub links out (GitHub, sponsors), which the allowlist would block; /craft only redirects.
+  for (const path of ['/', '/privacy', '/limitations', '/sw.js', '/assets/index-abc.js', '/craft', '/artist', '/craftsmanship', '/404.html']) {
+    assert.deepEqual(connectionAllowlistsFor(path), [], path);
+  }
+});

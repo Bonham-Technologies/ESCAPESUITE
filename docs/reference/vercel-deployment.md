@@ -44,7 +44,9 @@ comment), the job's "Verify the live CSP on the deployment" step runs
 `scripts/verify-live-csp.mjs` (ESCSUITE-550): it requests `/`, `/craft/` and `/artist/` and fails the
 job unless each answers 200 with exactly one `Content-Security-Policy` (header lines are counted from
 the raw response, and a comma-joined policy list counts as several) whose `script-src` lists
-`'sha256-…'` hashes and no `'unsafe-inline'`. A fresh deployment gets a few retries (6 tries, 5 s
+`'sha256-…'` hashes and no `'unsafe-inline'`, and unless `/craft/` and `/artist/` each carry exactly one
+`Connection-Allowlist` header that parses as a Structured Field and equals the pinned
+`(response-origin)` (ESCSUITE-512, below). A fresh deployment gets a few retries (6 tries, 5 s
 apart). Redirects are not followed, so production is checked on its canonical host,
 `https://escapesuite.tech` (`www.escapesuite.tech` answers 308 to the apex). A preview is checked on its deployment URL, which sits behind Vercel
 Deployment Protection: with the optional `VERCEL_AUTOMATION_BYPASS_SECRET` secret (the project's
@@ -102,7 +104,8 @@ disagree, so **add a hub page's rewrite, redirect and head with the page**. `app
 ## Security headers
 
 `vercel.json` sends these on every path (`/(.*)`), except the Content-Security-Policy, which the
-build writes per route (below). `scripts/security-headers.test.mjs` pins them, and
+build writes per route (below), and the `Connection-Allowlist`, which it sends only under `/craft/`
+and `/artist/` (below). `scripts/security-headers.test.mjs` pins them, and
 `apps/e2e/scripts/serve-dist.mjs` serves the same headers to `pnpm test:e2e:production`.
 
 | Header | Value | Why |
@@ -112,6 +115,7 @@ build writes per route (below). `scripts/security-headers.test.mjs` pins them, a
 | `X-Frame-Options` | `SAMEORIGIN` | The same framing rule for browsers that ignore `frame-ancestors`. |
 | `X-Content-Type-Options` | `nosniff` | Browsers use the declared MIME type and never sniff a file into a script or stylesheet. |
 | `Referrer-Policy` | `same-origin` | Requests within the suite keep their full referrer; a request or link to any other origin, such as GitHub, sends none (the in-app outbound links already carry `rel="noreferrer"`). Stricter than the browser default `strict-origin-when-cross-origin`. |
+| `Connection-Allowlist` | `(response-origin)`, on `/craft/(.*)` and `/artist/(.*)` only | CRAFT and ARTIST may connect to the site that served them and nowhere else, by any route, including those the CSP does not cover (ESCSUITE-512, below). Chromium only. |
 | `Permissions-Policy` | `camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), browsing-topics=()` | CRAFT's capture devices are allowed for the suite's own origin only, never for a frame from another origin. Features the suite never uses are turned off. |
 
 ### Content-Security-Policy per route (ESCSUITE-543)
@@ -156,6 +160,50 @@ refused).
 To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
 (`www.` only redirects to the apex, so query the apex or add `-L`)
 shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
+
+### Connection-Allowlist on CRAFT and ARTIST (ESCSUITE-512)
+
+`Connection-Allowlist` ([W3C Connection Allowlists](https://w3c.github.io/connection-allowlists/),
+shipped in Chrome 152) names every endpoint a document or worker may connect to at all, and the
+browser blocks any other connection before it is made. The CSP's `connect-src 'self'` already
+covers `fetch`, XHR, WebSockets and `sendBeacon`, but CSP does not cover every way a page reaches
+the network: navigations (a link, `window.open`, `location`), DNS prefetch and preconnect, and
+WebRTC fall outside it. The allowlist covers all of them.
+
+- **Value.** `(response-origin)`: the origin that served the response, nothing else. Redirects and
+  WebRTC are blocked by default, and the value leaves both blocked (no `redirects=allow`, no
+  `webrtc=allow`). No `report-to`: a report endpoint would itself be a network call.
+  `data:`, `blob:` and `about:` URLs are never blocked.
+- **Where.** `vercel.json` sends it on `/craft/(.*)` and `/artist/(.*)`: each app's page, its
+  `sw.js` (a service worker's allowlist must cover every page it controls, and this one is the
+  same) and ARTIST's `decodeWorker-*.js`. A `blob:` worker, such as CRAFT's recorder workers,
+  inherits its page's. The hub sends none: it links out (GitHub, sponsors, releases), and the
+  allowlist blocks a link to another origin. The offline single-file builds cannot send headers
+  (`file://`); their CSP `<meta>` is what limits them.
+- **What it blocks, checked in Chromium.** A link or `window.open` to another origin, from CRAFT or
+  ARTIST, opens an error page (`net::ERR_NETWORK_ACCESS_REVOKED`) and never reaches that origin.
+  So **CRAFT and ARTIST must not link off the site**: their links today are the hub (`/`), the
+  Known limitations page (`/limitations#…`) and ARTIST (`/artist/`), all same-origin and none
+  redirected. A link to another site, or to a path `vercel.json` redirects (`/craft` without the
+  slash, say), needs its URL pattern added to the value (or `redirects=allow`) on purpose.
+  ARTIST's `?video=` and `LOAD_VIDEO` already admit only same-origin URLs (`connect-src 'self'`);
+  in Chromium, one that answers with a redirect now fails too. A deployment that points CRAFT's
+  `VITE_EDITOR_URL` at another origin must add that origin here.
+- **Fails closed.** Chromium blocks every connection, the page's own origin included, when the
+  value is not a valid Structured Field (RFC 9651), for example with single quotes or a missing
+  parenthesis. So `scripts/connection-allowlist.mjs` pins the value and parses it:
+  `scripts/security-headers.test.mjs` tests the parser on valid and malformed fields and checks
+  `vercel.json`'s value, and `scripts/verify-live-csp.mjs` parses the value the deployment serves.
+- **Browsers.** Chrome, Edge and other Chromium browsers from 152 enforce it. Firefox and Safari
+  ignore the header; there the CSP is the limit, as before.
+
+Tests: `scripts/security-headers.test.mjs`, `apps/e2e/scripts/serve-dist.test.mjs` (the server sends
+it) and `apps/e2e/tests/production/connection-allowlist.spec.ts`: from each app, with the CSP
+bypassed so the allowlist alone is tested, `fetch`, a WebSocket, `sendBeacon`, a `blob:` worker's
+`fetch` and an `RTCPeerConnection` reach nothing on another origin; a link to another origin does
+not open; and every link in the app, and CRAFT's "Open Editor", still opens.
+
+To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i connection-allowlist`.
 
 **Embedding.** The integration API's hosts frame CRAFT and ARTIST from the same origin (cross-origin
 framing of the hosted site is already refused by `frame-ancestors 'self'`). A same-origin iframe

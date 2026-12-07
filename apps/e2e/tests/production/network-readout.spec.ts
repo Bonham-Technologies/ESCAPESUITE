@@ -103,6 +103,21 @@ for (const app of ['craft', 'artist'] as const) {
     test('a redirect the policy refuses partway is a request to this site and a blocked attempt named after it', async ({
       page,
     }) => {
+      // Firefox and Safari ignore the Connection-Allowlist (ESCSUITE-512), so there
+      // the CSP is what refuses this redirect, and that is the case shown here.
+      // Chromium's allowlist refuses the redirect itself, before the CSP is
+      // asked, and reports that to no page API, so the readout cannot count it;
+      // the page is served without that header for this test.
+      await page.context().route(`${ORIGIN}/${app}/`, async (route) => {
+        const response = await route.fetch()
+        const headers = { ...response.headers() }
+        delete headers['connection-allowlist']
+        await route.fulfill({ response, headers })
+      })
+      const reloaded = await page.goto(`${ORIGIN}/${app}/`)
+      expect(reloaded?.headers()['connection-allowlist']).toBeUndefined()
+      await waitForAppReady(page, app)
+
       // This site answers, then sends the image on to another site, which the policy refuses.
       await page.context().route(`${ORIGIN}/escsuite-529-redirect.png`, (route) =>
         route.fulfill({ status: 302, headers: { Location: `https://${REMOTE}/escsuite-529-redirected.png` } })
@@ -117,6 +132,26 @@ for (const app of ['craft', 'artist'] as const) {
       await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${HOST})`)
       await expect.poll(() => requestCount(dialog)).toBe(before + 1)
       await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      const list = await openSiteList(dialog)
+      await expect(list).not.toContainText(REMOTE)
+    })
+
+    test('in Chromium the Connection-Allowlist refuses that redirect first: a request to this site, no blocked attempt (ESCSUITE-512)', async ({
+      page,
+    }) => {
+      // What a Chromium user of the hosted app sees, and what /limitations#network-readout says.
+      await page.context().route(`${ORIGIN}/escsuite-529-redirect.png`, (route) =>
+        route.fulfill({ status: 302, headers: { Location: `https://${REMOTE}/escsuite-529-redirected.png` } })
+      )
+      const dialog = await openNetworkReadout(page, app)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
+      const before = await requestCount(dialog)
+
+      await loadImage(page, `${ORIGIN}/escsuite-529-redirect.png`)
+
+      await expect.poll(() => requestCount(dialog)).toBe(before + 1)
+      await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
       const list = await openSiteList(dialog)
       await expect(list).not.toContainText(REMOTE)
     })
