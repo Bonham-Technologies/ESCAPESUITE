@@ -52,7 +52,7 @@ one required check in `.github/workflows/ci.yml`. The end-to-end checks run in C
 
 | Claim | Enforced by | Held by |
 |---|---|---|
-| The offline file makes no network request. | A CSP inside the file: `default-src 'none'`, no network scheme or host in any directive, inline scripts allowed by hash (`scripts/offline-csp.mjs`). No analytics code is compiled in (`packages/shared/src/analytics/index.ts`). | `apps/e2e/tests/standalone/offline-csp.spec.ts` (an injected `fetch`, WebSocket and remote image are each refused); `apps/e2e/tests/standalone/dist-single-file.spec.ts` (the policy text); `apps/e2e/tests/standalone/craft.spec.ts` and `apps/e2e/tests/standalone/artist.spec.ts` (record and export with no request); `apps/e2e/tests/standalone/air-gapped.spec.ts` (the whole product with the network off); `scripts/offline-csp.test.mjs`. |
+| The offline file makes no network request. | A CSP inside the file: `default-src 'none'`, no network scheme or host in any directive, inline scripts allowed by hash (`scripts/offline-csp.mjs`). No analytics code is compiled in (`packages/shared/src/analytics/index.ts`, `packages/shared/src/bootstrap/index.tsx`). | `apps/e2e/tests/standalone/offline-csp.spec.ts` (an injected `fetch`, WebSocket and remote image are each refused); `apps/e2e/tests/standalone/dist-single-file.spec.ts` (the policy text); `apps/e2e/tests/standalone/craft.spec.ts` and `apps/e2e/tests/standalone/artist.spec.ts` (record and export with no request); `apps/e2e/tests/standalone/air-gapped.spec.ts` (the whole product with the network off); `scripts/offline-csp.test.mjs`. |
 | The hosted site talks only to its own address. | A CSP per page with `connect-src 'self'` and inline scripts by hash, never `'unsafe-inline'` (`scripts/hosted-csp.mjs`, written by `scripts/build-all.mjs`); other headers in `vercel.json`. | `scripts/security-headers.test.mjs`; `apps/e2e/tests/production/hosted-csp.spec.ts`; `apps/e2e/tests/production/network-silence.spec.ts` (record, edit and export, failing on any request to another host but one Vercel analytics host); after each deploy, `scripts/verify-live-csp.mjs` checks the headers escapesuite.tech actually sends. |
 | Analytics records never carry the page address's query or fragment, where an embedding page may put a project or a video address. | `packages/shared/src/analytics/beforeSend.ts`. | `packages/shared/src/analytics/beforeSend.test.ts`; `apps/e2e/tests/production/analytics-strip-query.spec.ts`. |
 | Transcription and translation run on the device. | `apps/artist/src/core/transcribe.ts` refuses a speech recogniser that does not keep `processLocally`; there is no cloud fallback. Translation uses the browser's built-in Translator API (`apps/artist/src/core/translatorLocal.ts`), which has no such setting for the app to check. | `apps/artist/src/core/transcribe.test.ts`; `apps/artist/src/core/translatorLocal.test.ts`; `apps/e2e/tests/standalone/artist-transcribe.spec.ts`. |
@@ -63,9 +63,9 @@ one required check in `.github/workflows/ci.yml`. The end-to-end checks run in C
 | The in-app request count lists the page's own requests. | `packages/shared/src/network/networkWatch.ts`. It is the page's own report; your browser's developer tools are the independent check. | `packages/shared/src/network/networkWatch.test.ts`; `apps/e2e/tests/production/network-readout.spec.ts`; `apps/e2e/tests/standalone/network-readout.spec.ts`. |
 
 **Not on this list, so not claimed:** a copy you host anywhere but Vercel gets none of these
-headers or the hosted CSP unless your server sends them; the build writes them only into Vercel's
-deployment config. The headless render kit (`services/headless-artist/`) delivers its output to
-the destination its operator configures.
+headers or the hosted CSP unless your server sends them: they exist only in Vercel's configuration
+(`vercel.json`, and the deployment config the build writes for Vercel). The headless render kit
+(`services/headless-artist/`) delivers its output to the destination its operator configures.
 
 ## Accepted risks
 
@@ -87,8 +87,9 @@ Outside what the app can defend, with what answers each, if anything does.
   same for each translation pair. ESCAPEARTIST asks first and sends no audio or captions, but the
   download is the browser's own request, outside any page policy. With no network, those features
   work only if the model is already installed.
-- **Leaving the page.** A CSP does not stop the tab going to another address. The offline apps
-  show no links to other sites, but that is how they are built, not something the policy enforces.
+- **Leaving the page.** A CSP does not stop the tab going to another address. The offline apps'
+  only links to another site are the network readout's two links to the hosted Known limitations
+  page; that is how they are built, not something the policy enforces.
   Code running inside the page could use a navigation to carry data out.
 - **A compromised dependency or build.** A reproducible build proves a file matches the public
   source and lockfile, not that the source is harmless. Pinned versions, the SBOMs, review and the
