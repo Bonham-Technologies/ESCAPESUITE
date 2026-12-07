@@ -103,6 +103,21 @@ for (const app of ['craft', 'artist'] as const) {
     test('a redirect the policy refuses partway is a request to this site and a blocked attempt named after it', async ({
       page,
     }) => {
+      // Firefox and Safari ignore the Connection-Allowlist (ESCSUITE-512), so there
+      // the CSP is what refuses this redirect, and that is the case shown here.
+      // Chromium's allowlist refuses the redirect itself, before the CSP is
+      // asked, and reports that to no page API, so the readout cannot count it;
+      // the page is served without that header for this test.
+      await page.context().route(`${ORIGIN}/${app}/`, async (route) => {
+        const response = await route.fetch()
+        const headers = { ...response.headers() }
+        delete headers['connection-allowlist']
+        await route.fulfill({ response, headers })
+      })
+      const reloaded = await page.goto(`${ORIGIN}/${app}/`)
+      expect(reloaded?.headers()['connection-allowlist']).toBeUndefined()
+      await waitForAppReady(page, app)
+
       // This site answers, then sends the image on to another site, which the policy refuses.
       await page.context().route(`${ORIGIN}/escsuite-529-redirect.png`, (route) =>
         route.fulfill({ status: 302, headers: { Location: `https://${REMOTE}/escsuite-529-redirected.png` } })

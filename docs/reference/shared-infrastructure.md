@@ -101,7 +101,13 @@
   count repeats of one address, the Reporting API sends one report for them, so repeats refused
   before the watch started count once. Only http(s) and ws(s) addresses count;
   `data:`, `blob:`, `about:`, `file:` and CSP keywords (`inline`, `eval`) never leave the machine and
-  are skipped, as are report-only violations. Its links go to the hub's `/limitations#network-readout`
+  are skipped, as are report-only violations. A connection the hosted `Connection-Allowlist`
+  refuses (ESCSUITE-512, Chromium only; `docs/reference/vercel-deployment.md`) raises no
+  `securitypolicyviolation` and, with no `report-to`, no report either, so it is not a blocked
+  attempt here: the CSP is asked first, so this only misses what the CSP would have let through
+  (a same-origin request that redirects, a link to another site), and
+  `apps/e2e/tests/production/network-readout.spec.ts` strips the header for its redirect case,
+  which is what Firefox and Safari show. Its links go to the hub's `/limitations#network-readout`
   and `#check-it-yourself` in a new tab; the offline file links to `https://escapesuite.tech`
   (`limitationsUrl()` in `@escapesuite/shared/config`) since a root path there is a file path. It
   makes no request itself. What it cannot see (WebSockets, workers' and other windows' own

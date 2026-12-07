@@ -11,6 +11,13 @@
  * answers 200 with exactly one Content-Security-Policy whose `script-src` lists
  * `'sha256-…'` hashes and does not allow `'unsafe-inline'`.
  *
+ * It also checks the `Connection-Allowlist` header (ESCSUITE-512), which
+ * `vercel.json` sends on `/craft/` and `/artist/`: each of those pages must
+ * carry exactly one header line whose value parses as a Structured Field and
+ * is the value `scripts/connection-allowlist.mjs` pins. A value Chromium
+ * cannot parse makes it block every connection, the page's own included, so
+ * a deploy that served one would break the apps for Chromium users.
+ *
  * Responses are read with `node:https`, whose `rawHeaders` keeps every header
  * line: `fetch` (and Node's own `headers` object) joins repeated headers with
  * ", ", which would hide a second policy. A policy list joined with commas in
@@ -35,11 +42,16 @@ import { request as httpsRequest } from 'node:https'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CONNECTION_ALLOWLIST, connectionAllowlistProblems, parseStructuredList } from './connection-allowlist.mjs'
 
 /** The pages checked: one per hosted CSP scope (`HOSTED_CSP_SCOPES`). */
 export const LIVE_CSP_PATHS = Object.freeze(['/', '/craft/', '/artist/'])
 
+/** The pages that must carry the `Connection-Allowlist` (ESCSUITE-512): CRAFT and ARTIST, not the hub. */
+export const LIVE_CONNECTION_ALLOWLIST_PATHS = Object.freeze(['/craft/', '/artist/'])
+
 const CSP = 'content-security-policy'
+const CONNECTION_ALLOWLIST_HEADER = 'connection-allowlist'
 
 /** Every value of header `name` in Node's flat `rawHeaders` list, in order. */
 function headerValues(rawHeaders, name) {
@@ -88,6 +100,29 @@ export function liveCspProblems(path, { statusCode, rawHeaders }) {
   return problems
 }
 
+/**
+ * Why the 200 response for `path` does not carry the pinned
+ * `Connection-Allowlist`, or `[]`. Compared parsed rather than as text, so
+ * insignificant spacing a proxy might add is not a failure.
+ */
+export function liveConnectionAllowlistProblems(path, { rawHeaders }) {
+  const values = headerValues(rawHeaders, CONNECTION_ALLOWLIST_HEADER)
+  if (values.length === 0) return [`${path}: no Connection-Allowlist header`]
+  if (values.length !== 1) return [`${path}: ${values.length} Connection-Allowlist header lines, not 1`]
+  const problems = connectionAllowlistProblems(values[0]).map((problem) => `${path}: Connection-Allowlist ${problem}`)
+  if (problems.length > 0) return problems
+  const served = JSON.stringify(parseStructuredList(values[0]), (key, value) => (value instanceof Map ? [...value] : value))
+  const pinned = JSON.stringify(parseStructuredList(CONNECTION_ALLOWLIST), (key, value) => (value instanceof Map ? [...value] : value))
+  return served === pinned ? [] : [`${path}: Connection-Allowlist is ${JSON.stringify(values[0])}, not ${JSON.stringify(CONNECTION_ALLOWLIST)}`]
+}
+
+/** Every problem with `path`'s response: its CSP and, for CRAFT and ARTIST, its Connection-Allowlist. */
+export function livePageProblems(path, response) {
+  const problems = liveCspProblems(path, response)
+  if (response.statusCode !== 200 || !LIVE_CONNECTION_ALLOWLIST_PATHS.includes(path)) return problems
+  return [...problems, ...liveConnectionAllowlistProblems(path, response)]
+}
+
 /** GET `url` and resolve `{ statusCode, rawHeaders }`, without following redirects. */
 export function getRawHeaders(url, { headers = {}, timeoutMs = 15_000 } = {}) {
   const request = url.protocol === 'http:' ? httpRequest : httpsRequest
@@ -121,7 +156,7 @@ export async function checkLiveCsp(baseUrl, { paths = LIVE_CSP_PATHS, bypassSecr
     await Promise.all(
       pending.map(async (path) => {
         try {
-          results.set(path, liveCspProblems(path, await get(new URL(path, origin), { headers })))
+          results.set(path, livePageProblems(path, await get(new URL(path, origin), { headers })))
         } catch (error) {
           results.set(path, [`${path}: request failed: ${error.message}`])
         }
@@ -174,10 +209,13 @@ async function main(argv) {
   })
   const problems = results.flatMap((result) => result.problems)
   if (problems.length > 0) {
-    console.error(`❌ ${url.origin} is not serving the hosted Content-Security-Policy.\n   - ${problems.join('\n   - ')}`)
+    console.error(`❌ ${url.origin} is not serving the hosted Content-Security-Policy and Connection-Allowlist.\n   - ${problems.join('\n   - ')}`)
     return 1
   }
-  console.log(`✅ ${url.origin}: ${results.map((r) => r.path).join(', ')} each carry one hashed Content-Security-Policy with no 'unsafe-inline'.`)
+  console.log(
+    `✅ ${url.origin}: ${results.map((r) => r.path).join(', ')} each carry one hashed Content-Security-Policy with no 'unsafe-inline'; ` +
+      `${LIVE_CONNECTION_ALLOWLIST_PATHS.join(' and ')} carry Connection-Allowlist: ${CONNECTION_ALLOWLIST}.`
+  )
   return 0
 }
 
