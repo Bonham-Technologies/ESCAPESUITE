@@ -61,7 +61,7 @@ export function SpeakerNotes({ variant, canFloat = false, floatState = 'closed' 
           Speaker notes
         </h2>
         {box}
-        <p className={styles.storagePersistence} id={hintId}>
+        <p className={styles.speakerNotesHint} id={hintId}>
           {NOT_RECORDED_HINT}
         </p>
       </section>
@@ -87,7 +87,7 @@ export function SpeakerNotes({ variant, canFloat = false, floatState = 'closed' 
       ) : (
         box
       )}
-      <p className={styles.storagePersistence} id={hintId}>
+      <p className={styles.speakerNotesHint} id={hintId}>
         {hint}
       </p>
     </section>
