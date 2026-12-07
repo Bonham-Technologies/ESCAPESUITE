@@ -14,11 +14,15 @@
  *   through env instead, so their text is data, never code.
  * - CF-5: CODEOWNERS covers /.claude/.
  * - CF-6: the PR template asks for a plain `Ticket: ESCSUITE-N`.
+ * - ESCSUITE-514: scorecard.yml runs OpenSSF Scorecard weekly and on pushes to
+ *   main and publishes the results, within the Scorecard API's workflow
+ *   restrictions and with least privilege; `id-token: write` is granted only
+ *   to the jobs listed in ID_TOKEN_JOBS.
  *
  * Run with: node --test scripts/oss-workflow-hardening.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -39,6 +43,18 @@ function workflowPermissions(text) {
   const inline = text.match(/^permissions:[ \t]*(\{\}|read-all|write-all)[ \t]*$/m);
   if (inline) return [inline[1]];
   const block = text.match(/^permissions:[ \t]*\n((?:[ \t]+.*\n|[ \t]*\n)+)/m);
+  if (!block) return null;
+  return block[1]
+    .split('\n')
+    .map((line) => line.replace(/#.*/, '').trim())
+    .filter(Boolean);
+}
+
+/** A job's own `permissions:` lines, or null when it has none. */
+function jobPermissions(jobText) {
+  const inline = jobText.match(/^ {4}permissions:[ \t]*(\{\}|read-all|write-all)[ \t]*$/m);
+  if (inline) return [inline[1]];
+  const block = jobText.match(/^ {4}permissions:[ \t]*(?:#.*)?\n((?: {6,}.*\n|[ \t]*\n)+)/m);
   if (!block) return null;
   return block[1]
     .split('\n')
@@ -200,4 +216,98 @@ test('the PR template asks for a plain Ticket: ESCSUITE-N line, not a Jira link 
   assert.match(template, /^Ticket: ESCSUITE-/m);
   assert.doesNotMatch(template, /atlassian\.net/);
   assert.doesNotMatch(template, /\]\(https?:\/\/[^)]*ESCSUITE-/);
+});
+
+// ESCSUITE-514: OpenSSF Scorecard.
+const SCORECARD = `${WORKFLOW_DIR}/scorecard.yml`;
+const scorecardYml = existsSync(join(repoRoot, SCORECARD)) ? read(SCORECARD) : null;
+
+/**
+ * The only jobs, in any workflow, that may mint an OIDC token: the two release
+ * jobs that sign build-provenance and SBOM attestations (ESCSUITE-401,
+ * ESCSUITE-430) and Scorecard's analysis job, which signs the results it
+ * publishes (ESCSUITE-514). Any other `id-token: write` fails.
+ */
+const ID_TOKEN_JOBS = [
+  'release.yml upload-standalone',
+  'scorecard.yml analysis',
+  'standalone-release.yml release',
+];
+
+/** The Scorecard API rejects results from a job that runs any other action. */
+const SCORECARD_ALLOWED_ACTIONS = [
+  'actions/checkout',
+  'actions/upload-artifact',
+  'github/codeql-action/upload-sarif',
+  'ossf/scorecard-action',
+  'step-security/harden-runner',
+];
+
+test('scorecard.yml runs OpenSSF Scorecard weekly and on pushes to main, and publishes (ESCSUITE-514)', () => {
+  assert.ok(scorecardYml, `${SCORECARD} is missing`);
+  const on = scorecardYml.slice(scorecardYml.search(/^'?on'?:/m), scorecardYml.search(/^jobs:/m));
+  assert.match(
+    on,
+    /^ {2}schedule:\s*\n\s+- cron:\s*['"]\d{1,2} \d{1,2} \* \* [0-6]['"]/m,
+    'expected a weekly schedule (minute hour * * weekday)'
+  );
+  assert.match(on, /^ {2}push:\s*\n\s+branches:\s*\[\s*['"]?main['"]?\s*\]/m, 'expected push to main');
+  assert.doesNotMatch(on, /^ {2}pull_request/m, 'Scorecard publishes from the default branch only');
+
+  const analysis = jobs(scorecardYml).filter(({ text }) => /uses:\s*ossf\/scorecard-action@/.test(text));
+  assert.equal(analysis.length, 1, 'expected exactly one job running ossf/scorecard-action');
+  const [job] = analysis;
+  assert.match(job.text, /^\s+publish_results:\s*true\s*$/m, 'expected publish_results: true');
+  assert.match(
+    job.text,
+    /^ {4}if:.*github\.event\.repository\.default_branch == github\.ref_name/m,
+    'expected the job to run on the default branch only'
+  );
+});
+
+test('scorecard.yml keeps least privilege and the Scorecard API workflow restrictions (ESCSUITE-514)', () => {
+  assert.ok(scorecardYml, `${SCORECARD} is missing`);
+  const perms = workflowPermissions(scorecardYml);
+  assert.ok(
+    perms && perms.length === 1 && ['{}', 'read-all'].includes(perms[0]),
+    `scorecard.yml: workflow-level permissions must be {} or read-all, got ${perms}`
+  );
+  assert.doesNotMatch(scorecardYml, /^env:/m, 'scorecard.yml: no workflow-level env');
+  assert.doesNotMatch(scorecardYml, /^defaults:/m, 'scorecard.yml: no workflow-level defaults');
+
+  const job = jobs(scorecardYml).find(({ text }) => /uses:\s*ossf\/scorecard-action@/.test(text));
+  assert.ok(job, 'expected a job running ossf/scorecard-action');
+  const jobPerms = jobPermissions(job.text) ?? [];
+  assert.ok(jobPerms.includes('id-token: write'), 'the analysis job needs id-token: write to publish');
+  for (const line of jobPerms) {
+    assert.ok(
+      ['id-token: write', 'contents: read'].includes(line),
+      `${job.name}: grants ${line}; only id-token: write (and contents: read) are needed`
+    );
+  }
+  for (const key of ['env', 'defaults', 'container', 'services']) {
+    assert.doesNotMatch(job.text, new RegExp(`^ {4}${key}:`, 'm'), `${job.name}: no job-level ${key}`);
+  }
+  assert.match(job.text, /^ {4}runs-on:\s*ubuntu-/m, `${job.name}: must run on a GitHub-hosted Ubuntu runner`);
+  assert.equal(blocks(job.text, 'run').length, 0, `${job.name}: no run: steps are allowed`);
+  for (const [, action] of job.text.matchAll(/^\s*(?:- )?uses:\s*([^@\s]+)@/gm)) {
+    assert.ok(SCORECARD_ALLOWED_ACTIONS.includes(action), `${job.name}: ${action} is not an approved action`);
+  }
+  const checkout = job.text.slice(job.text.indexOf('uses: actions/checkout@'));
+  assert.match(checkout, /persist-credentials:\s*false/, 'checkout must not persist the token');
+});
+
+test('id-token: write is granted only to the jobs that need it, never workflow-wide (ESCSUITE-514)', () => {
+  const found = [];
+  for (const { name, text } of workflows) {
+    assert.ok(
+      !(workflowPermissions(text) ?? []).some((line) => /id-token|write-all/.test(line)),
+      `${name}: id-token must not be granted at workflow level`
+    );
+    for (const job of jobs(text)) {
+      const perms = jobPermissions(job.text) ?? [];
+      if (perms.includes('id-token: write') || perms.includes('write-all')) found.push(`${name} ${job.name}`);
+    }
+  }
+  assert.deepEqual(found.sort(), [...ID_TOKEN_JOBS].sort());
 });
