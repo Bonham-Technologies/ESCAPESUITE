@@ -3,9 +3,13 @@ import { useRecorderStore } from '../../store/recorderStore';
 import { AudioLevelMeters } from '../SourceToggles/AudioLevelMeters';
 import { CountdownAnnouncement } from '../AppHeader/CountdownAnnouncement';
 import { TransportBar, type TransportBarProps } from './TransportBar';
+import { SpeakerNotes } from '../SpeakerNotes/SpeakerNotes';
 import styles from '../../App.module.css';
 
-type FloatingControlsProps = Omit<TransportBarProps, 'blockedReasonId' | 'showCountdown'>;
+type FloatingControlsProps = Omit<TransportBarProps, 'blockedReasonId' | 'showCountdown'> & {
+  /** Draw the speaker notes under the controls (ESCSUITE-533). */
+  showNotes?: boolean;
+};
 
 /**
  * What the "Float controls" window shows (ESCSUITE-400): the page's own
@@ -32,8 +36,12 @@ type FloatingControlsProps = Omit<TransportBarProps, 'blockedReasonId' | 'showCo
  *   take, and says nothing here;
  * - a blocked Record button's reason as visible text, wired to the button
  *   through `aria-describedby` exactly as the page's is.
+ *
+ * With `showNotes` (ESCSUITE-533) the user's speaker notes fill the rest of
+ * the window under the controls: the window was opened taller for them, and
+ * nothing in it is part of the take.
  */
-export function FloatingControls(transport: FloatingControlsProps) {
+export function FloatingControls({ showNotes = false, ...transport }: FloatingControlsProps) {
   const config = useRecorderStore((s) => s.config);
   const capabilities = useRecorderStore((s) => s.capabilities);
   const capabilitiesReady = useRecorderStore((s) => s.capabilitiesReady);
@@ -82,7 +90,10 @@ export function FloatingControls(transport: FloatingControlsProps) {
   const showMeters = transport.isRecordingActive && (microphoneOn || config.systemAudioEnabled);
 
   return (
-    <main className={styles.floatingControls} aria-labelledby={headingId}>
+    <main
+      className={showNotes ? `${styles.floatingControls} ${styles.floatingControlsWithNotes}` : styles.floatingControls}
+      aria-labelledby={headingId}
+    >
       <h1 id={headingId} className={styles.srOnly}>
         Recorder controls
       </h1>
@@ -100,6 +111,7 @@ export function FloatingControls(transport: FloatingControlsProps) {
           systemAudioShared={systemAudioShared}
         />
       )}
+      {showNotes && <SpeakerNotes variant="floating" />}
       <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
         {state === 'countdown' && <CountdownAnnouncement />}
         {phrase && <span role="status">{phrase}</span>}

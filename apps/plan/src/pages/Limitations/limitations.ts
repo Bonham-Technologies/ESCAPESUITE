@@ -194,6 +194,19 @@ export const LIMITATIONS: Limitation[] = [
     sources: [repoFile('apps/craft/src/hooks/useFloatingControlsWindow.ts'), ticket('ESCSUITE-400')],
   },
   {
+    id: 'speaker-notes',
+    title: 'Speaker notes: kept out of a window or tab recording, not out of a whole-screen one',
+    body: [
+      'ESCAPECRAFT’s speaker notes stay on this device and are never saved into a recording. With Float controls open they show in that small window on top of what you record, and leave the ESCAPECRAFT page; notes typed after the window opened stay on the page until you close and reopen it. When you record a single window or a browser tab, the floating window is not part of it, so your notes stay out of the video.',
+      'When you record your whole screen, the recording shows every window on that screen, the floating window and your notes included. Record a window or a tab instead, or close Float controls first. Where Float controls are not available (see above), the notes stay on the ESCAPECRAFT page, so a recording that shows that page shows them too.',
+    ],
+    sources: [
+      repoFile('apps/craft/docs/reference/speaker-notes.md'),
+      repoFile('apps/craft/src/components/SpeakerNotes/SpeakerNotes.tsx'),
+      ticket('ESCSUITE-533'),
+    ],
+  },
+  {
     id: 'offline-lockdown',
     title: 'Offline file: what its lockdown does not cover',
     body: [

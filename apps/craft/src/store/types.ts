@@ -259,6 +259,14 @@ export interface RecorderStore {
    */
   devicePreferences: DevicePreferences;
 
+  /**
+   * The user's speaker notes (ESCSUITE-533): a script read while recording.
+   * Read from this device's storage when the store is created and written
+   * back by `setSpeakerNotes`. Never part of a take: nothing on the capture
+   * or save path reads it.
+   */
+  speakerNotes: string;
+
   // Streams (not persisted)
   screenStream: MediaStream | null;
   webcamStream: MediaStream | null;
@@ -267,6 +275,8 @@ export interface RecorderStore {
   setConfig: (config: Partial<RecordingConfig>) => void;
   /** Change the device choices and remember them on this device. */
   setDevicePreferences: (preferences: Partial<DevicePreferences>) => void;
+  /** Change the speaker notes and remember them on this device. */
+  setSpeakerNotes: (notes: string) => void;
   setCapabilities: (caps: EnvironmentCapabilities) => void;
   setDetailedCapabilities: (caps: DetailedCapabilities) => void;
   setCapabilitiesReady: (ready: boolean) => void;

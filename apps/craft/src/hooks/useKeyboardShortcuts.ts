@@ -53,12 +53,12 @@ export function useKeyboardShortcuts({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore if typing in an input, or in a select, whose letters jump to an
-      // option (the device pickers, ESCSUITE-511)
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
-      ) {
+      // option (the device pickers, ESCSUITE-511). Matched by tag name, not
+      // `instanceof`: an element in the "Float controls" window (the speaker
+      // notes box, ESCSUITE-533) belongs to that window's realm, and the
+      // page's `HTMLTextAreaElement` does not match it.
+      const tag = (e.target as { tagName?: unknown } | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         return;
       }
 

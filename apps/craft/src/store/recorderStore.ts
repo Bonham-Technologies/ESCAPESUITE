@@ -19,6 +19,7 @@ import {
 } from '../core/storage';
 import { orderTakes } from '../utils/takeOrder';
 import { readDevicePreferences, storeDevicePreferences } from '../core/captureDevices';
+import { readSpeakerNotes, storeSpeakerNotes } from '../core/speakerNotes';
 
 /**
  * What one take is assumed to cost, for the storage headroom check.
@@ -76,6 +77,8 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
 
   devicePreferences: readDevicePreferences(),
 
+  speakerNotes: readSpeakerNotes(),
+
   // Streams
   screenStream: null,
   webcamStream: null,
@@ -90,6 +93,11 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     const devicePreferences = { ...get().devicePreferences, ...preferences };
     storeDevicePreferences(devicePreferences);
     set({ devicePreferences });
+  },
+
+  setSpeakerNotes: (speakerNotes) => {
+    storeSpeakerNotes(speakerNotes);
+    set({ speakerNotes });
   },
 
   setCapabilities: (capabilities: EnvironmentCapabilities) =>

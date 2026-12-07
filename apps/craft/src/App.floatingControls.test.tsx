@@ -118,6 +118,47 @@ describe('App "Float controls"', () => {
     expect(floating.document.querySelector(`.${styles.audioMeters}`)).toBeNull();
   });
 
+  // ESCSUITE-533: speaker notes travel to the window, which grows for them,
+  // and the page's box steps aside while they are there.
+  it('opens a taller window showing the speaker notes when there are notes, and the page box steps aside', async () => {
+    useRecorderStore.setState({ speakerNotes: 'Say hello' });
+    armScreenCapture();
+    await renderApp();
+    expect(screen.getByRole('textbox', { name: 'Speaker notes' })).toHaveValue('Say hello');
+
+    const floating = await floatControls();
+
+    expect(pip!.requestWindow).toHaveBeenCalledWith({ width: 360, height: 360 });
+    const box = inWindow(floating).getByRole('textbox', { name: 'Speaker notes' });
+    expect(box).toHaveValue('Say hello');
+    expect(screen.queryByRole('textbox', { name: 'Speaker notes' })).toBeNull();
+    expect(screen.getByText('Your notes are in the Float controls window.')).toBeInTheDocument();
+
+    // Typing a shortcut letter in the window's notes edits them and starts nothing.
+    act(() => {
+      box.focus();
+      box.dispatchEvent(new (floating.document.defaultView as Window & typeof globalThis).KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    });
+    await flush();
+    expect(useRecorderStore.getState().state).toBe('idle');
+
+    // Closing the window brings the box back to the page.
+    act(() => floating.close());
+    expect(screen.getByRole('textbox', { name: 'Speaker notes' })).toHaveValue('Say hello');
+  });
+
+  it('keeps the 360x160 window, and the notes on the page, when there are no notes', async () => {
+    await renderApp();
+
+    const floating = await floatControls();
+
+    expect(pip!.requestWindow).toHaveBeenCalledWith({ width: 360, height: 160 });
+    expect(inWindow(floating).queryByRole('textbox', { name: 'Speaker notes' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Speaker notes' })).toHaveAccessibleDescription(
+      /Close and reopen Float controls to read them there\.$/
+    );
+  });
+
   it('shows the timer, both meters, Pause, Stop and Cancel during a take', async () => {
     armScreenCapture();
     await renderApp();
