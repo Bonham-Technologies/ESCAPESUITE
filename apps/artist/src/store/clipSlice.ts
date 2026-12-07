@@ -20,6 +20,7 @@ import { isSaneTransformWrite } from './transformGuard';
 import { isExtendableClip } from './extendableClip';
 import { overlapsSpan, startsAtOrAfter } from './timelineSnapping';
 import { canHaveSpeed, clipSpeed, clipTimelineLength, isValidClipSpeed, sourceTimeAt, speedGroup } from './clipSpeed';
+import { fitOnAddScale } from '../utils/canvasFit';
 import {
   maskForPlacement,
   overlayPlacementToTransform,
@@ -145,9 +146,19 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // Use playhead position if no position specified
     const timelinePosition = position ?? state.currentTime;
 
-    // Import at 100% scale (native source pixels on canvas).
-    // Scale 1.0 = actual source size. Use "Fit to Canvas" to fill.
-    const initialScaleX = 1, initialScaleY = 1;
+    // Fit on add (ESCSUITE-540): a clip whose picture is not the canvas's
+    // own size is scaled to fit it — letterboxed, centred, nothing cut off —
+    // the same scale the inspector's Fit to Canvas writes. Scale 1 is still
+    // native source pixels, so a clip the canvas's size (and an overlay or an
+    // audio clip, which have nothing to fit) stays at exactly 1. The scale is
+    // stored on the clip; nothing refits it later, so a saved project reopens
+    // as it was saved. `placeTakeOnTimeline` deliberately does not fit: its
+    // webcam corner is measured against the primary drawn at native pixels.
+    const source = clipData.overlayType
+      ? undefined
+      : state.sourceVideos.find((v) => v.id === clipData.sourceVideoId);
+    const initialScale = fitOnAddScale(state.project.resolution, source, clipData.crop);
+    const initialScaleX = initialScale, initialScaleY = initialScale;
 
     const newClip: Clip = {
       ...clipData,

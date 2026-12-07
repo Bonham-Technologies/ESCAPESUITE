@@ -62,10 +62,12 @@ export interface Piece {
 
 /**
  * Replace the one imported clip with `pieces` of it, in a project of
- * `width` x `height`, through `LOAD_PROJECT` (see
+ * `width` x `height` (the source's own size), through `LOAD_PROJECT` (see
  * `tests/export/decode-worker.spec.ts`), on a timeline `duration` seconds
  * long. The caller computes every time, so the float values are the ones the
- * spec's expectations were computed from.
+ * spec's expectations were computed from. Each piece is drawn at native pixels
+ * (scale 1): the clip was added to the default 1080p project, which fitted it
+ * to that canvas (ESCSUITE-540), and in a project of its own size that is 1.
  */
 export async function cutIntoPieces(
   page: Page,
@@ -81,6 +83,7 @@ export async function cutIntoPieces(
     endTime: startTime + duration * (speed ?? 1),
     duration,
     timelinePosition,
+    transform: { ...(clip.transform as Record<string, unknown>), scaleX: 1, scaleY: 1 },
     ...(speed === undefined ? {} : { speed }),
   }))
   project.timeline.duration = duration

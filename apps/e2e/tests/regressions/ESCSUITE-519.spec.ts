@@ -63,7 +63,7 @@ async function describedBy(page: Page, id: string | null): Promise<string> {
 interface ExportReading {
   duration: number
   videoDuration: number
-  /** Mean luma of the picture's middle third (where the 640×360 fixture sits) at each checked time. */
+  /** Mean luma of the picture's middle third (inside the 640×360 fixture, fitted to the frame since ESCSUITE-540) at each checked time. */
   luma: number[]
 }
 
