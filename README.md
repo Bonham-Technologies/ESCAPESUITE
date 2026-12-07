@@ -5,6 +5,7 @@
 [![License](https://img.shields.io/github/license/Bonham-Technologies/ESCAPESUITE)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Bonham-Technologies/ESCAPESUITE)](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest)
 [![Sponsor](https://img.shields.io/badge/sponsor-Bonham%20Technologies-f59e0b?logo=githubsponsors)](https://github.com/sponsors/Bonham-Technologies)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Bonham-Technologies/ESCAPESUITE/badge)](https://scorecard.dev/viewer/?uri=github.com/Bonham-Technologies/ESCAPESUITE)
 
 Free, open-source (Apache-2.0), privacy-first media creation tools that run entirely in the browser. Nothing you record or edit ever leaves your machine.
 
