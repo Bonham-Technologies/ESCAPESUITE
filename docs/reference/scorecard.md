@@ -47,17 +47,33 @@ attestations and Scorecard's analysis job. Any other job, or any workflow-level 
 
 ## Scores
 
-Not recorded yet. The workflow can only run once it is on `main`, and the public Scorecard
-dataset had no result for this repository when the workflow was added (`api.scorecard.dev`
-answered 404). After the first run, record each check's score here, with the date and the
-commit it scored, from the viewer or the API above.
+First published run: 2026-12-07, scoring commit `cbc2f6e` (the merge that added the
+workflow). Aggregate **6.0 / 10**. Read from `api.securityscorecards.dev`; the viewer shows
+the current run, which will move as the follow-ups land.
 
 | Check | Score | Note |
 |---|---|---|
-| _after the first run_ | | |
+| Binary-Artifacts | 10 | |
+| CI-Tests | 10 | |
+| Dependency-Update-Tool | 10 | Dependabot |
+| Fuzzing | 10 | fast-check property tests are recognised |
+| License | 10 | Apache-2.0 |
+| Maintained | 10 | |
+| SAST | 10 | CodeQL |
+| Security-Policy | 10 | `SECURITY.md` |
+| Vulnerabilities | 10 | |
+| Pinned-Dependencies | 9 | |
+| Branch-Protection | 4 | `main` requires PRs, an up-to-date `ci-status` and blocks force pushes and deletion; the rest asks for approving reviewers, which one maintainer can't give (see below) |
+| Contributors | 3 | by nature (see below) |
+| Signed-Releases | 2 | ESCSUITE-563 |
+| Code-Review | 0 | by nature (see below) |
+| CII-Best-Practices | 0 | by nature (see below); no Best Practices badge yet |
+| Dangerous-Workflow | 0 | `standalone-release.yml` checks out the `workflow_run` head: ESCSUITE-561 |
+| Token-Permissions | 0 | job-level `contents: write` in the release jobs: ESCSUITE-562 |
+| Packaging | n/a | no published package Scorecard recognises |
 
 Each check that can be fixed and scores under 7 gets its own ticket rather than a change to
-this workflow.
+this workflow: ESCSUITE-561, ESCSUITE-562 and ESCSUITE-563.
 
 ### Checks a one-maintainer project scores low on by nature
 
