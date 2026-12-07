@@ -91,12 +91,20 @@ test('headersFor, called with no config, reads the real vercel.json — the serv
   const frameOptions = headers.find((header) => header.key === 'X-Frame-Options')
   assert.ok(frameOptions, 'vercel.json should also declare X-Frame-Options')
 
-  // And the whole thing is literally vercel.json's own array for a path every
-  // pattern in it matches — proof this reads the file rather than a copy of it.
+  // And the whole thing is literally vercel.json's own arrays for every
+  // pattern that matches the path, in order — proof this reads the file rather
+  // than a copy of it. For ARTIST's page that is its Connection-Allowlist
+  // (ESCSUITE-512) and then the site-wide headers.
+  assert.deepEqual(headers, [
+    ...realVercelConfig.headers.find((entry) => entry.source === '/artist/(.*)').headers,
+    ...realVercelConfig.headers.find((entry) => entry.source === '/(.*)').headers,
+  ])
   assert.deepEqual(
-    headers,
-    realVercelConfig.headers.find((entry) => entry.source === '/(.*)').headers
+    headers.filter((header) => header.key === 'Connection-Allowlist').map((header) => header.value),
+    ['(response-origin)']
   )
+  // The hub sends none: it links out, which the allowlist would block.
+  assert.deepEqual(headersFor('/limitations'), realVercelConfig.headers.find((entry) => entry.source === '/(.*)').headers)
 })
 
 // ESCSUITE-240: the hub's content-hashed /assets/* chunks are immutable, so

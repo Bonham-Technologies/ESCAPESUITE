@@ -89,7 +89,10 @@ the first visit".
   its own `connect-src` — on the hosted deployment (`connect-src 'self'`, `scripts/hosted-csp.mjs`)
   that means a **same-origin URL only**; a cross-origin one is refused before it leaves the page,
   and `loadVideoFromUrl` says so by naming the origin and the likely Content-Security-Policy
-  cause, rather than a bare `Failed to fetch` (ESCSUITE-130). A self-hosted build fetches under
+  cause, rather than a bare `Failed to fetch` (ESCSUITE-130). In Chromium the hosted ARTIST also
+  sends `Connection-Allowlist: (response-origin)` (ESCSUITE-512, `docs/reference/vercel-deployment.md`),
+  which blocks redirects, so a same-origin `?video=` URL that answers with a redirect fails too.
+  A self-hosted build fetches under
   whatever `connect-src` it sets itself. The offline single-file build carries its own policy in
   a `<meta>` tag (ESCSUITE-467, `scripts/offline-csp.mjs`): `connect-src data: blob:`, so there
   a `data:` address loads and any network address is refused with the same message. The hosted policy's `script-src` carries

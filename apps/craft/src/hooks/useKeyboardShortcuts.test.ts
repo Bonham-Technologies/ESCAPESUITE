@@ -294,6 +294,33 @@ describe('useKeyboardShortcuts in the "Float controls" window (ESCSUITE-400)', (
     expect(handlers.handlePauseRecording).toHaveBeenCalledTimes(1)
   })
 
+  // ESCSUITE-533: the speaker notes box in the window is an element of that
+  // window's own realm, so the page's `HTMLTextAreaElement` does not match it.
+  // Typing "s" in the notes must not stop the take.
+  it('stays out of the way while the user types in a field inside the window', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const inner = frame.contentWindow! as Window & typeof globalThis
+    const textarea = inner.document.createElement('textarea')
+    const input = inner.document.createElement('input')
+    const select = inner.document.createElement('select')
+    inner.document.body.append(textarea, input, select)
+    expect(textarea).not.toBeInstanceOf(HTMLTextAreaElement)
+    renderHook((props: KeyboardShortcutsDeps) => useKeyboardShortcuts(props), {
+      initialProps: { ...deps('recording'), floatingWindow: inner },
+    })
+
+    for (const field of [textarea, input, select]) {
+      act(() => {
+        field.dispatchEvent(new inner.KeyboardEvent('keydown', { key: 's', bubbles: true }))
+        field.dispatchEvent(new inner.KeyboardEvent('keydown', { key: 'p', bubbles: true }))
+      })
+    }
+
+    expect(handlers.handleStopRecording).not.toHaveBeenCalled()
+    expect(handlers.handlePauseRecording).not.toHaveBeenCalled()
+  })
+
   it('stops listening to the window once it has closed', () => {
     const floating = floatingWindow()
     const { rerender } = renderHook((props: KeyboardShortcutsDeps) => useKeyboardShortcuts(props), {

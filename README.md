@@ -100,7 +100,9 @@ pnpm build:deploy        # Combined build for deployment, outputs to /dist
 
 `pnpm build:deploy` produces a static `dist/` directory (ESCAPEPLAN at the root, ESCAPECRAFT at `/craft/`, ESCAPEARTIST at `/artist/`) that you can deploy to any static host — Vercel, Netlify, GitHub Pages, S3, or a plain web server.
 
-The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk, every local HTML file in a browser profile shares one origin, so open only files you trust in the profile that holds your offline recordings (see the privacy note in `docs/STANDALONE-TEST-BATTERY.md`).
+The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile shares one origin (Firefox and Safari are not tested, so assume the same there), so open only files you trust in the profile that holds your offline recordings (see [the shared `file://` origin](docs/AIR-GAPPED.md#the-shared-file-origin)).
+
+What each privacy claim rests on, what checks it, and what it does not defend against (including that a host other than Vercel sends none of the hosted site's security headers unless you configure them) is in the [threat model](docs/THREAT-MODEL.md).
 
 ## Render on a server (headless kit)
 

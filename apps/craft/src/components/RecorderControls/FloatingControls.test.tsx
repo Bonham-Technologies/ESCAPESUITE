@@ -72,6 +72,40 @@ describe('FloatingControls', () => {
     expect(screen.getByRole('button', { name: 'Stop recording' })).toBeInTheDocument()
   })
 
+  // ESCSUITE-533: the speaker notes under the controls, only when asked for.
+  it('draws no speaker notes unless asked to', () => {
+    useRecorderStore.setState({ speakerNotes: 'Intro' })
+    renderFloating()
+
+    expect(screen.queryByRole('region', { name: 'Speaker notes' })).toBeNull()
+    expect(screen.getByRole('main', { name: 'Recorder controls' })).not.toHaveClass(styles.floatingControlsWithNotes)
+  })
+
+  it('draws the speaker notes under the controls when asked to, filling the window', () => {
+    useRecorderStore.setState({ speakerNotes: 'Intro' })
+    render(
+      <FloatingControls
+        state="recording"
+        isRecordingActive
+        onPause={noop}
+        onResume={noop}
+        onStart={noop}
+        onStop={noop}
+        onCancel={noop}
+        blockedReason={null}
+        showNotes
+      />
+    )
+
+    const main = screen.getByRole('main', { name: 'Recorder controls' })
+    expect(main).toHaveClass(styles.floatingControls, styles.floatingControlsWithNotes)
+    expect(screen.getByRole('textbox', { name: 'Speaker notes' })).toHaveValue('Intro')
+    // After the transport bar, in reading order.
+    const stop = screen.getByRole('button', { name: 'Stop recording' })
+    const notes = screen.getByRole('region', { name: 'Speaker notes' })
+    expect(stop.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('draws both meters during a take with the microphone and system audio on', () => {
     setStore({ microphoneEnabled: true, systemAudioEnabled: true })
     const { container } = renderFloating()
