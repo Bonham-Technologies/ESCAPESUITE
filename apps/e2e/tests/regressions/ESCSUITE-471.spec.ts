@@ -91,13 +91,10 @@ async function readSpedExport(context: BrowserContext, exported: Buffer): Promis
         }
 
         // --- Picture: which source frame each checked output frame shows. ---
-        // The 640×360 fixture sits at its own size in the middle of the 1080p
-        // project's frame (`fit` none): the export is cropped to that third.
-        const sink = (track: unknown, crop?: { left: number; top: number; width: number; height: number }) =>
-          new MB.CanvasSink(track, { width: 64, height: 36, fit: 'fill', ...(crop ? { crop } : {}) })
-        const ow: number = outTrack.displayWidth
-        const oh: number = outTrack.displayHeight
-        const outSink = sink(outTrack, { left: Math.round(ow / 3), top: Math.round(oh / 3), width: Math.round(ow / 3), height: Math.round(oh / 3) })
+        // The 640×360 fixture is fitted to the 1080p project's frame when it
+        // is added (ESCSUITE-540): 16:9 like the frame, it fills all of it.
+        const sink = (track: unknown) => new MB.CanvasSink(track, { width: 64, height: 36, fit: 'fill' })
+        const outSink = sink(outTrack)
         const srcTrack = await open(source).getPrimaryVideoTrack()
         const srcSink = sink(srcTrack)
         const luma = async (from: { getCanvas: (t: number) => Promise<{ canvas: HTMLCanvasElement | OffscreenCanvas } | null> }, t: number) => {

@@ -13,6 +13,12 @@ import type { Clip, ClipAnimation, SourceVideo } from '../../store/types';
 // module keeps working unchanged.
 export { maxPresetDuration } from '../../utils/animation';
 
+// `fitToCanvasScale` lives in `utils/canvasFit.ts` now (ESCSUITE-540): the
+// store fits a clip as it is added with the same maths, and a store importing
+// from a component directory would run the dependency the wrong way.
+// Re-exported here for the same reason as `maxPresetDuration` above.
+export { fitToCanvasScale } from '../../utils/canvasFit';
+
 /** The type flags ClipEditor branches its sections on, plus the label its header shows. */
 export interface ClipDescription {
   isTextOverlay: boolean;
@@ -67,31 +73,6 @@ export function overlayPositionValue(clip: Clip, axis: 'x' | 'y', isOverlay: boo
   if (isOverlay && clip.textData) return clip.textData[axis];
   if (isOverlay && clip.shapeData) return clip.shapeData[axis];
   return clip.transform[axis];
-}
-
-/**
- * The uniform scale that fits the picture a clip actually draws inside the
- * project canvas.
- *
- * `drawnSize` is whatever is on screen at scale 1 — a clip's **cropped**
- * region (ESCSUITE-6) when it has one, the source video's own dimensions
- * otherwise — never the uncropped source, so Fit to Canvas on a cropped clip
- * fills the frame with the picture the user is looking at rather than
- * reserving room for a part that is no longer drawn.
- *
- * A drawn size with a non-positive dimension — a source that decoded no
- * picture (0x0) — has nothing to fit, so the answer is `1` rather than the
- * `Infinity` the division gives (ESCSUITE-255).
- */
-export function fitToCanvasScale(
-  resolution: { width: number; height: number },
-  drawnSize: { width: number; height: number }
-): number {
-  if (drawnSize.width <= 0 || drawnSize.height <= 0) return 1;
-  return Math.min(
-    resolution.width / drawnSize.width,
-    resolution.height / drawnSize.height
-  );
 }
 
 /** How many keyframes a clip's animation carries across every animated property. */

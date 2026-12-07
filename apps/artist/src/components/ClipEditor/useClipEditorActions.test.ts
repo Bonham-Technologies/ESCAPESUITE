@@ -1260,6 +1260,10 @@ describe('useClipEditorActions crop (ESCSUITE-6)', () => {
         undefined,
         0
       )
+      // Since ESCSUITE-540 an added clip is fitted to the canvas; these cases
+      // measure the crop maths at native pixels, so put it back to scale 1
+      // without an undo entry.
+      store().updateClipTransform('small1', { scaleX: 1, scaleY: 1 }, true)
       return select(store().project.timeline.clips.find((c) => c.id === 'small1')!)
     }
 
