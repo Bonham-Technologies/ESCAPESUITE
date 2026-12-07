@@ -10,6 +10,7 @@ import { useRecordingController } from './hooks/useRecordingController';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useRecordingLibrary } from './hooks/useRecordingLibrary';
 import { useFloatingControlsWindow } from './hooks/useFloatingControlsWindow';
+import { hasSpeakerNotes } from './core/speakerNotes';
 import { useTakeRecovery } from './hooks/useTakeRecovery';
 import { recordBlockedReason } from './utils/recordReadiness';
 import { AppHeader } from './components/AppHeader/AppHeader';
@@ -18,6 +19,7 @@ import { SourceTogglesPanel } from './components/SourceToggles/SourceTogglesPane
 import { WebcamOverlaySettingsPanel } from './components/WebcamOverlaySettings/WebcamOverlaySettingsPanel';
 import { RecordingsListPanel } from './components/RecordingsList/RecordingsListPanel';
 import { RecordingFolderSetting } from './components/RecordingFolderSetting/RecordingFolderSetting';
+import { SpeakerNotes } from './components/SpeakerNotes/SpeakerNotes';
 import { ConfirmDialog } from './components/ConfirmDialog/ConfirmDialog';
 import { useConfirmRequest } from './utils/confirmAction';
 import { RecordingPreview } from './components/RecordingPreview/RecordingPreview';
@@ -26,6 +28,11 @@ import { FloatingControls } from './components/RecorderControls/FloatingControls
 import { PlaybackDialog } from './components/PlaybackDialog/PlaybackDialog';
 import { HelpDialog } from './components/HelpDialog/HelpDialog';
 import { RecoverTakeDialog } from './components/RecoverTakeDialog/RecoverTakeDialog';
+
+/** Whether the Float controls window, as it opens, has speaker notes to show. */
+function floatWithNotes(): boolean {
+  return hasSpeakerNotes(useRecorderStore.getState().speakerNotes);
+}
 
 function App() {
   // One selector per field, not a whole-store `useRecorderStore()`: a
@@ -191,9 +198,11 @@ function App() {
   // The "Float controls" Picture-in-Picture window (ESCSUITE-400). It registers
   // its own effects (theme mirroring, closing the window on unmount), which
   // touch nothing the hooks above own; it is called here because the
-  // shortcuts below bind on its window as well as the page's.
-  const { supported: canFloat, floatingWindow, toggle: toggleFloatingControls } =
-    useFloatingControlsWindow();
+  // shortcuts below bind on its window as well as the page's. Whether it shows
+  // the speaker notes (ESCSUITE-533) is read from the store as it opens, not
+  // subscribed to, so typing a note does not redraw App.
+  const { supported: canFloat, floatingWindow, notesShown, toggle: toggleFloatingControls } =
+    useFloatingControlsWindow({ withNotes: floatWithNotes });
 
   useKeyboardShortcuts({
     state,
@@ -285,6 +294,14 @@ function App() {
             />
           )}
 
+          {/* Speaker notes (ESCSUITE-533) — the section subscribes to the
+              notes itself, so a keystroke does not redraw App. */}
+          <SpeakerNotes
+            variant="page"
+            canFloat={canFloat}
+            floatState={floatingWindow === null ? 'closed' : notesShown ? 'notes' : 'controls-only'}
+          />
+
           {/* Recordings list — the panel owns the MP4 conversion state, so a
               progress report redraws the library and not this whole tree. */}
           <RecordingsListPanel
@@ -349,7 +366,7 @@ function App() {
       <ConfirmDialog />
 
       {/* The "Float controls" window's contents, drawn into its own document */}
-      {floatingWindow && createPortal(<FloatingControls {...transport} />, floatingWindow.document.body)}
+      {floatingWindow && createPortal(<FloatingControls {...transport} showNotes={notesShown} />, floatingWindow.document.body)}
     </div>
   );
 }

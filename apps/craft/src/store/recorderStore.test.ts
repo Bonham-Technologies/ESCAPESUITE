@@ -609,3 +609,22 @@ describe('recorderStore device preferences', () => {
     expect(localStorage.getItem('escapecraft-voice-processing')).toBe('off')
   })
 })
+
+// ESCSUITE-533: speaker notes are remembered on this device as they are typed.
+describe('recorderStore speaker notes', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useRecorderStore.setState({ speakerNotes: '' })
+  })
+
+  it('starts with no notes', () => {
+    expect(useRecorderStore.getState().speakerNotes).toBe('')
+  })
+
+  it('keeps the notes and remembers them on the device', () => {
+    useRecorderStore.getState().setSpeakerNotes('Intro\nThen the demo')
+
+    expect(useRecorderStore.getState().speakerNotes).toBe('Intro\nThen the demo')
+    expect(localStorage.getItem('escapecraft-speaker-notes')).toBe('Intro\nThen the demo')
+  })
+})

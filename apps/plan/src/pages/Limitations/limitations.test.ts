@@ -39,6 +39,8 @@ describe('LIMITATIONS', () => {
     ['save-recordings-to-a-folder', 'apps/craft/docs/reference/saving-to-a-folder.md'],
     // ESCSUITE-531
     ['air-gapped', 'docs/AIR-GAPPED.md'],
+    // ESCSUITE-533
+    ['speaker-notes', 'apps/craft/docs/reference/speaker-notes.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -57,6 +59,7 @@ describe('LIMITATIONS', () => {
     ['screen-stays-on', 'ESCSUITE-474'],
     ['save-recordings-to-a-folder', 'ESCSUITE-530'],
     ['air-gapped', 'ESCSUITE-531'],
+    ['speaker-notes', 'ESCSUITE-533'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
@@ -153,6 +156,20 @@ describe('LIMITATIONS', () => {
     expect(text).toMatch(/Chrome and Edge have it; Safari does not/)
     expect(text).toMatch(/In any other browser the Float controls button appears only if that browser has it/)
     expect(text).not.toMatch(/Firefox has it/)
+  })
+
+  // ESCSUITE-533: the notes are kept out of a window or tab capture by living in
+  // the floating window, which a whole-screen capture still shows.
+  it('says speaker notes are never saved into a recording, and that a whole-screen recording shows them', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'speaker-notes')!
+    const text = [entry.title, ...entry.body].join(' ')
+    expect(text).toMatch(/never saved into a recording/)
+    expect(text).toMatch(/record a single window or a browser tab, the floating window is not part of it/)
+    expect(text).toMatch(/whole screen, the recording shows every window on that screen, the floating window and your notes included/)
+    expect(text).toMatch(/Where Float controls are not available/)
+    // It follows the Float controls entry it refers back to.
+    const ids = LIMITATIONS.map((l) => l.id)
+    expect(ids.indexOf('speaker-notes')).toBe(ids.indexOf('float-controls') + 1)
   })
 
   it('does not say ESCAPEARTIST picks where the language pack comes from', () => {
