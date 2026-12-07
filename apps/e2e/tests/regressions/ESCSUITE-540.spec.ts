@@ -193,6 +193,9 @@ test.describe('ESCSUITE-540: a clip added to the timeline fits the canvas', () =
     // a detached <video> black sees black here too, so its export can't be judged.
     const probe = await exportedColours(page, readFileSync(LARGE), CORNERS)
     const blackDetachedVideo = browserName === 'webkit' && probe.every((c) => c === 'black')
+    if (!blackDetachedVideo) {
+      expect(probe, 'the fixture read by the detached-element reader').toEqual(CORNER_COLOURS)
+    }
 
     await importMediaAndAddToTimeline(page, LARGE)
 
