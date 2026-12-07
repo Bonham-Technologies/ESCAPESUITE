@@ -254,6 +254,10 @@ describe('LIMITATIONS', () => {
     expect(body).toMatch(/an attempt blocked before the app started is not counted/)
     // A redirect the policy refuses partway: the browser names only this site.
     expect(body).toMatch(/does not tell the page where it was sent on to/)
+    // ESCSUITE-512: in Chromium the hosted Connection-Allowlist refuses that step
+    // first and tells the page nothing, so no blocked attempt is counted there.
+    expect(body).toMatch(/Connection-Allowlist header \(see “Check it yourself”\) refuses that second step/)
+    expect(body).toMatch(/the request is counted, but no blocked attempt is/)
     expect(entry.sources.map((s) => s.href)).toEqual(
       expect.arrayContaining([
         REPO_FILE_URL + 'packages/shared/src/network/networkWatch.ts',

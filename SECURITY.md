@@ -25,3 +25,7 @@ ESCAPE Suite runs entirely client-side — there is no backend, no accounts, and
 no server-side data handling. Reports about the browser apps (XSS, CSP bypass,
 supply-chain issues in the build pipeline, IndexedDB data exposure) are all in
 scope.
+
+The [threat model](docs/THREAT-MODEL.md) maps each privacy claim to the control
+that enforces it and the test that checks it, and lists the risks we accept. A
+way around any control it names is in scope.
