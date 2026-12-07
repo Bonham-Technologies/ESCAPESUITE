@@ -1,0 +1,1 @@
+- Added: a threat model (`docs/THREAT-MODEL.md`), linked from the README, SECURITY.md and the hub's Known limitations page, mapping each "nothing leaves your machine" claim to the control that enforces it and the test or workflow that holds it, and naming the risks it accepts; a test fails if the page cites a file that no longer exists (ESCSUITE-513).
