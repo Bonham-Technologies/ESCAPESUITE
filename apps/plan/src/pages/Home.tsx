@@ -25,7 +25,7 @@ export default function Home() {
             </h1>
             <p className={styles.heroSubtitle}>
               ESCAPE Suite records and edits screencasts entirely in the browser — free and
-              open source. Capture a walkthrough, trim the mistakes, blur anything sensitive,
+              open source. Capture a walkthrough, trim the mistakes, redact anything sensitive,
               and share it with shift workers and remote sites — without a single byte
               leaving the building.
             </p>
@@ -106,12 +106,12 @@ export default function Home() {
             </div>
             <h3>ESCAPEARTIST</h3>
             <p>
-              Cut the fumbles, blur a password or PII, add a caption — then export. A real timeline
+              Cut the fumbles, redact a password or PII, add a caption — then export. A real timeline
               editor, no cloud render farm required.
             </p>
             <ul className={styles.featureList}>
               <li>Multi-track timeline</li>
-              <li>Blur &amp; redaction overlays</li>
+              <li>Redact with a solid box; blur for focus</li>
               <li>Remove silences, add captions</li>
               <li>MP4 &amp; WebM export</li>
             </ul>
