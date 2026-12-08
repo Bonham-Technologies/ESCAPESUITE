@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { FileMenu } from './FileMenu';
 import styles from '../App.module.css';
-import { BOUND_CHORDS } from './useAppKeyboardShortcuts';
+import { BOUND_CHORDS, BOUND_SHIFT_KEYS } from './useAppKeyboardShortcuts';
 import { modifierKey, type ShortcutPlatform } from '../utils/shortcutKeys';
 
 function renderMenu(overrides: Partial<ComponentProps<typeof FileMenu>> = {}) {
@@ -77,15 +77,20 @@ describe('FileMenu', () => {
   });
 
   it.each(['other', 'apple'] as const)(
-    'every shortcut hint it shows is a chord the cascade binds (ESCSUITE-269, %s)',
+    'every shortcut hint it shows is a chord or Shift key the cascade binds (ESCSUITE-269, ESCSUITE-568, %s)',
     (platform: ShortcutPlatform) => {
-      renderMenu({ platform });
+      renderMenu({ platform, onExportFrame: vi.fn(), onCopyFrame: vi.fn() });
 
       const hints = Array.from(document.querySelectorAll(`.${styles.menuItemShortcut}`)).map(
         (el) => el.textContent ?? '',
       );
-      expect(hints.length).toBeGreaterThan(0);
+      expect(hints.length).toBeGreaterThan(3);
       for (const hint of hints) {
+        const shift = /^(?:⇧|Shift\+)([A-Z])$/.exec(hint);
+        if (shift) {
+          expect(BOUND_SHIFT_KEYS).toContain(shift[1].toLowerCase());
+          continue;
+        }
         expect(hint.startsWith(modifierKey(platform))).toBe(true);
         const rest = hint.slice(modifierKey(platform).length).replace(/^\+/, '');
         const parts = rest.split('+');
@@ -186,6 +191,62 @@ describe('FileMenu', () => {
     renderMenu({ canExport: true });
 
     expect(screen.getByText('Export Video...').closest('button')).toBeEnabled();
+  });
+});
+
+// ESCSUITE-568: Export Frame... and Copy Frame, below Export Video....
+describe('FileMenu frame items (ESCSUITE-568)', () => {
+  it('lists Export Frame... and Copy Frame after Export Video... when given them', () => {
+    renderMenu({ onExportFrame: vi.fn(), onCopyFrame: vi.fn(), platform: 'other' });
+
+    const labels = screen.getAllByRole('menuitem').map((item) => item.querySelector(`.${styles.menuItemLabel}`)!.textContent);
+    expect(labels.slice(-3)).toEqual(['Export Video...', 'Export Frame...', 'Copy Frame']);
+  });
+
+  it('offers neither without its handler: Copy Frame is absent where the clipboard takes no PNG', () => {
+    renderMenu({ onExportFrame: vi.fn() });
+
+    expect(screen.getByRole('menuitem', { name: /^Export Frame\.\.\./ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Copy Frame/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['other', 'Shift+E', /^Export Frame\.\.\.\s*Shift\+E$/],
+    ['apple', '⇧E', /^Export Frame\.\.\.\s*Shift\+E$/],
+  ] as const)('shows Export Frame’s key as the platform writes it (%s)', (platform, hint, name) => {
+    renderMenu({ onExportFrame: vi.fn(), platform });
+
+    const item = screen.getByRole('menuitem', { name });
+    const drawn = item.querySelector(`.${styles.menuItemShortcut}`);
+    expect(drawn).toHaveTextContent(hint);
+    expect(drawn).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it.each([
+    ['Export Frame...', 'onExportFrame'],
+    ['Copy Frame', 'onCopyFrame'],
+  ] as const)('runs %s and then closes the menu', async (label, handler) => {
+    const user = userEvent.setup();
+    const props = renderMenu({ onExportFrame: vi.fn(), onCopyFrame: vi.fn() });
+
+    await user.click(screen.getByText(label));
+
+    expect(props[handler]).toHaveBeenCalledTimes(1);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables both with nothing on the timeline, and while a frame is being made', () => {
+    const { rerender, props } = renderMenu({ onExportFrame: vi.fn(), onCopyFrame: vi.fn(), canExport: false });
+    expect(screen.getByText('Export Frame...').closest('button')).toBeDisabled();
+    expect(screen.getByText('Copy Frame').closest('button')).toBeDisabled();
+
+    rerender(<FileMenu {...props} canExport isExportingFrame />);
+    expect(screen.getByText('Export Frame...').closest('button')).toBeDisabled();
+    expect(screen.getByText('Copy Frame').closest('button')).toBeDisabled();
+
+    rerender(<FileMenu {...props} canExport isExportingFrame={false} />);
+    expect(screen.getByText('Export Frame...').closest('button')).toBeEnabled();
+    expect(screen.getByText('Copy Frame').closest('button')).toBeEnabled();
   });
 });
 

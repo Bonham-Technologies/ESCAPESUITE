@@ -1,0 +1,1 @@
+- Added: File > Export Frame... (Shift+E) in ESCAPEARTIST saves the frame under the playhead as a PNG at the project resolution, drawn as an export would draw it (overlays and captions included, hidden tracks left out), and File > Copy Frame puts it on the clipboard where the browser accepts PNG (ESCSUITE-568).

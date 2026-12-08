@@ -88,6 +88,14 @@ export const BOUND_CHORDS: readonly { readonly key: string; readonly shift: bool
   { key: 'm', shift: false },
 ];
 
+/**
+ * Every Shift+letter key (no Ctrl/Cmd) this cascade binds, the letter as
+ * `e.key.toLowerCase()` reports it (ESCSUITE-568). The shortcut sheet's
+ * Shift rows and the File menu's Shift hints are pinned against this list,
+ * and the hook's test proves each is claimed.
+ */
+export const BOUND_SHIFT_KEYS: readonly string[] = ['m', 'e'];
+
 /** Everything the cascade reads or calls. */
 export interface AppKeyboardShortcutsDeps {
   canUndo: () => boolean;
@@ -107,6 +115,8 @@ export interface AppKeyboardShortcutsDeps {
    */
   handleSaveProject: () => void | Promise<void>;
   handleLoadProject: () => void | Promise<void>;
+  /** Save the playhead's frame as a PNG: Shift+E (ESCSUITE-568). Gated on `clips.length`, like Ctrl+E. */
+  handleExportFrame: () => void | Promise<void>;
   /** The timeline's clips: the count gates Ctrl+E, and Ctrl+B looks one up. */
   clips: Clip[];
   handleZoomIn: () => void;
@@ -167,6 +177,7 @@ export function useAppKeyboardShortcuts({
   duplicateClip,
   handleSaveProject,
   handleLoadProject,
+  handleExportFrame,
   clips,
   handleZoomIn,
   handleZoomOut,
@@ -352,6 +363,15 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
+      // Shift+E = Export Frame (ESCSUITE-568). Shift alone: Ctrl+Shift+E stays
+      // the browser's, like every Ctrl+Shift chord. The keydown is the user
+      // activation the save picker needs.
+      if (e.key.toLowerCase() === 'e' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && clips.length > 0) {
+        e.preventDefault();
+        handleExportFrame();
+        return;
+      }
+
       // + or = = Zoom in (Ctrl/Cmd + = is the browser's own page zoom)
       if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
@@ -532,7 +552,7 @@ export function useAppKeyboardShortcuts({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are carried verbatim from the inline effect (see the header): `clips.length` rather than `clips`, and `setShowExport` / `setShowShortcuts` (App's useState setters, stable) left out. In App the Ctrl+B read is not stale in practice: `handleSaveProject` depends on `project`, so the listener already rebinds on every edit
   }, [
     canUndo, canRedo, undo, redo, selectedClipId, removeClipFromTimeline, rippleDeleteClip, activeTool,
-    duplicateClip, handleSaveProject, handleLoadProject, clips.length,
+    duplicateClip, handleSaveProject, handleLoadProject, handleExportFrame, clips.length,
     handleZoomIn, handleZoomOut, showNotification, modalOpen, keyframePanelOpen, setKeyframePanelOpen,
     setSelectedClipId, setActiveTool, snapEnabled, setSnapEnabled, addMarker,
     goToNextMarker, goToPreviousMarker, showShortcuts, splitClip,
