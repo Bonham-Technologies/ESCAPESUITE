@@ -41,6 +41,8 @@ describe('LIMITATIONS', () => {
     ['air-gapped', 'docs/AIR-GAPPED.md'],
     // ESCSUITE-533
     ['speaker-notes', 'apps/craft/docs/reference/speaker-notes.md'],
+    // ESCSUITE-564
+    ['player-page', 'apps/artist/docs/reference/player-page.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -60,9 +62,20 @@ describe('LIMITATIONS', () => {
     ['save-recordings-to-a-folder', 'ESCSUITE-530'],
     ['air-gapped', 'ESCSUITE-531'],
     ['speaker-notes', 'ESCSUITE-533'],
+    ['player-page', 'ESCSUITE-564'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
+  })
+
+  // ESCSUITE-564: the per-browser differences of the player page.
+  it('says where the player page picks a folder, what a download can rename, and what is untested', () => {
+    const body = LIMITATIONS.find((l) => l.id === 'player-page')!.body.join(' ')
+    expect(body).toMatch(/Chromium\), on a computer, you pick a folder/)
+    expect(body).toMatch(/Firefox and Safari have no folder picker, so the video and the page are two downloads/)
+    expect(body).toMatch(/renames the new one/)
+    expect(body).toMatch(/tested in Chromium; Firefox and Safari are not tested/)
+    expect(body).toMatch(/Hide the caption tracks before you export/)
   })
 
   // ESCSUITE-466: name every take that is not kept, and what a full disk asks of the user.
