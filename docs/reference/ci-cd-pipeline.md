@@ -358,7 +358,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   line of defence.
 
 **Standalone Release** (`.github/workflows/standalone-release.yml`):
-- Runs after CI succeeds on `main` (and attaches preview builds as workflow artifacts for PRs)
+- Runs after CI succeeds on a push to `main` or `dev` in this repository. The `prepare` job's `if:`
+  requires the CI run's event to be `push` and its head repository to be this one, because
+  `workflow_run`'s `branches:` filter matches only the head branch's name, so a fork's PR from a
+  branch called `main` would otherwise qualify. A pull request's CI run therefore gets no preview
+  build here (ESCSUITE-561), and `comment-pr` does not run.
 - Builds ESCAPECRAFT and ESCAPEARTIST in standalone mode (`VITE_BUILD_MODE=standalone`)
 - Also downloads the `headless-artist-kit` artifact from the same CI run and renames the
   tarball to `escapesuite-headless-artist-<VERSION>.tgz` (VERSION here is the umbrella release's
@@ -451,6 +455,12 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   those reach the script through `env:`. `standalone-release.yml`'s `prepare` reads the app
   versions from the triggering commit's `package.json` files, which a PR controls, and stops
   unless each is a plain version (`X.Y.Z` or `X.Y.Z-pre`). Its `release` job also requires the CI run's event to be `push` (ESCSUITE-476), so a CI run on any other event never publishes, whatever events `ci.yml` runs on.
+- **Checking out the triggering commit** (ESCSUITE-561). In `standalone-release.yml`, `prepare`
+  runs only for a CI run on a `push` whose head repository is this one. Its first step repeats
+  that check, then outputs the commit SHA, which `prepare`'s and `verify-release`'s checkouts use
+  as their `ref` (`steps.commit.outputs.sha`, `needs.prepare.outputs.sha`). OpenSSF Scorecard's
+  Dangerous-Workflow check flags any checkout whose `ref` names `github.event.workflow_run` or
+  `github.event.pull_request` text, whatever the job's `if:` says, so no checkout names it.
 - **Tests.** `scripts/oss-workflow-hardening.test.mjs` (in `pnpm test:scripts`) checks all of the
-  above, plus `CODEOWNERS` covering `/.claude/` and the PR template's plain
+  above (the checkout guard included), plus `CODEOWNERS` covering `/.claude/` and the PR template's plain
   `Ticket: ESCSUITE-N` line.
