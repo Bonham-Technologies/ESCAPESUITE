@@ -222,10 +222,24 @@ export function offlineCsp({ scriptHashes, extra = {} }) {
 const CSP_META_RE = /\bhttp-equiv\s*=\s*["']?content-security-policy\b/i
 const CHARSET_META_RE = /<meta\b[^>]*\bcharset\s*=[^>]*>/i
 
-/** Every CSP `<meta>` tag in `html`, with its offset and policy. */
+/**
+ * Every CSP `<meta>` element in `html`, with its offset and policy.
+ *
+ * Text inside a `<script>` is code, not markup: the browser reads no element
+ * there. ARTIST's player page export (ESCSUITE-564) writes a page of its own
+ * that carries a policy `<meta>`, so the single-file build's inline script
+ * holds that tag as a string; it is not a second policy on this page. The
+ * script boundaries are `findScripts`' (`injectOfflineCsp` checks them with
+ * `assertScriptBoundaries` first).
+ */
 export function findCspMetas(html) {
+  const scripts = findScripts(html).map(({ index, attrs, text }) => {
+    const start = index + '<script'.length + attrs.length + 1
+    return [start, start + text.length]
+  })
+  const inScript = (at) => scripts.some(([start, end]) => at >= start && at < end)
   return [...html.matchAll(/<meta\b[^>]*>/gi)]
-    .filter((match) => CSP_META_RE.test(match[0]))
+    .filter((match) => CSP_META_RE.test(match[0]) && !inScript(match.index))
     .map((match) => {
       const content = /\bcontent\s*=\s*"([^"]*)"/i.exec(match[0])
       return { index: match.index, tag: match[0], policy: content ? decodeAttribute(content[1]) : '' }
@@ -247,10 +261,11 @@ function encodeAttribute(value) {
  * whose end this scan cannot place exactly (`assertScriptBoundaries`).
  */
 export function injectOfflineCsp(html, { extra = {} } = {}) {
+  // Boundaries first: `findCspMetas` skips script text by them.
+  assertScriptBoundaries(html)
   if (findCspMetas(html).length > 0) {
     throw new Error('[offline-csp] the page already has a Content-Security-Policy <meta>; refusing to add a second.')
   }
-  assertScriptBoundaries(html)
   const scripts = findScripts(html).filter((script) => script.executable)
   const external = scripts.filter((script) => script.hasSrc)
   if (external.length > 0) {

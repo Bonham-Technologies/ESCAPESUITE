@@ -43,12 +43,99 @@ export function canPickSaveFile(): boolean {
  * and the save then downloads. The export buttons say Export or Download by it.
  */
 export function mayPickSaveFile(): boolean {
-  if (!canPickSaveFile()) return false;
+  return canPickSaveFile() && isTopOrSameOrigin();
+}
+
+/** Whether this page is the top-level page or a frame from the same origin as it. */
+function isTopOrSameOrigin(): boolean {
   try {
     return window.top === window || window.top?.location.origin === window.location.origin;
   } catch {
     // Reading another origin's location throws: a cross-origin frame.
     return false;
+  }
+}
+
+/** The folder picker, which the DOM lib does not declare (Chromium only). */
+interface WindowWithFolderPicker {
+  showDirectoryPicker(options: { mode: 'readwrite' }): Promise<FileSystemDirectoryHandle>;
+}
+
+/**
+ * Whether a folder picker this page opens would show (ESCSUITE-564): the
+ * browser has `showDirectoryPicker`, and the page may open pickers at all
+ * (`mayPickSaveFile`'s frame rule). The player page export writes its two
+ * files into a folder by it.
+ */
+export function mayPickFolder(): boolean {
+  return typeof (window as unknown as Partial<WindowWithFolderPicker>).showDirectoryPicker === 'function' && isTopOrSameOrigin();
+}
+
+/** Where a save of several files goes: a picked folder, downloads, or nowhere (the user cancelled). */
+export type FolderDestination =
+  | { kind: 'folder'; handle: FileSystemDirectoryHandle }
+  | { kind: 'download' }
+  | { kind: 'cancelled' };
+
+/**
+ * Ask for a folder to write into, with write access. Like
+ * `chooseSaveDestination`: call it from the click itself; a cancel answers
+ * `cancelled`, a picker the page may not open (`SecurityError`) answers
+ * `download`, and anything else is thrown.
+ */
+export async function chooseSaveFolder(): Promise<FolderDestination> {
+  if (!mayPickFolder()) return { kind: 'download' };
+  try {
+    const handle = await (window as unknown as WindowWithFolderPicker).showDirectoryPicker({ mode: 'readwrite' });
+    return { kind: 'folder', handle };
+  } catch (error) {
+    const name = errorName(error);
+    if (name === 'AbortError') return { kind: 'cancelled' };
+    if (name === 'SecurityError') return { kind: 'download' };
+    throw error;
+  }
+}
+
+/** Whether `folder` holds an entry called `name` (a file, or a folder in the way of one). */
+async function holds(folder: FileSystemDirectoryHandle, name: string): Promise<boolean> {
+  try {
+    await folder.getFileHandle(name);
+    return true;
+  } catch (error) {
+    if (errorName(error) === 'NotFoundError') return false;
+    if (errorName(error) === 'TypeMismatchError') return true;
+    throw error;
+  }
+}
+
+/**
+ * `name` as a file name every browser keeps as it is (ESCSUITE-564): the
+ * characters a download or a folder refuses on some system (`\ / : * ? " < > |`
+ * and control characters) become `_`, runs of white space one space, and
+ * leading or trailing dots and spaces go. The player page names its video by
+ * the name it is given, so a name the browser rewrote would leave the page
+ * looking for a file that is not there.
+ */
+export function fileSafeName(name: string): string {
+  const safe = name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+  return safe || 'export';
+}
+
+/**
+ * The first of `base`, `base-2`, `base-3`… that names no entry in `folder`
+ * with any of `extensions` (ESCSUITE-564). A folder picker, unlike the save
+ * picker, never asks before a file is replaced, so files the user already has
+ * are left alone and the new ones take the next free name.
+ */
+export async function freeBaseName(folder: FileSystemDirectoryHandle, base: string, extensions: string[]): Promise<string> {
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    const taken = await Promise.all(extensions.map((ext) => holds(folder, `${candidate}.${ext}`)));
+    if (!taken.includes(true)) return candidate;
   }
 }
 

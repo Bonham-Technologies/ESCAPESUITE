@@ -73,3 +73,43 @@ export function installSavePicker(pick: () => Promise<FileSystemFileHandle>): ()
 
 /** A `DOMException` with the given name, as a browser throws one. */
 export const domError = (name: string, message = name) => new DOMException(message, name)
+
+/**
+ * A `FileSystemDirectoryHandle` over in-memory files (ESCSUITE-564): the
+ * shape the folder picker hands back. `getFileHandle` answers a
+ * `fakeFileHandle` per name, made on `{ create: true }`; `entries` names any
+ * already there, and a name in `folders` is a folder in the way.
+ */
+export interface FakeFolderHandle {
+  handle: FileSystemDirectoryHandle
+  /** The files made or found in it, by name. */
+  files: Map<string, FakeFileHandle>
+}
+
+export function fakeFolderHandle(name: string, entries: string[] = [], folders: string[] = []): FakeFolderHandle {
+  const files = new Map(entries.map((entry) => [entry, fakeFileHandle(entry, [0])]))
+  const handle = {
+    kind: 'directory',
+    name,
+    getFileHandle: vi.fn(async (fileName: string, options?: { create?: boolean }) => {
+      if (folders.includes(fileName)) throw domError('TypeMismatchError')
+      let file = files.get(fileName)
+      if (!file) {
+        if (!options?.create) throw domError('NotFoundError')
+        file = fakeFileHandle(fileName)
+        files.set(fileName, file)
+      }
+      return file.handle
+    }),
+  } as unknown as FileSystemDirectoryHandle
+  return { handle, files }
+}
+
+/** Install a stand-in `window.showDirectoryPicker`; the returned function removes it. */
+export function installFolderPicker(pick: () => Promise<FileSystemDirectoryHandle>): () => void {
+  const w = window as unknown as { showDirectoryPicker?: unknown }
+  w.showDirectoryPicker = vi.fn(pick)
+  return () => {
+    delete w.showDirectoryPicker
+  }
+}

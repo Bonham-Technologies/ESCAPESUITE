@@ -218,6 +218,15 @@
   color: var(--text-muted);
 }
 
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .radioDisabled {
   opacity: 0.5;
   cursor: not-allowed;

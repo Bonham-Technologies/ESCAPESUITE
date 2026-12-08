@@ -31,7 +31,10 @@ function decodeEntities(text: string): string {
 
 /** Every value the served `<head>` gives for one tag, entities decoded. */
 function served(html: string) {
-  const head = /<head>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
+  // Script text is not markup: ARTIST's bundle holds the player page's own
+  // template ("<title>…", "</head>", ESCSUITE-564), so it is blanked first.
+  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script\b[^>]*>)/gi, '$1$2')
+  const head = /<head>([\s\S]*?)<\/head>/i.exec(markup)?.[1] ?? ''
   const all = (pattern: RegExp) => [...head.matchAll(pattern)].map((m) => decodeEntities(m[1]))
   const meta = (attr: 'name' | 'property', key: string) =>
     all(new RegExp(`<meta\\s+${attr}="${key}"\\s+content="([^"]*)"`, 'g'))

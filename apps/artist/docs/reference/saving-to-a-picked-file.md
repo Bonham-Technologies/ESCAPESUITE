@@ -77,6 +77,11 @@ checked before anything is awaited, and the download path adds no `await` in fro
   encoder's output callback rather than as the export's failure. `finish()` throws it too, so a
   run the abort did not reach in time still fails.
 
+- **The player page picks a folder** (ESCSUITE-564). With the export dialog's Player page option
+  on, a WebM or MP4 export asks for a folder instead (`chooseSaveFolder`, `mayPickFolder`) and
+  writes the video and `<name>.html` into it under free names (`freeBaseName`); see
+  `player-page.md`.
+
 ## Project Save (`src/app/useProjectActions.ts`)
 
 - **Save writes in place.** `useProjectActions` keeps the handle of the project's file: the one
