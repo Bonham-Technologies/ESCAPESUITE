@@ -615,6 +615,36 @@ describe('importTake', () => {
 // black. The handoff remuxes such a primary with a real index, once, and
 // rewrites ESCAPECRAFT's own row in place — the same packets, so the same
 // recording, and the only way a wedged seek can be cured.
+// ESCSUITE-567: the marks ESCAPECRAFT stored on the take's primary.
+describe('importTake marks', () => {
+  it('hands back the primary’s marks for the placement, ascending', async () => {
+    const marked = { blob: primary.blob, metadata: { ...sampleVideo, id: 'marked', marks: [4, 1.5] } }
+
+    const take = await importTake(marked, addSourceVideo)
+
+    expect(take.marks).toEqual([1.5, 4])
+  })
+
+  it('hands back none for a take recorded before marks, or one already in the library', async () => {
+    const plain = { blob: primary.blob, metadata: { ...sampleVideo, id: 'plain' } }
+    expect((await importTake(plain, addSourceVideo)).marks).toEqual([])
+
+    const again = { blob: primary.blob, metadata: { ...sampleVideo, id: 'again', marks: [2] } }
+    expect((await importTake(again, addSourceVideo, () => true)).marks).toEqual([])
+  })
+
+  it('drops what is not a time, since storage is not type-checked', async () => {
+    const odd = {
+      blob: primary.blob,
+      metadata: { ...sampleVideo, id: 'odd', marks: [2, -1, Number.NaN, '3', null, 5] as unknown as number[] },
+    }
+    expect((await importTake(odd, addSourceVideo)).marks).toEqual([2, 5])
+
+    const notAList = { blob: primary.blob, metadata: { ...sampleVideo, id: 'not-a-list', marks: 'oops' as unknown as number[] } }
+    expect((await importTake(notAList, addSourceVideo)).marks).toEqual([])
+  })
+})
+
 describe('importTake and the seek index', () => {
   const take = (bytes: Uint8Array, type = 'video/webm;codecs=vp9,opus') => ({
     blob: new Blob([bytes as BlobPart], { type }),

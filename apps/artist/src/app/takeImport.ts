@@ -51,6 +51,22 @@ export interface ImportedTake {
    * says nothing about it either — see `importTake`.
    */
   alreadyInLibrary: boolean;
+  /**
+   * The moments the presenter marked while recording (ESCSUITE-567), seconds
+   * from the take's start, ascending: the primary's stored `marks`, with
+   * anything that is not a time dropped. Empty for a take without marks, and
+   * whenever nothing was imported.
+   */
+  marks: number[];
+}
+
+/** The take's marks as stored on its primary; IndexedDB is not type-checked. */
+function takeMarks(primary: SourceVideo): number[] {
+  const stored: unknown = primary.marks;
+  if (!Array.isArray(stored)) return [];
+  return stored
+    .filter((time): time is number => typeof time === 'number' && Number.isFinite(time) && time >= 0)
+    .sort((a, b) => a - b);
 }
 
 /**
@@ -196,7 +212,7 @@ export async function importTake(
   // first place the take's parts are known, and it has to land before the
   // first write.
   if (parts.some((part) => isInLibrary(part.id))) {
-    return { clipParts: [], missingParts: 0, alreadyInLibrary: true };
+    return { clipParts: [], missingParts: 0, alreadyInLibrary: true, marks: [] };
   }
 
   // Every composited-PiP take ESCAPECRAFT has stored carries an empty Cues
@@ -320,5 +336,5 @@ export async function importTake(
     throw error;
   }
 
-  return { clipParts, missingParts, alreadyInLibrary: false };
+  return { clipParts, missingParts, alreadyInLibrary: false, marks: takeMarks(metadata) };
 }
