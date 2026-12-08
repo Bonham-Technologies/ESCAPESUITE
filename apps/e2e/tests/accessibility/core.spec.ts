@@ -494,7 +494,10 @@ test.describe('ESCAPEARTIST Accessibility', () => {
     // `aria-required-children` violation of critical impact.
     await page.getByRole('button', { name: 'File menu' }).click()
     await expect(page.getByRole('menu', { name: 'File options' })).toBeVisible()
-    expect(await page.getByRole('menuitem').count()).toBe(4)
+    // New, Open, Save, Export Video and (ESCSUITE-568) Export Frame, with
+    // Copy Frame where the browser can put a PNG on the clipboard.
+    await expect(page.getByRole('menuitem', { name: /^Export Frame\.\.\./ })).toBeVisible()
+    expect([5, 6]).toContain(await page.getByRole('menuitem').count())
 
     const results = await runAxeCheck(page, {
       // Disable color-contrast for canvas-based timeline

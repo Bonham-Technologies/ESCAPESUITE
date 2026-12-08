@@ -24,6 +24,12 @@ interface AppHeaderProps {
   onSaveProjectAs?: () => void | Promise<void>;
   /** Open the export dialog — both the menu item and the Export button. */
   onExport: () => void;
+  /** Save the playhead's frame as a PNG (ESCSUITE-568). */
+  onExportFrame?: () => void | Promise<void>;
+  /** Copy the playhead's frame; absent where the clipboard takes no PNG (ESCSUITE-568). */
+  onCopyFrame?: () => void | Promise<void>;
+  /** A frame is being saved or copied. */
+  isExportingFrame?: boolean;
   /** A project load is in flight. */
   isLoading: boolean;
   /** A save is in flight, so both Save affordances are disabled. */
@@ -51,6 +57,9 @@ export function AppHeader({
   onSaveProject,
   onSaveProjectAs,
   onExport,
+  onExportFrame,
+  onCopyFrame,
+  isExportingFrame,
   isLoading,
   isSaving,
   canExport,
@@ -94,6 +103,9 @@ export function AppHeader({
           onSaveProject={onSaveProject}
           onSaveProjectAs={onSaveProjectAs}
           onExport={onExport}
+          onExportFrame={onExportFrame}
+          onCopyFrame={onCopyFrame}
+          isExportingFrame={isExportingFrame}
           isLoading={isLoading}
           isSaving={isSaving}
           canExport={canExport}
