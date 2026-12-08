@@ -88,6 +88,12 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
                 <strong>Use keyboard shortcuts</strong> - Press <kbd>R</kbd> to start,
                 <kbd>P</kbd> to pause, <kbd>S</kbd> to stop, and <kbd>Esc</kbd> to cancel.
               </li>
+              <li>
+                <strong>Mark the moments you will want to find</strong> - Press <kbd>M</kbd>
+                (or the flag button) while recording to mark a mistake or the start of a
+                section. Open the recording in the Editor and each mark is a marker on its
+                timeline.
+              </li>
               {/* Only where the Float controls button is drawn (ESCSUITE-446). */}
               {canFloatControls() && (
                 <li>

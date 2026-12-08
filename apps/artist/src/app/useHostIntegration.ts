@@ -98,6 +98,8 @@ interface PendingTake {
   /** The take's name, for the toast raised when it is finally placed. */
   name: string;
   missingParts: number;
+  /** The take's marks, placed as timeline markers with it (ESCSUITE-567). */
+  marks: number[];
 }
 
 export function useHostIntegration({
@@ -176,7 +178,7 @@ export function useHostIntegration({
     ) {
       return;
     }
-    useEditorStore.getState().placeTakeOnTimeline(take.clipParts);
+    useEditorStore.getState().placeTakeOnTimeline(take.clipParts, take.marks);
     showNotification(
       takeLoadedMessage(take.name, take.clipParts.length, take.missingParts),
       // One toast slot: a take that lost a part says so instead of
@@ -376,6 +378,7 @@ export function useHostIntegration({
               clipParts: take.clipParts,
               name: videoData.metadata.name,
               missingParts: take.missingParts,
+              marks: take.marks,
             };
             // Once the question is settled this places the take on the same
             // tick it always did; while it is open this is a no-op and the

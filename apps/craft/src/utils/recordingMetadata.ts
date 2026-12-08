@@ -150,6 +150,12 @@ export interface BuildSourceVideoInput {
    * primary ever passes this explicitly, as `CapturedTake.hasVideoSource`.
    */
   capturedPicture?: boolean;
+  /**
+   * Primary only: the marks made while recording (ESCSUITE-567), seconds on
+   * the take's recorded clock. Written only when there is at least one, so a
+   * take without marks stores exactly what it stored before.
+   */
+  marks?: readonly number[];
 }
 
 /** The SourceVideo metadata written to storage alongside a finished recording's blob. */
@@ -167,6 +173,7 @@ export function buildSourceVideo({
   startOffset,
   overlayPlacement,
   capturedPicture = true,
+  marks,
 }: BuildSourceVideoInput): SourceVideo {
   const takeName = `Recording ${new Date(now).toLocaleString()}`;
   // The role's own noun, from the one table that has it. Both parts of a take
@@ -215,6 +222,7 @@ export function buildSourceVideo({
     ...(role !== undefined ? { role } : {}),
     ...(startOffset !== undefined ? { startOffset } : {}),
     ...(overlayPlacement !== undefined ? { overlayPlacement } : {}),
+    ...(marks !== undefined && marks.length > 0 ? { marks: [...marks] } : {}),
   };
 }
 

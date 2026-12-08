@@ -109,7 +109,7 @@ own confirmations; this is the same shape, kept in CRAFT because the apps share 
   `confirmAction({ title, message, confirmLabel, returnFocus })` returns a promise of the answer,
   `answerConfirm` answers it, `useConfirmRequest` reads it. A second question replaces the first,
   which resolves false. `RecordingsListPanel` asks; `App` draws the dialog and reads the same slot
-  for `modalOpen`, so **R, P, S and Escape are inert while it is up** — it can be up mid-take,
+  for `modalOpen`, so **R, P, S, M and Escape are inert while it is up** — it can be up mid-take,
   since the library is not locked while recording.
 - **Wording** (`utils/deleteConfirmation.ts`): the title names the row — `Delete "<name>"?` — and
   the message is "This cannot be undone.", preceded, when the row is a take with companion parts,
