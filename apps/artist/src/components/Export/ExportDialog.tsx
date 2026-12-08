@@ -54,6 +54,7 @@ import {
   chooseSaveDestination,
   chooseSaveFolder,
   errorMessage,
+  fileSafeName,
   fileWriteError,
   freeBaseName,
   mayPickFolder,
@@ -632,10 +633,11 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
     // GIF needs no WebCodecs, so it never falls back; MP4 still does.
     const format: ExportOptions['format'] =
       requestedFormat === 'gif' ? 'gif' : requestedFormat === 'mp4' && mp4Supported ? 'mp4' : 'webm';
-    const baseName = projectName || 'export';
-    let fileName = `${baseName}.${format}`;
-    // ESCSUITE-564: the player page goes beside the video, under the same name.
+    // ESCSUITE-564: the player page goes beside the video, under the same
+    // name, one the browser keeps as it is: the page points at the video by it.
     const withPlayerPage = playerPage && format !== 'gif';
+    const baseName = withPlayerPage ? fileSafeName(projectName) : projectName || 'export';
+    let fileName = `${baseName}.${format}`;
     let pageName = `${baseName}.html`;
     let folder: FileSystemDirectoryHandle | undefined;
 
@@ -1186,7 +1188,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
                   Player page
                 </label>
                 <span className={styles.fieldHint} id="export-player-page-hint">
-                  Also writes {projectName || 'export'}.html beside the video: a page that plays it with its captions,
+                  Also writes {fileSafeName(projectName)}.html beside the video: a page that plays it with its captions,
                   chapters and a transcript from the folder, with no server. WebM and MP4 only.
                 </span>
               </div>

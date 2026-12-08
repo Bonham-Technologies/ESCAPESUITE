@@ -122,6 +122,23 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     expect([...doc.querySelectorAll('ol.chapters button')].map((b) => b.textContent)).toEqual(['0:00 Intro', '0:02 Demo'])
   })
 
+  it('names both files so the browser keeps the names the page points at', async () => {
+    // A download or a folder takes no `/`, `:`, `"`… in a name: the browser
+    // would rename the video, and the page would look for a file not there.
+    store().setProject({ ...store().project, name: ' Q1/Q2: "Review" ' })
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
+    fireEvent.click(playerPage())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+
+    await waitFor(() => expect(clicked).toHaveLength(2))
+    expect(clicked.map((c) => c.name)).toEqual(['Q1_Q2_ _Review_.webm', 'Q1_Q2_ _Review_.html'])
+    const doc = parse(await clicked[1].blob.text())
+    expect(decodeURIComponent(doc.querySelector('video')!.getAttribute('src')!)).toBe('Q1_Q2_ _Review_.webm')
+    // The title is the project's own.
+    expect(doc.title).toBe('Q1/Q2: "Review"')
+  })
+
   it('writes no page beside a GIF', async () => {
     mockExportToGIF.mockResolvedValue({ blob: new Blob([new Uint8Array([7])]), audio: false })
     render(<ExportDialog isOpen={true} onClose={vi.fn()} />)

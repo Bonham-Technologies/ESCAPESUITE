@@ -27,8 +27,14 @@ chapters and a clickable transcript.
 - **Elsewhere** (Firefox, Safari, a cross-origin frame) the save picker is not used either: the
   video downloads as `Talk.webm`, then the page as `Talk.html`, two downloads. A browser may ask
   once whether the site may download several files, and one that finds a file of the same name in
-  the downloads folder renames the new one (`Talk (1).webm`), which the page then cannot find (see
-  below).
+  the downloads folder renames the new one (`Talk (1).webm`): the page still names `Talk.webm`, so
+  it plays the older file of that name, or shows its "did not load" line when that one is not
+  beside it. Nothing in the page can tell; `/limitations` says how to put it right.
+- **File names**: with the option on, the video and the page are named by `fileSafeName(projectName)`
+  (`core/saveFile.ts`): `\ / : * ? " < > |` and control characters become `_`, white space runs
+  one space, leading and trailing dots and spaces go (`export` when nothing is left). A browser
+  rewrites such characters in a download or refuses them in a folder, which would leave the page
+  pointing at a name that is not there. The page's title is the project name as it is.
 
 ## The page
 
@@ -54,7 +60,9 @@ the dialog's `playerPageHtml` feeds it.
   cue carrying `data-start` / `data-end`. Every control is a native button or select, so it is
   keyboard-operable; focus is outlined. Times are `M:SS`, `H:MM:SS` once anything is an hour in.
 - **Escaping**: every piece of user text (title, track labels, chapter titles, cue text, the file
-  name) is HTML-escaped (`& < > " '`), so a cue reading `</script><img onerror=…>` is text.
+  name) is HTML-escaped (`& < > " '`), so a cue reading `</script><img onerror=…>` is text. The
+  script WebVTT-escapes each cue's text (`& < >`) before it makes the `VTTCue`, as a WebVTT sidecar
+  does, so the browser's caption renderer shows `<line>` as written rather than as a tag.
 - **Script**: one inline script, read from `PLAYER_SCRIPT`. It reads the cues back out of the
   transcript's own buttons and adds them with `video.addTextTrack('captions', label, lang)` and
   `new VTTCue(...)`. Nothing is fetched: a `<track src>` is a fetch, which Chromium refuses from

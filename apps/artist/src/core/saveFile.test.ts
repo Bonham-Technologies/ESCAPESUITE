@@ -6,6 +6,7 @@ import {
   mayPickFolder,
   chooseSaveDestination,
   chooseSaveFolder,
+  fileSafeName,
   freeBaseName,
   fileHandleOf,
   fileWriteError,
@@ -137,6 +138,23 @@ describe('chooseSaveFolder', () => {
     uninstall()
     uninstall = installFolderPicker(async () => Promise.reject(domError('NotAllowedError', 'File picker already active.')))
     await expect(chooseSaveFolder()).rejects.toThrow('File picker already active.')
+  })
+})
+
+describe('fileSafeName', () => {
+  it('keeps a plain name as it is', () => {
+    expect(fileSafeName('Talk 2 (final)')).toBe('Talk 2 (final)')
+  })
+
+  it('replaces what a download or a folder would refuse, and trims dots and spaces', () => {
+    expect(fileSafeName(' Q1/Q2: "Review" ')).toBe('Q1_Q2_ _Review_')
+    expect(fileSafeName('a\\b*c?d<e>f|g\tline')).toBe('a_b_c_d_e_f_g_line')
+    expect(fileSafeName('..hidden.')).toBe('hidden')
+  })
+
+  it('falls back to export when nothing is left', () => {
+    expect(fileSafeName('')).toBe('export')
+    expect(fileSafeName(' . ')).toBe('export')
   })
 })
 

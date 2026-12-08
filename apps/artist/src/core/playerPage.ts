@@ -50,6 +50,9 @@ export const PLAYER_SCRIPT = `(function () {
   var current = 0;
   var on = true;
   var lines = function (list) { return [].slice.call(list.querySelectorAll('button[data-start]')); };
+  // A cue's text is WebVTT cue text, so the browser reads tags and entities
+  // in it: escape them, as a WebVTT sidecar does, to show the text as written.
+  var vtt = function (text) { return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
   video.addEventListener('error', function () {
     document.getElementById('video-error').hidden = false;
   });
@@ -57,7 +60,7 @@ export const PLAYER_SCRIPT = `(function () {
     var track = video.addTextTrack('captions', list.getAttribute('data-label') || '', list.getAttribute('lang') || '');
     lines(list).forEach(function (line) {
       track.addCue(new VTTCue(Number(line.getAttribute('data-start')), Number(line.getAttribute('data-end')),
-        line.querySelector('.cue').textContent));
+        vtt(line.querySelector('.cue').textContent)));
     });
     return track;
   });
@@ -122,7 +125,7 @@ ol button[aria-current="true"] { background: #fff3bf; border-color: #595959; }
 `;
 
 /** `'sha256-…'` of {@link PLAYER_SCRIPT}, as a browser hashes an inline script. */
-export const PLAYER_SCRIPT_HASH = "'sha256-2PFOpwhYh/sWBrrUnV7cSzoshwTUQUVCXBxTEzXVOAo='";
+export const PLAYER_SCRIPT_HASH = "'sha256-6Bc0VdOOrqIWTzhbaYGBD+W73525S0iY5nTQmJqcFC8='";
 /** `'sha256-…'` of {@link PLAYER_STYLE}. */
 export const PLAYER_STYLE_HASH = "'sha256-SvjCr7hUotKTzG/iqICPv1csS67ZsVuwAxqc2fzcu3g='";
 

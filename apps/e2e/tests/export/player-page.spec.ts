@@ -79,7 +79,7 @@ function projectFile(plain = false): Buffer {
         ],
         clips: [
           textClip('en1', 'cap-en', 0.5, 2.5, 'Hello there'),
-          textClip('en2', 'cap-en', 3, 5, 'Second line'),
+          textClip('en2', 'cap-en', 3, 5, 'Second <line> & more'),
           textClip('es1', 'cap-es', 0.5, 2.5, 'Hola'),
           textClip('es2', 'cap-es', 3, 5, 'Segunda línea'),
         ],
@@ -192,6 +192,12 @@ test.describe('ESCSUITE-564: an offline player page beside the exported video', 
       ['English', 'en', 'showing'],
       ['Spanish', 'es', 'hidden'],
     ])
+    // Cue text reaches the browser's caption renderer as text, not as WebVTT markup.
+    expect(
+      await p
+        .locator('video')
+        .evaluate((v: HTMLVideoElement) => [...v.textTracks[0].cues!].map((c) => (c as VTTCue).getCueAsHTML().textContent))
+    ).toEqual(['Hello there', 'Second <line> & more'])
     const menu = p.getByRole('combobox', { name: 'Caption language' })
     await expect(menu.locator('option')).toHaveText(['English', 'Spanish'])
 

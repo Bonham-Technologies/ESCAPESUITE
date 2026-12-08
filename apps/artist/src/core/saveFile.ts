@@ -109,6 +109,23 @@ async function holds(folder: FileSystemDirectoryHandle, name: string): Promise<b
 }
 
 /**
+ * `name` as a file name every browser keeps as it is (ESCSUITE-564): the
+ * characters a download or a folder refuses on some system (`\ / : * ? " < > |`
+ * and control characters) become `_`, runs of white space one space, and
+ * leading or trailing dots and spaces go. The player page names its video by
+ * the name it is given, so a name the browser rewrote would leave the page
+ * looking for a file that is not there.
+ */
+export function fileSafeName(name: string): string {
+  const safe = name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+  return safe || 'export';
+}
+
+/**
  * The first of `base`, `base-2`, `base-3`… that names no entry in `folder`
  * with any of `extensions` (ESCSUITE-564). A folder picker, unlike the save
  * picker, never asks before a file is replaced, so files the user already has
