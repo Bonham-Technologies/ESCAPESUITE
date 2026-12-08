@@ -8,7 +8,7 @@ import type { StateCreator } from 'zustand';
 import type { EditorState, Clip, TextOverlayData, ShapeOverlayData, Track } from './types';
 import { DEFAULT_TRANSFORM, DEFAULT_EFFECTS, DEFAULT_TRANSITION, DEFAULT_TEXT_OVERLAY_DATA, DEFAULT_SHAPE_OVERLAY_DATA } from './types';
 import { pushToHistory } from './storeHistory';
-import { createTrackAtTop, findEmptyTrack, calculateTimelineDuration } from './projectFactory';
+import { createTrackAtTop, findEmptyTrack, findEmptyTrackAboveMedia, calculateTimelineDuration } from './projectFactory';
 import { clipOnLockedTrack, isTrackLocked } from './trackLock';
 import { pruneSelection } from './selectionPrune';
 import { REDACTION_NAME, isRedactionShape, redactionHolds, redactionShapeData, toRedaction } from './redaction';
@@ -112,9 +112,13 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
     let tracks = [...state.project.timeline.tracks];
     let targetTrackId = trackId;
 
-    // Use empty track if available, otherwise create new track at top
+    // Use empty track if available, otherwise create new track at top. A
+    // redaction takes only an empty track above every media clip (ESCSUITE-565):
+    // below the video it would hide nothing.
     if (!targetTrackId) {
-      const emptyTrack = findEmptyTrack(tracks, state.project.timeline.clips);
+      const emptyTrack = redact
+        ? findEmptyTrackAboveMedia(tracks, state.project.timeline.clips)
+        : findEmptyTrack(tracks, state.project.timeline.clips);
       if (emptyTrack) {
         targetTrackId = emptyTrack.id;
       } else {

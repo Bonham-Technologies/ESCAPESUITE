@@ -3,6 +3,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import type { Clip, Project, SourceVideo, Timeline, Track } from './types';
+import { isVisibleTrack } from './trackVisibility';
 
 // Create a default track
 function createDefaultTrack(index: number = 0): Track {
@@ -44,6 +45,19 @@ function findEmptyTrack(tracks: Track[], clips: Clip[]): Track | null {
   if (emptyTracks.length === 0) return null;
   // Return the one with lowest index
   return emptyTracks.reduce((a, b) => a.index < b.index ? a : b);
+}
+
+// The lowest empty track that is showing and sits above every track holding a
+// media clip, under `findEmptyTrack`'s own rules — or null. A redaction
+// (ESCSUITE-565) goes here when no track is named: on the lowest empty track it
+// could land below the video and hide nothing.
+function findEmptyTrackAboveMedia(tracks: Track[], clips: Clip[]): Track | null {
+  const trackIndex = new Map(tracks.map((t) => [t.id, t.index]));
+  const mediaTop = clips.reduce(
+    (top, c) => (c.overlayType ? top : Math.max(top, trackIndex.get(c.trackId) ?? -Infinity)),
+    -Infinity
+  );
+  return findEmptyTrack(tracks.filter((t) => t.index > mediaTop && isVisibleTrack(t)), clips);
 }
 
 function createEmptyTimeline(): Timeline {
@@ -105,6 +119,7 @@ export {
   createDefaultTrack,
   createTrackAtTop,
   findEmptyTrack,
+  findEmptyTrackAboveMedia,
   createEmptyTimeline,
   createEmptyProject,
   calculateTimelineDuration,

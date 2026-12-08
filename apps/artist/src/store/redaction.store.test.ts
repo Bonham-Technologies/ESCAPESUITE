@@ -4,7 +4,7 @@
 // and adding no undo entry, as the store's other guards do.
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useEditorStore } from './projectStore'
-import { resetStoreForTest, store } from '../test/fixtures/projectStore'
+import { addClip, resetStoreForTest, store } from '../test/fixtures/projectStore'
 import type { Clip } from './types'
 
 let id: string
@@ -49,6 +49,45 @@ describe('addShapeOverlayClip with redact: true', () => {
       added = store().addShapeOverlayClip({ redact: true })
     }
     expect(store().project.timeline.tracks.find((t) => t.id === added!.trackId)?.name).toBe('Redact')
+  })
+
+  // ESCSUITE-565 (QC): an empty track below the video would hide the box
+  // behind it, so with no track named a redaction goes on a track above every
+  // media clip — an empty one if there is one, else a new top track.
+  it('goes above every media clip, never onto an empty track below one', () => {
+    resetStoreForTest()
+    const bottom = store().project.timeline.tracks[0].id
+    const media = store().addTrack()
+    addClip('video', 0, 5, media.id)
+    expect(store().project.timeline.clips.some((c) => c.trackId === bottom)).toBe(false)
+
+    const added = store().addShapeOverlayClip({ redact: true })!
+    const tracks = store().project.timeline.tracks
+    const indexOf = (trackId: string) => tracks.find((t) => t.id === trackId)!.index
+    expect(added.trackId).not.toBe(bottom)
+    expect(indexOf(added.trackId)).toBeGreaterThan(indexOf(media.id))
+    expect(tracks.find((t) => t.id === added.trackId)?.name).toBe('Redact')
+  })
+
+  it('takes an empty visible track that is already above the media', () => {
+    resetStoreForTest()
+    const bottom = store().project.timeline.tracks[0].id
+    addClip('video', 0, 5, bottom)
+    const hidden = store().addTrack()
+    store().updateTrack(hidden.id, { visible: false })
+    const above = store().addTrack()
+    const count = store().project.timeline.tracks.length
+
+    expect(store().addShapeOverlayClip({ redact: true })!.trackId).toBe(above.id)
+    expect(store().project.timeline.tracks).toHaveLength(count)
+  })
+
+  it('leaves a blur region on the lowest empty track, as before', () => {
+    resetStoreForTest()
+    const bottom = store().project.timeline.tracks[0].id
+    const media = store().addTrack()
+    addClip('video', 0, 5, media.id)
+    expect(store().addShapeOverlayClip({ type: 'blur' })!.trackId).toBe(bottom)
   })
 
   it('stays a rectangle, at full alpha, whatever else it is asked for', () => {
