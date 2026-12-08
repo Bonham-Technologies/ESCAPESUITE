@@ -83,6 +83,9 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   screenStream: null,
   webcamStream: null,
 
+  captureRegion: null,
+  framing: null,
+
   // Actions
   setConfig: (config: Partial<RecordingConfig>) =>
     set((state) => ({
@@ -148,6 +151,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
 
   setStreams: (screenStream: MediaStream | null, webcamStream: MediaStream | null) =>
     set({ screenStream, webcamStream }),
+
+  setCaptureRegion: (captureRegion) => set({ captureRegion }),
+
+  setFraming: (framing) => set({ framing }),
 
   addRecording: (recording: Recording) =>
     set((state) => ({

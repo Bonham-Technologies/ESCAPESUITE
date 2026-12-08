@@ -24,6 +24,9 @@ land on the take started after it: see "The save's completion carries the same i
 Refusing to claim an action it cannot perform is the same posture the Record button takes in
 `'preparing'`/`'saving'` (ESCSUITE-106). `'preparing'` stays cancellable: the capture request is
 still outstanding there, and the attempt token is what makes the cancel stick (ESCSUITE-93/109).
+A take waiting for its region to be drawn (ESCSUITE-566) is also in `'preparing'`, so Escape cancels it
+too; from inside the region fields, where this listener ignores keys, the region form handles
+Escape itself and stops it there, so the cancel runs once.
 The trade-off, named rather than hidden: `'saving'` has no user-reachable exit at all, so the save
 promise settling is the only way out — which is why the one thing on that path that could never
 settle, the thumbnail probe, now has a deadline of its own (`THUMBNAIL_TIMEOUT_MS`,

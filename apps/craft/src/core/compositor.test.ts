@@ -388,6 +388,44 @@ describe('Compositor', () => {
       compositor.stop()
     })
 
+    // ESCSUITE-566: a region take draws only its region, at the region's size.
+    it('draws only the region of the screen, onto a canvas the region’s size', () => {
+      const compositor = new Compositor(320, 360, {}, { x: 320, y: 0, width: 320, height: 360 })
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+
+      compositor.start(30)
+
+      expect(compositor.getCanvas().width).toBe(320)
+      expect(compositor.getCanvas().height).toBe(360)
+      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, 320, 0, 320, 360, 0, 0, 320, 360)
+      compositor.stop()
+    })
+
+    it('places the webcam inside the region, not the whole screen', () => {
+      const compositor = new Compositor(
+        640,
+        360,
+        { webcamPosition: 'top-left', webcamShape: 'rectangle', webcamSize: 0.2, padding: 20 },
+        { x: 1000, y: 500, width: 640, height: 360 }
+      )
+      const ctx = ctxOf(compositor)
+      const webcam = attachWebcam(compositor)
+
+      compositor.start(30)
+
+      // 128 = 640 * 0.2, 72 = 128 * 9/16: sized and placed against the region.
+      expect(ctx.drawImage).toHaveBeenCalledWith(webcam.element, 20, 20, 128, 72)
+      compositor.stop()
+    })
+
+    it('keeps a scaled-down region’s canvas even-sized', () => {
+      const compositor = new Compositor(1600, 901, {}, { x: 0, y: 0, width: 1600, height: 901 })
+      // 901 * 1280 / 1600 = 720.8, which a whole-screen canvas rounds to an odd 721.
+      expect(compositor.getCanvas().width).toBe(1280)
+      expect(compositor.getCanvas().height).toBe(720)
+    })
+
     it('replaces the previous screen video when a new stream is set', () => {
       const compositor = new Compositor(1280, 720)
       const first = attachScreen(compositor)

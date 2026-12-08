@@ -27,6 +27,7 @@ import { CAPTURE_FRAME_RATE } from './captureFrameRate';
 import { newFrameTiming, stampFrame, type FrameTiming } from './frameTiming';
 import { createAudioCapture, type AudioCapture, type AudioCaptureOptions } from './audioWorkletCapture';
 import { startAudioContext } from './audioContextStart';
+import { clampCrop, type PixelRect } from './captureRegion';
 import { openFrameCaptureVideo, releaseFrameCaptureVideo, type FrameCaptureVideo } from './frameCaptureVideo';
 import { detachFromDisk, TakeStorageError, type TakeFiles, type TakePart, type TakeStore } from './takeStore';
 
@@ -231,6 +232,19 @@ function videoBitrateFor(width: number, height: number): number {
   return 2_500_000; // 2.5 Mbps for smaller
 }
 
+/**
+ * A region as a `visibleRect` of one captured frame (ESCSUITE-566): clamped to
+ * the frame's own visible size, because a shared window can be resized while it
+ * is recorded, and offset by where that visible area starts. A frame that
+ * reports no size keeps the region as it is.
+ */
+function frameCrop(crop: PixelRect, frame: VideoFrame): DOMRectInit {
+  const visible = frame.visibleRect;
+  if (!visible || !visible.width || !visible.height) return crop;
+  const fitted = clampCrop(crop, visible.width, visible.height);
+  return { ...fitted, x: visible.x + fitted.x, y: visible.y + fitted.y };
+}
+
 export class WebCodecsRecorder {
   private callbacks: WebCodecsRecorderCallbacks = {};
   private videoTrack: MediaStreamTrack | null = null;
@@ -387,8 +401,14 @@ export class WebCodecsRecorder {
    * as 48 kHz: 8.1 % of drift and the wrong pitch.
    */
   private sampleRate = this.requestedSampleRate;
+  // The size the primary encodes: the source's, or the region's (ESCSUITE-566).
   private width = 0;
   private height = 0;
+  /**
+   * The region of the screen the primary encodes, in the screen's pixels, or
+   * null for the whole frame. Only ever set for a screen take with a region.
+   */
+  private crop: PixelRect | null = null;
 
   // Track ended handlers
   private trackEndedHandlers: Map<MediaStreamTrack, () => void> = new Map();
@@ -458,8 +478,15 @@ export class WebCodecsRecorder {
 
     // Get video dimensions from track settings
     const settings = this.videoTrack.getSettings();
-    this.width = settings.width || 1920;
-    this.height = settings.height || 1080;
+    const sourceWidth = settings.width || 1920;
+    const sourceHeight = settings.height || 1080;
+    // A region crops the screen, never a webcam-only take's camera
+    // (ESCSUITE-566): the encoder is configured for the region alone, so
+    // nothing outside it is ever encoded.
+    const cropsScreen = !!screenStream && config.screenEnabled && !!config.screenCrop;
+    this.crop = cropsScreen ? clampCrop(config.screenCrop!, sourceWidth, sourceHeight) : null;
+    this.width = this.crop?.width ?? sourceWidth;
+    this.height = this.crop?.height ?? sourceHeight;
 
     // Safe to re-enable: no take that reaches this recorder captures frames
     // through the compositor. Composited PiP never gets here — the factory still
@@ -483,7 +510,7 @@ export class WebCodecsRecorder {
       // A disposal during the wait takes the element down, which either
       // rejects `play()` or runs out the clock: both end in the disposal
       // check, not a notice.
-      const capture = await openFrameCaptureVideo(this.videoTrack, this.width, this.height, (own) => {
+      const capture = await openFrameCaptureVideo(this.videoTrack, sourceWidth, sourceHeight, (own) => {
         this.frameCaptureVideo = own;
       }).catch((e: unknown) => {
         this.abortIfDisposed();
@@ -1507,7 +1534,8 @@ export class WebCodecsRecorder {
       () => this.videoEncoder,
       () => {
         this.frameCount++;
-      }
+      },
+      this.crop
     );
   }
 
@@ -1525,7 +1553,8 @@ export class WebCodecsRecorder {
     timing: FrameTiming,
     active: () => boolean,
     encoderOf: () => VideoEncoder | null,
-    onFrameEncoded: () => void
+    onFrameEncoded: () => void,
+    crop: PixelRect | null = null
   ): Promise<void> {
     const targetFrameInterval = 1000 / this.frameRate;
     let lastFrameTime = 0;
@@ -1562,7 +1591,10 @@ export class WebCodecsRecorder {
               continue;
             }
             const { timestamp, keyFrame } = stamp;
-            const frame = new VideoFrame(sourceFrame, { timestamp });
+            // With a region, the copy shows only the region (ESCSUITE-566).
+            const frame = crop
+              ? new VideoFrame(sourceFrame, { timestamp, visibleRect: frameCrop(crop, sourceFrame) })
+              : new VideoFrame(sourceFrame, { timestamp });
             // Close source frame immediately - we've copied the data we need
             sourceFrame.close();
 
@@ -1588,6 +1620,19 @@ export class WebCodecsRecorder {
   }
 
   /**
+   * Draw the capture `<video>` onto the fallback canvas: the whole frame, or
+   * only the region of a take that has one (ESCSUITE-566).
+   */
+  private drawCaptureFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement): void {
+    const crop = this.crop;
+    if (crop) {
+      ctx.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, this.width, this.height);
+    } else {
+      ctx.drawImage(video, 0, 0, this.width, this.height);
+    }
+  }
+
+  /**
    * Start frame capture using video element + canvas (fallback method)
    */
   private startVideoElementCapture(frameDurationUs: number): void {
@@ -1607,7 +1652,7 @@ export class WebCodecsRecorder {
             const stamp = this.nextFrameTiming(this.screenTiming);
             if (stamp) {
               // Draw current video frame to canvas
-              this.ctx.drawImage(this.videoElement, 0, 0, this.width, this.height);
+              this.drawCaptureFrame(this.ctx, this.videoElement);
 
               // Create VideoFrame from canvas. `duration` stays nominal: the
               // muxer derives the real packet durations from the timestamps.
@@ -1652,7 +1697,7 @@ export class WebCodecsRecorder {
             const stamp = this.nextFrameTiming(this.screenTiming);
             if (stamp) {
               // Draw current video frame to canvas
-              this.ctx.drawImage(this.videoElement, 0, 0, this.width, this.height);
+              this.drawCaptureFrame(this.ctx, this.videoElement);
 
               // Create VideoFrame from canvas. `duration` stays nominal: the
               // muxer derives the real packet durations from the timestamps.

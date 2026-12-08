@@ -3171,3 +3171,219 @@ describe('screen wake lock', () => {
     expect(useRecorderStore.getState().state).toBe('recording')
   })
 })
+
+// ESCSUITE-566: a take with a region stops after the share picker, before the
+// countdown, until the region is drawn; only that region is recorded.
+describe('useRecordingController a region of the screen', () => {
+  let raf: RafDouble
+
+  beforeEach(() => {
+    installCanvasCaptureStreamDouble()
+    raf = installRafDouble()
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    useRecorderStore.setState({ captureRegion: null, framing: null })
+  })
+
+  afterEach(() => {
+    harness.deps.compositorRef.current?.dispose()
+    raf.uninstall()
+    uninstallCanvasCaptureStreamDouble()
+  })
+
+  const RIGHT_HALF = { x: 0.5, y: 0, width: 0.5, height: 1 }
+
+  function screen1080() {
+    const track = createTrackDouble('video', { id: 'screen-video', settings: { width: 1920, height: 1080 } })
+    return { track, stream: createStreamDouble([track]) }
+  }
+
+  /**
+   * Start a take and return once it is waiting for its region, with the
+   * start's own promise boxed (an async function would otherwise adopt it).
+   */
+  async function startToFraming(result: { current: RecordingController }): Promise<{ done: Promise<void> }> {
+    let done!: Promise<void>
+    await act(async () => {
+      done = result.current.handleStartRecording()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    return { done }
+  }
+
+  async function confirm(
+    result: { current: RecordingController },
+    started: { done: Promise<void> },
+    region: { x: number; y: number; width: number; height: number } | null
+  ) {
+    await act(async () => {
+      result.current.confirmRegion(region)
+      await started.done
+    })
+  }
+
+  it('with the setting off, never stops to frame and passes no crop', async () => {
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: false }, { screen: stream })
+    await startTake(result)
+    expect(useRecorderStore.getState().framing).toBeNull()
+    expect(recorderFactory.last().initializeCalls[0].config).not.toHaveProperty('screenCrop')
+  })
+
+  it('waits for the region with the shared screen on the preview, and builds nothing until then', async () => {
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    await startToFraming(result)
+
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 1920, sourceHeight: 1080 })
+    expect(harness.setPreviewStream).toHaveBeenCalledWith(stream)
+    expect(state()).toBe('preparing')
+    expect(recorderFactory.createRecorder).not.toHaveBeenCalled()
+    expect(takeStoreFactory.stores).toHaveLength(0)
+    act(() => { result.current.handleCancelRecording() })
+  })
+
+  it('on the WebCodecs path, hands the recorder the raw screen and the region in its pixels', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+
+    const recorder = recorderFactory.last()
+    expect(recorder.initializeCalls[0].screen).toBe(stream)
+    expect(recorder.initializeCalls[0].config.screenCrop).toEqual({ x: 960, y: 0, width: 960, height: 1080 })
+    // The preview (and so the thumbnail) shows the region alone.
+    const compositor = harness.deps.compositorRef.current!
+    expect(compositor.getCanvas().width).toBe(960)
+    expect(compositor.getOutputStream()).toBeNull()
+    expect(harness.setIsPiPActive).toHaveBeenCalledWith(true)
+    // Remembered for the next take, and the step is over.
+    expect(useRecorderStore.getState().captureRegion).toEqual(RIGHT_HALF)
+    expect(useRecorderStore.getState().framing).toBeNull()
+    expect(state()).toBe('recording')
+  })
+
+  it('keeps a region take on the device like any other (ESCSUITE-466)', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+
+    expect(recorderFactory.last().takeStore).toBe(takeStoreFactory.last())
+    expect(takeStoreFactory.last().journal.recorder).toBe('webcodecs')
+  })
+
+  it('on the MediaRecorder path, records a canvas that holds only the region', async () => {
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+
+    const initialized = recorderFactory.last().initializeCalls[0]
+    expect(initialized.screen).not.toBe(stream)
+    expect(initialized.screen!.getVideoTracks()[0].id).toBe('canvas-video-track')
+    expect(initialized.config).not.toHaveProperty('screenCrop')
+    const canvas = harness.deps.compositorRef.current!.getCanvas()
+    expect([canvas.width, canvas.height]).toEqual([960, 1080])
+  })
+
+  it('places a composited picture-in-picture take inside the region', async () => {
+    const { stream } = screen1080()
+    const { result } = mountController(
+      { countdownSeconds: 0, recordRegion: true, webcamEnabled: true },
+      { screen: stream, webcam: webcamStream() }
+    )
+    const started = await startToFraming(result)
+    await confirm(result, started, { x: 0.25, y: 0.25, width: 0.5, height: 0.5 })
+
+    const canvas = harness.deps.compositorRef.current!.getCanvas()
+    expect([canvas.width, canvas.height]).toEqual([960, 540])
+    expect(recorderFactory.last().initializeCalls[0].screen!.getVideoTracks()[0].id).toBe('canvas-video-track')
+  })
+
+  it('crops a separate-tracks take\'s screen file, and frames the preview to the region', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    recorderFactory.canRecordSeparateTracks = true
+    const { stream } = screen1080()
+    const webcam = webcamStream()
+    const { result } = mountController(
+      { countdownSeconds: 0, recordRegion: true, webcamEnabled: true, separateTracks: true },
+      { screen: stream, webcam }
+    )
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+
+    const initialized = recorderFactory.last().initializeCalls[0]
+    expect(initialized.config.separateTracks).toBe(true)
+    expect(initialized.screen).toBe(stream)
+    expect(initialized.webcam).toBe(webcam)
+    expect(initialized.config.screenCrop).toEqual({ x: 960, y: 0, width: 960, height: 1080 })
+    expect(harness.deps.compositorRef.current!.getCanvas().width).toBe(960)
+  })
+
+  it('records the whole screen, and forgets the region, when confirmed without one', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    useRecorderStore.setState({ captureRegion: RIGHT_HALF })
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, null)
+
+    expect(recorderFactory.last().initializeCalls[0].config).not.toHaveProperty('screenCrop')
+    expect(harness.deps.compositorRef.current).toBeNull()
+    expect(useRecorderStore.getState().captureRegion).toBeNull()
+  })
+
+  it('a cancel while framing releases the capture, builds nothing, and frees Record', async () => {
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await act(async () => {
+      result.current.handleCancelRecording()
+      await started.done
+    })
+
+    expect(state()).toBe('idle')
+    expect(harness.stopAllStreams).toHaveBeenCalled()
+    expect(useRecorderStore.getState().framing).toBeNull()
+    expect(recorderFactory.createRecorder).not.toHaveBeenCalled()
+
+    // Record works again straight away.
+    const again = await startToFraming(result)
+    expect(useRecorderStore.getState().framing).not.toBeNull()
+    await confirm(result, again, RIGHT_HALF)
+    expect(recorderFactory.createRecorder).toHaveBeenCalledTimes(1)
+  })
+
+  it('a share that ends while framing cancels the take', async () => {
+    const { track, stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await act(async () => {
+      track.end()
+      await started.done
+    })
+
+    expect(state()).toBe('idle')
+    expect(useRecorderStore.getState().framing).toBeNull()
+    expect(recorderFactory.createRecorder).not.toHaveBeenCalled()
+  })
+
+  it('the teardown ends a framing step nobody can see any more', async () => {
+    const { stream } = screen1080()
+    const { result, unmount } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    unmount()
+    await act(async () => { await started.done })
+
+    expect(useRecorderStore.getState().framing).toBeNull()
+    expect(recorderFactory.createRecorder).not.toHaveBeenCalled()
+  })
+
+  it('a confirm with no framing step waiting does nothing', async () => {
+    const { result } = mountController({ countdownSeconds: 0 })
+    act(() => { result.current.confirmRegion(RIGHT_HALF) })
+    expect(useRecorderStore.getState().captureRegion).toBeNull()
+  })
+})

@@ -23,6 +23,7 @@ import { SpeakerNotes } from './components/SpeakerNotes/SpeakerNotes';
 import { ConfirmDialog } from './components/ConfirmDialog/ConfirmDialog';
 import { useConfirmRequest } from './utils/confirmAction';
 import { RecordingPreview } from './components/RecordingPreview/RecordingPreview';
+import { RegionSetting } from './components/CaptureRegion/RegionSetting';
 import { RecorderControls } from './components/RecorderControls/RecorderControls';
 import { FloatingControls } from './components/RecorderControls/FloatingControls';
 import { PlaybackDialog } from './components/PlaybackDialog/PlaybackDialog';
@@ -146,6 +147,7 @@ function App() {
     handleResumeRecording,
     handleStopRecording,
     handleStartRecording,
+    confirmRegion,
   } = useRecordingController({
     config,
     setState,
@@ -284,6 +286,9 @@ function App() {
             onToggleSource={toggleSource}
           />
 
+          {/* Record only a region of the screen (ESCSUITE-566) */}
+          <RegionSetting disabled={sidebarLocked} />
+
           {/* Webcam overlay settings — the panel owns the separate-tracks gate,
               so App gains no selector for it. */}
           {config.screenEnabled && config.webcamEnabled && (
@@ -325,6 +330,8 @@ function App() {
             state={state}
             previewRef={previewRef}
             canvasPreviewRef={canvasPreviewRef}
+            onConfirmRegion={confirmRegion}
+            onCancelRegion={handleCancelRecording}
           />
 
           {/* Controls bar and keyboard shortcuts hint */}

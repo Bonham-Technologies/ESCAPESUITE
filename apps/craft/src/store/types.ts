@@ -9,6 +9,7 @@ export type {
 
 import type { MediaType, RecordingRole } from '@escapesuite/shared/types'
 import type { DevicePreferences } from '../core/captureDevices'
+import type { NormalizedRegion, PixelRect } from '../core/captureRegion'
 
 // Recording-specific types
 
@@ -40,6 +41,27 @@ export interface RecordingConfig {
    * take in a browser with WebCodecs and room for two tracks.
    */
   separateTracks: boolean;
+
+  /**
+   * Record only a region of the screen (ESCSUITE-566). Off by default, and
+   * only for the session. When on, a take with a screen stops after the share
+   * picker so the user can draw the region on the preview before the countdown.
+   */
+  recordRegion?: boolean;
+
+  /**
+   * The part of the screen a take encodes, in the screen track's pixels.
+   * Never set by the user: the controller resolves it once per take from the
+   * region drawn and hands it to the recorder's `initialize`. Absent or null
+   * means the whole screen, which is every take with no region.
+   */
+  screenCrop?: PixelRect | null;
+}
+
+/** The framing step of a take with a region: the size of what was shared. */
+export interface FramingRequest {
+  sourceWidth: number;
+  sourceHeight: number;
 }
 
 /**
@@ -271,6 +293,15 @@ export interface RecorderStore {
   screenStream: MediaStream | null;
   webcamStream: MediaStream | null;
 
+  /**
+   * The region the user last recorded (ESCSUITE-566), as fractions of the
+   * source, so it fits whatever is shared next. Kept for the session only:
+   * nothing writes it to storage.
+   */
+  captureRegion: NormalizedRegion | null;
+  /** Set while a take waits for its region to be drawn; null otherwise. */
+  framing: FramingRequest | null;
+
   // Actions
   setConfig: (config: Partial<RecordingConfig>) => void;
   /** Change the device choices and remember them on this device. */
@@ -290,6 +321,8 @@ export interface RecorderStore {
   setCurrentDuration: (duration: number) => void;
   setAudioLevels: (levels: AudioLevels) => void;
   setStreams: (screen: MediaStream | null, webcam: MediaStream | null) => void;
+  setCaptureRegion: (region: NormalizedRegion | null) => void;
+  setFraming: (framing: FramingRequest | null) => void;
   addRecording: (recording: Recording) => void;
   removeRecording: (id: string) => void;
   loadRecordings: () => Promise<void>;
@@ -306,4 +339,5 @@ export const defaultConfig: RecordingConfig = {
   webcamShape: 'circle',
   countdownSeconds: 3,
   separateTracks: false,
+  recordRegion: false,
 };

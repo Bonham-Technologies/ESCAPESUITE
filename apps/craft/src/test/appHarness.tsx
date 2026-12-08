@@ -78,6 +78,8 @@ export function resetRecorderStore(config: Partial<RecordingConfig> = {}): void 
     // knowing, and renderApp() settles the probe that answers.
     mp4Support: { state: 'checking', supported: false, audio: false },
     speakerNotes: '',
+    captureRegion: null,
+    framing: null,
   })
 }
 

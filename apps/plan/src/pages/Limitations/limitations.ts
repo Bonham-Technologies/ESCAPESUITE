@@ -198,12 +198,27 @@ export const LIMITATIONS: Limitation[] = [
     title: 'Speaker notes: kept out of a window or tab recording, not out of a whole-screen one',
     body: [
       'ESCAPECRAFT’s speaker notes stay on this device and are never saved into a recording. With Float controls open they show in that small window on top of what you record, and leave the ESCAPECRAFT page; notes typed after the window opened stay on the page until you close and reopen it. When you record a single window or a browser tab, the floating window is not part of it, so your notes stay out of the video.',
-      'When you record your whole screen, the recording shows every window on that screen, the floating window and your notes included. Record a window or a tab instead, or close Float controls first. Where Float controls are not available (see above), the notes stay on the ESCAPECRAFT page, so a recording that shows that page shows them too.',
+      'When you record your whole screen, the recording shows every window on that screen, the floating window and your notes included. Record a window or a tab instead, record a region of the screen that leaves the floating window out (see “Recording a region of the screen” below), or close Float controls first. Where Float controls are not available (see above), the notes stay on the ESCAPECRAFT page, so a recording that shows that page shows them too.',
     ],
     sources: [
       repoFile('apps/craft/docs/reference/speaker-notes.md'),
       repoFile('apps/craft/src/components/SpeakerNotes/SpeakerNotes.tsx'),
       ticket('ESCSUITE-533'),
+    ],
+  },
+  {
+    id: 'record-a-region',
+    title: 'Recording a region of the screen: what it keeps out, and what it does not',
+    body: [
+      'With “Record only a region of the screen” turned on, ESCAPECRAFT asks you to draw a region on the preview after you choose what to share, before the countdown. Only that region is recorded: the rest of what you shared never reaches the file, its thumbnail or the copy kept in case the tab closes. It works for a screen-only recording and for one with the webcam overlaid, which is then placed inside the region. With the webcam recorded as a separate file, the screen file is cropped and the webcam file is the whole camera picture, as before. It needs a screen to crop, so it is turned off when Screen is.',
+      'The region is a fixed rectangle in what you shared, not a window that follows anything: whatever moves into it while you record is recorded. Your browser still shares the whole screen, window or tab with ESCAPECRAFT, and shows its usual sharing indicator; the region is cropped on your device before anything is saved. If the shared window is resized while you record, the region is not redrawn: part of it may come out black or shifted, but nothing outside the region is recorded.',
+      'A region wider than 1280 pixels, recorded with the webcam overlaid, is scaled down to 1280 pixels wide, as a whole-screen recording with the overlay is. The region is remembered until you close or reload the page, and is not stored.',
+    ],
+    sources: [
+      repoFile('apps/craft/docs/reference/recording-modes.md'),
+      repoFile('apps/craft/src/core/captureRegion.ts'),
+      repoFile('apps/e2e/tests/escapecraft/record-region.spec.ts'),
+      ticket('ESCSUITE-566'),
     ],
   },
   {

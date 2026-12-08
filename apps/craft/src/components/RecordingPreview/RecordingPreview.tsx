@@ -1,8 +1,11 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import type { RecordingState } from '../../store/types';
 import { ScreenIcon } from '../icons';
 import { CountdownOverlay } from './CountdownOverlay';
+import { RegionSelector } from '../CaptureRegion/RegionSelector';
+import type { NormalizedRegion } from '../../core/captureRegion';
 import styles from '../../App.module.css';
+import regionStyles from '../CaptureRegion/CaptureRegion.module.css';
 
 interface RecordingPreviewProps {
   /** True once the compositor is running: its canvas is shown in place of a video. */
@@ -18,6 +21,12 @@ interface RecordingPreviewProps {
   previewRef: RefObject<HTMLVideoElement | null>;
   /** The host element the App moves the compositor's canvas into, for the same reason. */
   canvasPreviewRef: RefObject<HTMLDivElement | null>;
+  /**
+   * The framing step's two answers (ESCSUITE-566). The region selector draws
+   * itself over the preview only while the store has a framing request.
+   */
+  onConfirmRegion: (region: NormalizedRegion | null) => void;
+  onCancelRegion: () => void;
 }
 
 /**
@@ -37,7 +46,11 @@ export function RecordingPreview({
   state,
   previewRef,
   canvasPreviewRef,
+  onConfirmRegion,
+  onCancelRegion,
 }: RecordingPreviewProps) {
+  // Where the region form goes while a take is being framed (ESCSUITE-566).
+  const [regionPanelHost, setRegionPanelHost] = useState<HTMLDivElement | null>(null);
   return (
     <div className={styles.previewContainer}>
       <div className={styles.preview}>
@@ -65,7 +78,11 @@ export function RecordingPreview({
         {/* Countdown overlay — it reads the number from the store itself, so
             each tick re-renders the overlay and not this stage */}
         <CountdownOverlay state={state} />
+
+        {/* A take with a region waits here for it to be drawn (ESCSUITE-566) */}
+        <RegionSelector onConfirm={onConfirmRegion} onCancel={onCancelRegion} panelHost={regionPanelHost} />
       </div>
+      <div ref={setRegionPanelHost} className={regionStyles.panelHost} />
     </div>
   );
 }

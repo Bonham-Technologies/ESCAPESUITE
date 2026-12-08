@@ -148,7 +148,10 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
       previewRef.current.srcObject = previewStream;
       previewRef.current.play().catch(() => {});
     }
-  }, [previewStream]);
+    // `isPiPActive` too (ESCSUITE-566): a take with a region shows the raw
+    // screen while the region is drawn, then the compositor's canvas with the
+    // same `previewStream` still set, so the stream alone does not change.
+  }, [previewStream, isPiPActive]);
 
   // Stop all streams helper.
   // Read the streams from the store rather than from this render's closure:

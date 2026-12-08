@@ -42,10 +42,16 @@
   `'webcodecs' | 'mediarecorder'`, which is what the controller puts in `recorderTypeRef`
   and what the save path branches on to decide whether the blob needs repairing
 - `permissions.ts`: Environment capability detection with detailed unavailability reasons
+- `captureRegion.ts`: the geometry of recording a region of the screen (ESCSUITE-566): the
+  letterboxed picture in the preview, a drag as fractions of the source, fractions to source pixels,
+  and `clampCrop` (even, inside the source, a minimum size), which every crop passes through. Pure;
+  see "Recording Modes" → "Recording a region of the screen"
 - `compositor.ts`: Canvas-based PiP compositing for webcam overlay on screen, throttled to
   the take's target frame rate by the deadline gate described under "The PiP frame gate".
   `start()` returns the recorded `captureStream`; `startPreviewOnly()` is the same draw loop
   with no capture, for a separate-tracks take where the canvas is only what the user watches.
+  An optional fourth constructor argument is a region of the screen (ESCSUITE-566): the canvas is
+  then the region's size and only the region is drawn, with the overlay placed inside it.
   The overlay it draws is `core/overlayGeometry.ts`'s `drawOverlay()`, not its own method.
   `stop()` (and so `dispose()`) also stops that `captureStream()`'s own tracks (ESCSUITE-137):
   no caller ever did — `useRecordingController` folds the output stream's video track into

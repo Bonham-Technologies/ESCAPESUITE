@@ -2,6 +2,7 @@
 // Combines screen capture with webcam overlay
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
+import type { PixelRect } from './captureRegion';
 import {
   COMPOSITOR_MAX_WIDTH,
   DEFAULT_OVERLAY_PADDING,
@@ -46,12 +47,21 @@ export class Compositor {
    * `apps/craft/CLAUDE.md`, "The PiP frame gate".
    */
   private static readonly FRAME_TOLERANCE_MS = 4;
+  /** The part of the screen drawn, or null for all of it (ESCSUITE-566). */
+  private readonly screenRect: PixelRect | null;
 
   constructor(
     width: number,
     height: number,
-    config: Partial<Omit<CompositorConfig, 'borderWidth' | 'cornerRadius'>> = {}
+    config: Partial<Omit<CompositorConfig, 'borderWidth' | 'cornerRadius'>> = {},
+    /**
+     * The part of the screen to draw (ESCSUITE-566), in the screen's own
+     * pixels; the canvas is then the region's size, and the overlay is
+     * placed inside it. Omitted, the whole screen is drawn, as before.
+     */
+    screenRect: PixelRect | null = null
   ) {
+    this.screenRect = screenRect;
     this.canvas = document.createElement('canvas');
     // Cap compositor resolution to 720p — reduces draw cost by ~55% vs 1080p
     // MediaRecorder re-encodes anyway so full resolution isn't needed here
@@ -59,7 +69,10 @@ export class Compositor {
     if (width > maxDim) {
       const scale = maxDim / width;
       this.canvas.width = maxDim;
-      this.canvas.height = Math.round(height * scale);
+      // A region's frame stays even-sized for the encoder (ESCSUITE-566).
+      this.canvas.height = screenRect
+        ? Math.max(2, Math.round((height * scale) / 2) * 2)
+        : Math.round(height * scale);
     } else {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -255,7 +268,14 @@ export class Compositor {
 
     // Draw screen capture
     if (this.screenVideo && this.screenVideo.readyState >= 2) {
-      this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
+      const r = this.screenRect;
+      if (r) {
+        // Only the region reaches the canvas: nothing outside it is ever
+        // drawn, so nothing outside it can be captured (ESCSUITE-566).
+        this.ctx.drawImage(this.screenVideo, r.x, r.y, r.width, r.height, 0, 0, width, height);
+      } else {
+        this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
+      }
     }
 
     // Draw webcam overlay — through the geometry `convertToMP4` also draws

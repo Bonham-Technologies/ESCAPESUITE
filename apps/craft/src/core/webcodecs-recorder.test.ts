@@ -744,6 +744,75 @@ describe('WebCodecsRecorder', () => {
     })
   })
 
+  // --- a region of the screen (ESCSUITE-566) -------------------------------
+
+  describe('a take with a region of the screen', () => {
+    const crop = { x: 320, y: 120, width: 640, height: 360 }
+    const regionConfig: RecordingConfig = { ...defaultConfig, screenCrop: crop }
+
+    it('configures the encoder for the region, not the screen', async () => {
+      await recorder.initialize(screenStream, null, null, regionConfig)
+
+      expect(lastVideoEncoder().configureCalls[0]).toMatchObject({ width: 640, height: 360 })
+    })
+
+    it('draws only the region onto the fallback capture canvas', async () => {
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      const video = getLastVideoDouble()!
+      const canvas = getCreatedFrames('VideoFrame')[0].source as HTMLCanvasElement
+
+      expect(canvas.width).toBe(640)
+      expect(canvas.height).toBe(360)
+      expect(getCanvasContext(canvas)!.drawImage).toHaveBeenCalledWith(
+        video.element, 320, 120, 640, 360, 0, 0, 640, 360
+      )
+    })
+
+    it('copies each track frame with only the region visible', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      processor.pushFrame(new VideoFrameDouble('raw-0', { timestamp: 0 }))
+      await flush()
+
+      const encoded = lastVideoEncoder().encodes[0].data
+      expect(encoded.init).toMatchObject({ timestamp: 0, visibleRect: crop })
+      expect(allFramesClosed()).toBe(true)
+    })
+
+    it('keeps the region inside a frame that shrank, as a resized window does', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      const small = new VideoFrameDouble('raw-small', { timestamp: 0 })
+      Object.defineProperty(small, 'visibleRect', { value: { x: 0, y: 0, width: 800, height: 400 } })
+      processor.pushFrame(small)
+      await flush()
+
+      expect(lastVideoEncoder().encodes[0].data.init).toMatchObject({
+        visibleRect: { x: 160, y: 40, width: 640, height: 360 },
+      })
+    })
+
+    it('ignores the region on a webcam-only take', async () => {
+      const webcamTrack = createTrackDouble('video', { settings: { width: 640, height: 480 } })
+      await recorder.initialize(null, createStreamDouble([webcamTrack]), null, {
+        ...regionConfig,
+        screenEnabled: false,
+        webcamEnabled: true,
+      })
+
+      expect(lastVideoEncoder().configureCalls[0]).toMatchObject({ width: 640, height: 480 })
+    })
+
+    it('records the whole screen when there is no region, as before', async () => {
+      await recorder.initialize(screenStream, null, null, { ...defaultConfig, screenCrop: null })
+
+      expect(lastVideoEncoder().configureCalls[0]).toMatchObject({ width: 1920, height: 1080 })
+    })
+  })
+
   // --- start / capture (MediaStreamTrackProcessor) -------------------------
 
   describe('frame capture via MediaStreamTrackProcessor', () => {

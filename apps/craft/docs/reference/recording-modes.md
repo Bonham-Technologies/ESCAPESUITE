@@ -104,3 +104,53 @@ a take is live, like the source toggles, and disabled for a source the browser c
 
 `apps/e2e/tests/regressions/ESCSUITE-511.spec.ts` drives all of this with stubbed devices.
 
+
+## Recording a region of the screen (ESCSUITE-566)
+
+**Record only a region of the screen** (`components/CaptureRegion/RegionSetting.tsx`, under the
+Sources panel) is off by default and lasts for the session (`config.recordRegion`, never stored).
+With it on, a take with a screen stops after the share picker, still in `'preparing'` and before
+anything is built, and the preview shows what was shared with the region editor over it
+(`RegionSelector.tsx`): drag on the picture, or type **Left / Top / Width / Height** in the
+source's pixels. The form sits under the preview so it covers none of the picture. "Record this
+region" (or Enter) confirms; "Reset to whole screen" puts the fields back to the whole source;
+Cancel, Escape, or the share ending calls the take off and releases the capture exactly as a
+cancel in `'preparing'` always has. With the setting off, nothing about a take changes: there is
+no framing step and the recorder is initialized with the same config as before.
+
+- **The geometry is one pure module**, `core/captureRegion.ts`: the letterboxed picture inside the
+  preview (`contentRect`), a drag as fractions of the source (`regionFromDrag`), fractions to
+  source pixels (`toSourcePixels`) and back, and `clampCrop`, which every rectangle reaching a
+  canvas or an encoder passes through: even origin and size (4:2:0 frames, VP9), inside the
+  source, at least `MIN_REGION_SIZE` (32) on each side. A region covering the whole source is no
+  region (`cropForTake` answers null) and the take records as one with the setting off.
+- **Remembered as fractions** (`captureRegion` in the store, session only), so the next take's
+  framing step starts from it even when a window of another size is shared. Confirming the whole
+  source forgets it.
+- **How each path crops.** `useRecordingController` resolves the crop once, after the framing
+  step, and hands it to everything below:
+  - *Screen only, WebCodecs:* the recorder gets the raw screen and `screenCrop`; the encoder is
+    configured at the region's size and each frame is copied with `visibleRect` set to the region
+    (`new VideoFrame(frame, { visibleRect })`), clamped per frame to the frame's own size in case
+    the shared window is resized mid-take. The `<video>`+canvas fallback draws only the region.
+  - *Screen only, MediaRecorder* (no WebCodecs): a `Compositor` with the region and no webcam is
+    started and its canvas is recorded, so the cropping canvas is the only thing MediaRecorder sees.
+  - *Composited picture-in-picture:* the compositor's canvas is the region's size and draws only
+    the region; the overlay is placed and sized against the region, not the whole screen. The
+    compositor's 1280-pixel width cap still applies, so a region wider than 1280 is recorded scaled
+    to 1280 wide (height kept even), exactly as a whole-screen composited take is.
+  - *Separate tracks:* the screen file is cropped like a WebCodecs screen take; the webcam file is
+    the camera's whole picture, as before.
+  - *Webcam only:* there is no screen to crop, so the setting is disabled and says so
+    (`REGION_NEEDS_SCREEN_REASON`).
+- **The preview and the thumbnail** of every region take come from a compositor drawing the region
+  alone (preview-only on the WebCodecs path), so the library thumbnail never shows what was left out.
+  `useMediaStreams`' preview effect also re-runs on `isPiPActive`, because the framing step shows
+  the raw screen and the take then switches to the canvas with the same `previewStream`.
+- **Crash-safe takes and saving to a folder** are unchanged: the region take's file is simply
+  smaller, and both keep and write it as they do any take.
+
+`apps/e2e/tests/escapecraft/record-region.spec.ts` shares a screen painted red on its left half and
+blue on its right, records the right half on each path (WebCodecs and MediaRecorder screen takes,
+a composited PiP take drawn with the mouse, a recovered crash-safe take, a take saved to a folder)
+and checks the stored file is the region's size with no red pixel in it.

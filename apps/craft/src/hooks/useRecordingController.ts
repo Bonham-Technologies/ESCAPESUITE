@@ -54,6 +54,7 @@ import {
   type CaptureFailureReason,
 } from '../utils/notices';
 import { Compositor } from '../core/compositor';
+import { cropForTake, type NormalizedRegion, type PixelRect } from '../core/captureRegion';
 import { analytics } from '../utils/analytics';
 import { drawThumbnail } from '../utils/previewThumbnail';
 import { holdScreenAwake } from '@escapesuite/shared/utils';
@@ -193,6 +194,8 @@ export interface RecordingController {
   handleResumeRecording: () => void;
   handleStopRecording: () => Promise<void>;
   handleStartRecording: () => Promise<void>;
+  /** Confirm the framing step's region (ESCSUITE-566); null records the whole source. */
+  confirmRegion: (region: NormalizedRegion | null) => void;
 }
 
 /**
@@ -274,6 +277,20 @@ export function useRecordingController({
   // attempt is in flight, which is the question the one-start-at-a-time gate
   // asks.
   const attemptRef = useRef<object | null>(null);
+  // The framing step's answer (ESCSUITE-566): while a take with a region
+  // waits for the user to draw it, the resolver of that wait. Confirming
+  // resolves it with the region; every cancel, and the teardown, resolves it
+  // with null, and the resumed start then finds its attempt gone.
+  const framingRef = useRef<((region: NormalizedRegion | null) => void) | null>(null);
+
+  /** End a framing step that is still waiting, if there is one. */
+  const settleFraming = useCallback((region: NormalizedRegion | null) => {
+    const resolve = framingRef.current;
+    framingRef.current = null;
+    if (!resolve) return;
+    useRecorderStore.getState().setFraming(null);
+    resolve(region);
+  }, []);
 
   // Capture thumbnail from preview (video element or compositor canvas)
   const capturePreviewThumbnail = useCallback((): Promise<Blob | null> => {
@@ -380,6 +397,7 @@ export function useRecordingController({
     // Whatever start is still in flight belongs to a screen that has gone: it
     // resumes into a component nobody can see, and must build nothing.
     attemptRef.current = null;
+    settleFraming(null);
     clearDurationTicker();
     clearCountdownTicker();
     disposeRecorder();
@@ -403,7 +421,7 @@ export function useRecordingController({
     recorder.setState('idle');
     recorder.setCurrentDuration(0);
     recorder.setCountdown(0);
-  }, [capturedThumbnailRef, clearCountdownTicker, clearDurationTicker, disposeRecorder, settleTake, stopAllStreamsRef, zeroAudioLevels]);
+  }, [capturedThumbnailRef, clearCountdownTicker, clearDurationTicker, disposeRecorder, settleFraming, settleTake, stopAllStreamsRef, zeroAudioLevels]);
 
   // Keep the screen on while a take is recording (or paused), and let go on
   // Stop, Cancel, a failed start or unmount: the cleanup runs whenever the
@@ -455,6 +473,8 @@ export function useRecordingController({
     // Frees Record now, not when the capture request this take may still be
     // parked on finally settles (ESCSUITE-109).
     attemptRef.current = null;
+    // A take still waiting for its region is called off here too (ESCSUITE-566).
+    settleFraming(null);
     clearDurationTicker();
     disposeRecorder();
     settleTake(false);
@@ -465,7 +485,7 @@ export function useRecordingController({
     setState('idle');
     setCurrentDuration(0);
     stopAllStreams();
-  }, [capturedThumbnailRef, clearDurationTicker, disposeRecorder, settleTake, setState, setCurrentDuration, stopAllStreams, zeroAudioLevels]);
+  }, [capturedThumbnailRef, clearDurationTicker, disposeRecorder, settleFraming, settleTake, setState, setCurrentDuration, stopAllStreams, zeroAudioLevels]);
 
   // Pause recording
   const handlePauseRecording = useCallback(() => {
@@ -508,6 +528,17 @@ export function useRecordingController({
       recorderRef.current.start();
     }
   }, []);
+
+  /**
+   * The framing step's confirm (ESCSUITE-566): record `region` (fractions of
+   * the shared source), or the whole source for null. Remembered for the rest
+   * of the session, so the next take's framing step starts from it.
+   */
+  const confirmRegion = useCallback((region: NormalizedRegion | null) => {
+    if (!framingRef.current) return;
+    useRecorderStore.getState().setCaptureRegion(region);
+    settleFraming(region);
+  }, [settleFraming]);
 
   // Start countdown before recording
   const startCountdown = useCallback(() => {
@@ -705,6 +736,30 @@ export function useRecordingController({
         );
       }
 
+      // A take with a region stops here, after the share picker and before the
+      // countdown, until the region is drawn on the preview (ESCSUITE-566).
+      // Nothing is built yet: the recorder needs the region's size. The wait
+      // ends on a confirm, on any cancel (which also releases the capture, as
+      // it does in 'preparing' today), or on the share ending, which cancels.
+      let crop: PixelRect | null = null;
+      if (config.recordRegion && config.screenEnabled && screen) {
+        const track = screen.getVideoTracks()[0];
+        const settings = track?.getSettings() ?? {};
+        const sourceWidth = settings.width || 1920;
+        const sourceHeight = settings.height || 1080;
+        setPreviewStream(screen);
+        const region = await new Promise<NormalizedRegion | null>((resolve) => {
+          framingRef.current = resolve;
+          useRecorderStore.getState().setFraming({ sourceWidth, sourceHeight });
+          const shareEnded = () => {
+            if (framingRef.current === resolve) handleCancelRecording();
+          };
+          track?.addEventListener('ended', shareEnded, { once: true });
+        });
+        if (myAttempt !== attemptRef.current || cancelledRef.current) return;
+        crop = cropForTake(region, sourceWidth, sourceHeight);
+      }
+
       // Which take this is, decided once and handed to everything below: the
       // compositor's mode, the factory, the recorder type the save path keys
       // the container repair off, the config the recorder initializes with, and
@@ -765,13 +820,15 @@ export function useRecordingController({
         const videoTrack = screen.getVideoTracks()[0];
         const settings = videoTrack.getSettings();
         compositorRef.current = new Compositor(
-          settings.width || 1920,
-          settings.height || 1080,
+          crop?.width ?? (settings.width || 1920),
+          crop?.height ?? (settings.height || 1080),
           {
             webcamPosition: config.webcamPosition,
             webcamSize: config.webcamSize,
             webcamShape: config.webcamShape,
-          }
+          },
+          // With a region, the overlay is placed inside it (ESCSUITE-566).
+          crop
         );
         compositorRef.current.setScreenStream(screen);
         compositorRef.current.setWebcamStream(webcam);
@@ -782,6 +839,21 @@ export function useRecordingController({
           setPreviewStream(screen);
         } else {
           setPreviewStream(compositorRef.current.start());
+        }
+        setIsPiPActive(true);
+      } else if (screen && crop) {
+        // A screen take with a region (ESCSUITE-566). The preview — and so the
+        // end-of-take thumbnail — shows the region alone. On the WebCodecs path
+        // the recorder crops the raw track's frames itself; where MediaRecorder
+        // records the take, it records this canvas, which only ever holds the
+        // region.
+        compositorRef.current = new Compositor(crop.width, crop.height, {}, crop);
+        compositorRef.current.setScreenStream(screen);
+        if (getRecorderType(isPiP, hasVideoSource, separateTracks) === 'mediarecorder') {
+          setPreviewStream(compositorRef.current.start());
+        } else {
+          compositorRef.current.startPreviewOnly();
+          setPreviewStream(screen);
         }
         setIsPiPActive(true);
       } else if (screen) {
@@ -1008,8 +1080,10 @@ export function useRecordingController({
       // This avoids canvas.captureStream() issues with hidden video elements
       let recordingScreen: MediaStream | null = screen;
 
-      if (isPiP && !separateTracks && compositorRef.current) {
-        // Composited PiP - use compositor's existing output stream (already created by start())
+      if (compositorRef.current) {
+        // Composited PiP, or a region on the MediaRecorder path (ESCSUITE-566):
+        // use the compositor's existing output stream (already created by
+        // start()). A preview-only compositor has none.
         // Avoids calling captureStream() a second time, which would double CPU cost
         const compositorStream = compositorRef.current.getOutputStream();
         if (compositorStream) {
@@ -1025,6 +1099,10 @@ export function useRecordingController({
       await recorderRef.current.initialize(recordingScreen, webcam, mic, {
         ...config,
         separateTracks,
+        // The WebCodecs recorder crops the raw screen itself; a MediaRecorder
+        // take was handed the already-cropped canvas above. A take with no
+        // region is initialized exactly as before.
+        ...(crop && recorderType === 'webcodecs' ? { screenCrop: crop } : {}),
       });
 
       // A take can be thrown away while that await is parked, and in two ways
@@ -1110,6 +1188,7 @@ export function useRecordingController({
     }
   }, [
     acquireStreams,
+    handleCancelRecording,
     capturedThumbnailRef,
     clearCountdownTicker,
     clearDurationTicker,
@@ -1142,5 +1221,6 @@ export function useRecordingController({
     handleResumeRecording,
     handleStopRecording,
     handleStartRecording,
+    confirmRegion,
   };
 }
