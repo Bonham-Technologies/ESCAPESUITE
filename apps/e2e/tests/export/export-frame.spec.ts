@@ -98,6 +98,8 @@ test.describe('ESCSUITE-568: Export Frame', () => {
     await openScene(page)
 
     const { name, bytes } = await exportFrameFromMenu(page)
+    // The notice clears after 3 s; decoding the PNG in WebKit can take longer.
+    await expect(page.getByText(`Frame exported as ${name}.`)).toBeVisible()
 
     expect(name).toMatch(/-frame-0m00\.000s\.png$/)
     expect(pngSize(bytes)).toEqual(SIZE)
@@ -105,7 +107,6 @@ test.describe('ESCSUITE-568: Export Frame', () => {
     expect({ width: frame.width, height: frame.height }).toEqual(SIZE)
     expect(frame.titleInk).toBeGreaterThan(50)
     expect(frame.captionInk).toBeGreaterThan(50)
-    await expect(page.getByText(`Frame exported as ${name}.`)).toBeVisible()
   })
 
   test('leaves out a hidden track', async ({ page }) => {
