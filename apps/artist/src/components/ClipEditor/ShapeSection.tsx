@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { ShapeOverlayData, ShapeType } from '../../store/types';
 import { hasVisibleFill } from '../../core/canvasRenderer';
+import { isRedactionShape, opaqueFill } from '../../store/redaction';
 import { withFillRgb, toggleFill, fillAlphaPercent, withFillAlphaPercent } from './clipColorValues';
 import { CollapsibleSection } from './CollapsibleSection';
 import type { SliderGestureHandlers } from './useSliderGesture';
@@ -31,6 +32,11 @@ interface ShapeSectionProps {
   burstGesture?: BurstGestureHandlers;
   /** Freeze the section's controls — the clip's track is locked (ESCSUITE-84). */
   disabled?: boolean;
+  /**
+   * Turn this blur region into a redaction (ESCSUITE-565): the blur
+   * inspector's "Convert to Redact". Without it the button is not shown.
+   */
+  onConvertToRedaction?: () => void;
 }
 
 /**
@@ -42,7 +48,7 @@ interface ShapeSectionProps {
  * colour picker, the no-fill toggle and the fill-opacity row all read and
  * rewrite the same eight-digit hex string through `clipColorValues`.
  */
-export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture, disabled }: ShapeSectionProps) {
+export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture, disabled, onConvertToRedaction }: ShapeSectionProps) {
   /**
    * One id for the section, one label wired to each control (ESCSUITE-89).
    *
@@ -55,6 +61,36 @@ export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture,
    * word still opens the picker.
    */
   const id = useId();
+
+  // A redaction (ESCSUITE-565) is an opaque rectangle and only that: its
+  // colour and its box, nothing that could let the picture under it show.
+  if (isRedactionShape(shapeData)) {
+    return (
+      <CollapsibleSection title="Redact" disabled={disabled}>
+        <div className={styles.row}>
+          <div className={styles.colorInput}>
+            <label htmlFor={`${id}-fill-color`}>Fill</label>
+            <input
+              id={`${id}-fill-color`}
+              aria-label="Fill color"
+              type="color"
+              value={shapeData.fillColor.substring(0, 7)}
+              onChange={(e) => {
+                burstGesture?.onEdit();
+                onChange({ fillColor: opaqueFill(e.target.value) });
+              }}
+              onBlur={burstGesture?.onBlur}
+            />
+          </div>
+        </div>
+        <p className={styles.hint}>
+          A solid box: nothing under it is in the preview or an export. Your saved project still holds the
+          original video.
+        </p>
+        <ShapeBoxSliders id={id} shapeData={shapeData} onChange={onChange} sliderGesture={sliderGesture} />
+      </CollapsibleSection>
+    );
+  }
 
   return (
     <CollapsibleSection title="Shape" disabled={disabled}>
@@ -91,6 +127,17 @@ export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture,
             <span>{shapeData.blurAmount ?? 10}px</span>
           </div>
           <p className={styles.hint}>Blurs the video underneath this region</p>
+          {/* ESCSUITE-565: blurred text can be recovered, so say so where
+              blur is chosen, and offer the safe tool in place. */}
+          <p className={styles.redactWarning} role="note">
+            Blur hides things at a glance but is not safe for secrets: blurred text can be recovered. Use
+            Redact for passwords, keys and personal details.
+          </p>
+          {onConvertToRedaction && (
+            <button type="button" className={styles.fitToCanvasButton} onClick={onConvertToRedaction}>
+              Convert to Redact
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -176,6 +223,39 @@ export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture,
         </>
       )}
 
+      <ShapeBoxSliders id={id} shapeData={shapeData} onChange={onChange} sliderGesture={sliderGesture} />
+
+      <div className={styles.transformRow}>
+        <label htmlFor={`${id}-blur`}>Blur</label>
+        <input
+          id={`${id}-blur`}
+          type="range"
+          min={0}
+          max={50}
+          step={1}
+          value={shapeData.blurAmount ?? 0}
+          {...sliderGesture}
+          onChange={(e) => onChange({ blurAmount: parseInt(e.target.value) })}
+        />
+        <span>{shapeData.blurAmount ?? 0}px</span>
+      </div>
+      <p className={styles.hint}>Blur the region underneath (set fill to transparent)</p>
+    </CollapsibleSection>
+  );
+}
+
+/**
+ * The box sliders every shape has — size and rotation — shared by the shape
+ * and the redaction layouts so the two cannot drift apart.
+ */
+function ShapeBoxSliders({
+  id,
+  shapeData,
+  onChange,
+  sliderGesture,
+}: Pick<ShapeSectionProps, 'shapeData' | 'onChange' | 'sliderGesture'> & { id: string }) {
+  return (
+    <>
       <div className={styles.transformRow}>
         <label htmlFor={`${id}-size-w`}>Size W</label>
         <input
@@ -220,22 +300,6 @@ export function ShapeSection({ shapeData, onChange, sliderGesture, burstGesture,
         />
         <span>{shapeData.rotation}°</span>
       </div>
-
-      <div className={styles.transformRow}>
-        <label htmlFor={`${id}-blur`}>Blur</label>
-        <input
-          id={`${id}-blur`}
-          type="range"
-          min={0}
-          max={50}
-          step={1}
-          value={shapeData.blurAmount ?? 0}
-          {...sliderGesture}
-          onChange={(e) => onChange({ blurAmount: parseInt(e.target.value) })}
-        />
-        <span>{shapeData.blurAmount ?? 0}px</span>
-      </div>
-      <p className={styles.hint}>Blur the region underneath (set fill to transparent)</p>
-    </CollapsibleSection>
+    </>
   );
 }

@@ -178,7 +178,8 @@
   selection; a property the newly selected clip has **no row for** draws no graph (`openProperty`
   is `null`) — a picture graph left open when the selection moves to an audio-only clip, and,
   by the same derivation, a Volume graph left open on a clip with no sound, which ESCSUITE-243 used
-  to keep drawing. Nothing is written: selecting a clip that has the row shows the graph again.
+  to keep drawing. Nothing is written: selecting a clip that has the row shows the graph again. A redaction (ESCSUITE-565) is offered no Opacity or Blur row:
+  it is always fully opaque, and the store refuses a keyframe that would lower its opacity or blur it.
 - **The playhead follows the timeline, not a local scrub state (ESCSUITE-126)**. `KeyframePanel.tsx`
   used to keep a `previewTime` local override, set only by `handlePreviewTimeChange` (the callback
   `ClipPreview`'s scrubber and Play button both call) and never reset back to `null` by anything —

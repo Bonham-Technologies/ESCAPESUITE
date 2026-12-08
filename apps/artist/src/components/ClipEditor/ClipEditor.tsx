@@ -31,6 +31,7 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
     trackLocked,
     isTextOverlay,
     isShapeOverlay,
+    isRedaction,
     isOverlay,
     isAudio,
     isVideo,
@@ -72,6 +73,8 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
     handleShapeDataChange,
     handleAddText,
     handleAddShape,
+    handleAddRedaction,
+    handleConvertToRedaction,
     handleResetToDefaults,
     handleKeyframePanelToggle,
   } = useClipEditorActions(showNotification);
@@ -80,7 +83,11 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
   if (!selectedClip) {
     return (
       <div className={styles.container}>
-        <ClipEditorEmptyState onAddText={handleAddText} onAddShape={handleAddShape} />
+        <ClipEditorEmptyState
+          onAddText={handleAddText}
+          onAddShape={handleAddShape}
+          onAddRedaction={handleAddRedaction}
+        />
       </div>
     );
   }
@@ -115,6 +122,7 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
           sliderGesture={sliderGesture}
           burstGesture={burstGesture}
           disabled={trackLocked}
+          onConvertToRedaction={handleConvertToRedaction}
         />
       )}
 
@@ -137,6 +145,7 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
           onReset={handleResetTransform}
           sliderGesture={sliderGesture}
           disabled={trackLocked}
+          opacityLocked={isRedaction}
         />
       )}
 
@@ -212,6 +221,7 @@ export function ClipEditor({ showNotification }: ClipEditorProps = {}) {
           onOutEasingChange={handleAnimationOutEasingChange}
           sliderGesture={sliderGesture}
           disabled={trackLocked}
+          redaction={isRedaction}
         />
       )}
 

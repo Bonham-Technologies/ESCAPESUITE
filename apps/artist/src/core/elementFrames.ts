@@ -38,6 +38,7 @@ import {
 } from './seekWedge';
 import { isWebmType, remuxWithAdvancingTimestamps } from './webmSeekIndex';
 import {
+  drawsOverTransition,
   getActiveTransition,
   loadVideoElement,
   loadVideoElementFromUrl,
@@ -699,39 +700,8 @@ export function createFrameComposer({
     // Helper to calculate clip time
     const getClipTime = (clip: Clip) => currentTime - clip.timelinePosition;
 
-    // Composite media and overlay clips in one pass, in `activeClips`' own
-    // track order — the same single interleaved pass the preview draws
-    // (`components/Preview/drawFrame.ts`), so an overlay on a lower track
-    // than a media clip is exactly as hidden behind it here as it is on
-    // screen, and a blur shape only reaches the content actually below it.
-    for (const { clip } of activeClips) {
-      // Skip clips that are part of an active transition
-      if (activeTransition &&
-          (clip.id === activeTransition.outgoingClip.id || clip.id === activeTransition.incomingClip.id)) {
-        continue;
-      }
-
-      if (!clip.overlayType) {
-        const clipTime = getClipTime(clip);
-
-        // Try video first, then image - require readyState >= 2 (frame data available)
-        const video = videoFor(clip);
-        if (video && video.readyState >= 2) {
-          drawClipToCanvas(
-            ctx, video, clip, clipTime, projectSize.width, projectSize.height, undefined, drawOptions
-          );
-          continue;
-        }
-
-        const image = imageElements.get(clip.sourceVideoId);
-        if (image) {
-          drawImageToCanvasWithModifiers(
-            ctx, image, clip, clipTime, projectSize.width, projectSize.height, undefined, drawOptions
-          );
-        }
-        continue;
-      }
-
+    // Draw one overlay clip with its animated transform.
+    const drawOverlay = (clip: Clip) => {
       const overlayClipTime = getClipTime(clip);
 
       // Build base transform from overlay's own properties
@@ -775,6 +745,52 @@ export function createFrameComposer({
           ctx, clip.textData, projectSize.width, projectSize.height, animated, drawOptions.filterScale
         );
       }
+    };
+
+    // Redactions held back from the pass below to be drawn over the transition
+    // (ESCSUITE-565, `drawsOverTransition`).
+    const overTransition: Clip[] = [];
+
+    // Composite media and overlay clips in one pass, in `activeClips`' own
+    // track order — the same single interleaved pass the preview draws
+    // (`components/Preview/drawFrame.ts`), so an overlay on a lower track
+    // than a media clip is exactly as hidden behind it here as it is on
+    // screen, and a blur shape only reaches the content actually below it.
+    for (const { clip } of activeClips) {
+      // Skip clips that are part of an active transition
+      if (activeTransition &&
+          (clip.id === activeTransition.outgoingClip.id || clip.id === activeTransition.incomingClip.id)) {
+        continue;
+      }
+
+      // ESCSUITE-565: a redaction above the transition is drawn after it.
+      if (drawsOverTransition(clip, activeTransition, tracks)) {
+        overTransition.push(clip);
+        continue;
+      }
+
+      if (!clip.overlayType) {
+        const clipTime = getClipTime(clip);
+
+        // Try video first, then image - require readyState >= 2 (frame data available)
+        const video = videoFor(clip);
+        if (video && video.readyState >= 2) {
+          drawClipToCanvas(
+            ctx, video, clip, clipTime, projectSize.width, projectSize.height, undefined, drawOptions
+          );
+          continue;
+        }
+
+        const image = imageElements.get(clip.sourceVideoId);
+        if (image) {
+          drawImageToCanvasWithModifiers(
+            ctx, image, clip, clipTime, projectSize.width, projectSize.height, undefined, drawOptions
+          );
+        }
+        continue;
+      }
+
+      drawOverlay(clip);
     }
 
     // Draw transition if active
@@ -785,5 +801,8 @@ export function createFrameComposer({
         projectSize.width, projectSize.height, drawOptions
       );
     }
+
+    // ESCSUITE-565: every redaction above the transition, over it.
+    for (const clip of overTransition) drawOverlay(clip);
   };
 }

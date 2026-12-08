@@ -36,6 +36,14 @@ import {
 import type { Clip, ExportOptions, ExportProgress, SourceVideo, Track } from '../store/types'
 import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
 import { captionStyleFor } from './captions'
+import {
+  REDACTION_FRAME,
+  expectRedactedFrame,
+  expectSeeThroughFrame,
+  redactionCarryingTransitionScene,
+  redactionOverTransitionScene,
+  redactionScene,
+} from '../test/fixtures/redaction'
 
 /** One recorded frame handed to the encoder. */
 interface GifFrameRecord {
@@ -437,6 +445,41 @@ describe('exportToGIF frames', () => {
     // **is** the base dimensions, so `openOutputFrame`'s matrix is the identity;
     // any other fallback would scale every draw call.
     expect(ctx().argsFor('setTransform')[0]).toEqual([1, 0, 0, 1, 0, 0])
+  })
+
+  // ESCSUITE-565: a redaction reaches the encoder as an opaque box. The frame
+  // the exporter drew is replayed onto pixels; every pixel under the box is the
+  // fill, exactly, though the clip asks for 20% opacity, a half-alpha fill, a
+  // blur and a Fade In. The same scene without the flag lets the media through.
+  it('hands the encoder a frame whose pixels under a redaction are exactly its fill', async () => {
+    const { clips, tracks } = redactionScene(CLIP_DURATION)
+    await run({ clips, tracks, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
+  })
+
+  it('lets the media through the same box when it is not a redaction', async () => {
+    const { clips, tracks } = redactionScene(CLIP_DURATION, false)
+    await run({ clips, tracks, projectResolution: REDACTION_FRAME })
+    expectSeeThroughFrame(ctx().calls)
+  })
+
+  // ESCSUITE-565 (QC): a transition is drawn after the track loop, so its two
+  // clips used to land on top of a redaction for the whole transition. The
+  // export ends inside the transition; the last frame's box is still the fill.
+  it('keeps a redaction over both clips of a transition under it', async () => {
+    await storeVideo('video2', new Blob([new Uint8Array(8)], { type: 'video/webm' }), makeSourceVideo({ id: 'video2' }))
+    const { clips, tracks, sources, timeRange } = redactionOverTransitionScene(0.2)
+    await run({ clips, tracks, sources, options: { fps: 10, timeRange }, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
+  })
+
+  // ESCSUITE-565 (QC): a redaction that carries a transition itself (a
+  // hand-edited file) was taken over by it — skipped as the outgoing side, with
+  // the media under it drawn as the incoming one. It never takes part in one.
+  it('draws a redaction that carries a transition of its own as a plain redaction', async () => {
+    const { clips, tracks, sources, timeRange } = redactionCarryingTransitionScene(0.2)
+    await run({ clips, tracks, sources, options: { fps: 10, timeRange }, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
   })
 
   it('draws both sides of an active transition', async () => {

@@ -71,7 +71,8 @@ outcome, not on the double.
 
 - **`src/test/doubles/`** — one file per browser API jsdom does not implement, each with a
   header saying what it stands in for and why it has to exist: `canvas.ts` (a recording
-  `CanvasRenderingContext2D` plus `toBlob`), `media.ts` (the `<video>`/`<img>`/`<audio>`
+  `CanvasRenderingContext2D` plus `toBlob`), `rasterise.ts` (replays that recording onto real
+  pixels for the subset of calls a redaction test needs, conservatively, ESCSUITE-565), `media.ts` (the `<video>`/`<img>`/`<audio>`
   elements the code creates, which jsdom never loads or fires events for), `audio.ts`
   (`AudioContext`/`OfflineAudioContext` and real sample data to decode), `webcodecs.ts`
   (`VideoFrame`, the encoder/decoder capability probes, and working encoders for the export

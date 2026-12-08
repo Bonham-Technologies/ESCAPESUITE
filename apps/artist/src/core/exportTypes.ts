@@ -3,6 +3,7 @@
 import type { Clip, Track, ExportOptions, ExportProgress, BlendMode, SourceVideo } from '../store/types';
 import { isTrackVisible, isVisibleTrack } from '../store/trackVisibility';
 import { clipSpeed, isAudibleSpeed } from '../store/clipSpeed';
+import { isRedaction } from '../store/redaction';
 import { PRESET_SUPPRESSION } from '../utils/animation';
 import type { AnimatedValuesOptions, PresetSide } from '../utils/animation';
 import type { ExportLoudness } from './loudness';
@@ -38,10 +39,22 @@ export interface TransitionInfo {
   type: import('../store/types').TransitionType;
 }
 
+/**
+ * The transition the playhead is inside at `time`, and the two clips it runs
+ * between — or null.
+ *
+ * A redaction (ESCSUITE-565) is never either side. The frame loops skip both
+ * sides and draw them through the transition instead, which paints media only:
+ * a redaction taken for a side would vanish for the whole transition, with the
+ * media it hides faded in over its box. The store refuses a transition on one
+ * and a file that holds one is repaired on load (`store/redaction.ts`); this
+ * holds for anything that gets past both.
+ */
 export function getActiveTransition(clips: Clip[], tracks: Track[], time: number): TransitionInfo | null {
   // Find clips that are in a transition period
   for (const clip of clips) {
     if (clip.transition.type === 'none' || clip.transition.duration <= 0) continue;
+    if (isRedaction(clip)) continue;
 
     if (!isTrackVisible(tracks, clip.trackId)) continue;
 
@@ -55,7 +68,7 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
 
       // First, try to find a clip on the same track that starts at/near the end of this clip
       let incomingClip = clips
-        .filter(c => c.trackId === clip.trackId && c.timelinePosition >= clipEnd - 0.01 && c.id !== clip.id)
+        .filter(c => c.trackId === clip.trackId && c.timelinePosition >= clipEnd - 0.01 && c.id !== clip.id && !isRedaction(c))
         .sort((a, b) => a.timelinePosition - b.timelinePosition)[0];
 
       // If no same-track clip, find the topmost clip that will be visible at the end time
@@ -92,6 +105,24 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
     }
   }
   return null;
+}
+
+/**
+ * Whether a frame loop draws `clip` after the transition instead of in its own
+ * place in track order (ESCSUITE-565).
+ *
+ * Every pipeline draws a transition after its track loop, over everything the
+ * loop drew, so a redaction drawn in its place would have the transition's two
+ * clips land on top of it. A redaction on a track above either side of the
+ * transition is held back and drawn after it, still in track order among
+ * themselves; one below both stays where it is, as hidden under the media as
+ * it is outside the transition. Nothing else moves: another overlay is covered
+ * by a transition as it always was.
+ */
+export function drawsOverTransition(clip: Clip, transition: TransitionInfo | null, tracks: Track[]): boolean {
+  if (!transition || !isRedaction(clip)) return false;
+  const indexOf = (c: Clip) => tracks.find((t) => t.id === c.trackId)?.index ?? -Infinity;
+  return indexOf(clip) > Math.min(indexOf(transition.outgoingClip), indexOf(transition.incomingClip));
 }
 
 /**
