@@ -171,6 +171,18 @@ describe('KeyframePanel', () => {
       expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([...PICTURE, 'Volume'])
     })
 
+    // ESCSUITE-565: a redaction is always opaque and never blurred.
+    it('lists no Opacity or Blur row for a redaction', () => {
+      store().addShapeOverlayClip({ redact: true })
+      store().setKeyframePanelOpen(true)
+      render(<KeyframePanel />)
+
+      const group = screen.getByRole('group', { name: 'Animated properties' })
+      expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(
+        PICTURE.filter((label) => label !== 'Opacity' && label !== 'Blur')
+      )
+    })
+
     it('lists the picture rows alone for a video clip without sound', () => {
       selectClipWithSource({ hasAudio: false })
       render(<KeyframePanel />)

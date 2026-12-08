@@ -68,6 +68,12 @@ interface TransformSectionProps {
    * body, so it carries the flag itself.
    */
   disabled?: boolean;
+  /**
+   * Hold opacity at 100% (ESCSUITE-565): the clip is a redaction, which must
+   * stay opaque. The slider is disabled and says why; the store refuses the
+   * write anyway.
+   */
+  opacityLocked?: boolean;
 }
 
 /**
@@ -102,6 +108,7 @@ export function TransformSection({
   onReset,
   sliderGesture,
   disabled,
+  opacityLocked,
 }: TransformSectionProps) {
   // One id for the section, one `<label htmlFor>` per control off it
   // (ESCSUITE-89). Nothing else about these rows moves — their text, classes
@@ -279,11 +286,18 @@ export function TransformSection({
             max={1}
             step={0.01}
             value={clip.transform.opacity}
+            disabled={opacityLocked || undefined}
+            aria-describedby={opacityLocked ? `${id}-opacity-locked` : undefined}
             {...sliderGesture}
             onChange={(e) => onTransformChange('opacity', parseFloat(e.target.value))}
           />
           <span>{Math.round(clip.transform.opacity * 100)}%</span>
         </div>
+        {opacityLocked && (
+          <p id={`${id}-opacity-locked`} className={styles.hint}>
+            A redaction is always fully opaque.
+          </p>
+        )}
       </div>
     </CollapsibleSection>
   );

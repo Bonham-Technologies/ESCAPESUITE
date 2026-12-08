@@ -11,6 +11,7 @@ import { ClipPreview } from './ClipPreview';
 import { nextMenuIndex } from '../../app/menuNavigation';
 import { KEYFRAME_TIME_EPSILON, presetHandleTimes } from '../../utils/animation';
 import { announceWithMark } from './hooks/useKeyframeGraphKeyboard';
+import { isRedaction } from '../../store/redaction';
 import styles from './KeyframePanel.module.css';
 
 // Visual properties - transforms and effects
@@ -23,6 +24,11 @@ const VISUAL_PROPERTIES: { property: AnimatableProperty; label: string }[] = [
   { property: 'opacity', label: 'Opacity' },
   { property: 'blur', label: 'Blur' },
 ];
+
+// A redaction's picture rows: everything but Opacity and Blur (ESCSUITE-565).
+const REDACTION_VISUAL_PROPERTIES = VISUAL_PROPERTIES.filter(
+  ({ property }) => property !== 'opacity' && property !== 'blur'
+);
 
 // Audio properties
 const AUDIO_PROPERTIES: { property: AnimatableProperty; label: string }[] = [
@@ -85,6 +91,10 @@ export function KeyframePanel() {
   // visible, and the inspector already hides Transform for audio. A clip with
   // no source media at all is an overlay, which has a picture.
   const clipHasPicture = sourceMedia?.mediaType !== 'audio';
+  // The picture rows this clip is offered. A redaction (ESCSUITE-565) gets no
+  // Opacity or Blur row: it is always fully opaque, and the store refuses a
+  // keyframe that would lower its opacity or blur it.
+  const visualProperties = isRedaction(selectedClip) ? REDACTION_VISUAL_PROPERTIES : VISUAL_PROPERTIES;
 
   // Calculate time relative to clip
   const clipRelativeTime = useMemo(() => {
@@ -319,10 +329,10 @@ export function KeyframePanel() {
   // picture is an audio clip, which has sound.
   const rowProperties = useMemo(
     () => [
-      ...(clipHasPicture ? VISUAL_PROPERTIES : []),
+      ...(clipHasPicture ? visualProperties : []),
       ...(clipHasAudio ? AUDIO_PROPERTIES : []),
     ].map(p => p.property),
-    [clipHasPicture, clipHasAudio]
+    [clipHasPicture, clipHasAudio, visualProperties]
   );
 
   // The property whose graph is open. The stored selection survives a change
@@ -473,7 +483,7 @@ export function KeyframePanel() {
               ref={tracksRef}
               onKeyDown={handleRowsKeyDown}
             >
-              {clipHasPicture && VISUAL_PROPERTIES.map(({ property, label }) => (
+              {clipHasPicture && visualProperties.map(({ property, label }) => (
                 <KeyframeTrack
                   key={property}
                   property={property}

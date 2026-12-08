@@ -10,6 +10,13 @@ import { captionStyleFor } from '../../core/captions'
 import { assignElementSlots } from '../../core/elementSlots'
 import { getClipsAtTime } from '../../store/projectStore'
 import { getActiveTransition } from './transitions'
+import {
+  REDACTION_FRAME,
+  lastFrameBox,
+  redactionCarryingTransitionScene,
+  redactionOverTransitionScene,
+  type RedactionTransitionScene,
+} from '../../test/fixtures/redaction'
 
 /**
  * Each live clip's slot at `time`, as the render loop would hand them to the
@@ -205,5 +212,47 @@ describe('drawPreviewFrame — two clips of one source (ESCSUITE-313)', () => {
       first,
       second,
     ])
+  })
+})
+
+// ESCSUITE-565 (QC): the preview draws a transition after its track loop, so
+// the two clips of a transition under a redaction used to land on top of it
+// for the whole transition; and a redaction carrying a transition of its own
+// (a hand-edited file) was faded out under the media it covers. The frame is
+// replayed onto pixels: every pixel under the box is the fill.
+describe('drawPreviewFrame — a redaction during a transition (ESCSUITE-565)', () => {
+  const fakeVideo = () =>
+    ({ readyState: 4, videoWidth: 640, videoHeight: 360 }) as unknown as HTMLVideoElement
+
+  function boxAt(time: number, scene: RedactionTransitionScene) {
+    const previewScene: PreviewFrameScene = {
+      projectSize: REDACTION_FRAME,
+      clips: scene.clips,
+      tracks: scene.tracks,
+      sourceVideos: scene.sources,
+      editingTextClipId: null,
+    }
+    const ctx: RecordingCanvasRenderingContext2D = createRecordingContext()
+    ctx.canvas.width = REDACTION_FRAME.width
+    ctx.canvas.height = REDACTION_FRAME.height
+    drawPreviewFrame(ctx as unknown as CanvasRenderingContext2D, ctx.canvas, time, previewScene, {
+      videoElements: new Map(scene.sources.map((source) => [source.id, fakeVideo()])),
+      slots: slotsAt(time, previewScene),
+      imageElements: new Map(),
+      blurScratch: { current: null },
+    })
+    return lastFrameBox(ctx.calls)
+  }
+
+  const redacted = { pixels: 160 * 180, offColour: 0, secret: 0 }
+
+  it('keeps a redaction over both clips of a transition under it', () => {
+    const scene = redactionOverTransitionScene(1)
+    expect(getActiveTransition(scene.clips, scene.tracks, 0.5)).not.toBeNull()
+    expect(boxAt(0.5, scene)).toEqual(redacted)
+  })
+
+  it('draws a redaction that carries a transition of its own as a plain redaction', () => {
+    expect(boxAt(0.5, redactionCarryingTransitionScene(1))).toEqual(redacted)
   })
 })

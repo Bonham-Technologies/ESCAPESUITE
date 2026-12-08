@@ -1,10 +1,10 @@
 {
   "/": {
-    "lastmod": "2026-11-18",
+    "lastmod": "2026-12-08",
     "sources": [
       "src/pages/Home.tsx"
     ],
-    "sha256": "1c9416e51deff6f20e70832881713971542ae5ec3f01a86fc85e6d88906f9369"
+    "sha256": "351937f5eb0a35e6cc136876680bd0e3ae131ca8a5b4bc59fffff216d8108b86"
   },
   "/privacy": {
     "lastmod": "2026-11-24",
@@ -26,6 +26,6 @@
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "7c76ddcf55c71f263ddfedd50214aeceacda447fe855fdb659511b360fef79e7"
+    "sha256": "1e05acbc5b466da67ea7d14481e59c6ec465fce5e353065c076a38d58d45c299"
   }
 }
