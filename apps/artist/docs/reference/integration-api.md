@@ -133,6 +133,22 @@ starts there and there is no special case for it. An empty list places nothing a
 undo step, because a take whose every part was missing must not leave an undo step that undoes
 nothing.
 
+**The take's marks become timeline markers** (ESCSUITE-567). ESCAPECRAFT stores the moments
+the presenter marked while recording (its M key) on the primary as `SourceVideo.marks`:
+seconds from the take's start on its recorded clock, pauses left out, ascending.
+`importTake` hands them back as `ImportedTake.marks`, dropping anything that is not a finite,
+non-negative number (IndexedDB is not type-checked) and handing back none when nothing was
+imported. `placeTakeOnTimeline(parts, marks)` adds one marker per mark in the same `set` as
+the clips, at the take's start plus the mark, labelled `Mark 1`, `Mark 2`, … in take order and
+coloured like any marker, sorted in among the markers already there. So a handoff that appends
+after earlier work puts its markers after that work too, and the export dialog's YouTube
+chapters (`captions.md`) read them like hand-made markers, labels included. Markers are not
+edits (`historySlice.ts`), so undoing the placement takes the clips off and leaves the markers,
+as it would leave any marker added by hand; Delete on a flag removes one. A take with no
+`marks` (every recording made before the field existed) places exactly as before. Tests:
+`app/takeImport.test.ts`, `store/__tests__/projectStore.takePlacement.test.ts`,
+`App.takeHandoff.test.tsx`, and the journey `apps/e2e/tests/journeys/record-mark-edit.spec.ts`.
+
 **The webcam clip's transform is seeded from the take's `overlayPlacement`** (decision 8), so
 the import looks like what the user saw while recording and stays editable — which is the
 whole point of the separate track. `utils/overlayPlacement.ts` owns the conversion
