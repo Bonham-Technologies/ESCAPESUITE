@@ -258,6 +258,9 @@ jobs:
   comment-pr:
     name: PR Build Comment
     needs: prepare
+    # Unreachable since ESCSUITE-561: `prepare` now runs only for a push, so is_pr is
+    # never true. Kept for the owner to restore or remove; a PR's builds remain on its
+    # own CI run as the `standalone-builds` artifact.
     # A fork PR has no number to comment on (ESCSUITE-134); its preview build is
     # still attached to the workflow run as an artifact.
     if: needs.prepare.outputs.is_pr == 'true' && needs.prepare.outputs.pr_number != ''
