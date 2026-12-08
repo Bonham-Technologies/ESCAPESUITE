@@ -98,10 +98,12 @@ test.describe('ESCSUITE-568: Export Frame', () => {
     await openScene(page)
 
     const { name, bytes } = await exportFrameFromMenu(page)
-    // The notice clears after 3 s; decoding the PNG in WebKit can take longer.
-    await expect(page.getByText(`Frame exported as ${name}.`)).toBeVisible()
+    // The notice names the file ARTIST asked for. WebKit's download reports it
+    // with the space turned into "_", so the notice is matched on ARTIST's
+    // name, before the PNG is decoded (the notice clears after 3 s).
+    await expect(page.getByText('Frame exported as Untitled Project-frame-0m00.000s.png.')).toBeVisible()
 
-    expect(name).toMatch(/-frame-0m00\.000s\.png$/)
+    expect(name).toMatch(/^Untitled[ _]Project-frame-0m00\.000s\.png$/)
     expect(pngSize(bytes)).toEqual(SIZE)
     const frame = await decode(page, bytes)
     expect({ width: frame.width, height: frame.height }).toEqual(SIZE)
