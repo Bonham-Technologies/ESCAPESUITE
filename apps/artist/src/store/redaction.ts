@@ -58,14 +58,17 @@ export function opaqueFill(fillColor: string | undefined): string {
 }
 
 /**
- * The Animate In / Animate Out presets that lower opacity or add blur at some
- * point of the clip (`utils/animation.ts`'s preset generators), so would let
- * the picture under a redaction show through. `redaction.test.ts` checks this
- * table against the generators themselves.
+ * The Animate In / Animate Out presets that, at some point of the clip, lower
+ * opacity, add blur, or move or shrink the box off the place it rests
+ * (`utils/animation.ts`'s preset generators): a Scale or Pop in starts the box
+ * at size 0 and a Slide starts it half a frame away, so each would let the
+ * picture under a redaction show for part of the clip. Only Scale Down in,
+ * which starts at twice the box and only ever covers more, is left.
+ * `redaction.test.ts` checks this table against the generators themselves.
  */
 export const SEE_THROUGH_PRESETS: Readonly<Record<'in' | 'out', readonly AnimationPresetType[]>> = {
-  in: ['fade', 'blur'],
-  out: ['fade', 'scale-up', 'blur'],
+  in: ['fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'scale', 'scale-up', 'pop', 'blur'],
+  out: ['fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'scale', 'scale-up', 'scale-down', 'pop', 'blur'],
 };
 
 /** Whether `type` on that side would let a redaction show through. */
@@ -73,7 +76,7 @@ export function presetShowsThrough(side: 'in' | 'out', type: AnimationPresetType
   return type !== undefined && SEE_THROUGH_PRESETS[side].includes(type);
 }
 
-/** Whether an animation keeps a redaction opaque: no see-through preset, no opacity below 1, no blur. */
+/** Whether an animation keeps a redaction opaque and in place: no see-through preset, no opacity below 1, no blur. */
 function animationHolds(animation: ClipAnimation | undefined): boolean {
   if (!animation) return true;
   if (presetShowsThrough('in', animation.in?.type) || presetShowsThrough('out', animation.out?.type)) return false;

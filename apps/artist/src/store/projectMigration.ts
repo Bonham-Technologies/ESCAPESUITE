@@ -4,6 +4,7 @@
 import type { Clip, ClipTransform, EditorBlock, Marker, Project } from './types';
 import { DEFAULT_TRANSFORM, DEFAULT_EFFECTS, DEFAULT_TRANSITION } from './types';
 import { convertLegacyOverlays } from './legacyOverlays';
+import { isRedaction, redactionHolds, toRedaction } from './redaction';
 import { createDefaultTrack, calculateTimelineDuration } from './projectFactory';
 import { isValidCrop } from '../core/clipCrop';
 import { isExtendableClip, MIN_CLIP_DURATION } from './extendableClip';
@@ -61,6 +62,36 @@ function repairClipTransforms(project: Project): Project {
   });
   if (!changed) return project;
   return { ...project, timeline: { ...project.timeline, clips: repairedClips } };
+}
+
+/**
+ * Repair every redaction (ESCSUITE-565) a file left see-through — a fill
+ * below full alpha, opacity below 1, a blur, or an animation that fades,
+ * blurs, slides or shrinks it — to the redaction the store would allow
+ * (`toRedaction`), keeping its name, box, timing and every other keyframe.
+ * The renderer already draws such a clip opaque, so this is not what keeps
+ * the export safe: it is what lets the store edit the clip at all, since
+ * every guard refuses a write that leaves a redaction see-through, the box
+ * included. Nothing else is touched; one `console.warn` counts the repairs.
+ */
+function repairRedactions(project: Project): Project {
+  let repaired = 0;
+  const clips = project.timeline.clips.map((clip) => {
+    if (!isRedaction(clip) || redactionHolds(clip)) return clip;
+    repaired++;
+    // A file from before tracks may lack either; fill them as the migration would.
+    const whole = {
+      ...clip,
+      transform: { ...DEFAULT_TRANSFORM, ...clip.transform },
+      effects: { ...DEFAULT_EFFECTS, ...clip.effects },
+    };
+    return { ...toRedaction(whole), name: clip.name };
+  });
+  if (repaired === 0) return project;
+  console.warn(
+    `Made ${repaired} ` + (repaired === 1 ? 'redaction' : 'redactions') + ' fully opaque again'
+  );
+  return { ...project, timeline: { ...project.timeline, clips } };
 }
 
 /**
@@ -205,6 +236,7 @@ function ensureTimelineHasTracks(project: Project): Project {
   project = repairClipTransforms(project);
   project = repairLegacyOverlayWindows(project);
   project = repairExtendableClipPairs(project);
+  project = repairRedactions(project);
 
   const timeline = project.timeline;
   let needsMigration = false;

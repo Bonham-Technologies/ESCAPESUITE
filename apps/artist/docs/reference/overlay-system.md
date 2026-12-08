@@ -25,12 +25,15 @@ the preview or any export.
   `updateClipTransform`, `updateClipEffects`, `updateClipAnimation`, `updateShapeOverlayData`
   and `setClipKeyframe`. It holds when the shape is a rectangle, its fill is fully opaque
   (`#RRGGBB` or `#RRGGBBff`), its opacity is 1, it has no blur, no opacity keyframe is below 1,
-  no blur keyframe is above 0, and neither preset is one that fades or blurs it
-  (`SEE_THROUGH_PRESETS`: in Fade and Blur; out Fade, Scale Up and Blur — checked against the
-  preset generators by `redaction.test.ts`).
+  no blur keyframe is above 0, and neither preset is one that fades, blurs, slides or shrinks it
+  (`SEE_THROUGH_PRESETS`: every preset but Scale Down in, which starts at twice the box and only
+  covers more; a Scale or Pop starts or ends at size 0 and a Slide half a frame away, so each
+  would uncover what the box hides for part of the clip — checked against the preset generators
+  by `redaction.test.ts`). A file that leaves a redaction see-through is repaired on load
+  (`repairRedactions` in `projectMigration.ts`), so the store can still edit it.
 - **It stays opaque — the UI**: its inspector section ("Redact") offers only the colour (written
   at full alpha), size and rotation; the Transform section's Opacity slider is disabled and says
-  why; the see-through presets are disabled in the Animation section; the keyframe panel offers
+  why; the presets above are disabled in the Animation section; the keyframe panel offers
   no Opacity or Blur row.
 - **It stays opaque — the renderer**: `drawShapeOverlayToCanvasAnimated` draws a redaction as one
   `fillRect` at `globalAlpha` 1, filter `none`, `source-over`, with the fill raised to full alpha,
@@ -49,9 +52,9 @@ the preview or any export.
   tolerance, and nothing of the text under it.
 - **What it does not do**: it hides the picture in what you export. Your saved project
   (`.veditor`) still holds the original, unredacted source video, with the redaction as an
-  overlay on top; share the export, not the project. Motion presets (Slide, Scale, Pop) and
-  position or scale keyframes still move or resize the box, as on any overlay: place it so it
-  covers what it must for the whole clip.
+  overlay on top; share the export, not the project. Position, scale and rotation keyframes
+  still move or resize the box, as on any overlay (that is how it follows what it hides): place
+  it so it covers what it must for the whole clip.
 
 #### Legacy overlay arrays
 Older ARTIST versions stored overlays in `timeline.textOverlays` / `timeline.shapeOverlays`

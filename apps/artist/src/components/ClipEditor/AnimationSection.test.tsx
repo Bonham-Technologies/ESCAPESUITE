@@ -255,19 +255,23 @@ describe('AnimationSection', () => {
   })
 })
 
-// ESCSUITE-565: on a redaction the presets that fade or blur it are listed
-// but cannot be chosen.
+// ESCSUITE-565: on a redaction the presets that fade, blur, slide or shrink it
+// are listed but cannot be chosen.
 describe('AnimationSection on a redaction', () => {
   const disabledOptions = (label: 'Animate In' | 'Animate Out') =>
     Array.from(group(label).getByRole('combobox').querySelectorAll('option'))
       .filter((option) => option.disabled)
       .map((option) => option.value)
 
-  it('disables Fade and Blur in, and Fade, Scale Up and Blur out', () => {
+  it('disables every preset but Scale Down in, and every preset out', () => {
     renderSection({ redaction: true })
 
-    expect(disabledOptions('Animate In')).toEqual(['fade', 'blur'])
-    expect(disabledOptions('Animate Out')).toEqual(['fade', 'scale-up', 'blur'])
+    expect(disabledOptions('Animate In')).toEqual([
+      'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'scale', 'scale-up', 'pop', 'blur',
+    ])
+    expect(disabledOptions('Animate Out')).toEqual([
+      'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'scale', 'scale-up', 'scale-down', 'pop', 'blur',
+    ])
   })
 
   it('disables nothing on any other clip', () => {

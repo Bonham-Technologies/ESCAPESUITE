@@ -60,9 +60,11 @@ describe('isOpaqueFill and opaqueFill', () => {
 describe('SEE_THROUGH_PRESETS', () => {
   // The table is a summary of `utils/animation.ts`'s preset generators. Check it
   // against them: a preset is listed exactly when, somewhere in a clip, it
-  // takes opacity below 1 or blur above 0.
+  // takes opacity below 1 or blur above 0, or moves or shrinks the box off the
+  // place it rests (a Scale In starts at size 0, a Slide starts half a frame
+  // away), so that what the box covers shows for part of the clip.
   for (const side of ['in', 'out'] as const) {
-    it(`lists exactly the Animate ${side === 'in' ? 'In' : 'Out'} presets that lower opacity or add blur`, () => {
+    it(`lists exactly the Animate ${side === 'in' ? 'In' : 'Out'} presets that uncover the box`, () => {
       const seeThrough = ANIMATION_PRESETS.map((p) => p.value).filter((type) => {
         const animation = {
           ...DEFAULT_ANIMATION,
@@ -71,6 +73,8 @@ describe('SEE_THROUGH_PRESETS', () => {
         for (let t = 0; t <= 4; t += 0.05) {
           const values = getAnimatedValues(t, 4, animation, DEFAULT_TRANSFORM, DEFAULT_EFFECTS)
           if (values.opacity < 1 || values.blur > 0) return true
+          if (values.x !== DEFAULT_TRANSFORM.x || values.y !== DEFAULT_TRANSFORM.y) return true
+          if (values.scaleX < DEFAULT_TRANSFORM.scaleX || values.scaleY < DEFAULT_TRANSFORM.scaleY) return true
         }
         return false
       })
@@ -80,7 +84,10 @@ describe('SEE_THROUGH_PRESETS', () => {
 
   it('answers per side', () => {
     expect(presetShowsThrough('out', 'scale-up')).toBe(true)
-    expect(presetShowsThrough('in', 'scale-up')).toBe(false)
+    expect(presetShowsThrough('in', 'scale-up')).toBe(true)
+    // Scale Down in starts at twice the box and only ever covers more.
+    expect(presetShowsThrough('in', 'scale-down')).toBe(false)
+    expect(presetShowsThrough('out', 'scale-down')).toBe(true)
     expect(presetShowsThrough('in', undefined)).toBe(false)
   })
 })
@@ -108,7 +115,10 @@ describe('redactionHolds', () => {
   it('fails for a see-through preset on either side', () => {
     expect(redactionHolds(redaction({ animation: makeAnimation({ in: { type: 'fade', duration: 1, easing: 'linear' } }) }))).toBe(false)
     expect(redactionHolds(redaction({ animation: makeAnimation({ out: { type: 'scale-up', duration: 1, easing: 'linear' } }) }))).toBe(false)
-    expect(redactionHolds(redaction({ animation: makeAnimation({ in: { type: 'slide-left', duration: 1, easing: 'linear' } }) }))).toBe(true)
+    expect(redactionHolds(redaction({ animation: makeAnimation({ in: { type: 'slide-left', duration: 1, easing: 'linear' } }) }))).toBe(false)
+    expect(redactionHolds(redaction({ animation: makeAnimation({ in: { type: 'scale', duration: 1, easing: 'linear' } }) }))).toBe(false)
+    expect(redactionHolds(redaction({ animation: makeAnimation({ out: { type: 'pop', duration: 1, easing: 'linear' } }) }))).toBe(false)
+    expect(redactionHolds(redaction({ animation: makeAnimation({ in: { type: 'scale-down', duration: 1, easing: 'linear' } }) }))).toBe(true)
   })
 
   it('fails for an opacity keyframe below 1 or a blur keyframe above 0', () => {
@@ -166,8 +176,9 @@ describe('toRedaction', () => {
     expect(converted.transform.opacity).toBe(1)
     expect(converted.effects.blur).toBe(0)
     expect(converted.animation?.in.type).toBe('none')
-    // A motion preset and position keyframes are the user's, and stay.
-    expect(converted.animation?.out.type).toBe('slide-left')
+    // A Slide out would uncover what the box hides; position keyframes are the
+    // user's tracking of what it hides, and stay.
+    expect(converted.animation?.out.type).toBe('none')
     expect(converted.animation?.keyframes).toEqual({ x: [{ time: 1, value: 0.4, easing: 'linear' }] })
     expect(redactionHolds(converted)).toBe(true)
   })
@@ -178,12 +189,12 @@ describe('toRedaction', () => {
         overlayType: 'shape',
         shapeData: makeShapeData(),
         animation: makeAnimation({
-          in: { type: 'pop', duration: 1, easing: 'linear' },
+          in: { type: 'scale-down', duration: 1, easing: 'linear' },
           out: { type: 'blur', duration: 1, easing: 'linear' },
         }),
       })
     )
-    expect(converted.animation?.in.type).toBe('pop')
+    expect(converted.animation?.in.type).toBe('scale-down')
     expect(converted.animation?.out.type).toBe('none')
   })
 

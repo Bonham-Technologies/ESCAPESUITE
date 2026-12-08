@@ -87,11 +87,21 @@ describe('the opacity guard', () => {
     )
   })
 
-  it('refuses a fade or blur preset on either side, and lands a slide', () => {
+  it('refuses a fade or blur preset on either side, and lands Scale Down in', () => {
     expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { in: { type: 'fade', duration: 0.5, easing: 'linear' } }))
     expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { out: { type: 'blur', duration: 0.5, easing: 'linear' } }))
     expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { out: { type: 'scale-up', duration: 0.5, easing: 'linear' } }))
-    expect(store().updateClipAnimation(id, { in: { type: 'slide-left', duration: 0.5, easing: 'linear' } })).toBe(true)
+    expect(store().updateClipAnimation(id, { in: { type: 'scale-down', duration: 0.5, easing: 'linear' } })).toBe(true)
+  })
+
+  // A Scale or Pop in starts the box at size 0 and a Slide starts it half a
+  // frame away: for that part of the clip what it hides is on screen.
+  it('refuses a preset that slides or shrinks the box off what it hides', () => {
+    expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { in: { type: 'scale', duration: 0.5, easing: 'linear' } }))
+    expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { in: { type: 'pop', duration: 0.5, easing: 'linear' } }))
+    expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { in: { type: 'slide-left', duration: 0.5, easing: 'linear' } }))
+    expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { out: { type: 'slide-down', duration: 0.5, easing: 'linear' } }))
+    expectRefused(() => useEditorStore.getState().updateClipAnimation(id, { out: { type: 'scale-down', duration: 0.5, easing: 'linear' } }))
   })
 })
 

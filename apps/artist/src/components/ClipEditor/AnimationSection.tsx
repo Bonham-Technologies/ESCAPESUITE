@@ -44,9 +44,9 @@ interface AnimationSectionProps {
    */
   disabled?: boolean;
   /**
-   * The clip is a redaction (ESCSUITE-565): the presets that fade or blur it
-   * (`SEE_THROUGH_PRESETS`) are listed but disabled, since the store refuses
-   * them.
+   * The clip is a redaction (ESCSUITE-565): the presets that fade, blur, slide
+   * or shrink it (`SEE_THROUGH_PRESETS`) are listed but disabled, since the
+   * store refuses them.
    */
   redaction?: boolean;
 }
