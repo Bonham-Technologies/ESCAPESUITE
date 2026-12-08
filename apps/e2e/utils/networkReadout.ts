@@ -96,7 +96,12 @@ export async function withStylesheetInHead(page: Page, url: string, href: string
   await page.route((requested) => requested.href === new URL(url).href, async (route) => {
     const response = await route.fetch()
     const html = await response.text()
-    if (!html.includes('</head>')) throw new Error(`No </head> in ${url}`)
-    await route.fulfill({ response, body: html.replace('</head>', `<link rel="stylesheet" href="${href}"></head>`) })
+    // The last </head>: an offline file's inlined scripts can hold the text
+    // "</head>" (ARTIST's player page template), and the page's own head ends
+    // after them. Editing a script's text would also break its CSP hash.
+    const end = html.lastIndexOf('</head>')
+    if (end < 0) throw new Error(`No </head> in ${url}`)
+    const body = `${html.slice(0, end)}<link rel="stylesheet" href="${href}">${html.slice(end)}`
+    await route.fulfill({ response, body })
   })
 }
