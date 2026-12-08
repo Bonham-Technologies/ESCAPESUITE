@@ -46,6 +46,7 @@ import {
   MP4_NO_CODEC_REASON,
   mp4OutputSizeRefusal,
   VIDEO_EXPORT_FRAME_RATE,
+  drawsOverTransition,
 } from './exportTypes';
 import type { ExportResult } from './exportTypes';
 import {
@@ -664,32 +665,12 @@ export async function exportToMP4(
       // Wait for all regular clip frames
       const frames = await regularFrames;
 
-      // Composite media and overlay clips in one pass, in `activeClips`' own
-      // track order — the same single interleaved pass the preview draws
-      // (`components/Preview/drawFrame.ts`), so an overlay on a lower track
-      // than a media clip is exactly as hidden behind it here as it is on
-      // screen, and a blur shape only reaches the content actually below it.
       const frameByClipId = new Map(
         frames.map(({ clip, clipTime, frame }) => [clip.id, { clipTime, frame }])
       );
 
-      for (const { clip } of activeClips) {
-        // Skip clips that are part of an active transition
-        if (activeTransition &&
-            (clip.id === activeTransition.outgoingClip.id || clip.id === activeTransition.incomingClip.id)) {
-          continue;
-        }
-
-        if (!clip.overlayType) {
-          const media = frameByClipId.get(clip.id);
-          if (media?.frame) {
-            drawMediaWithFrame(
-              ctx, media.frame, clip, media.clipTime, projectSize.width, projectSize.height, undefined, drawOptions
-            );
-          }
-          continue;
-        }
-
+      // Draw one overlay clip with its animated transform.
+      const drawOverlay = (clip: Clip) => {
         const overlayClipTime = getClipTime(clip);
 
         // Build base transform from overlay's own properties
@@ -733,6 +714,41 @@ export async function exportToMP4(
             ctx, clip.textData, projectSize.width, projectSize.height, animated, drawOptions.filterScale
           );
         }
+      };
+
+      // Redactions held back from the pass below to be drawn over the transition
+      // (ESCSUITE-565, `drawsOverTransition`).
+      const overTransition: Clip[] = [];
+
+      // Composite media and overlay clips in one pass, in `activeClips`' own
+      // track order — the same single interleaved pass the preview draws
+      // (`components/Preview/drawFrame.ts`), so an overlay on a lower track
+      // than a media clip is exactly as hidden behind it here as it is on
+      // screen, and a blur shape only reaches the content actually below it.
+      for (const { clip } of activeClips) {
+        // Skip clips that are part of an active transition
+        if (activeTransition &&
+            (clip.id === activeTransition.outgoingClip.id || clip.id === activeTransition.incomingClip.id)) {
+          continue;
+        }
+
+        // ESCSUITE-565: a redaction above the transition is drawn after it.
+        if (drawsOverTransition(clip, activeTransition, exportTracks)) {
+          overTransition.push(clip);
+          continue;
+        }
+
+        if (!clip.overlayType) {
+          const media = frameByClipId.get(clip.id);
+          if (media?.frame) {
+            drawMediaWithFrame(
+              ctx, media.frame, clip, media.clipTime, projectSize.width, projectSize.height, undefined, drawOptions
+            );
+          }
+          continue;
+        }
+
+        drawOverlay(clip);
       }
 
       // Draw transition if active
@@ -742,6 +758,9 @@ export async function exportToMP4(
           projectSize.width, projectSize.height, drawOptions
         );
       }
+
+      // ESCSUITE-565: every redaction above the transition, over it.
+      for (const clip of overTransition) drawOverlay(clip);
 
       // Create VideoFrame from canvas — timestamp relative to export start (not timeline)
       const exportTime = currentTime - rangeStart;

@@ -3,6 +3,7 @@ import type { ClipAnimation, AnimationPresetType, EasingType } from '../../store
 import { hasAnimation } from '../../utils/animation';
 import { maxPresetDuration, keyframeCount } from './clipEditorModel';
 import { ANIMATION_PRESETS, EASING_TYPES } from './clipEditorOptions';
+import { presetShowsThrough } from '../../store/redaction';
 import { CollapsibleSection } from './CollapsibleSection';
 import type { SliderGestureHandlers } from './useSliderGesture';
 import styles from './ClipEditor.module.css';
@@ -42,6 +43,12 @@ interface AnimationSectionProps {
    * than editing the clip, so it goes through `footer`, outside the fieldset.
    */
   disabled?: boolean;
+  /**
+   * The clip is a redaction (ESCSUITE-565): the presets that fade, blur, slide
+   * or shrink it (`SEE_THROUGH_PRESETS`) are listed but disabled, since the
+   * store refuses them.
+   */
+  redaction?: boolean;
 }
 
 /**
@@ -67,6 +74,7 @@ export function AnimationSection({
   onOutEasingChange,
   sliderGesture,
   disabled,
+  redaction,
 }: AnimationSectionProps) {
   /**
    * One id for the section, and the two groups' labels are wired from it
@@ -119,7 +127,11 @@ export function AnimationSection({
             onChange={(e) => onInTypeChange(e.target.value as AnimationPresetType)}
           >
             {ANIMATION_PRESETS.map((preset) => (
-              <option key={preset.value} value={preset.value}>
+              <option
+                key={preset.value}
+                value={preset.value}
+                disabled={(redaction && presetShowsThrough('in', preset.value)) || undefined}
+              >
                 {preset.label}
               </option>
             ))}
@@ -173,7 +185,11 @@ export function AnimationSection({
             onChange={(e) => onOutTypeChange(e.target.value as AnimationPresetType)}
           >
             {ANIMATION_PRESETS.map((preset) => (
-              <option key={preset.value} value={preset.value}>
+              <option
+                key={preset.value}
+                value={preset.value}
+                disabled={(redaction && presetShowsThrough('out', preset.value)) || undefined}
+              >
                 {preset.label}
               </option>
             ))}

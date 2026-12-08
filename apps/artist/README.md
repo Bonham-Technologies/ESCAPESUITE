@@ -46,9 +46,10 @@ TODO: Add screenshot or demo GIF showing the editor interface
 ### Overlays
 - **Text Overlays**: Custom fonts, colors, sizes, backgrounds, and alignment
 - **Shape Overlays**: Rectangle, Ellipse, Line, Arrow with fill/stroke options
-- **Blur Overlay**: Dedicated blur region that masks underlying content
+- **Blur Overlay**: Dedicated blur region that softens underlying content, for focus. Blur is not redaction: blurred text can be recovered
+- **Redact**: An opaque, single-colour box that hides what is under it in the preview and every export; use it for passwords, keys and personal details. A saved project still holds the original video
 - **No-Fill Option**: Quick toggle for transparent shape fills (outline-only)
-- **Region Blur**: Blur effect behind shapes for privacy/focus effects
+- **Region Blur**: Blur effect behind shapes, for focus
 
 ### Export
 - **WebM**: VP9 video + Opus audio (with audio mixing)

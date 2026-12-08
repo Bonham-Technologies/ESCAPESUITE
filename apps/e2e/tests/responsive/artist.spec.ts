@@ -206,7 +206,7 @@ test.describe('ESCAPEARTIST Overlay Tools Responsive', () => {
   })
 
   test('overlay tool buttons are touch-friendly', async ({ page }) => {
-    for (const name of ['Add Text', 'Rectangle', 'Ellipse', 'Arrow', 'Blur']) {
+    for (const name of ['Add Text', 'Rectangle', 'Ellipse', 'Arrow', 'Blur', 'Redact']) {
       const button = page.getByRole('button', { name })
       await expect(button).toBeVisible()
       const box = (await button.boundingBox())!

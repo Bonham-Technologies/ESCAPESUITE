@@ -25,6 +25,7 @@ import type { EditorState, ClipTransform, AnimatableProperty, Keyframe } from '.
 import { DEFAULT_ANIMATION, DEFAULT_KEYFRAME_PANEL_STATE } from './types';
 import { pushToHistory } from './storeHistory';
 import { clipOnLockedTrack } from './trackLock';
+import { isRedaction } from './redaction';
 import { KEYFRAME_TIME_EPSILON, presetHandleTimes } from '../utils/animation';
 
 export type KeyframeSlice = Pick<EditorState, 'keyframePanelState' | 'setClipKeyframe' | 'removeClipKeyframe' | 'moveClipKeyframe' | 'clearClipKeyframes' | 'setKeyframePanelOpen' | 'setKeyframePanelPosition' | 'setKeyframePanelSize' | 'setKeyframePanelSelectedProperty' | 'setKeyframePanelZoom'>;
@@ -43,7 +44,15 @@ export const createKeyframeSlice: StateCreator<EditorState, [], [], KeyframeSlic
     // ESCSUITE-172: the same map-and-set shape as updateClip — an id that
     // names no clip matches nothing in the `map` below, and the `set` would
     // still run.
-    if (!clips.some((c) => c.id === clipId)) return false;
+    const target = clips.find((c) => c.id === clipId);
+    if (!target) return false;
+    // ESCSUITE-565: a redaction's opacity can't be keyframed below 100%, nor
+    // its blur above 0 — either would let the picture under it show through.
+    // (Refused rather than clamped: a NaN is refused too.)
+    if (isRedaction(target)) {
+      if (property === 'opacity' && !(keyframe.value >= 1)) return false;
+      if (property === 'blur' && !(keyframe.value <= 0)) return false;
+    }
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {

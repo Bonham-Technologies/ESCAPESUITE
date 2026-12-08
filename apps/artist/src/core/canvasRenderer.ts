@@ -16,6 +16,7 @@ import { blendModeToCanvas, getSourceDimensions, getIncomingClipTime } from './e
 import { drawWithMaskAndStroke } from './clipMask';
 import { croppedSourceRect } from './clipCrop';
 import { textFontString } from './fontStacks';
+import { isRedactionShape, opaqueFill } from '../store/redaction';
 
 /**
  * The animated transform/effect values of a clip at one instant.
@@ -162,6 +163,8 @@ export function drawTextOverlayToCanvasAnimated(
  * the preview allocates its scratch canvas off the back of this.
  */
 export function shapeBlursBackground(shapeData: ShapeOverlayData): boolean {
+  // A redaction paints over its whole box, so a blur under it would never show.
+  if (isRedactionShape(shapeData)) return false;
   if (shapeData.type !== 'rectangle' && shapeData.type !== 'ellipse' && shapeData.type !== 'blur') {
     return false;
   }
@@ -195,6 +198,30 @@ export function drawShapeOverlayToCanvasAnimated(
   const width = shapeData.width * canvasWidth * animated.scaleX;
   const height = shapeData.height * canvasHeight * animated.scaleY;
   const rotation = animated.rotation;
+
+  // A redaction (ESCSUITE-565) is one opaque rectangle and nothing else: full
+  // opacity, no filter, plain source-over and an opaque fill, whatever the
+  // clip's opacity, blur or animation say and whatever state the caller left
+  // on the context. Every pixel inside the box is then the fill colour,
+  // exactly, in the preview and in each export's frame. The store already
+  // refuses a write that would make one see-through; this holds even for a
+  // project file edited by hand. No stroke: it would straddle the edge with a
+  // second colour.
+  if (isRedactionShape(shapeData)) {
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    if (rotation !== 0) {
+      ctx.translate(centerX, centerY);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.translate(-centerX, -centerY);
+    }
+    ctx.fillStyle = opaqueFill(shapeData.fillColor);
+    ctx.fillRect(centerX - width / 2, centerY - height / 2, width, height);
+    ctx.restore();
+    return;
+  }
 
   // Helper to create shape path
   const createShapePath = () => {
