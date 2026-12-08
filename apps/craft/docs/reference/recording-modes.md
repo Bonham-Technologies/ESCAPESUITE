@@ -130,30 +130,44 @@ no framing step and the recorder is initialized with the same config as before.
   no size (1920×1080 is only the last-resort guess). The preview's first frame and any resize of the
   shared window during the framing step update the framing request, and the selector starts again
   for the measured size. The recorder takes the crop as given and does not refit it.
-- **The region never moves once the take starts.** A shared window resized mid-take changes the
-  frame under a fixed rectangle. Every path reads each frame through `regionDraw`/`drawRegion`: the
-  region intersected with that frame where it stands, never shifted (`clampCrop`, which shifts an
-  origin to save a size, is only for choosing the region). What the frame no longer has of the region
-  is black; nothing outside the rectangle drawn is ever read.
+- **The region fails closed once the take starts.** The crop is in the pixels of the frame it was
+  fitted against, and pixels mean the same part of a window only at the same scale. The capture is
+  asked for at most 1920×1080 (`requestScreenCapture`), which Chromium treats as a downscale limit,
+  so a shared window larger than that, before or after a resize, is scaled by a factor that changes
+  with its size; a window moved to a display with another pixel ratio changes its pixel size at the
+  same layout; and `surfaceSwitching: 'include'` lets the user switch what is shared mid-take. In
+  each case the same pixel crop would show something the user did not draw, and no frame says
+  which happened. So the crop is a `TakeCrop` carrying its `basis` (the frame size and the shared
+  surface, `displaySurface|deviceId` from the track's settings, at confirm), and every path reads
+  each frame through one `RegionGuard` (`captureRegion.ts`): from the first frame whose size differs
+  from the basis (compared even-floored, as whole 4:2:0 samples), or whose stream no longer carries
+  the same track showing the same surface, the guard is lost and **the rest of the take is black**,
+  even if the size comes back (a window moved between displays can return to the same pixel size
+  at another scale). There is no partial read: a frame is either the crop as drawn or black. A
+  frame with no size yet (a `<video>` with nothing decoded) is black without ending the region. The
+  crop itself never moves (`clampCrop`, which shifts an origin to save a size, is only for choosing
+  the region). This also covers a resize between confirming the region and the countdown's end:
+  such a take is black from its first frame.
 - **Remembered as fractions** (`captureRegion` in the store, session only), so the next take's
   framing step starts from it even when a window of another size is shared. Confirming the whole
   source forgets it.
 - **How each path crops.** `useRecordingController` resolves the crop once, after the framing
   step, and hands it to everything below:
   - *Screen only, WebCodecs:* the recorder gets the raw screen and `screenCrop`; the encoder is
-    configured at the region's size and each frame that holds the whole region is copied with
-    `visibleRect` set to it (`new VideoFrame(frame, { visibleRect })`, no pixel copy). A frame that
-    has shrunk under the region has only what it still has of it cut out (a `visibleRect` inside the
-    region) and drawn where it was on a region-sized black canvas, so the encoder's size holds; a
-    frame with none of the region left is encoded as a black frame, not skipped, so it keeps its slot
-    on the recording clock and any key frame due in it. The `<video>`+canvas fallback draws only the
-    region, through `drawRegion`.
+    configured at the region's size and each frame the guard reads is copied with `visibleRect`
+    set to the region (`new VideoFrame(frame, { visibleRect })`, no pixel copy). Every other frame
+    is encoded as a region-sized black frame, with nothing read out of it, not skipped, so it keeps
+    its slot on the recording clock and any key frame due in it. The `<video>`+canvas fallback
+    draws only the region, through `drawRegion`, which fills black where the guard will not read.
   - *Screen only, MediaRecorder* (no WebCodecs): a `Compositor` with the region and no webcam is
     started and its canvas is recorded, so the cropping canvas is the only thing MediaRecorder sees.
+    Should that canvas have no output stream, the controller calls the take off with the start
+    failure notice rather than hand MediaRecorder the raw screen.
     That canvas is the region's own size, with no 1280-pixel cap (the fifth constructor argument):
     the cap is for the overlay's draw cost, and a screen take with no region records at full size.
   - *Composited picture-in-picture:* the compositor's canvas is the region's size and draws only
-    the region; the overlay is placed and sized against the region, not the whole screen. The
+    the region, through the same guard (a lost region is black under the overlay, which is still
+    drawn); the overlay is placed and sized against the region, not the whole screen. The
     compositor's 1280-pixel width cap still applies, so a region wider than 1280 is recorded scaled
     to 1280 wide (height kept even), exactly as a whole-screen composited take is.
   - *A hidden CRAFT tab:* where the compositor's canvas is what is recorded (the two cases above),
@@ -181,4 +195,6 @@ no framing step and the recorder is initialized with the same config as before.
 `apps/e2e/tests/escapecraft/record-region.spec.ts` shares a screen painted red on its left half and
 blue on its right, records the right half on each path (WebCodecs and MediaRecorder screen takes,
 a composited PiP take drawn with the mouse, a recovered crash-safe take, a take saved to a folder)
-and checks the stored file is the region's size with no red pixel in it.
+and checks the stored file is the region's size with no red pixel in it. Two more takes (WebCodecs
+and MediaRecorder) double the shared canvas's size just after recording starts, where the same crop
+would land on the red half, and check the stored take is the region's size and black.
