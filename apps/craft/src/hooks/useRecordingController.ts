@@ -847,9 +847,14 @@ export function useRecordingController({
         // the recorder crops the raw track's frames itself; where MediaRecorder
         // records the take, it records this canvas, which only ever holds the
         // region.
-        compositorRef.current = new Compositor(crop.width, crop.height, {}, crop);
+        // The canvas MediaRecorder records is the region's own size: the
+        // compositor's 1280 cap is for the overlay's draw cost, and a screen
+        // take with no region records at full size too. The preview-only
+        // canvas keeps the cap; it is only watched and thumbnailed.
+        const recordsCanvas = getRecorderType(isPiP, hasVideoSource, separateTracks) === 'mediarecorder';
+        compositorRef.current = new Compositor(crop.width, crop.height, {}, crop, recordsCanvas ? Infinity : undefined);
         compositorRef.current.setScreenStream(screen);
-        if (getRecorderType(isPiP, hasVideoSource, separateTracks) === 'mediarecorder') {
+        if (recordsCanvas) {
           setPreviewStream(compositorRef.current.start());
         } else {
           compositorRef.current.startPreviewOnly();

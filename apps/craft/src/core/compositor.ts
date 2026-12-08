@@ -59,13 +59,19 @@ export class Compositor {
      * pixels; the canvas is then the region's size, and the overlay is
      * placed inside it. Omitted, the whole screen is drawn, as before.
      */
-    screenRect: PixelRect | null = null
+    screenRect: PixelRect | null = null,
+    /**
+     * The widest the canvas may be. Only a screen-only region take that
+     * MediaRecorder records passes `Infinity` (ESCSUITE-566): with no overlay
+     * there is no draw cost to save, and the file must be the region's size.
+     */
+    maxWidth: number = COMPOSITOR_MAX_WIDTH
   ) {
     this.screenRect = screenRect;
     this.canvas = document.createElement('canvas');
     // Cap compositor resolution to 720p — reduces draw cost by ~55% vs 1080p
     // MediaRecorder re-encodes anyway so full resolution isn't needed here
-    const maxDim = COMPOSITOR_MAX_WIDTH;
+    const maxDim = maxWidth;
     if (width > maxDim) {
       const scale = maxDim / width;
       this.canvas.width = maxDim;

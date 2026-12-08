@@ -35,6 +35,9 @@ const FIELDS = [
 
 type Draft = Record<keyof PixelRect, string>;
 
+/** How far, in CSS pixels on either axis, the pointer must move to draw. */
+const DRAG_THRESHOLD = 4;
+
 const toDraft = (rect: PixelRect): Draft => ({
   x: String(rect.x),
   y: String(rect.y),
@@ -125,9 +128,15 @@ function RegionSelectorBody({
   };
   const drawTo = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragStart.current) return;
+    const end = pointIn(e);
+    // A click, or a hand that barely moved, is not a drag: it would otherwise
+    // replace the region with the smallest one at the pointer.
+    if (Math.abs(end.x - dragStart.current.x) < DRAG_THRESHOLD && Math.abs(end.y - dragStart.current.y) < DRAG_THRESHOLD) {
+      return;
+    }
     const bounds = e.currentTarget.getBoundingClientRect();
     const area = contentRect(bounds.width, bounds.height, sourceWidth, sourceHeight);
-    const region = regionFromDrag(dragStart.current, pointIn(e), area);
+    const region = regionFromDrag(dragStart.current, end, area);
     setDraft(toDraft(toSourcePixels(region, sourceWidth, sourceHeight)));
   };
 

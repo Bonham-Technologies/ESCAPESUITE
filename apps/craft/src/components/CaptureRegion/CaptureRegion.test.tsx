@@ -133,4 +133,17 @@ describe('RegionSelector', () => {
 
     expect(values()).toEqual(['320', '0', '320', '360'])
   })
+
+  it('keeps the region when the picture is only clicked, not dragged', () => {
+    useRecorderStore.setState({ captureRegion: { x: 0.5, y: 0, width: 0.5, height: 1 } })
+    renderSelector()
+    const surface = screen.getByTestId('region-surface')
+    surface.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 400, height: 400, right: 400, bottom: 400, x: 0, y: 0, toJSON() {} }) as DOMRect
+    fireEvent.pointerDown(surface, { clientX: 100, clientY: 150, pointerId: 1 })
+    fireEvent.pointerMove(surface, { clientX: 101, clientY: 151, pointerId: 1 })
+    fireEvent.pointerUp(surface, { clientX: 101, clientY: 151, pointerId: 1 })
+
+    expect(values()).toEqual(['320', '0', '320', '360'])
+  })
 })

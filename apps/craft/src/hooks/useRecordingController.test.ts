@@ -3288,6 +3288,30 @@ describe('useRecordingController a region of the screen', () => {
     expect([canvas.width, canvas.height]).toEqual([960, 1080])
   })
 
+  it('on the MediaRecorder path, records a region wider than 1280 at its own size (AC1)', async () => {
+    // The 1280 cap is the composited overlay's; a screen-only MediaRecorder
+    // take with no region records the raw screen at full size, so one with a
+    // region must not come out smaller than the region drawn.
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, { x: 0, y: 0, width: 1, height: 0.5 })
+
+    const canvas = harness.deps.compositorRef.current!.getCanvas()
+    expect([canvas.width, canvas.height]).toEqual([1920, 540])
+  })
+
+  it('on the WebCodecs path, keeps the preview-only canvas of a wide region capped', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, { x: 0, y: 0, width: 1, height: 0.5 })
+
+    expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 0, y: 0, width: 1920, height: 540 })
+    expect(harness.deps.compositorRef.current!.getCanvas().width).toBe(1280)
+  })
+
   it('places a composited picture-in-picture take inside the region', async () => {
     const { stream } = screen1080()
     const { result } = mountController(

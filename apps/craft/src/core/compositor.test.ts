@@ -426,6 +426,11 @@ describe('Compositor', () => {
       expect(compositor.getCanvas().height).toBe(720)
     })
 
+    it('draws a region at its own size when given no width cap', () => {
+      const compositor = new Compositor(1920, 540, {}, { x: 0, y: 0, width: 1920, height: 540 }, Infinity)
+      expect([compositor.getCanvas().width, compositor.getCanvas().height]).toEqual([1920, 540])
+    })
+
     it('replaces the previous screen video when a new stream is set', () => {
       const compositor = new Compositor(1280, 720)
       const first = attachScreen(compositor)

@@ -135,6 +135,8 @@ no framing step and the recorder is initialized with the same config as before.
     the shared window is resized mid-take. The `<video>`+canvas fallback draws only the region.
   - *Screen only, MediaRecorder* (no WebCodecs): a `Compositor` with the region and no webcam is
     started and its canvas is recorded, so the cropping canvas is the only thing MediaRecorder sees.
+    That canvas is the region's own size, with no 1280-pixel cap (the fifth constructor argument):
+    the cap is for the overlay's draw cost, and a screen take with no region records at full size.
   - *Composited picture-in-picture:* the compositor's canvas is the region's size and draws only
     the region; the overlay is placed and sized against the region, not the whole screen. The
     compositor's 1280-pixel width cap still applies, so a region wider than 1280 is recorded scaled

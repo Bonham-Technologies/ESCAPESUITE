@@ -51,7 +51,8 @@
   `start()` returns the recorded `captureStream`; `startPreviewOnly()` is the same draw loop
   with no capture, for a separate-tracks take where the canvas is only what the user watches.
   An optional fourth constructor argument is a region of the screen (ESCSUITE-566): the canvas is
-  then the region's size and only the region is drawn, with the overlay placed inside it.
+  then the region's size and only the region is drawn, with the overlay placed inside it. A fifth,
+  the width cap, is `Infinity` only for a screen-only region take MediaRecorder records.
   The overlay it draws is `core/overlayGeometry.ts`'s `drawOverlay()`, not its own method.
   `stop()` (and so `dispose()`) also stops that `captureStream()`'s own tracks (ESCSUITE-137):
   no caller ever did — `useRecordingController` folds the output stream's video track into
