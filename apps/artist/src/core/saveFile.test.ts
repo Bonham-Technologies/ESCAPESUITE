@@ -3,7 +3,10 @@ import {
   FileWriteError,
   canPickSaveFile,
   mayPickSaveFile,
+  mayPickFolder,
   chooseSaveDestination,
+  chooseSaveFolder,
+  freeBaseName,
   fileHandleOf,
   fileWriteError,
   mayWrite,
@@ -11,7 +14,7 @@ import {
   rememberFileHandle,
   writeBlobToFile,
 } from './saveFile'
-import { domError, fakeFileHandle, installSavePicker } from '../test/doubles/fileHandle'
+import { domError, fakeFileHandle, fakeFolderHandle, installFolderPicker, installSavePicker } from '../test/doubles/fileHandle'
 
 const WEBM = { description: 'WebM video', accept: { 'video/webm': ['.webm'] } }
 const chunk = (data: number[], position: number) => ({ type: 'write' as const, data: new Uint8Array(data), position })
@@ -94,6 +97,63 @@ describe('chooseSaveDestination', () => {
   it('throws any other failure', async () => {
     uninstall = installSavePicker(async () => Promise.reject(domError('NotAllowedError', 'File picker already active.')))
     await expect(chooseSaveDestination('a.webm', WEBM)).rejects.toThrow('File picker already active.')
+  })
+})
+
+// ESCSUITE-564: the player page export writes its two files into a folder.
+describe('mayPickFolder', () => {
+  it('is false without the folder picker, true with it, false in a frame from another origin', () => {
+    expect(mayPickFolder()).toBe(false)
+    uninstall = installFolderPicker(async () => fakeFolderHandle('Videos').handle)
+    expect(mayPickFolder()).toBe(true)
+    const otherOrigin = vi.spyOn(window, 'top', 'get').mockReturnValue({ location: { origin: 'https://host.example' } } as unknown as Window)
+    try {
+      expect(mayPickFolder()).toBe(false)
+    } finally {
+      otherOrigin.mockRestore()
+    }
+  })
+})
+
+describe('chooseSaveFolder', () => {
+  it('downloads where there is no folder picker', async () => {
+    await expect(chooseSaveFolder()).resolves.toEqual({ kind: 'download' })
+  })
+
+  it('answers the picked folder, asking for write access', async () => {
+    const { handle } = fakeFolderHandle('Videos')
+    uninstall = installFolderPicker(async () => handle)
+    await expect(chooseSaveFolder()).resolves.toEqual({ kind: 'folder', handle })
+    const picker = (window as unknown as { showDirectoryPicker: ReturnType<typeof vi.fn> }).showDirectoryPicker
+    expect(picker).toHaveBeenCalledWith({ mode: 'readwrite' })
+  })
+
+  it('answers cancelled on a dismissed picker, downloads on a refused one, throws anything else', async () => {
+    uninstall = installFolderPicker(async () => Promise.reject(domError('AbortError')))
+    await expect(chooseSaveFolder()).resolves.toEqual({ kind: 'cancelled' })
+    uninstall()
+    uninstall = installFolderPicker(async () => Promise.reject(domError('SecurityError')))
+    await expect(chooseSaveFolder()).resolves.toEqual({ kind: 'download' })
+    uninstall()
+    uninstall = installFolderPicker(async () => Promise.reject(domError('NotAllowedError', 'File picker already active.')))
+    await expect(chooseSaveFolder()).rejects.toThrow('File picker already active.')
+  })
+})
+
+describe('freeBaseName', () => {
+  it('keeps the name when the folder holds neither file', async () => {
+    await expect(freeBaseName(fakeFolderHandle('Videos', ['Other.webm']).handle, 'Talk', ['webm', 'html'])).resolves.toBe('Talk')
+  })
+
+  it('takes the next free name when either file, or a folder by its name, is there', async () => {
+    const folder = fakeFolderHandle('Videos', ['Talk.html', 'Talk-2.webm'], ['Talk-3.html']).handle
+    await expect(freeBaseName(folder, 'Talk', ['webm', 'html'])).resolves.toBe('Talk-4')
+  })
+
+  it('throws what the folder refuses', async () => {
+    const { handle } = fakeFolderHandle('Videos')
+    ;(handle.getFileHandle as ReturnType<typeof vi.fn>).mockRejectedValueOnce(domError('NotAllowedError', 'No access.'))
+    await expect(freeBaseName(handle, 'Talk', ['webm'])).rejects.toThrow('No access.')
   })
 })
 

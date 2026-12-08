@@ -49,8 +49,20 @@ import { getSetting, setSetting } from '../../core/storage';
 import { analytics } from '../../utils/analytics';
 import { sendMessage } from '../../utils/integration';
 import { downloadBlob } from '../../utils/downloadBlob';
-import { FileWriteError, chooseSaveDestination, errorMessage, mayPickSaveFile, openFileSink } from '../../core/saveFile';
-import type { FileSink, SaveDestination, SaveFileType } from '../../core/saveFile';
+import {
+  FileWriteError,
+  chooseSaveDestination,
+  chooseSaveFolder,
+  errorMessage,
+  fileWriteError,
+  freeBaseName,
+  mayPickFolder,
+  mayPickSaveFile,
+  openFileSink,
+  writeBlobToFile,
+} from '../../core/saveFile';
+import type { FileSink, FolderDestination, SaveDestination, SaveFileType } from '../../core/saveFile';
+import { buildPlayerPage, cuesInRange } from '../../core/playerPage';
 import { serializeCaptions } from '../../core/captions';
 import { buildYoutubeChapters } from '../../utils/youtubeChapters';
 import type { YoutubeChapters } from '../../utils/youtubeChapters';
@@ -109,6 +121,8 @@ const LOUDNESS_TARGET_USES: Record<LoudnessTarget, string> = {
 interface CaptionSidecar {
   id: string;
   label: string;
+  /** The track's language, when known (ESCSUITE-564: the player page's track language). */
+  language?: string;
   name: string;
   cues: CaptionCue[];
 }
@@ -184,6 +198,11 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
   // ESCSUITE-498: the export buttons say Export where a click opens the save
   // picker, Download where it downloads.
   const pickerMayOpen = mayPickSaveFile();
+  // ESCSUITE-564: "Player page" writes `<name>.html` beside a WebM or MP4.
+  // Where a folder picker may open, both files go into the folder picked;
+  // elsewhere they are two downloads. A GIF export never writes one.
+  const [playerPage, setPlayerPage] = useState(false);
+  const videoPickerMayOpen = playerPage ? mayPickFolder() : pickerMayOpen;
 
   // Use prop timeRange if provided, otherwise derive from in/out points.
   // Memoised so handleExport, which lists it as a dependency, is not rebuilt
@@ -446,7 +465,13 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
         const count = (seen.get(name) ?? 0) + 1;
         seen.set(name, count);
         if (count > 1) name = `${name}-${count}`;
-        return { id: track.id, label: track.language ? languageName(track.language) : track.name, name, cues };
+        return {
+          id: track.id,
+          label: track.language ? languageName(track.language) : track.name,
+          language: track.language,
+          name,
+          cues,
+        };
       });
     return sidecars.length === 1 ? [{ ...sidecars[0], name: base }] : sidecars;
   }, [clips, tracks, projectName]);
@@ -487,6 +512,22 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
   const downloadChapters = () => {
     downloadBlob(new Blob([chapters.text + '\n'], { type: 'text/plain' }), `${projectName || 'export'}-chapters.txt`);
   };
+
+  // ESCSUITE-564: the player page for a video of `range`, named
+  // `videoFileName` beside it. The captions are the sidecars' tracks, and the
+  // chapters the Chapters row's list, both timed from the start of the range.
+  const playerPageHtml = useCallback(
+    (videoFileName: string, range: { start: number; end: number }) =>
+      buildPlayerPage({
+        videoFileName,
+        title: projectName,
+        tracks: captionSidecars
+          .map((sidecar) => ({ label: sidecar.label, language: sidecar.language, cues: cuesInRange(sidecar.cues, range) }))
+          .filter((track) => track.cues.length > 0),
+        chapters: buildYoutubeChapters(markers, range).chapters,
+      }),
+    [captionSidecars, markers, projectName]
+  );
 
   // What the whole timeline exports as, and what the click exports: the
   // section when one is selected. Only the stretch encoded is held to the
@@ -591,7 +632,12 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
     // GIF needs no WebCodecs, so it never falls back; MP4 still does.
     const format: ExportOptions['format'] =
       requestedFormat === 'gif' ? 'gif' : requestedFormat === 'mp4' && mp4Supported ? 'mp4' : 'webm';
-    const fileName = `${projectName || 'export'}.${format}`;
+    const baseName = projectName || 'export';
+    let fileName = `${baseName}.${format}`;
+    // ESCSUITE-564: the player page goes beside the video, under the same name.
+    const withPlayerPage = playerPage && format !== 'gif';
+    let pageName = `${baseName}.html`;
+    let folder: FileSystemDirectoryHandle | undefined;
 
     // ESCSUITE-470: where the browser can write to a file, ask for it first,
     // from the click itself: nothing above awaits, and the picker needs the
@@ -601,7 +647,28 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
     // words, so a button that says Export opens the picker and one that says
     // Download downloads (a cross-origin frame goes straight to the download).
     let destination: SaveDestination = { kind: 'download' };
-    if (mayPickSaveFile()) {
+    if (withPlayerPage) {
+      // ESCSUITE-564: the same rule for a folder. The two names are free ones
+      // in it (`Talk-2.webm` beside `Talk-2.html` when `Talk.webm` or
+      // `Talk.html` is there): a folder picker never asks before replacing.
+      if (mayPickFolder()) {
+        let picked: FolderDestination;
+        try {
+          picked = await chooseSaveFolder();
+          if (picked.kind === 'folder') {
+            folder = picked.handle;
+            const free = await freeBaseName(folder, baseName, [format, 'html']);
+            fileName = `${free}.${format}`;
+            pageName = `${free}.html`;
+            destination = { kind: 'file', handle: await folder.getFileHandle(fileName, { create: true }) };
+          }
+        } catch (pickError) {
+          setError(`Could not choose where to save: ${errorMessage(pickError)}`);
+          return;
+        }
+        if (picked.kind === 'cancelled') return;
+      }
+    } else if (mayPickSaveFile()) {
       try {
         destination = await chooseSaveDestination(fileName, EXPORT_FILE_TYPES[format]);
       } catch (pickError) {
@@ -727,6 +794,24 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
         // Already in the picked file, when there is one.
         if (!sink) downloadBlob(blob, fileName);
 
+        // ESCSUITE-564: the player page, once the video it plays is there.
+        if (withPlayerPage) {
+          const page = new Blob([playerPageHtml(fileName, effectiveTimeRange ?? { start: 0, end: timelineSeconds })], {
+            type: 'text/html',
+          });
+          if (folder) {
+            let pageHandle: FileSystemFileHandle;
+            try {
+              pageHandle = await folder.getFileHandle(pageName, { create: true });
+            } catch (writeError) {
+              throw fileWriteError(writeError, pageName);
+            }
+            await writeBlobToFile(pageHandle, page);
+          } else {
+            downloadBlob(page, pageName);
+          }
+        }
+
         // Hand the finished file to an embedding host (no-op when not embedded).
         // The download above has already happened, so a host channel that throws
         // (a closed frame, a rejected target origin) must not fail the export.
@@ -767,7 +852,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
         // The mix's measured loudness, and the gain a target applied, ride on
         // the completion sentence itself (ESCSUITE-292), so the one live
         // region announces them with it rather than a second region competing.
-        const saved = sink ? ` Saved to ${sink.name}.` : '';
+        const saved = folder ? ` Saved ${fileName} and ${pageName}.` : sink ? ` Saved to ${sink.name}.` : '';
         report({
           phase: 'complete',
           progress: 100,
@@ -858,7 +943,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
       // inside, for the same reason as the line above.
       clearLiveExport(abortController);
     }
-  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, onClose, timeRange, sectionPastEnd, clearAutoClose]);
+  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
 
   const handleCancel = useCallback(() => {
     // Abort any in-progress export
@@ -1083,9 +1168,27 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
                     title={lengthReason ?? webmBlockedReason ?? undefined}
                     aria-describedby={lengthReason !== null ? LENGTH_REASON_ID : undefined}
                   >
-                    {exportButtonLabel('WebM', pickerMayOpen)}
+                    {exportButtonLabel('WebM', videoPickerMayOpen)}
                   </button>
                 )}
+              </div>
+
+              {/* ESCSUITE-564: an HTML page beside the video that plays it with
+                  its captions, chapters and transcript, from a folder. */}
+              <div className={styles.section}>
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={playerPage}
+                    onChange={(e) => setPlayerPage(e.target.checked)}
+                    aria-describedby="export-player-page-hint"
+                  />
+                  Player page
+                </label>
+                <span className={styles.fieldHint} id="export-player-page-hint">
+                  Also writes {projectName || 'export'}.html beside the video: a page that plays it with its captions,
+                  chapters and a transcript from the folder, with no server. WebM and MP4 only.
+                </span>
               </div>
 
               {lengthReason !== null && (
@@ -1388,7 +1491,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
                     >
                       {exportButtonLabel(
                         effectiveAdvancedFormat === 'gif' ? 'GIF' : effectiveAdvancedFormat === 'mp4' ? 'MP4' : 'WebM',
-                        pickerMayOpen
+                        effectiveAdvancedFormat === 'gif' ? pickerMayOpen : videoPickerMayOpen
                       )}
                     </button>
                   </div>
