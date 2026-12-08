@@ -66,8 +66,9 @@ function repairClipTransforms(project: Project): Project {
 
 /**
  * Repair every redaction (ESCSUITE-565) a file left see-through — a fill
- * below full alpha, opacity below 1, a blur, or an animation that fades,
- * blurs, slides or shrinks it — to the redaction the store would allow
+ * below full alpha, opacity below 1, a blur, an animation that fades, blurs,
+ * slides or shrinks it, or a transition of its own — to the redaction the
+ * store would allow
  * (`toRedaction`), keeping its name, box, timing and every other keyframe.
  * The renderer already draws such a clip opaque, so this is not what keeps
  * the export safe: it is what lets the store edit the clip at all, since

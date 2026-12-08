@@ -133,6 +133,14 @@ describe('redactionHolds', () => {
   it('reads a missing transform or effects as full opacity and no blur', () => {
     expect(redactionHolds(redaction({ transform: undefined as never, effects: undefined as never }))).toBe(true)
   })
+
+  it('fails for a transition of its own, and holds with none or none recorded', () => {
+    expect(redactionHolds(redaction({ transition: { type: 'fade', duration: 0.5 } }))).toBe(false)
+    expect(redactionHolds(redaction({ transition: { type: 'wipe-left', duration: 0 } }))).toBe(false)
+    expect(redactionHolds(redaction({ transition: { type: 'none', duration: 2 } }))).toBe(true)
+    expect(redactionHolds(redaction({ transition: undefined as never }))).toBe(true)
+    expect(redactionHolds(makeClip({ transition: { type: 'fade', duration: 0.5 } }))).toBe(true)
+  })
 })
 
 describe('redactionShapeData', () => {
@@ -196,6 +204,14 @@ describe('toRedaction', () => {
     )
     expect(converted.animation?.in.type).toBe('scale-down')
     expect(converted.animation?.out.type).toBe('none')
+  })
+
+  it('drops a transition of its own', () => {
+    const converted = toRedaction(
+      makeClip({ overlayType: 'shape', shapeData: makeShapeData(), transition: { type: 'dissolve', duration: 1.5 } })
+    )
+    expect(converted.transition).toEqual({ type: 'none', duration: 1.5 })
+    expect(redactionHolds(converted)).toBe(true)
   })
 
   it('leaves a clip with no animation without one', () => {

@@ -1032,7 +1032,12 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
   updateClipTransition: (clipId: string, transitionUpdates: Partial<Transition>, skipHistory?: boolean) => {
     const { clips, tracks } = get().project.timeline;
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
-    if (!clips.some((c) => c.id === clipId)) return false; // ESCSUITE-172
+    const target = clips.find((c) => c.id === clipId);
+    if (!target) return false; // ESCSUITE-172
+    // ESCSUITE-565: a redaction never takes part in a transition.
+    if (!redactionHolds({ ...target, transition: { ...DEFAULT_TRANSITION, ...target.transition, ...transitionUpdates } })) {
+      return false;
+    }
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {

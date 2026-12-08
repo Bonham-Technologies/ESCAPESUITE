@@ -1376,6 +1376,15 @@ describe('a redaction a file left see-through is repaired on load (ESCSUITE-565)
     })
   })
 
+  it('drops a transition it carries, keeping its length', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const parsed = parseProject(fileWith({ transition: { type: 'fade', duration: 1 } }))
+    expect(parsed.ok && parsed.project.timeline.clips[0]).toMatchObject({
+      name: 'Card number',
+      transition: { type: 'none', duration: 1 },
+    })
+  })
+
   it('leaves a redaction that already holds exactly as it is, and warns nothing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const input = fileWith({})

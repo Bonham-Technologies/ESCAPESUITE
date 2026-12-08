@@ -131,6 +131,21 @@ describe('the blur guard', () => {
   })
 })
 
+// ESCSUITE-565 (QC): a redaction never takes part in a transition, which the
+// frame loops would otherwise draw over it. The inspector shows no transition
+// section for an overlay; the store holds the rule for any other caller.
+describe('the transition guard', () => {
+  it('refuses a transition on a redaction, through updateClipTransition or updateClip', () => {
+    expectRefused(() => useEditorStore.getState().updateClipTransition(id, { type: 'fade' }))
+    expectRefused(() => useEditorStore.getState().updateClip(id, { transition: { type: 'dissolve', duration: 1 } }))
+  })
+
+  it('still lands a write that keeps it at None', () => {
+    expect(store().updateClipTransition(id, { duration: 1 })).toBe(true)
+    expect(clip().transition).toEqual({ type: 'none', duration: 1 })
+  })
+})
+
 describe('other shapes are untouched by the guards', () => {
   it('lets a plain rectangle go half transparent, blurred and faded', () => {
     id = store().addShapeOverlayClip({ type: 'rectangle' })!.id
@@ -139,6 +154,7 @@ describe('other shapes are untouched by the guards', () => {
     expect(store().updateClipEffects(id, { blur: 2 })).toBe(true)
     expect(store().setClipKeyframe(id, 'opacity', { time: 1, value: 0.2, easing: 'linear' })).toBe(true)
     expect(store().updateClipAnimation(id, { in: { type: 'fade', duration: 0.5, easing: 'linear' } })).toBe(true)
+    expect(store().updateClipTransition(id, { type: 'fade' })).toBe(true)
   })
 
   it('refuses making a see-through shape a redaction by writing the flag alone', () => {

@@ -19,6 +19,7 @@
 //
 // A redaction is a shape overlay whose `shapeData.redact` is `true` — an
 // optional, additive field, so every project written before it opens unchanged.
+import { DEFAULT_TRANSITION } from './types';
 import type { AnimationPresetType, Clip, ClipAnimation, ShapeOverlayData } from './types';
 
 /** The fill a new redaction gets: opaque black. */
@@ -88,8 +89,11 @@ function animationHolds(animation: ClipAnimation | undefined): boolean {
 
 /**
  * Whether a clip, if it is a redaction, still hides everything under it: a
- * rectangle with an opaque fill, at full opacity, with no blur of its own and
- * no animation that lowers either. Any other clip holds trivially.
+ * rectangle with an opaque fill, at full opacity, with no blur of its own, no
+ * animation that lowers either, and no transition of its own — a redaction
+ * never takes part in a transition, which the frame loops would otherwise draw
+ * in its place (`getActiveTransition` in `core/exportTypes.ts` refuses one
+ * too). Any other clip holds trivially.
  *
  * The store asks this of the clip a write would produce and refuses the write
  * when the answer is no.
@@ -101,6 +105,7 @@ export function redactionHolds(clip: Clip): boolean {
   if (!isOpaqueFill(shapeData.fillColor)) return false;
   if (!((clip.transform?.opacity ?? 1) >= 1)) return false;
   if (!((clip.effects?.blur ?? 0) <= 0)) return false;
+  if ((clip.transition?.type ?? 'none') !== 'none') return false;
   return animationHolds(clip.animation);
 }
 
@@ -122,8 +127,9 @@ export function redactionShapeData(base: ShapeOverlayData): ShapeOverlayData {
  * around it, so it covers at least what the blur did — filled with the
  * shape's own colour at full opacity (black for a blur region, whose fill is
  * transparent black), at full opacity, with every see-through preset set back
- * to None and its opacity and blur keyframes dropped. Its position, size,
- * rotation, timing and every other keyframe are kept.
+ * to None, its opacity and blur keyframes dropped and its transition set to
+ * None (its length kept). Its position, size, rotation, timing and every other
+ * keyframe are kept.
  */
 export function toRedaction(clip: Clip): Clip {
   const animation = clip.animation;
@@ -145,6 +151,7 @@ export function toRedaction(clip: Clip): Clip {
     shapeData: redactionShapeData(clip.shapeData as ShapeOverlayData),
     transform: { ...clip.transform, opacity: 1 },
     effects: { ...clip.effects, blur: 0 },
+    transition: { ...DEFAULT_TRANSITION, ...clip.transition, type: 'none' },
     ...(nextAnimation ? { animation: nextAnimation } : {}),
   };
 }
