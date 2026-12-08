@@ -53,6 +53,9 @@ export function RecorderControls({ onToggleFloat, floating = false, ...transport
           <kbd className={styles.shortcutKey}>S</kbd> Stop
         </span>
         <span className={styles.shortcut}>
+          <kbd className={styles.shortcutKey}>M</kbd> Mark
+        </span>
+        <span className={styles.shortcut}>
           <kbd className={styles.shortcutKey}>Esc</kbd> Cancel
         </span>
         {onToggleFloat && (

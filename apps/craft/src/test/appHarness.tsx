@@ -74,6 +74,7 @@ export function resetRecorderStore(config: Partial<RecordingConfig> = {}): void 
     systemAudioShared: true,
     hasStorageSpace: true,
     hasSeparateTracksSpace: true,
+    takeMarks: [],
     // Same shape as `capabilitiesReady`: the real store starts out not
     // knowing, and renderApp() settles the probe that answers.
     mp4Support: { state: 'checking', supported: false, audio: false },

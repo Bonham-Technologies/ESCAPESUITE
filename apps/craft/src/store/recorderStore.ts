@@ -79,6 +79,8 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
 
   speakerNotes: readSpeakerNotes(),
 
+  takeMarks: [],
+
   // Streams
   screenStream: null,
   webcamStream: null,
@@ -99,6 +101,8 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     storeSpeakerNotes(speakerNotes);
     set({ speakerNotes });
   },
+
+  setTakeMarks: (takeMarks: number[]) => set({ takeMarks }),
 
   setCapabilities: (capabilities: EnvironmentCapabilities) =>
     set({ capabilities }),

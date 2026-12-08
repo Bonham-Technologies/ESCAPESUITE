@@ -1,5 +1,6 @@
 import type { RecordingState } from '../../store/types';
-import { CloseIcon, PauseIcon, PlayIcon } from '../icons';
+import { CloseIcon, FlagIcon, PauseIcon, PlayIcon } from '../icons';
+import { MarkCount } from './MarkCount';
 import { CountdownReadout } from './CountdownReadout';
 import { RecordingDurationReadout } from './RecordingDurationReadout';
 import styles from '../../App.module.css';
@@ -12,6 +13,8 @@ export interface TransportBarProps {
   onResume: () => void;
   onStart: () => void;
   onStop: () => void;
+  /** Marks this moment of the take (ESCSUITE-567); the controller ignores it unless recording. */
+  onMark: () => void;
   /**
    * Abandons whatever is running. The caller picks which "abandon" that is —
    * cancelling a countdown throws away nothing, cancelling a take throws away
@@ -39,13 +42,16 @@ export interface TransportBarProps {
 }
 
 /**
- * The transport bar: pause/resume, the timer, the record button and cancel.
+ * The transport bar: pause/resume, mark, the timer, the record button and
+ * cancel.
  * Drawn under the preview by `RecorderControls` and, while it is open, in the
  * "Float controls" window by `FloatingControls` — the same buttons wired to
  * the same handlers in both places (ESCSUITE-400).
  *
- * Which controls exist depends on the state: pause/resume only while a take is
- * running, cancel only while something is running, and the record button
+ * Which controls exist depends on the state: pause/resume and mark only while
+ * a take is running (mark disabled while paused: there is no frame on screen
+ * to mark, the same gate M has — ESCSUITE-567), cancel only while something
+ * is running, and the record button
  * itself changes meaning. Its `onClick` is a four-way ladder — start when
  * idle, **cancel** (not stop) during the countdown, stop once a take is
  * actually recording or paused, and nothing at all in the two in-between
@@ -73,6 +79,7 @@ export function TransportBar({
   onResume,
   onStart,
   onStop,
+  onMark,
   onCancel,
   blockedReason,
   blockedReasonId,
@@ -91,6 +98,20 @@ export function TransportBar({
           aria-label={state === 'recording' ? 'Pause recording' : 'Resume recording'}
         >
           {state === 'recording' ? <PauseIcon /> : <PlayIcon />}
+        </button>
+      )}
+
+      {/* Mark this moment (ESCSUITE-567), with the count so far on it */}
+      {(state === 'recording' || state === 'paused') && (
+        <button
+          className={`${styles.controlButton} ${styles.markButton}`}
+          onClick={onMark}
+          disabled={state !== 'recording'}
+          title={state === 'recording' ? 'Mark this moment (M)' : 'Resume to mark a moment'}
+          aria-label="Mark this moment"
+        >
+          <FlagIcon />
+          <MarkCount />
         </button>
       )}
 
