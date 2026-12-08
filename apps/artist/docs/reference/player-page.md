@@ -66,7 +66,9 @@ the dialog's `playerPageHtml` feeds it.
 - **Script**: one inline script, read from `PLAYER_SCRIPT`. It reads the cues back out of the
   transcript's own buttons and adds them with `video.addTextTrack('captions', label, lang)` and
   `new VTTCue(...)`. Nothing is fetched: a `<track src>` is a fetch, which Chromium refuses from
-  file://. The toggle shows the chosen track (`mode = 'showing'`) or none (`'hidden'`); the menu
+  file://. The toggle shows the chosen track (`mode = 'showing'`) or none; every track not shown
+  is `'disabled'`, set by the page, because Firefox and WebKit turn a `'hidden'` caption track
+  into a disabled one themselves and only `'disabled'` reads the same in every engine. The menu
   picks the track and the transcript shown; the browser's own captions menu, where it has one,
   stays in step (`textTracks` `change`). A chapter or transcript button sets `currentTime` to its
   `data-start`; the transcript line under the playhead carries `aria-current="true"`. A video that
@@ -108,7 +110,8 @@ Also stated on the hub's Limitations page (`/limitations`, `player-page`).
 - `apps/e2e/tests/export/player-page.spec.ts`: export with the option, open the page from file://
   in a context of its own, it plays; captions toggle; the menu lists both languages and switches;
   chapter and transcript buttons seek (Enter on a focused chapter too); axe passes; every request
-  is a `file:` one and nothing violates the policy; the empty project's page plays with no panels;
+  is a `file:` one (WebKit's own `<video controls>` icons, `blob:` images, aside) and nothing
+  violates the policy; the empty project's page plays with no panels;
   the folder path with a stand-in picker over the origin-private file system.
 - **Out of scope**: the video embedded in the page (it is a sibling file, so there is no size
   limit), and a page for a GIF.

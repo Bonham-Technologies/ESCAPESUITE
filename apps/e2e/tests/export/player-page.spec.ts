@@ -142,8 +142,8 @@ async function exportWithPlayerPage(page: Page): Promise<string> {
 async function openPlayerPage(browser: Browser, folder: string) {
   const context = await browser.newContext()
   const csp = await trackCspViolations(context)
-  const requests: string[] = []
-  context.on('request', (request) => requests.push(request.url()))
+  const requests: Array<{ url: string; type: string }> = []
+  context.on('request', (request) => requests.push({ url: request.url(), type: request.resourceType() }))
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -162,9 +162,18 @@ async function openPlayerPage(browser: Browser, folder: string) {
   return {
     page,
     context,
-    /** Every request was the page or its video, from disk; nothing was refused. */
+    /**
+     * Every request was the page or its video, from disk; nothing was refused.
+     *
+     * WebKit draws its own `<video controls>` icons from `blob:` images in the
+     * controls' shadow tree and reports each load as a request. A `blob:` URL
+     * reads the browser's memory, never the network (`classifyUrl`), and the
+     * page's policy admits no `blob:` source, so a blob the page itself loaded
+     * would also fail the CSP check below.
+     */
     assertQuiet() {
-      expect(requests.filter((url) => !url.startsWith('file:')), 'network requests').toEqual([])
+      const offDisk = requests.filter(({ url, type }) => !url.startsWith('file:') && !(url.startsWith('blob:') && type === 'image'))
+      expect(offDisk, 'network requests').toEqual([])
       expect(csp.violations(), describeCspViolations(csp.violations())).toEqual([])
       expect(errors).toEqual([])
     },
@@ -185,12 +194,15 @@ test.describe('ESCSUITE-564: an offline player page beside the exported video', 
     const p = player.page
 
     await expect(p).toHaveTitle('Talk')
-    // Captions on, English first; the menu lists both languages.
+    // Captions on, English first; the menu lists both languages. A track the
+    // page is not showing is 'disabled', set by the page itself, so every
+    // engine reports the same modes (Firefox and WebKit turn a 'hidden' one
+    // into 'disabled' on their own).
     const toggle = p.getByRole('button', { name: 'Captions' })
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(await modes(p)).toEqual([
       ['English', 'en', 'showing'],
-      ['Spanish', 'es', 'hidden'],
+      ['Spanish', 'es', 'disabled'],
     ])
     // Cue text reaches the browser's caption renderer as text, not as WebVTT markup.
     expect(
@@ -203,12 +215,12 @@ test.describe('ESCSUITE-564: an offline player page beside the exported video', 
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['hidden', 'hidden'])
+    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['disabled', 'disabled'])
     await toggle.click()
-    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['showing', 'hidden'])
+    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['showing', 'disabled'])
 
     await menu.selectOption({ label: 'Spanish' })
-    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['hidden', 'showing'])
+    expect((await modes(p)).map(([, , mode]) => mode)).toEqual(['disabled', 'showing'])
     const transcript = p.getByRole('region', { name: 'Transcript' })
     await expect(transcript.getByRole('button')).toHaveText(['0:00 Hola', '0:03 Segunda línea'])
 

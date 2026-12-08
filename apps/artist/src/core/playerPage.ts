@@ -80,8 +80,11 @@ export const PLAYER_SCRIPT = `(function () {
     if (select) select.value = String(current);
     highlight();
   }
+  // A track not shown is 'disabled', not 'hidden': Firefox and WebKit turn a
+  // hidden caption track into a disabled one themselves, so every engine
+  // agrees only on 'disabled'. Nothing here reads a track's cues back.
   function apply() {
-    tracks.forEach(function (track, i) { track.mode = on && i === current ? 'showing' : 'hidden'; });
+    tracks.forEach(function (track, i) { track.mode = on && i === current ? 'showing' : 'disabled'; });
     render();
   }
   if (toggle) toggle.addEventListener('click', function () { on = !on; apply(); });
@@ -125,7 +128,7 @@ ol button[aria-current="true"] { background: #fff3bf; border-color: #595959; }
 `;
 
 /** `'sha256-…'` of {@link PLAYER_SCRIPT}, as a browser hashes an inline script. */
-export const PLAYER_SCRIPT_HASH = "'sha256-6Bc0VdOOrqIWTzhbaYGBD+W73525S0iY5nTQmJqcFC8='";
+export const PLAYER_SCRIPT_HASH = "'sha256-XsRETSk2VA294CWl1i5OuRvVG8tz8LP8NUmo8oHhZqs='";
 /** `'sha256-…'` of {@link PLAYER_STYLE}. */
 export const PLAYER_STYLE_HASH = "'sha256-SvjCr7hUotKTzG/iqICPv1csS67ZsVuwAxqc2fzcu3g='";
 
