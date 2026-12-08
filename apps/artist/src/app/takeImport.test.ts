@@ -610,6 +610,45 @@ describe('importTake', () => {
   })
 })
 
+// ESCSUITE-567: the marks ESCAPECRAFT stored on the take's primary.
+describe('importTake marks', () => {
+  it('hands back the primary’s marks for the placement, ascending', async () => {
+    const marked = { blob: primary.blob, metadata: { ...sampleVideo, id: 'marked', marks: [4, 1.5] } }
+
+    const take = await importTake(marked, addSourceVideo)
+
+    expect(take.marks).toEqual([1.5, 4])
+  })
+
+  it('hands back none for a take recorded before marks, or one already in the library', async () => {
+    const plain = { blob: primary.blob, metadata: { ...sampleVideo, id: 'plain' } }
+    expect((await importTake(plain, addSourceVideo)).marks).toEqual([])
+
+    const again = { blob: primary.blob, metadata: { ...sampleVideo, id: 'again', marks: [2] } }
+    expect((await importTake(again, addSourceVideo, () => true)).marks).toEqual([])
+  })
+
+  it('drops what is not a time, since storage is not type-checked', async () => {
+    const odd = {
+      blob: primary.blob,
+      metadata: { ...sampleVideo, id: 'odd', marks: [2, -1, Number.NaN, '3', null, 5] as unknown as number[] },
+    }
+    expect((await importTake(odd, addSourceVideo)).marks).toEqual([2, 5])
+
+    const notAList = { blob: primary.blob, metadata: { ...sampleVideo, id: 'not-a-list', marks: 'oops' as unknown as number[] } }
+    expect((await importTake(notAList, addSourceVideo)).marks).toEqual([])
+  })
+
+  it('never puts a mark past the end of the take: one stored after it lands on the last moment', async () => {
+    // A mark a frame past the probed end is the presenter's last-moment press;
+    // anything further is a damaged record, and a marker past the take would
+    // point at nothing of it.
+    const end = sampleVideo.duration
+    const past = { blob: primary.blob, metadata: { ...sampleVideo, id: 'past', marks: [2, end + 0.03, 1e9] } }
+    expect((await importTake(past, addSourceVideo)).marks).toEqual([2, end, end])
+  })
+})
+
 // ESCSUITE-305 rule 3. Every composited-PiP take ESCAPECRAFT has stored carries
 // an empty Cues index, which Firefox cannot seek: an export of it came out
 // black. The handoff remuxes such a primary with a real index, once, and

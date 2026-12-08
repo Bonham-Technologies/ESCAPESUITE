@@ -41,6 +41,12 @@ One directory per take, under `escapecraft-takes/<takeId>/`:
 - **`take.json`** is the journal (`TakeJournal`). It records the take id, when the take started,
   which recorder made it, the `CapturedTake` the save path needs, and whether system audio was
   shared. It is written and flushed before any media byte.
+- **`marks.txt`** holds the marks made so far (ESCSUITE-567), one take-relative time per
+  line, appended by `takeStore.writeMark` as each mark is made and flushed with the media. It is
+  a file of its own rather than a rewrite of the journal, so a write the crash tears can cost a
+  mark, never the take: recovery reads only whole lines (text after the last newline is
+  dropped), skips anything that is not a time, and keeps the marks that fall inside the
+  recovered length (`core/takeMarks.ts`). A take with no marks has no such file.
 - **`primary.webm`** holds the take itself.
 - **`webcam.webm`, `mic.webm` and `system.webm`** are a separate-tracks take's companion files.
 
@@ -117,7 +123,7 @@ first bytes are not a WebM's (`UnreadableTakeError`) is never deleted without as
 recovery fails with `RECOVERY_FAILED`, the copy stays, and only the user's Discard removes it.
 
 The recovered take is stored through `saveRecording(..., recovered)`. Its date is the journal's
-`startedAt`, its `systemAudioShared` comes from the journal, and its thumbnail is generated from
+`startedAt`, its `systemAudioShared` comes from the journal, its marks from `marks.txt`, and its thumbnail is generated from
 the file rather than taken from this tab's preview.
 
 ## The prompt
@@ -165,6 +171,8 @@ its own Blob. The page never holds more than one chunk.
     `src/test/doubles/opfs.ts`, an in-memory OPFS with sync access handles, Web Locks and a
     Worker double that runs the real worker source.
   - `webmTrim.test.ts` uses hand-built containers.
+  - The marks file: `takeStore.test.ts` (written), `takeRecovery.test.ts` (read back, torn
+    line dropped, cut to the recovered length), `useTakeRecovery.test.ts` (handed to the save).
   - `takeRepair.test.ts` uses real Mediabunny.
   - `webcodecsRecorder.takeStore.test.ts` covers the durable path.
   - `useTakeRecovery.test.ts`, `RecoverTakeDialog.test.tsx` and `App.recoverTake.test.tsx`

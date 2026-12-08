@@ -26,6 +26,8 @@ import type {
 export interface TakeStoreDouble extends TakeStore {
   readonly journal: TakeJournal
   readonly writes: Array<{ part: TakePart; data: Uint8Array | Blob; position?: number }>
+  /** Every mark written, in order (ESCSUITE-567). */
+  readonly marks: number[]
   readonly finish: ReturnType<typeof vi.fn<() => Promise<TakeFiles | null>>>
   readonly release: ReturnType<typeof vi.fn<() => Promise<void>>>
   readonly discard: ReturnType<typeof vi.fn<() => Promise<void>>>
@@ -42,9 +44,13 @@ function createTakeStoreDouble(journal: TakeJournal, available: boolean): TakeSt
     takeId: journal.takeId,
     ready: Promise.resolve(available),
     writes: [],
+    marks: [],
     files: {},
     write(part, data, position) {
       double.writes.push({ part, data, position })
+    },
+    writeMark(time) {
+      double.marks.push(time)
     },
     writable(part) {
       return new WritableStream({
