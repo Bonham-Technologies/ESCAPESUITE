@@ -32,7 +32,6 @@ export interface HiddenTabTicker {
 
 /** Call `onTick` every `intervalMs`, from a worker where one can be started. */
 export function startHiddenTabTicker(intervalMs: number, onTick: () => void): HiddenTabTicker {
-  let stopped = false;
   let worker: Worker | null = null;
   let url: string | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -49,9 +48,11 @@ export function startHiddenTabTicker(intervalMs: number, onTick: () => void): Hi
       url = null;
     }
   };
+  // Reached at most once: before `stop()`, whose `endWorker` drops the
+  // error handler that is the only later way here.
   const fallBackToPageTimer = () => {
     endWorker();
-    if (!stopped && timer === null) timer = setInterval(onTick, intervalMs);
+    timer = setInterval(onTick, intervalMs);
   };
 
   if (typeof Worker === 'undefined') {
@@ -66,9 +67,8 @@ export function startHiddenTabTicker(intervalMs: number, onTick: () => void): Hi
   }
 
   if (worker) {
-    worker.onmessage = () => {
-      if (!stopped) onTick();
-    };
+    // `stop()` drops this handler, so no tick arrives after it.
+    worker.onmessage = () => onTick();
     // A worker the policy refuses fails here, after the constructor returned.
     worker.onerror = (event) => {
       event.preventDefault?.();
@@ -79,7 +79,6 @@ export function startHiddenTabTicker(intervalMs: number, onTick: () => void): Hi
 
   return {
     stop() {
-      stopped = true;
       endWorker();
       if (timer !== null) {
         clearInterval(timer);

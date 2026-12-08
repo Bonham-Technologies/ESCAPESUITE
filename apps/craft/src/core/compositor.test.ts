@@ -745,6 +745,25 @@ describe('Compositor', () => {
       void screen
     })
 
+    it('keeps one loop whichever way the tab is reported, however often', () => {
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.start(30)
+
+      // Shown while already shown: still the one animation frame.
+      setHidden(false)
+      expect(pendingFrameCount()).toBe(1)
+
+      // Hidden twice: still one timer, so still 30 frames a second, not 60.
+      setHidden(true)
+      setHidden(true)
+      const before = screenDrawCount(ctx, screen)
+      elapse(1000)
+      expect(screenDrawCount(ctx, screen) - before).toBeLessThanOrEqual(31)
+      compositor.stop()
+    })
+
     it('leaves a preview-only canvas, which nothing records, to animation frames', () => {
       const compositor = new Compositor(1280, 720)
       const ctx = ctxOf(compositor)

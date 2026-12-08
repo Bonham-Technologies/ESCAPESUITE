@@ -50,8 +50,6 @@ export class Compositor {
   private static readonly FRAME_TOLERANCE_MS = 4;
   /** The part of the screen drawn, or null for all of it (ESCSUITE-566). */
   private readonly screenRect: PixelRect | null;
-  /** The loop is running: between a start and `stop()`. */
-  private running = false;
   /**
    * The canvas is recorded (`start()`, not `startPreviewOnly()`), so it keeps
    * being drawn while the tab is hidden (ESCSUITE-566).
@@ -197,7 +195,6 @@ export class Compositor {
     this.targetFrameRate = frameRate;
     // 0 is always in the past, so the first render draws immediately.
     this.nextFrameDue = 0;
-    this.running = true;
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     if (this.drawsWhileHidden) document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.schedule();
@@ -224,8 +221,9 @@ export class Compositor {
     }
   }
 
+  // Listened to only between a recorded start and `stop()`.
   private onVisibilityChange = (): void => {
-    if (this.running) this.schedule();
+    this.schedule();
   };
 
   /** End whichever loop is running: animation frames or the hidden-tab ticker. */
@@ -249,7 +247,6 @@ export class Compositor {
    * (up to 1280-wide) canvas reachable too. One per composited PiP take.
    */
   stop(): void {
-    this.running = false;
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.cancelLoop();
 

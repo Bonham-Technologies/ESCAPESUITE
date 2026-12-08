@@ -762,10 +762,11 @@ export function useRecordingController({
         };
         setPreviewStream(screen);
         // The preview's first frame, and any resize of the shared window,
-        // bring the real size: the selector is redrawn for it.
+        // bring the real size: the selector is redrawn for it. Listened to
+        // only while the step waits.
         const measure = () => {
           const shown = shownSize();
-          if (!framingRef.current || !shown) return;
+          if (!shown) return;
           if (shown.sourceWidth === size.sourceWidth && shown.sourceHeight === size.sourceHeight) return;
           size = shown;
           useRecorderStore.getState().setFraming(size);

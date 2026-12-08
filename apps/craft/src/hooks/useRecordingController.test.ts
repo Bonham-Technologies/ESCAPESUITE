@@ -3459,12 +3459,35 @@ describe('useRecordingController a region of the screen', () => {
     expect(useRecorderStore.getState().framing).toBeNull()
   })
 
+  it('starts from the settings\' size, or a 1920×1080 guess, until the preview shows a frame', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const track = createTrackDouble('video', { id: 'screen-video', settings: {} })
+    const stream = createStreamDouble([track])
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const preview = previewShowing(stream, 0, 0)
+    harness.deps.previewRef.current = preview.video
+    const started = await startToFraming(result)
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 1920, sourceHeight: 1080 })
+
+    // Its first frame brings the real size; the same size again changes nothing.
+    act(() => {
+      preview.resizeTo(1280, 720)
+      preview.video.dispatchEvent(new Event('loadedmetadata'))
+    })
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 1280, sourceHeight: 720 })
+    await confirm(result, started, RIGHT_HALF)
+    expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 640, y: 0, width: 640, height: 720 })
+  })
+
   it('ignores a preview that is not showing the shared screen', async () => {
     recorderFactory.recorderType = 'webcodecs'
     const { stream } = screen1080()
     const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
-    harness.deps.previewRef.current = previewShowing(createStreamDouble([]), 640, 480).video
+    const other = previewShowing(createStreamDouble([]), 640, 480)
+    harness.deps.previewRef.current = other.video
     const started = await startToFraming(result)
+    act(() => other.resizeTo(800, 600))
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 1920, sourceHeight: 1080 })
     await confirm(result, started, RIGHT_HALF)
 
     expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 960, y: 0, width: 960, height: 1080 })

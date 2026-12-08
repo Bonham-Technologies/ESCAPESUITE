@@ -66,6 +66,32 @@ describe('RegionSelector', () => {
     expect(screen.getByText(/pixels of what you shared \(2560 × 1440\)/)).toBeInTheDocument()
   })
 
+  it('puts its form in the host under the preview when given one, so it covers none of the picture', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    act(() => useRecorderStore.setState({ framing: { sourceWidth: 640, sourceHeight: 360 } }))
+    const { container } = render(<RegionSelector onConfirm={() => {}} onCancel={() => {}} panelHost={host} />)
+
+    expect(host.querySelector('form')).not.toBeNull()
+    expect(container.querySelector('form')).toBeNull()
+    host.remove()
+  })
+
+  it('reads an emptied field as 0, fitted to what can be recorded', async () => {
+    renderSelector()
+    const user = userEvent.setup()
+    await user.clear(field('Width'))
+    await user.tab()
+    expect(values()).toEqual(['0', '0', '32', '360'])
+  })
+
+  it('draws nothing when the pointer moves without having been pressed on the picture', () => {
+    renderSelector()
+    const surface = screen.getByTestId('region-surface')
+    fireEvent.pointerMove(surface, { clientX: 300, clientY: 200, pointerId: 1 })
+    expect(values()).toEqual(['0', '0', '640', '360'])
+  })
+
   it('draws nothing while no take is waiting for a region', () => {
     const { container } = render(<RegionSelector onConfirm={() => {}} onCancel={() => {}} />)
     expect(container).toBeEmptyDOMElement()
