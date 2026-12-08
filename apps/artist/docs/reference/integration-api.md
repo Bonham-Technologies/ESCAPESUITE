@@ -137,8 +137,8 @@ nothing.
 the presenter marked while recording (its M key) on the primary as `SourceVideo.marks`:
 seconds from the take's start on its recorded clock, pauses left out, ascending.
 `importTake` hands them back as `ImportedTake.marks`, dropping anything that is not a finite,
-non-negative number (IndexedDB is not type-checked) and handing back none when nothing was
-imported. `placeTakeOnTimeline(parts, marks)` adds one marker per mark in the same `set` as
+non-negative number (IndexedDB is not type-checked), placing a mark stored past the take's
+length at its last moment, and handing back none when nothing was imported. `placeTakeOnTimeline(parts, marks)` adds one marker per mark in the same `set` as
 the clips, at the take's start plus the mark, labelled `Mark 1`, `Mark 2`, … in take order and
 coloured like any marker, sorted in among the markers already there. So a handoff that appends
 after earlier work puts its markers after that work too, and the export dialog's YouTube
