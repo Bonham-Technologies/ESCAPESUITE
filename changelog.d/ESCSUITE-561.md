@@ -1,0 +1,1 @@
+- Security: the Standalone Release workflow now builds only from a push in this repository, never from a pull request's commit (a fork's pull request from a branch named `main` used to qualify), and no longer names the triggering run's commit directly in a checkout, so OpenSSF Scorecard's Dangerous-Workflow check passes (ESCSUITE-561).

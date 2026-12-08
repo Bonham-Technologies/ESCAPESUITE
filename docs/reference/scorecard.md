@@ -68,7 +68,7 @@ the current run, which will move as the follow-ups land.
 | Signed-Releases | 2 | ESCSUITE-563 |
 | Code-Review | 0 | by nature (see below) |
 | CII-Best-Practices | 0 | by nature (see below); no Best Practices badge yet |
-| Dangerous-Workflow | 0 | `standalone-release.yml` checks out the `workflow_run` head: ESCSUITE-561 |
+| Dangerous-Workflow | 0 | `standalone-release.yml` checked out the `workflow_run` head. Fixed by ESCSUITE-561; pending re-score after ESCSUITE-561 merges (expected 10) |
 | Token-Permissions | 0 | job-level `contents: write` in the release jobs: ESCSUITE-562 |
 | Packaging | n/a | no published package Scorecard recognises |
 

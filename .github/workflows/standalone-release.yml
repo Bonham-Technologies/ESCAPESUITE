@@ -25,8 +25,14 @@ jobs:
     name: Prepare Standalone Artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Only run if CI workflow succeeded
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # Only for a CI run that succeeded on a push in this repository (ESCSUITE-561).
+    # `branches:` above matches the head branch's name, so a fork's pull request
+    # from a branch called main would qualify too; this job then checks out and
+    # runs that commit's code.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     permissions:
       contents: read  # Required to checkout repository
       actions: read   # Required to download artifacts from triggering workflow
@@ -39,12 +45,37 @@ jobs:
       kit_size: ${{ steps.sizes.outputs.kit }}
       is_pr: ${{ steps.check.outputs.is_pr }}
       pr_number: ${{ steps.check.outputs.pr_number }}
+      sha: ${{ steps.commit.outputs.sha }}
 
     steps:
+      # OpenSSF Scorecard's Dangerous-Workflow check flags a checkout whose ref
+      # names workflow_run event text whatever the job's `if:` says, so the commit
+      # reaches the checkouts through this step's output instead. The step repeats
+      # the job's guard, so it fails rather than check out anything but a push in
+      # this repository (ESCSUITE-561).
+      - name: Resolve the pushed commit
+        id: commit
+        env:
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_EVENT" != "push" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::not a push in ${REPO}; refusing to check out its commit"
+            exit 1
+          fi
+          if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the head commit is not a full SHA"
+            exit 1
+          fi
+          echo "sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ steps.commit.outputs.sha }}
 
       - name: Check if PR or push
         id: check
@@ -459,7 +490,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
 
       - name: Verify checksums and attestations of every published asset
