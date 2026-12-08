@@ -43,8 +43,11 @@ rule), drawn by the export renderer rather than read off the preview: `core/expo
 `createFrameComposer`, the pass the WebM and GIF exporters draw every frame with, onto an opaque
 (`alpha: false`) canvas of the project's size. So the still holds every visible track's clips,
 overlays and captions at that time, and nothing from a hidden track; `exportFrame.test.ts` pins
-that its draw calls equal the GIF exporter's for its frame at the same time. A clip whose source
-has no stored bytes refuses by name, as an export does.
+that its draw calls equal the GIF exporter's for its frame at the same time. The time drawn is
+the export's own (`exportFrameTime`): the start of the 30 fps export frame the playhead falls in,
+and no later than the export's last frame, so a playhead parked at the very end of the timeline
+gives that last frame rather than black. A clip whose source has no stored bytes refuses by name,
+as an export does.
 
 - **Export Frame...** (`app/useFrameExport.ts`) names the file `<project>-frame-<m>m<ss.mmm>s.png`
   (no colons). Where the save picker may open (`mayPickSaveFile`) it asks first, before any

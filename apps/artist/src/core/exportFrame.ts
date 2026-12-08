@@ -9,7 +9,7 @@
 // track. The raster is opaque (`alpha: false`), like every exported frame.
 import type { Clip, SourceVideo, Track } from '../store/types';
 import type { MediaDrawOptions } from './exportTypes';
-import { getBaseDimensions } from './exportTypes';
+import { VIDEO_EXPORT_FRAME_RATE, calculateTimelineDuration, getBaseDimensions } from './exportTypes';
 import {
   createElementSourceRelease,
   createFrameComposer,
@@ -53,6 +53,21 @@ export function frameSize(
   return getBaseDimensions(clips, tracks, sourceVideos);
 }
 
+/**
+ * The time the export draws the frame that holds `time`: an export draws frame
+ * `i` at `i / VIDEO_EXPORT_FRAME_RATE` and shows it until the next, so the
+ * still is drawn at the start of the frame the playhead falls in, with the
+ * export's own arithmetic. It stops at the export's last frame, so a playhead
+ * parked at the very end of the timeline gives that frame rather than black.
+ * A time a hair under a frame's start (float error) counts as that frame.
+ */
+export function exportFrameTime(time: number, clips: Clip[]): number {
+  const rate = VIDEO_EXPORT_FRAME_RATE;
+  const lastFrame = Math.max(0, Math.ceil(calculateTimelineDuration(clips) * rate) - 1);
+  const safeTime = Number.isFinite(time) && time > 0 ? time : 0;
+  return Math.min(Math.floor(safeTime * rate + 1e-6), lastFrame) / rate;
+}
+
 /** Encode a canvas as PNG, refusing in words when the browser hands back nothing. */
 function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -64,8 +79,8 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /**
- * Draw the frame at `time` with the export renderer and encode it as a PNG of
- * the project's resolution.
+ * Draw the export frame that holds `time` ({@link exportFrameTime}) with the
+ * export renderer and encode it as a PNG of the project's resolution.
  *
  * A clip whose source has no stored bytes refuses by name, as an export does
  * (ESCSUITE-330). The media elements are freed whatever happens.
@@ -108,9 +123,9 @@ export async function renderFramePng({
       outputSize: size,
       drawOptions,
       // The export's own rate: it sets how close a seek has to land.
-      frameRate: 30,
+      frameRate: VIDEO_EXPORT_FRAME_RATE,
     });
-    await composeFrame(time);
+    await composeFrame(exportFrameTime(time, clips));
   } finally {
     release();
   }

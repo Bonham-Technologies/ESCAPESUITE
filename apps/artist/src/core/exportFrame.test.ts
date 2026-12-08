@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   canCopyPng,
   copyPngToClipboard,
+  exportFrameTime,
   frameFileName,
   frameSize,
   PNG_FILE_TYPE,
@@ -207,6 +208,38 @@ describe('renderFramePng: the export renderer’s frame', () => {
     expect(texts(frameCtx())).toEqual(['Later'])
   })
 
+  it('draws the export frame the playhead falls in, as the GIF exporter draws it', async () => {
+    // 0.51 s is inside the 30 fps export's frame 15, which starts at 0.5 s.
+    await renderFramePng(request({ time: 0.51 }))
+    const still = normalise(frameCtx().calls)
+    const stillSeeks = [...media.seeks]
+
+    const before = canvases.length
+    const seeksBefore = media.seeks.length
+    const { clips, tracks } = scene()
+    await exportToGIF(
+      clips,
+      [makeSourceVideo({ width: 640, height: 360 })],
+      makeExportOptions({ format: 'gif', resolution: 'project', timeRange: { start: 0.5, end: 0.52 } }),
+      vi.fn(),
+      tracks,
+      undefined,
+      RESOLUTION
+    )
+
+    expect(still).toEqual(normalise(frameCtx(before).calls))
+    // The video is sought to the same source time, not 10 ms later.
+    expect(stillSeeks.length).toBeGreaterThan(1)
+    expect(stillSeeks).toEqual(media.seeks.slice(seeksBefore))
+  })
+
+  it('draws the export’s last frame, not black, with the playhead parked at the end', async () => {
+    await renderFramePng(request({ time: 2 }))
+
+    expect(texts(frameCtx())).toContain('Visible title')
+    expect(frameCtx().argsFor('drawImage').some((args) => args[0] instanceof HTMLVideoElement)).toBe(true)
+  })
+
   it('frees the media it loaded', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     await renderFramePng(request())
@@ -242,6 +275,25 @@ describe('renderFramePng: refusals', () => {
     const sources = [makeSourceVideo({ id: 'gone', name: 'gone.webm' })]
     const clips = [makeClip({ id: 'g', sourceVideoId: 'gone', duration: 2, endTime: 2 })]
     await expect(renderFramePng(request({ clips, tracks: [makeTrack()], sourceVideos: sources }))).rejects.toThrow(/gone\.webm/)
+  })
+})
+
+describe('exportFrameTime', () => {
+  const clips = [makeClip({ duration: 2, endTime: 2 })]
+
+  it('is the start of the 30 fps export frame the time falls in', () => {
+    expect(exportFrameTime(0.5, clips)).toBe(15 / 30)
+    expect(exportFrameTime(0.51, clips)).toBe(15 / 30)
+    expect(exportFrameTime(0.5333, clips)).toBe(15 / 30)
+    // A time a hair under a frame's start, from arithmetic, is that frame.
+    expect(exportFrameTime(16 / 30 - 1e-12, clips)).toBe(16 / 30)
+  })
+
+  it('stops at the export’s last frame, and starts at 0', () => {
+    expect(exportFrameTime(2, clips)).toBe(59 / 30)
+    expect(exportFrameTime(99, clips)).toBe(59 / 30)
+    expect(exportFrameTime(-1, clips)).toBe(0)
+    expect(exportFrameTime(Number.NaN, clips)).toBe(0)
   })
 })
 
