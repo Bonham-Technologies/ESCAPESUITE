@@ -41,6 +41,8 @@ function renderPreview(options: Options = {}) {
       state={options.state ?? 'idle'}
       previewRef={previewRef}
       canvasPreviewRef={canvasPreviewRef}
+      onConfirmRegion={() => {}}
+      onCancelRegion={() => {}}
     />
   )
   return { container, previewRef, canvasPreviewRef }

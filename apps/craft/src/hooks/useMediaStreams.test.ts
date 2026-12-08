@@ -76,6 +76,18 @@ describe('useMediaStreams acquiring', () => {
     expect(acquired).toEqual({ screen, webcam: null, mic, micUnavailable: false, webcamError: null, defaultedDevices: [] })
   })
 
+  it('locks the shared surface when the take records a region (ESCSUITE-566)', async () => {
+    const screen = streamWith(createTrackDouble('video', { id: 'screen' }))
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(screen)
+
+    const { result } = mountStreams(
+      deps({ screenEnabled: true, webcamEnabled: false, microphoneEnabled: false, systemAudioEnabled: false, recordRegion: true })
+    )
+    await result.current.acquireStreams()
+
+    expect(permissionsOverrides.requestScreenCapture).toHaveBeenCalledWith(false, { lockSurface: true })
+  })
+
   it('skips a source the environment cannot provide', async () => {
     const webcam = streamWith(createTrackDouble('video', { id: 'webcam' }))
     permissionsOverrides.requestWebcam.mockResolvedValue(webcam)
