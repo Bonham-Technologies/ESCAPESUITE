@@ -9,7 +9,7 @@ export type {
 
 import type { MediaType, RecordingRole } from '@escapesuite/shared/types'
 import type { DevicePreferences } from '../core/captureDevices'
-import type { NormalizedRegion, PixelRect } from '../core/captureRegion'
+import type { NormalizedRegion, TakeCrop } from '../core/captureRegion'
 
 // Recording-specific types
 
@@ -50,12 +50,13 @@ export interface RecordingConfig {
   recordRegion?: boolean;
 
   /**
-   * The part of the screen a take encodes, in the screen track's pixels.
+   * The part of the screen a take encodes, in the screen track's pixels,
+   * with the frame size and shared surface it was fitted against.
    * Never set by the user: the controller resolves it once per take from the
    * region drawn and hands it to the recorder's `initialize`. Absent or null
    * means the whole screen, which is every take with no region.
    */
-  screenCrop?: PixelRect | null;
+  screenCrop?: TakeCrop | null;
 }
 
 /** The framing step of a take with a region: the size of what was shared. */

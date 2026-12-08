@@ -27,7 +27,7 @@ import { CAPTURE_FRAME_RATE } from './captureFrameRate';
 import { newFrameTiming, stampFrame, type FrameTiming } from './frameTiming';
 import { createAudioCapture, type AudioCapture, type AudioCaptureOptions } from './audioWorkletCapture';
 import { startAudioContext } from './audioContextStart';
-import { drawRegion, regionDraw, type PixelRect } from './captureRegion';
+import { drawRegion, RegionGuard } from './captureRegion';
 import { openFrameCaptureVideo, releaseFrameCaptureVideo, type FrameCaptureVideo } from './frameCaptureVideo';
 import { detachFromDisk, TakeStorageError, type TakeFiles, type TakePart, type TakeStore } from './takeStore';
 
@@ -392,13 +392,14 @@ export class WebCodecsRecorder {
   private width = 0;
   private height = 0;
   /**
-   * The region of the screen the primary encodes, in the screen's pixels, or
-   * null for the whole frame. Only ever set for a screen take with a region.
+   * The region of the screen the primary encodes, behind the guard every
+   * frame is read through (ESCSUITE-566), or null for the whole frame. Only
+   * ever set for a screen take with a region.
    */
-  private crop: PixelRect | null = null;
+  private region: RegionGuard | null = null;
   /**
-   * The region-sized black canvas a track frame that no longer holds all of
-   * the region is drawn onto (ESCSUITE-566). Made on the first such frame.
+   * The region-sized black canvas encoded for a track frame the region guard
+   * will not read (ESCSUITE-566). Made on the first such frame.
    */
   private regionCanvas: HTMLCanvasElement | null = null;
 
@@ -477,11 +478,13 @@ export class WebCodecsRecorder {
     // nothing outside it is ever encoded.
     // The crop is taken as the controller fitted it to the real frame, and is
     // not refitted here: the settings can be missing, and fitting the region
-    // to a guessed 1920×1080 would move it off where it was drawn.
+    // to a guessed 1920×1080 would move it off where it was drawn. Every frame
+    // is read through its guard, which turns the take black from the first
+    // frame of another size or surface on.
     const cropsScreen = !!screenStream && config.screenEnabled && !!config.screenCrop;
-    this.crop = cropsScreen ? { ...config.screenCrop! } : null;
-    this.width = this.crop?.width ?? sourceWidth;
-    this.height = this.crop?.height ?? sourceHeight;
+    this.region = cropsScreen ? new RegionGuard({ ...config.screenCrop! }, screenStream!) : null;
+    this.width = this.region?.crop.width ?? sourceWidth;
+    this.height = this.region?.crop.height ?? sourceHeight;
 
     // Safe to re-enable: no take that reaches this recorder captures frames
     // through the compositor. Composited PiP never gets here — the factory still
@@ -1530,7 +1533,7 @@ export class WebCodecsRecorder {
       () => {
         this.frameCount++;
       },
-      this.crop
+      this.region
     );
   }
 
@@ -1549,7 +1552,7 @@ export class WebCodecsRecorder {
     active: () => boolean,
     encoderOf: () => VideoEncoder | null,
     onFrameEncoded: () => void,
-    crop: PixelRect | null = null
+    region: RegionGuard | null = null
   ): Promise<void> {
     const targetFrameInterval = 1000 / this.frameRate;
     let lastFrameTime = 0;
@@ -1587,8 +1590,8 @@ export class WebCodecsRecorder {
             }
             const { timestamp, keyFrame } = stamp;
             // With a region, the copy shows only the region (ESCSUITE-566).
-            const frame = crop
-              ? this.regionFrame(sourceFrame, crop, timestamp)
+            const frame = region
+              ? this.regionFrame(sourceFrame, region, timestamp)
               : new VideoFrame(sourceFrame, { timestamp });
             // Close source frame immediately - we've copied the data we need
             sourceFrame.close();
@@ -1616,70 +1619,47 @@ export class WebCodecsRecorder {
 
   /**
    * One track frame of a take with a region, as the region-sized frame the
-   * encoder was configured for (ESCSUITE-566). The region stands where it was
-   * drawn for the whole take, and only pixels inside it are ever read:
+   * encoder was configured for (ESCSUITE-566), read through the take's
+   * `RegionGuard`:
    *
-   * - a frame that holds all of it is copied with the region as its
-   *   `visibleRect`, which copies no pixels;
-   * - a frame that has shrunk under it (a shared window resized mid-take) has
-   *   only what it still has of the region cut out, as a `visibleRect` inside
-   *   the region, and drawn where it was on a black region-sized canvas;
-   * - a frame with nothing of the region left is a black frame. It is encoded
-   *   rather than skipped: it keeps its slot on the recording clock and the
-   *   key frame that slot may carry, and shows that the region is gone instead
-   *   of freezing on the last picture of it.
-   *
-   * A frame that reports no visible size (a real one always does) keeps the
-   * region as it is: a region past its edge makes the constructor throw, and
-   * the frame is dropped, so nothing outside the region is encoded either.
+   * - a frame the guard reads is copied with the region as its `visibleRect`,
+   *   which copies no pixels;
+   * - any other frame (another size, another shared surface, or any frame
+   *   after one of those) is a black frame, and nothing is read out of it. It
+   *   is encoded rather than skipped: it keeps its slot on the recording clock
+   *   and the key frame that slot may carry, and shows that the region is gone
+   *   instead of freezing on the last picture of it.
    */
-  private regionFrame(sourceFrame: VideoFrame, crop: PixelRect, timestamp: number): VideoFrame {
+  private regionFrame(sourceFrame: VideoFrame, region: RegionGuard, timestamp: number): VideoFrame {
     const visible = sourceFrame.visibleRect;
-    if (!visible || !visible.width || !visible.height) {
-      return new VideoFrame(sourceFrame, { timestamp, visibleRect: crop });
-    }
-    const plan = regionDraw(crop, visible.width, visible.height);
-    if (plan?.covers) {
+    const plan = visible ? region.plan(visible.width, visible.height) : null;
+    if (visible && plan) {
+      const { source } = plan;
       return new VideoFrame(sourceFrame, {
         timestamp,
-        visibleRect: { x: visible.x + crop.x, y: visible.y + crop.y, width: crop.width, height: crop.height },
+        visibleRect: { x: visible.x + source.x, y: visible.y + source.y, width: source.width, height: source.height },
       });
     }
     if (!this.regionCanvas) {
       this.regionCanvas = document.createElement('canvas');
       this.regionCanvas.width = this.width;
       this.regionCanvas.height = this.height;
+      const ctx = this.regionCanvas.getContext('2d', { alpha: false })!;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, this.width, this.height);
     }
-    const canvas = this.regionCanvas;
-    const ctx = canvas.getContext('2d', { alpha: false })!;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (plan) {
-      const { source, dest } = plan;
-      const cut = new VideoFrame(sourceFrame, {
-        timestamp,
-        visibleRect: { x: visible.x + source.x, y: visible.y + source.y, width: source.width, height: source.height },
-      });
-      try {
-        // Drawn into a destination rectangle, so the cut lands at the region's
-        // scale whatever display size the browser gives it.
-        ctx.drawImage(cut, dest.x, dest.y, dest.width, dest.height);
-      } finally {
-        cut.close();
-      }
-    }
-    return new VideoFrame(canvas, { timestamp });
+    return new VideoFrame(this.regionCanvas, { timestamp });
   }
 
   /**
    * Draw the capture `<video>` onto the fallback canvas: the whole frame, or
-   * only the region of a take that has one (ESCSUITE-566), through
-   * `drawRegion`, so a video that shrank mid-take is never read outside it.
+   * only the region of a take that has one (ESCSUITE-566), through the take's
+   * `RegionGuard`, so a video of another size or surface is drawn black.
    */
   private drawCaptureFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement): void {
-    const crop = this.crop;
-    if (crop) {
-      drawRegion(ctx, video, video.videoWidth, video.videoHeight, crop, this.width, this.height);
+    const region = this.region;
+    if (region) {
+      drawRegion(ctx, video, video.videoWidth, video.videoHeight, region, this.width, this.height);
     } else {
       ctx.drawImage(video, 0, 0, this.width, this.height);
     }
@@ -2174,6 +2154,7 @@ export class WebCodecsRecorder {
     this.canvas = null;
     this.ctx = null;
     this.regionCanvas = null;
+    this.region = null;
     this.micMeter = null;
     this.systemMeter = null;
     this.videoTrack = null;

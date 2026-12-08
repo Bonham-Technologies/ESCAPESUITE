@@ -11,7 +11,9 @@ import { runAxeCheck } from '../../utils/accessibility'
  * The shared "screen" here is a 640×360 canvas painted red on its left half
  * and blue on its right half. Each take records the right half, so the stored
  * file must be 320×360 and every sampled pixel blue: a red pixel anywhere is
- * the left half leaking into the file.
+ * the left half leaking into the file. One pair of takes then doubles the
+ * shared picture's size mid-take, where the same crop would land on the red
+ * half: the rest of those takes must be black.
  *
  * Chromium only: it is the one browser whose capture permissions can be
  * granted headlessly, and Linux WebKit in CI has no MediaRecorder and paints
@@ -35,6 +37,7 @@ async function shareTwoColourScreen(page: Page): Promise<void> {
     const w = window as unknown as {
       __layerMediaDevices: (o: Record<string, unknown>) => void
       __syntheticMedia: { makeAudioTrack: () => MediaStreamTrack }
+      __resizeSharedScreen?: (width: number, height: number) => void
     }
     const getDisplayMedia = async (constraints?: DisplayMediaStreamOptions) => {
       const canvas = document.createElement('canvas')
@@ -43,9 +46,15 @@ async function shareTwoColourScreen(page: Page): Promise<void> {
       const ctx = canvas.getContext('2d')!
       const paint = () => {
         ctx.fillStyle = '#ff0000'
-        ctx.fillRect(0, 0, width / 2, height)
+        ctx.fillRect(0, 0, canvas.width / 2, canvas.height)
         ctx.fillStyle = '#0000ff'
-        ctx.fillRect(width / 2, 0, width / 2, height)
+        ctx.fillRect(canvas.width / 2, 0, canvas.width / 2, canvas.height)
+      }
+      // The shared window is resized, or the capture rescaled: the same picture at a new pixel size.
+      w.__resizeSharedScreen = (newWidth, newHeight) => {
+        canvas.width = newWidth
+        canvas.height = newHeight
+        paint()
       }
       paint()
       const timer = setInterval(paint, 33)
@@ -190,6 +199,11 @@ async function storedPicture(page: Page, from: { folder: string } | 'library' = 
   }, from)
 }
 
+/** Black: the region was given up, and nothing else was read. */
+function expectBlack(sample: number[], where: string): void {
+  sample.forEach((channel) => expect(channel, `${where}: ${sample}`).toBeLessThan(40))
+}
+
 /** Blue, and nothing of the red half: VP9 shifts colours a little, not this far. */
 function expectBlue(sample: number[], where: string): void {
   const [r, g, b] = sample
@@ -221,6 +235,40 @@ test.describe('ESCSUITE-566: recording a region of the screen', () => {
       const picture = await storedPicture(page)
       expect([picture.width, picture.height]).toEqual([RIGHT_HALF.width, RIGHT_HALF.height])
       picture.samples.forEach((sample, i) => expectBlue(sample, `sample ${i}`))
+    })
+  }
+
+  // QC, ESCSUITE-566: the crop is in the pixels of the frame it was fitted
+  // against. When the shared picture changes size mid-take (a window resized,
+  // a capture rescaled to the 1920×1080 limit, a move to another display) the
+  // same pixels show something else: at twice the size, the right half's crop
+  // lands on the red half. The rest of the take must be black instead.
+  for (const { name, webcodecs } of [
+    { name: 'WebCodecs', webcodecs: true },
+    { name: 'MediaRecorder', webcodecs: false },
+  ]) {
+    test(`a ${name} region take goes black, never red, once the shared picture changes size`, async ({ page }) => {
+      test.setTimeout(90_000)
+      if (!webcodecs) await withoutWebCodecs(page)
+      await openCraft(page)
+
+      await startToFraming(page)
+      await typeRegion(page, RIGHT_HALF)
+      await expect(framingStep(page)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Pause recording' })).toBeVisible({ timeout: 30_000 })
+      await page.evaluate(
+        ({ width, height }) => {
+          ;(window as unknown as { __resizeSharedScreen: (w: number, h: number) => void }).__resizeSharedScreen(width, height)
+        },
+        { width: SOURCE.width * 2, height: SOURCE.height * 2 },
+      )
+      await page.waitForTimeout(2500)
+      await page.getByRole('button', { name: 'Stop recording' }).click()
+      await expect(page.getByRole('button', { name: /^Play / }).first()).toBeVisible({ timeout: 30_000 })
+
+      const picture = await storedPicture(page)
+      expect([picture.width, picture.height]).toEqual([RIGHT_HALF.width, RIGHT_HALF.height])
+      picture.samples.forEach((sample, i) => expectBlack(sample, `sample ${i}`))
     })
   }
 

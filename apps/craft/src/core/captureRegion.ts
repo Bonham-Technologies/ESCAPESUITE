@@ -1,5 +1,5 @@
 // The region of the screen a take records (ESCSUITE-566): the geometry, and
-// nothing else.
+// the one rule every recording path reads a frame through.
 //
 // The user draws a rectangle on the preview after picking what to share. It is
 // kept as fractions of the source (`NormalizedRegion`), so the one remembered
@@ -10,13 +10,22 @@
 // cannot start or end mid-sample, and VP9 wants even dimensions), inside the
 // source, and at least `MIN_REGION_SIZE` on each side.
 //
-// Once a take has started, its crop never moves. A shared window can be
-// resized while it is recorded, so each frame is read through `regionDraw`:
-// the crop intersected with that frame where it stands, never shifted, so no
-// pixel outside the rectangle the user drew is ever read; whatever of the
-// region the frame no longer has is black.
+// Once a take has started, its crop never moves, and it fails closed. The crop
+// is in the pixels of the frame it was fitted against (`TakeCrop.basis`), and
+// pixels only mean the same part of a window at the same scale. The capture is
+// asked for at most 1920×1080, so a shared window larger than that, before or
+// after a resize, is scaled down by a factor that changes with its size; and a
+// window moved to a display with another pixel ratio changes its pixel size at
+// the same layout. Either way the same pixel crop then shows something the
+// user did not draw, and nothing in a frame says which happened. So every
+// frame is read through a `RegionGuard`: from the first frame whose size
+// differs from the one the crop was fitted against, or the first after the
+// shared surface was switched, the rest of the take is black. Nothing outside
+// the region is ever read; a take that loses its region records black, never
+// the wrong pixels.
 //
-// Pure: no DOM, no state. `drawRegion` only draws on the context it is handed.
+// Pure geometry, apart from `RegionGuard`, which holds one latch and reads the
+// shared track's settings. `drawRegion` only draws on the context it is handed.
 
 /** A rectangle in pixels: of the source, of a frame, or of an element. */
 export interface PixelRect {
@@ -84,7 +93,7 @@ export function regionFromDrag(
  * is pulled back so the size survives; a size past the edge is cut.
  *
  * Used only while the region is chosen and when a take starts: once a take
- * is running its crop never moves (see `regionDraw`).
+ * is running its crop never moves (see `RegionGuard`).
  */
 export function clampCrop(rect: PixelRect, frameWidth: number, frameHeight: number): PixelRect {
   const maxWidth = Math.max(2, evenFloor(frameWidth));
@@ -96,73 +105,141 @@ export function clampCrop(rect: PixelRect, frameWidth: number, frameHeight: numb
   return { x, y, width, height };
 }
 
-/** How to draw what a frame still has of a take's crop: see `regionDraw`. */
+/**
+ * What a take's crop was fitted against (ESCSUITE-566): the size of the frame
+ * the region was drawn on, and the shared surface it showed. A frame that
+ * differs in either is never read through the crop (`RegionGuard`).
+ */
+export interface CropBasis {
+  frameWidth: number;
+  frameHeight: number;
+  /** `surfaceKey` of the shared track when the crop was fitted. */
+  surface: string | null;
+}
+
+/** A take's crop, in the pixels of the frame described by `basis`. */
+export interface TakeCrop extends PixelRect {
+  basis: CropBasis;
+}
+
+/** How to read a take's crop out of a frame: see `regionDraw`. */
 export interface RegionDraw {
-  /** The frame holds the whole crop: `source` is the crop itself. */
-  covers: boolean;
-  /** The pixels to read, in the frame's own pixels: inside both the crop and the frame. */
+  /** The pixels to read, in the frame's own pixels: the crop itself. */
   source: PixelRect;
-  /** Where they go on the crop-shaped output. */
+  /** Where they go: the whole of the crop-shaped output. */
   dest: PixelRect;
 }
 
 /**
- * What a `frameWidth`×`frameHeight` frame still has of `crop`, and where it
- * goes on an `outWidth`×`outHeight` output of the crop's shape (by default
- * the crop's own size). The crop is intersected with the frame where it
- * stands and never moved, so `source` is always inside the rectangle the user
- * drew; sizes are even-floored, so a cut frame is still whole 4:2:0 samples.
- * `null` when less than two pixels of the region are left on either axis:
- * nothing of it is in the frame any more.
+ * Whether two frame sizes are the same frame. Compared as whole 4:2:0
+ * samples (even-floored), so a frame reported one pixel short of an odd size
+ * is not taken for a resize; a crop is always inside the even-floored frame.
+ */
+const sameFrameSize = (basis: CropBasis, frameWidth: number, frameHeight: number) =>
+  evenFloor(frameWidth) === evenFloor(basis.frameWidth) && evenFloor(frameHeight) === evenFloor(basis.frameHeight);
+
+/**
+ * How to read `crop` out of a `frameWidth`×`frameHeight` frame onto an
+ * `outWidth`×`outHeight` output of the crop's shape (by default the crop's own
+ * size), or `null` when the frame must not be read through it at all: its
+ * size is not the one the crop was fitted against, or the crop would run past
+ * it. Fail closed: there is no partial read, and a `null` frame is drawn
+ * black.
  */
 export function regionDraw(
-  crop: PixelRect,
+  crop: TakeCrop,
   frameWidth: number,
   frameHeight: number,
   outWidth: number = crop.width,
   outHeight: number = crop.height
 ): RegionDraw | null {
-  const x = Math.max(0, crop.x);
-  const y = Math.max(0, crop.y);
-  const width = evenFloor(Math.min(crop.x + crop.width, frameWidth) - x);
-  const height = evenFloor(Math.min(crop.y + crop.height, frameHeight) - y);
-  if (width < 2 || height < 2) return null;
-  const scaleX = outWidth / crop.width;
-  const scaleY = outHeight / crop.height;
+  if (!sameFrameSize(crop.basis, frameWidth, frameHeight)) return null;
+  if (crop.x < 0 || crop.y < 0 || crop.x + crop.width > frameWidth || crop.y + crop.height > frameHeight) return null;
   return {
-    covers: x === crop.x && y === crop.y && width === crop.width && height === crop.height,
-    source: { x, y, width, height },
-    dest: { x: (x - crop.x) * scaleX, y: (y - crop.y) * scaleY, width: width * scaleX, height: height * scaleY },
+    source: { x: crop.x, y: crop.y, width: crop.width, height: crop.height },
+    dest: { x: 0, y: 0, width: outWidth, height: outHeight },
   };
 }
 
 /**
- * Draw `crop` of a `sourceWidth`×`sourceHeight` picture onto the whole of an
- * `outWidth`×`outHeight` canvas, through `regionDraw`: a picture that no longer
- * holds all of the region fills the canvas black first, then gets only what it
- * still has of it drawn, where it was. A picture with no size yet (a `<video>`
- * with no frame) is drawn through the crop as it is; a browser clips that to
- * the picture, so it still reads nothing outside the crop.
+ * The shared surface a track shows, as its `displaySurface` and `deviceId`
+ * (`null` when it reports neither). Switching what is shared mid-take
+ * ("Share this tab instead") changes it on the same track.
+ */
+export function surfaceKey(track: MediaStreamTrack | null | undefined): string | null {
+  if (!track) return null;
+  const { displaySurface, deviceId } = track.getSettings() as MediaTrackSettings & { displaySurface?: string };
+  return displaySurface || deviceId ? `${displaySurface ?? ''}|${deviceId ?? ''}` : null;
+}
+
+/**
+ * The one way a recording path reads a frame through a take's crop
+ * (ESCSUITE-566). It holds the crop to the frame size and the shared surface
+ * it was fitted against (`CropBasis`), and to the track it was given at the
+ * start of the take. From the first frame that breaks any of them it is
+ * `lost`, and stays lost: every later frame is black, even if the size comes
+ * back, since a window moved between displays can come back to the same pixel
+ * size at another scale. A frame with no size yet (a `<video>` with nothing
+ * decoded) is black too, but does not end the region.
+ */
+export class RegionGuard {
+  readonly crop: TakeCrop;
+  private readonly stream: MediaStream;
+  private readonly track: MediaStreamTrack | null;
+  private isLost = false;
+
+  constructor(crop: TakeCrop, stream: MediaStream) {
+    this.crop = crop;
+    this.stream = stream;
+    this.track = stream.getVideoTracks()[0] ?? null;
+  }
+
+  /** True once a frame broke the crop's basis: the rest of the take is black. */
+  get lost(): boolean {
+    return this.isLost;
+  }
+
+  /** How to read this frame (see `regionDraw`), or `null` to draw it black. */
+  plan(
+    frameWidth: number,
+    frameHeight: number,
+    outWidth: number = this.crop.width,
+    outHeight: number = this.crop.height
+  ): RegionDraw | null {
+    if (this.isLost) return null;
+    if (!(frameWidth > 0 && frameHeight > 0)) return null;
+    const plan = this.sameSurface() ? regionDraw(this.crop, frameWidth, frameHeight, outWidth, outHeight) : null;
+    if (!plan) this.isLost = true;
+    return plan;
+  }
+
+  /** The stream still carries the same track, showing the surface the region was drawn on. */
+  private sameSurface(): boolean {
+    const current = this.stream.getVideoTracks()[0] ?? null;
+    return current === this.track && surfaceKey(current) === this.crop.basis.surface;
+  }
+}
+
+/**
+ * Draw `guard`'s crop of a `sourceWidth`×`sourceHeight` picture onto the whole
+ * of an `outWidth`×`outHeight` canvas, or fill it black when the guard will
+ * not read this picture (see `RegionGuard`).
  */
 export function drawRegion(
   ctx: CanvasRenderingContext2D,
   source: CanvasImageSource,
   sourceWidth: number,
   sourceHeight: number,
-  crop: PixelRect,
+  guard: RegionGuard,
   outWidth: number,
   outHeight: number
 ): void {
-  if (!(sourceWidth > 0 && sourceHeight > 0)) {
-    ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, outWidth, outHeight);
-    return;
-  }
-  const plan = regionDraw(crop, sourceWidth, sourceHeight, outWidth, outHeight);
-  if (!plan?.covers) {
+  const plan = guard.plan(sourceWidth, sourceHeight, outWidth, outHeight);
+  if (!plan) {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, outWidth, outHeight);
+    return;
   }
-  if (!plan) return;
   const { source: s, dest: d } = plan;
   ctx.drawImage(source, s.x, s.y, s.width, s.height, d.x, d.y, d.width, d.height);
 }
@@ -202,16 +279,19 @@ export function coversWholeSource(rect: PixelRect, srcWidth: number, srcHeight: 
 
 /**
  * The crop a take records for a confirmed region, or `null` for none: no
- * region, or one that covers the whole source.
+ * region, or one that covers the whole source. It carries what it was fitted
+ * against: the `srcWidth`×`srcHeight` frame and the surface `track` shows.
  */
 export function cropForTake(
   region: NormalizedRegion | null,
   srcWidth: number,
-  srcHeight: number
-): PixelRect | null {
+  srcHeight: number,
+  track: MediaStreamTrack | null = null
+): TakeCrop | null {
   if (!region) return null;
   const crop = toSourcePixels(region, srcWidth, srcHeight);
-  return coversWholeSource(crop, srcWidth, srcHeight) ? null : crop;
+  if (coversWholeSource(crop, srcWidth, srcHeight)) return null;
+  return { ...crop, basis: { frameWidth: srcWidth, frameHeight: srcHeight, surface: surfaceKey(track) } };
 }
 
 /** A crop as `left,top width×height`, for labels and descriptions. */

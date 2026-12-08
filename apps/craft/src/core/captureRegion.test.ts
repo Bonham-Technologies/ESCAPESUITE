@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { createStreamDouble, createTrackDouble } from '../test/doubles/mediastream';
 import {
   MIN_REGION_SIZE,
+  RegionGuard,
   clampCrop,
   contentRect,
   coversWholeSource,
@@ -10,7 +12,9 @@ import {
   regionDraw,
   regionFromDrag,
   toNormalized,
+  surfaceKey,
   toSourcePixels,
+  type TakeCrop,
 } from './captureRegion';
 
 describe('contentRect', () => {
@@ -131,12 +135,46 @@ describe('cropForTake', () => {
   });
 
   it('is the region in source pixels otherwise', () => {
-    expect(cropForTake({ x: 0.5, y: 0, width: 0.5, height: 1 }, 640, 360)).toEqual({
+    expect(cropForTake({ x: 0.5, y: 0, width: 0.5, height: 1 }, 640, 360)).toMatchObject({
       x: 320,
       y: 0,
       width: 320,
       height: 360,
     });
+  });
+
+  // QC, ESCSUITE-566: the crop is in the pixels of one frame size and one
+  // shared surface, so it carries both, for `RegionGuard` to hold every frame to.
+  it('records the frame size and the shared surface the crop was fitted against', () => {
+    const track = createTrackDouble('video', {
+      settings: { width: 640, height: 360, displaySurface: 'window', deviceId: 'window:42:0' } as MediaTrackSettings,
+    });
+    expect(cropForTake({ x: 0.5, y: 0, width: 0.5, height: 1 }, 640, 360, track)!.basis).toEqual({
+      frameWidth: 640,
+      frameHeight: 360,
+      surface: 'window|window:42:0',
+    });
+    expect(cropForTake({ x: 0.5, y: 0, width: 0.5, height: 1 }, 640, 360)!.basis.surface).toBeNull();
+  });
+});
+
+describe('surfaceKey', () => {
+  it('names the shared surface by its kind and device id', () => {
+    const track = createTrackDouble('video', {
+      settings: { displaySurface: 'monitor', deviceId: 'screen:0:0' } as MediaTrackSettings,
+    });
+    expect(surfaceKey(track)).toBe('monitor|screen:0:0');
+  });
+
+  it('names a surface by whichever of the two a track reports', () => {
+    const only = (settings: object) => createTrackDouble('video', { settings: settings as MediaTrackSettings });
+    expect(surfaceKey(only({ deviceId: 'window:3:0' }))).toBe('|window:3:0');
+    expect(surfaceKey(only({ displaySurface: 'browser' }))).toBe('browser|');
+  });
+
+  it('is null for no track, or a track that reports neither', () => {
+    expect(surfaceKey(null)).toBeNull();
+    expect(surfaceKey(createTrackDouble('video', { settings: { width: 1920 } }))).toBeNull();
   });
 });
 
@@ -148,65 +186,119 @@ describe('describeCrop', () => {
   });
 });
 
-// ESCSUITE-566, QC: a shared window that shrinks mid-take must never slide the
-// region onto pixels the user left out. The region is intersected with each
-// frame where it stands, and whatever of it the frame no longer has is black.
+// QC, ESCSUITE-566: the crop is in the pixels of the frame it was fitted
+// against. A frame of another size may be the same window at another scale
+// (the capture is downscaled to fit 1920×1080, and a window moved to another
+// display changes its pixel ratio), so the same pixels would show something
+// else: such a frame is never read through the crop. It is black instead.
 describe('regionDraw', () => {
-  const crop = { x: 320, y: 120, width: 640, height: 360 };
+  const crop: TakeCrop = {
+    x: 320,
+    y: 120,
+    width: 640,
+    height: 360,
+    basis: { frameWidth: 1920, frameHeight: 1080, surface: null },
+  };
 
-  /** Every source pixel a plan reads is inside the original region and the frame. */
-  function expectInside(plan: NonNullable<ReturnType<typeof regionDraw>>, frameWidth: number, frameHeight: number) {
-    const { source } = plan;
-    expect(source.x).toBeGreaterThanOrEqual(crop.x);
-    expect(source.y).toBeGreaterThanOrEqual(crop.y);
-    expect(source.x + source.width).toBeLessThanOrEqual(crop.x + crop.width);
-    expect(source.y + source.height).toBeLessThanOrEqual(crop.y + crop.height);
-    expect(source.x + source.width).toBeLessThanOrEqual(frameWidth);
-    expect(source.y + source.height).toBeLessThanOrEqual(frameHeight);
-  }
-
-  it('reads the region as it is from a frame that holds all of it', () => {
-    expect(regionDraw(crop, 1920, 1080)).toEqual({ covers: true, source: crop, dest: { x: 0, y: 0, width: 640, height: 360 } });
-  });
-
-  it('never moves the region when the frame shrinks: it reads only the part the frame still has', () => {
-    const plan = regionDraw(crop, 800, 400)!;
-    expect(plan).toEqual({
-      covers: false,
-      source: { x: 320, y: 120, width: 480, height: 280 },
-      dest: { x: 0, y: 0, width: 480, height: 280 },
+  it('reads the region as it is from a frame of the size it was fitted against', () => {
+    expect(regionDraw(crop, 1920, 1080)).toEqual({
+      source: { x: 320, y: 120, width: 640, height: 360 },
+      dest: { x: 0, y: 0, width: 640, height: 360 },
     });
-    expectInside(plan, 800, 400);
-  });
-
-  it('keeps a region at the origin where it is when the frame is smaller on both axes', () => {
-    const plan = regionDraw({ x: 0, y: 0, width: 640, height: 360 }, 500, 300)!;
-    expect(plan.source).toEqual({ x: 0, y: 0, width: 500, height: 300 });
-    expect(plan.dest).toEqual({ x: 0, y: 0, width: 500, height: 300 });
   });
 
   it('scales the destination onto an output of another size (the capped compositor canvas)', () => {
-    const plan = regionDraw(crop, 800, 400, 320, 180)!;
-    expect(plan.source).toEqual({ x: 320, y: 120, width: 480, height: 280 });
-    expect(plan.dest).toEqual({ x: 0, y: 0, width: 240, height: 140 });
+    expect(regionDraw(crop, 1920, 1080, 320, 180)!.dest).toEqual({ x: 0, y: 0, width: 320, height: 180 });
   });
 
-  it('keeps every size even, so a cut frame is still whole 4:2:0 samples', () => {
-    const plan = regionDraw(crop, 801, 401)!;
-    expect(plan.source).toEqual({ x: 320, y: 120, width: 480, height: 280 });
+  it('is null for a frame that shrank, even one that still holds the whole region', () => {
+    expect(regionDraw(crop, 1600, 900)).toBeNull();
+    expect(regionDraw(crop, 800, 400)).toBeNull();
   });
 
-  it('is null when nothing of the region is left in the frame', () => {
-    expect(regionDraw(crop, 300, 1080)).toBeNull();
-    expect(regionDraw(crop, 1920, 100)).toBeNull();
-    expect(regionDraw(crop, 321, 1080)).toBeNull();
+  it('is null for a frame that grew, which would read the same pixels at another scale', () => {
+    expect(regionDraw(crop, 2560, 1440)).toBeNull();
+    expect(regionDraw(crop, 1920, 1200)).toBeNull();
   });
 
-  it('never selects a pixel outside the region, whatever the frame size', () => {
-    for (const [w, h] of [[2, 2], [330, 130], [640, 360], [959, 479], [960, 480], [961, 481], [4000, 3000]]) {
-      const plan = regionDraw(crop, w, h);
-      if (plan) expectInside(plan, w, h);
-    }
+  it('treats a frame one pixel short of an odd size as the same frame', () => {
+    const odd: TakeCrop = { ...crop, basis: { frameWidth: 1365, frameHeight: 767, surface: null } };
+    expect(regionDraw(odd, 1364, 766)).not.toBeNull();
+    expect(regionDraw(odd, 1366, 768)).toBeNull();
+  });
+
+  it('is null when the region would run past the frame', () => {
+    const past: TakeCrop = { ...crop, x: 1600 };
+    expect(regionDraw(past, 1920, 1080)).toBeNull();
+  });
+});
+
+describe('RegionGuard', () => {
+  const settings = (deviceId: string) =>
+    ({ width: 1920, height: 1080, displaySurface: 'window', deviceId }) as MediaTrackSettings;
+  const basis = { frameWidth: 1920, frameHeight: 1080, surface: 'window|window:1:0' };
+  const crop: TakeCrop = { x: 320, y: 120, width: 640, height: 360, basis };
+
+  function shared() {
+    let current = settings('window:1:0');
+    const track = createTrackDouble('video', { settings: current });
+    (track.getSettings as unknown as { mockImplementation(fn: () => MediaTrackSettings): void }).mockImplementation(
+      () => current
+    );
+    const tracks: MediaStreamTrack[] = [track];
+    const stream = createStreamDouble(tracks);
+    return {
+      track,
+      stream,
+      switchTo(deviceId: string) {
+        current = settings(deviceId);
+      },
+      replaceTrack() {
+        tracks[0] = createTrackDouble('video', { settings: settings('window:1:0') });
+      },
+    };
+  }
+
+  it('reads the region from every frame of the size it was fitted against', () => {
+    const guard = new RegionGuard(crop, shared().stream);
+    expect(guard.plan(1920, 1080)).not.toBeNull();
+    expect(guard.plan(1920, 1080)).not.toBeNull();
+    expect(guard.lost).toBe(false);
+  });
+
+  it('turns the rest of the take black from the first frame of another size, even if the size comes back', () => {
+    const guard = new RegionGuard(crop, shared().stream);
+    expect(guard.plan(2560, 1440)).toBeNull();
+    expect(guard.lost).toBe(true);
+    expect(guard.plan(1920, 1080)).toBeNull();
+  });
+
+  it('turns the rest of the take black when the shared surface is switched', () => {
+    const s = shared();
+    const guard = new RegionGuard(crop, s.stream);
+    s.switchTo('window:2:0');
+    expect(guard.plan(1920, 1080)).toBeNull();
+    expect(guard.lost).toBe(true);
+  });
+
+  it('turns the rest of the take black when the shared track is replaced', () => {
+    const s = shared();
+    const guard = new RegionGuard(crop, s.stream);
+    s.replaceTrack();
+    expect(guard.plan(1920, 1080)).toBeNull();
+  });
+
+  it('turns the rest of the take black when the surface differs from the one the region was drawn on', () => {
+    const s = shared();
+    s.switchTo('window:2:0');
+    expect(new RegionGuard(crop, s.stream).plan(1920, 1080)).toBeNull();
+  });
+
+  it('gives a frame with no size yet black, without ending the region', () => {
+    const guard = new RegionGuard(crop, shared().stream);
+    expect(guard.plan(0, 0)).toBeNull();
+    expect(guard.lost).toBe(false);
+    expect(guard.plan(1920, 1080)).not.toBeNull();
   });
 });
 
@@ -221,33 +313,31 @@ describe('drawRegion', () => {
     };
     return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
   }
-  const crop = { x: 320, y: 120, width: 640, height: 360 };
+  const crop: TakeCrop = {
+    x: 320,
+    y: 120,
+    width: 640,
+    height: 360,
+    basis: { frameWidth: 1920, frameHeight: 1080, surface: null },
+  };
   const source = {} as CanvasImageSource;
+  const guard = () => new RegionGuard(crop, new MediaStream());
 
-  it('draws the region alone when the source holds all of it', () => {
+  it('draws the region alone from a source of the size it was fitted against', () => {
     const { ctx, calls } = recordingContext();
-    drawRegion(ctx, source, 1920, 1080, crop, 640, 360);
+    drawRegion(ctx, source, 1920, 1080, guard(), 640, 360);
     expect(calls).toEqual([['drawImage', source, 320, 120, 640, 360, 0, 0, 640, 360]]);
   });
 
-  it('fills black, then draws only what the shrunk source still has of the region', () => {
+  it('draws nothing but black from a source that changed size', () => {
     const { ctx, calls } = recordingContext();
-    drawRegion(ctx, source, 800, 400, crop, 640, 360);
-    expect(calls).toEqual([
-      ['fillRect', '#000', 0, 0, 640, 360],
-      ['drawImage', source, 320, 120, 480, 280, 0, 0, 480, 280],
-    ]);
-  });
-
-  it('draws nothing but black when none of the region is left', () => {
-    const { ctx, calls } = recordingContext();
-    drawRegion(ctx, source, 200, 100, crop, 640, 360);
+    drawRegion(ctx, source, 800, 400, guard(), 640, 360);
     expect(calls).toEqual([['fillRect', '#000', 0, 0, 640, 360]]);
   });
 
-  it('draws the region as it is when the source has no size yet', () => {
+  it('draws nothing but black from a source with no size yet', () => {
     const { ctx, calls } = recordingContext();
-    drawRegion(ctx, source, 0, 0, crop, 640, 360);
-    expect(calls).toEqual([['drawImage', source, 320, 120, 640, 360, 0, 0, 640, 360]]);
+    drawRegion(ctx, source, 0, 0, guard(), 640, 360);
+    expect(calls).toEqual([['fillRect', '#000', 0, 0, 640, 360]]);
   });
 });

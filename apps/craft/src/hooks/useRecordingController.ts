@@ -54,7 +54,7 @@ import {
   type CaptureFailureReason,
 } from '../utils/notices';
 import { Compositor } from '../core/compositor';
-import { cropForTake, type NormalizedRegion, type PixelRect } from '../core/captureRegion';
+import { cropForTake, type NormalizedRegion, type TakeCrop } from '../core/captureRegion';
 import { analytics } from '../utils/analytics';
 import { drawThumbnail } from '../utils/previewThumbnail';
 import { holdScreenAwake } from '@escapesuite/shared/utils';
@@ -746,7 +746,7 @@ export function useRecordingController({
       // against the frame the preview really shows when it is confirmed: the
       // track's settings can have no size (and 1920×1080 is only a guess), and
       // a shared window can be resized while the region is drawn.
-      let crop: PixelRect | null = null;
+      let crop: TakeCrop | null = null;
       if (config.recordRegion && config.screenEnabled && screen) {
         const track = screen.getVideoTracks()[0];
         const settings = track?.getSettings() ?? {};
@@ -785,7 +785,10 @@ export function useRecordingController({
         preview?.removeEventListener('loadedmetadata', measure);
         if (myAttempt !== attemptRef.current || cancelledRef.current) return;
         size = shownSize() ?? size;
-        crop = cropForTake(region, size.sourceWidth, size.sourceHeight);
+        // The crop carries the frame size and the shared surface it was fitted
+        // against: every path reads the screen through a `RegionGuard`, which
+        // records black from the first frame that matches neither.
+        crop = cropForTake(region, size.sourceWidth, size.sourceHeight, track ?? null);
       }
 
       // Which take this is, decided once and handed to everything below: the
@@ -1128,6 +1131,14 @@ export function useRecordingController({
       }
       // For single-source recordings (screen-only or webcam-only), and for a
       // separate-tracks take, the recorder gets the raw streams.
+
+      // A region take on MediaRecorder records the compositor's canvas, the
+      // only thing that crops it (ESCSUITE-566). Without that canvas the
+      // recorder would be handed the raw screen and record all of it, so the
+      // take is called off instead: nothing outside the region is recorded.
+      if (crop && recorderType === 'mediarecorder' && recordingScreen === screen) {
+        throw new Error('The region canvas has no output stream; not recording the whole screen');
+      }
 
       await recorderRef.current.initialize(recordingScreen, webcam, mic, {
         ...config,

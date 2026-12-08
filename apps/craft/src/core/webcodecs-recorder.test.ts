@@ -747,7 +747,10 @@ describe('WebCodecsRecorder', () => {
   // --- a region of the screen (ESCSUITE-566) -------------------------------
 
   describe('a take with a region of the screen', () => {
-    const crop = { x: 320, y: 120, width: 640, height: 360 }
+    // Fitted against the 1920×1080 screen double, whose settings name no surface.
+    const basis = { frameWidth: 1920, frameHeight: 1080, surface: null }
+    const crop = { x: 320, y: 120, width: 640, height: 360, basis }
+    const rect = { x: 320, y: 120, width: 640, height: 360 }
     const regionConfig: RecordingConfig = { ...defaultConfig, screenCrop: crop }
 
     it('configures the encoder for the region, not the screen', async () => {
@@ -758,8 +761,9 @@ describe('WebCodecsRecorder', () => {
 
     it('draws only the region onto the fallback capture canvas', async () => {
       await recorder.initialize(screenStream, null, null, regionConfig)
-      recorder.start()
       const video = getLastVideoDouble()!
+      video.setMetadata({ videoWidth: 1920, videoHeight: 1080 })
+      recorder.start()
       const canvas = getCreatedFrames('VideoFrame')[0].source as HTMLCanvasElement
 
       expect(canvas.width).toBe(640)
@@ -769,18 +773,6 @@ describe('WebCodecsRecorder', () => {
       )
     })
 
-    it('copies each track frame with only the region visible', async () => {
-      const processor = installTrackProcessorDouble()
-      await recorder.initialize(screenStream, null, null, regionConfig)
-      recorder.start()
-      processor.pushFrame(new VideoFrameDouble('raw-0', { timestamp: 0 }))
-      await flush()
-
-      const encoded = lastVideoEncoder().encodes[0].data
-      expect(encoded.init).toMatchObject({ timestamp: 0, visibleRect: crop })
-      expect(allFramesClosed()).toBe(true)
-    })
-
     /** A track frame whose visible area is `width`×`height` from `x`,`y`. */
     function sizedFrame(name: string, width: number, height: number, x = 0, y = 0): VideoFrameDouble {
       const frame = new VideoFrameDouble(name, { timestamp: 0 })
@@ -788,82 +780,90 @@ describe('WebCodecsRecorder', () => {
       return frame
     }
 
-    /** Every rectangle read out of the source frame, as `visibleRect`s, is inside the region drawn. */
-    function expectReadsOnlyTheRegion() {
-      const reads = getCreatedFrames('VideoFrame')
-        .map(f => f.init?.visibleRect as DOMRectInit | undefined)
-        .filter((r): r is DOMRectInit => !!r)
-      expect(reads.length).toBeGreaterThan(0)
-      for (const r of reads) {
-        expect(r.x!).toBeGreaterThanOrEqual(crop.x)
-        expect(r.y!).toBeGreaterThanOrEqual(crop.y)
-        expect(r.x! + r.width!).toBeLessThanOrEqual(crop.x + crop.width)
-        expect(r.y! + r.height!).toBeLessThanOrEqual(crop.y + crop.height)
-      }
-    }
-
-    // QC, ESCSUITE-566: a shared window that shrinks mid-take used to slide
-    // the region back inside the smaller frame, onto pixels the user left out.
-    // The region now stands where it was drawn: the frame is cut to what it
-    // still has of it, drawn where it was on a region-sized black frame, so
-    // the encoder's size holds and nothing outside the rectangle is read.
-    it('never moves the region onto pixels outside it when the frame shrinks, as a resized window does', async () => {
+    it('copies each track frame with only the region visible', async () => {
       const processor = installTrackProcessorDouble()
       await recorder.initialize(screenStream, null, null, regionConfig)
       recorder.start()
-      const small = sizedFrame('raw-small', 800, 400)
-      processor.pushFrame(small)
+      processor.pushFrame(sizedFrame('raw-0', 1920, 1080))
       await flush()
 
-      expectReadsOnlyTheRegion()
-      const cut = getCreatedFrames('VideoFrame').find(f => f.source === small && f.init?.visibleRect)!
-      expect(cut.init!.visibleRect).toEqual({ x: 320, y: 120, width: 480, height: 280 })
-
-      const encoded = lastVideoEncoder().encodes
-      expect(encoded).toHaveLength(1)
-      const canvas = encoded[0].data.source as HTMLCanvasElement
-      expect([canvas.width, canvas.height]).toEqual([640, 360])
-      const ctx = getCanvasContext(canvas)!
-      expect(ctx.calls.map(c => c.method)).toEqual(['fillRect', 'drawImage'])
-      expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 640, 360)
-      expect(ctx.drawImage).toHaveBeenCalledWith(cut, 0, 0, 480, 280)
+      const encoded = lastVideoEncoder().encodes[0].data
+      expect(encoded.init).toMatchObject({ timestamp: 0, visibleRect: rect })
       expect(allFramesClosed()).toBe(true)
     })
 
-    it('encodes a black frame of the region\'s size when none of the region is left in the frame', async () => {
-      const processor = installTrackProcessorDouble()
-      await recorder.initialize(screenStream, null, null, regionConfig)
-      recorder.start()
-      const tiny = sizedFrame('raw-tiny', 300, 100)
-      processor.pushFrame(tiny)
-      await flush()
-
-      // Nothing is read out of the source frame at all.
-      expect(getCreatedFrames('VideoFrame').filter(f => f.source === tiny)).toHaveLength(0)
-      const encoded = lastVideoEncoder().encodes
-      expect(encoded).toHaveLength(1)
-      const canvas = encoded[0].data.source as HTMLCanvasElement
+    /** The `n`th encoded frame is a black, region-sized canvas, and nothing was read out of `source`. */
+    function expectBlack(n: number, source: VideoFrameDouble) {
+      expect(getCreatedFrames('VideoFrame').filter(f => f.source === source)).toHaveLength(0)
+      const canvas = lastVideoEncoder().encodes[n].data.source as HTMLCanvasElement
+      expect(canvas).toBeInstanceOf(HTMLCanvasElement)
       expect([canvas.width, canvas.height]).toEqual([640, 360])
       const ctx = getCanvasContext(canvas)!
       expect(ctx.calls.map(c => c.method)).toEqual(['fillRect'])
-      // The frame still takes its slot on the recording clock, key frame and all.
-      expect(encoded[0].options).toMatchObject({ keyFrame: true })
-      expect(allFramesClosed()).toBe(true)
-    })
+      expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 640, 360)
+    }
 
-    it('keeps the region where it was drawn when the frame grows', async () => {
+    // QC, ESCSUITE-566: the crop is in the pixels of the frame it was fitted
+    // against. A frame of any other size may be the same window at another
+    // scale, so the same pixels would show something the user did not draw.
+    it('encodes black, reading nothing, from a frame that shrank, as a resized window\'s does', async () => {
       const processor = installTrackProcessorDouble()
       await recorder.initialize(screenStream, null, null, regionConfig)
       recorder.start()
-      processor.pushFrame(sizedFrame('raw-big', 2560, 1440, 8, 4))
+      // Still large enough to hold the whole region: it is black all the same.
+      const small = sizedFrame('raw-small', 1600, 900)
+      processor.pushFrame(small)
       await flush()
 
-      expect(lastVideoEncoder().encodes[0].data.init).toMatchObject({
-        visibleRect: { x: 328, y: 124, width: 640, height: 360 },
-      })
+      expect(lastVideoEncoder().encodes).toHaveLength(1)
+      expectBlack(0, small)
+      // The frame still takes its slot on the recording clock, key frame and all.
+      expect(lastVideoEncoder().encodes[0].options).toMatchObject({ keyFrame: true })
+      expect(allFramesClosed()).toBe(true)
     })
 
-    it('draws only what a shrunk capture video still has of the region onto the fallback canvas', async () => {
+    it('turns the rest of the take black once the frame grows, as a window scaled to the capture limit does', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      const big = sizedFrame('raw-big', 2560, 1440, 8, 4)
+      processor.pushFrame(big)
+      await flush()
+      // Back at the fitted size: the region stays black for the rest of the take.
+      const back = sizedFrame('raw-back', 1920, 1080)
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
+      processor.pushFrame(back)
+      await flush()
+
+      expect(lastVideoEncoder().encodes).toHaveLength(2)
+      expectBlack(0, big)
+      expectBlack(1, back)
+      expect(allFramesClosed()).toBe(true)
+    })
+
+    it('turns the rest of the take black when what is shared is switched mid-take', async () => {
+      const processor = installTrackProcessorDouble()
+      let settings = { width: 1920, height: 1080, displaySurface: 'window', deviceId: 'window:1:0' } as MediaTrackSettings
+      vi.mocked(videoTrack.getSettings).mockImplementation(() => settings)
+      const windowCrop = { ...crop, basis: { ...basis, surface: 'window|window:1:0' } }
+      await recorder.initialize(screenStream, null, null, { ...defaultConfig, screenCrop: windowCrop })
+      recorder.start()
+      processor.pushFrame(sizedFrame('raw-window', 1920, 1080))
+      await flush()
+      expect(lastVideoEncoder().encodes[0].data.init).toMatchObject({ visibleRect: rect })
+
+      // "Share this tab instead": the same track, now showing another surface of the same size.
+      settings = { ...settings, displaySurface: 'browser', deviceId: 'web-contents-media-stream://7:9' }
+      const switched = sizedFrame('raw-tab', 1920, 1080)
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
+      processor.pushFrame(switched)
+      await flush()
+
+      expect(lastVideoEncoder().encodes).toHaveLength(2)
+      expectBlack(1, switched)
+    })
+
+    it('draws only black from a capture video that changed size onto the fallback canvas', async () => {
       await recorder.initialize(screenStream, null, null, regionConfig)
       const video = getLastVideoDouble()!
       video.setMetadata({ videoWidth: 800, videoHeight: 400 })
@@ -872,7 +872,7 @@ describe('WebCodecsRecorder', () => {
       const ctx = getCanvasContext(canvas)!
 
       expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 640, 360)
-      expect(ctx.drawImage).toHaveBeenCalledWith(video.element, 320, 120, 480, 280, 0, 0, 480, 280)
+      expect(ctx.drawImage).not.toHaveBeenCalled()
     })
 
     it('takes the region as the controller fitted it, not refitted to a guessed source size', async () => {
@@ -882,9 +882,10 @@ describe('WebCodecsRecorder', () => {
       const processor = installTrackProcessorDouble()
       const bare = createTrackDouble('video', { settings: {} })
       const far = { x: 2400, y: 1200, width: 640, height: 360 }
-      await recorder.initialize(createStreamDouble([bare]), null, null, { ...defaultConfig, screenCrop: far })
+      const fitted = { ...far, basis: { frameWidth: 3200, frameHeight: 1800, surface: null } }
+      await recorder.initialize(createStreamDouble([bare]), null, null, { ...defaultConfig, screenCrop: fitted })
       recorder.start()
-      processor.pushFrame(sizedFrame('raw-1440p', 3200, 1800))
+      processor.pushFrame(sizedFrame('raw-1800p', 3200, 1800))
       await flush()
 
       expect(lastVideoEncoder().configureCalls[0]).toMatchObject({ width: 640, height: 360 })

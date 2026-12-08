@@ -2,7 +2,7 @@
 // Combines screen capture with webcam overlay
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
-import { drawRegion, type PixelRect } from './captureRegion';
+import { drawRegion, RegionGuard, type TakeCrop } from './captureRegion';
 import { startHiddenTabTicker, type HiddenTabTicker } from './hiddenTabTicker';
 import {
   COMPOSITOR_MAX_WIDTH,
@@ -49,7 +49,9 @@ export class Compositor {
    */
   private static readonly FRAME_TOLERANCE_MS = 4;
   /** The part of the screen drawn, or null for all of it (ESCSUITE-566). */
-  private readonly screenRect: PixelRect | null;
+  private readonly screenRect: TakeCrop | null;
+  /** The guard the screen is read through, for a region: made with the screen stream. */
+  private region: RegionGuard | null = null;
   /**
    * The canvas is recorded (`start()`, not `startPreviewOnly()`), so it keeps
    * being drawn while the tab is hidden (ESCSUITE-566).
@@ -67,7 +69,7 @@ export class Compositor {
      * pixels; the canvas is then the region's size, and the overlay is
      * placed inside it. Omitted, the whole screen is drawn, as before.
      */
-    screenRect: PixelRect | null = null,
+    screenRect: TakeCrop | null = null,
     /**
      * The widest the canvas may be. Only a screen-only region take that
      * MediaRecorder records passes `Infinity` (ESCSUITE-566): with no overlay
@@ -128,6 +130,9 @@ export class Compositor {
       this.screenVideo.remove();
     }
 
+    // A region is read only through its guard, held to this stream's track
+    // and surface (ESCSUITE-566).
+    this.region = this.screenRect ? new RegionGuard(this.screenRect, stream) : null;
     this.screenVideo = document.createElement('video');
     this.screenVideo.srcObject = stream;
     this.screenVideo.muted = true;
@@ -321,13 +326,13 @@ export class Compositor {
 
     // Draw screen capture
     if (this.screenVideo && this.screenVideo.readyState >= 2) {
-      const r = this.screenRect;
-      if (r) {
+      const region = this.region;
+      if (region) {
         // Only the region reaches the canvas: nothing outside it is ever
-        // drawn, so nothing outside it can be captured (ESCSUITE-566). A
-        // screen that shrank mid-take gives only what it still has of the
-        // region, where it was; the region never moves.
-        drawRegion(this.ctx, this.screenVideo, this.screenVideo.videoWidth, this.screenVideo.videoHeight, r, width, height);
+        // drawn, so nothing outside it can be captured (ESCSUITE-566). From
+        // the first frame of another size or shared surface on, the region
+        // is black (see `RegionGuard`).
+        drawRegion(this.ctx, this.screenVideo, this.screenVideo.videoWidth, this.screenVideo.videoHeight, region, width, height);
       } else {
         this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
       }

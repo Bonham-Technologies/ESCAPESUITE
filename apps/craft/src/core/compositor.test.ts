@@ -15,6 +15,13 @@ import {
   type VideoElementDouble,
 } from '../test/doubles/video'
 import { installRafDouble, type RafDouble } from '../test/doubles/raf'
+import { createStreamDouble, createTrackDouble } from '../test/doubles/mediastream'
+import type { PixelRect, TakeCrop } from './captureRegion'
+
+/** A region take's crop, fitted against a `frameWidth`×`frameHeight` screen with no surface named. */
+function fitted(rect: PixelRect, frameWidth = 1920, frameHeight = 1080): TakeCrop {
+  return { ...rect, basis: { frameWidth, frameHeight, surface: null } }
+}
 
 // The render loop reschedules itself on every tick, so cancelAnimationFrame
 // has to genuinely clear the pending callback — a no-op cancel would leave the
@@ -390,7 +397,7 @@ describe('Compositor', () => {
 
     // ESCSUITE-566: a region take draws only its region, at the region's size.
     it('draws only the region of the screen, onto a canvas the region’s size', () => {
-      const compositor = new Compositor(320, 360, {}, { x: 320, y: 0, width: 320, height: 360 })
+      const compositor = new Compositor(320, 360, {}, fitted({ x: 320, y: 0, width: 320, height: 360 }))
       const ctx = ctxOf(compositor)
       const screen = attachScreen(compositor)
 
@@ -407,7 +414,7 @@ describe('Compositor', () => {
         640,
         360,
         { webcamPosition: 'top-left', webcamShape: 'rectangle', webcamSize: 0.2, padding: 20 },
-        { x: 1000, y: 500, width: 640, height: 360 }
+        fitted({ x: 1000, y: 500, width: 640, height: 360 })
       )
       const ctx = ctxOf(compositor)
       const webcam = attachWebcam(compositor)
@@ -420,29 +427,62 @@ describe('Compositor', () => {
     })
 
     it('keeps a scaled-down region’s canvas even-sized', () => {
-      const compositor = new Compositor(1600, 901, {}, { x: 0, y: 0, width: 1600, height: 901 })
+      const compositor = new Compositor(1600, 901, {}, fitted({ x: 0, y: 0, width: 1600, height: 901 }))
       // 901 * 1280 / 1600 = 720.8, which a whole-screen canvas rounds to an odd 721.
       expect(compositor.getCanvas().width).toBe(1280)
       expect(compositor.getCanvas().height).toBe(720)
     })
 
     it('draws a region at its own size when given no width cap', () => {
-      const compositor = new Compositor(1920, 540, {}, { x: 0, y: 0, width: 1920, height: 540 }, Infinity)
+      const compositor = new Compositor(1920, 540, {}, fitted({ x: 0, y: 0, width: 1920, height: 540 }), Infinity)
       expect([compositor.getCanvas().width, compositor.getCanvas().height]).toEqual([1920, 540])
     })
 
-    // QC, ESCSUITE-566: a shared window resized mid-take must never slide the
-    // region onto pixels outside it.
-    it('draws only what a shrunk screen still has of the region, where it was, on black', () => {
-      const compositor = new Compositor(640, 360, {}, { x: 320, y: 120, width: 640, height: 360 }, Infinity)
+    // QC, ESCSUITE-566: the crop is in the pixels of the frame it was fitted
+    // against. A screen of any other size may be the same window at another
+    // scale, so the same pixels would show something the user did not draw:
+    // the region is black from then on, even if the size comes back.
+    it('draws the region black for the rest of the take once the screen changes size', () => {
+      const compositor = new Compositor(640, 360, { webcamPosition: 'top-left' }, fitted({ x: 320, y: 120, width: 640, height: 360 }), Infinity)
       const ctx = ctxOf(compositor)
       const screen = attachScreen(compositor)
-      screen.setMetadata({ videoWidth: 800, videoHeight: 400 })
+      const webcam = attachWebcam(compositor)
+      // Smaller, though it still holds the whole region.
+      screen.setMetadata({ videoWidth: 1600, videoHeight: 900 })
 
       compositor.start(30)
+      screen.setMetadata({ videoWidth: 1920, videoHeight: 1080 })
+      now += 40
+      tickAnimationFrames()
 
-      const screenDraws = ctx.drawImage.mock.calls.filter(c => c[0] === screen.element)
-      expect(screenDraws).toEqual([[screen.element, 320, 120, 480, 280, 0, 0, 480, 280]])
+      expect(ctx.drawImage.mock.calls.filter(c => c[0] === screen.element)).toEqual([])
+      expect(ctx.fillRect.mock.calls.filter(c => c.join() === '0,0,640,360').length).toBeGreaterThanOrEqual(2)
+      // The overlay is no part of the screen, so it is still drawn on the black.
+      expect(ctx.drawImage.mock.calls.some(c => c[0] === webcam.element)).toBe(true)
+      compositor.stop()
+    })
+
+    it('draws the region black for the rest of the take once what is shared is switched', () => {
+      let settings = { width: 1920, height: 1080, displaySurface: 'window', deviceId: 'window:1:0' } as MediaTrackSettings
+      const track = createTrackDouble('video', { settings })
+      vi.mocked(track.getSettings).mockImplementation(() => settings)
+      const crop = { ...fitted({ x: 320, y: 120, width: 640, height: 360 }), basis: { frameWidth: 1920, frameHeight: 1080, surface: 'window|window:1:0' } }
+      const compositor = new Compositor(640, 360, {}, crop, Infinity)
+      const ctx = ctxOf(compositor)
+      compositor.setScreenStream(createStreamDouble([track]))
+      const screen = getLastVideoDouble()!
+      screen.setMetadata({ readyState: 4, videoWidth: 1920, videoHeight: 1080 })
+
+      compositor.start(30)
+      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, 320, 120, 640, 360, 0, 0, 640, 360)
+      ctx.drawImage.mockClear()
+
+      settings = { ...settings, displaySurface: 'monitor', deviceId: 'screen:0:0' }
+      now += 40
+      tickAnimationFrames()
+
+      expect(ctx.drawImage.mock.calls.filter(c => c[0] === screen.element)).toEqual([])
+      expect(ctx.fillRect).toHaveBeenLastCalledWith(0, 0, 640, 360)
       compositor.stop()
     })
 
