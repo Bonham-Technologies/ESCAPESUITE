@@ -33,7 +33,7 @@ function decodeEntities(text: string): string {
 function served(html: string) {
   // Script text is not markup: ARTIST's bundle holds the player page's own
   // template ("<title>…", "</head>", ESCSUITE-564), so it is blanked first.
-  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, '$1$2')
+  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script\b[^>]*>)/gi, '$1$2')
   const head = /<head>([\s\S]*?)<\/head>/i.exec(markup)?.[1] ?? ''
   const all = (pattern: RegExp) => [...head.matchAll(pattern)].map((m) => decodeEntities(m[1]))
   const meta = (attr: 'name' | 'property', key: string) =>
