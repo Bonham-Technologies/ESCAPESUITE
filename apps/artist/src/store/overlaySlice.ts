@@ -11,6 +11,7 @@ import { pushToHistory } from './storeHistory';
 import { createTrackAtTop, findEmptyTrack, calculateTimelineDuration } from './projectFactory';
 import { clipOnLockedTrack, isTrackLocked } from './trackLock';
 import { pruneSelection } from './selectionPrune';
+import { REDACTION_NAME, isRedactionShape, redactionHolds, redactionShapeData, toRedaction } from './redaction';
 
 export type OverlaySlice = Pick<
   EditorState,
@@ -20,6 +21,7 @@ export type OverlaySlice = Pick<
   | 'addCaptionTranslation'
   | 'updateTextOverlayData'
   | 'updateShapeOverlayData'
+  | 'convertToRedaction'
 >;
 
 export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice> = (set, get) => ({
@@ -102,7 +104,10 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
     const currentTime = state.currentTime;
     const clipDuration = duration ?? 5;
 
-    const shapeType = shapeData?.type ?? 'rectangle';
+    // ESCSUITE-565: a redaction is always an opaque rectangle, whatever else
+    // the caller passed.
+    const redact = isRedactionShape(shapeData as ShapeOverlayData | undefined);
+    const shapeType = redact ? 'rectangle' : (shapeData?.type ?? 'rectangle');
 
     let tracks = [...state.project.timeline.tracks];
     let targetTrackId = trackId;
@@ -113,7 +118,9 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
       if (emptyTrack) {
         targetTrackId = emptyTrack.id;
       } else {
-        const trackName = shapeType === 'blur' ? 'Blur' : shapeType.charAt(0).toUpperCase() + shapeType.slice(1);
+        const trackName = redact
+          ? REDACTION_NAME
+          : shapeType === 'blur' ? 'Blur' : shapeType.charAt(0).toUpperCase() + shapeType.slice(1);
         const newTrack = createTrackAtTop(tracks, trackName);
         tracks = [...tracks, newTrack];
         targetTrackId = newTrack.id;
@@ -129,12 +136,16 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
         strokeWidth: 0,          // No stroke by default
         blurAmount: 10,          // Default blur amount
       };
+    } else if (redact) {
+      finalShapeData = redactionShapeData(finalShapeData);
     }
 
     const newClip: Clip = {
       id: uuidv4(),
       sourceVideoId: '', // Empty for overlay clips
-      name: shapeType === 'blur' ? 'Blur Region' : shapeType.charAt(0).toUpperCase() + shapeType.slice(1),
+      name: redact
+        ? REDACTION_NAME
+        : shapeType === 'blur' ? 'Blur Region' : shapeType.charAt(0).toUpperCase() + shapeType.slice(1),
       startTime: 0,
       endTime: clipDuration,
       duration: clipDuration,
@@ -370,7 +381,11 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
     // ESCSUITE-172 (fix round 1): matches the `map`'s own bypass below — id
     // AND overlayType — not existence alone.
-    if (!clips.some((c) => c.id === clipId && c.overlayType === 'shape')) return false;
+    const target = clips.find((c) => c.id === clipId && c.overlayType === 'shape');
+    if (!target) return false;
+    // ESCSUITE-565: a redaction stays an opaque rectangle — no lower fill
+    // alpha, no other shape type.
+    if (!redactionHolds({ ...target, shapeData: { ...target.shapeData!, ...shapeData } })) return false;
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {
@@ -379,7 +394,9 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
         return {
           ...clip,
           shapeData: updatedData,
-          name: shapeData.type ? shapeData.type.charAt(0).toUpperCase() + shapeData.type.slice(1) : clip.name,
+          name: shapeData.type && !isRedactionShape(updatedData)
+            ? shapeData.type.charAt(0).toUpperCase() + shapeData.type.slice(1)
+            : clip.name,
         };
       });
 
@@ -393,6 +410,28 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
           },
         },
         history: skipHistory ? state.history : pushToHistory(state),
+      };
+    });
+
+    return true;
+  },
+
+  convertToRedaction: (clipId: string) => {
+    const { clips, tracks } = get().project.timeline;
+    if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
+    const target = clips.find((c) => c.id === clipId && c.overlayType === 'shape' && c.shapeData);
+    if (!target || isRedactionShape(target.shapeData)) return false;
+    const converted = toRedaction(target);
+
+    set((state) => {
+      const newClips = state.project.timeline.clips.map((clip) => (clip.id === clipId ? converted : clip));
+      return {
+        project: {
+          ...state.project,
+          modified: Date.now(),
+          timeline: { ...state.project.timeline, clips: newClips },
+        },
+        history: pushToHistory(state),
       };
     });
 

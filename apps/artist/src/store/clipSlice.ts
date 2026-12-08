@@ -17,6 +17,7 @@ import { deletableWithLinks, linkedPartners, withoutLink } from './linkedClips';
 import { pruneSelection } from './selectionPrune';
 import { cutEditorBlock, cutHeldByLock, cutTimeRanges, linkedRows, normaliseRanges, rowsToMove } from './rippleRanges';
 import { isSaneTransformWrite } from './transformGuard';
+import { redactionHolds } from './redaction';
 import { isExtendableClip } from './extendableClip';
 import { overlapsSpan, startsAtOrAfter } from './timelineSnapping';
 import { canHaveSpeed, clipSpeed, clipTimelineLength, isValidClipSpeed, sourceTimeAt, speedGroup } from './clipSpeed';
@@ -528,6 +529,8 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // ESCSUITE-255: the crop gesture writes a transform through here, and a
     // non-finite one must not reach the project (nor the undo history).
     if (updates.transform && !isSaneTransformWrite(updates.transform)) return false;
+    // ESCSUITE-565: nothing may leave a redaction see-through.
+    if (!redactionHolds({ ...clips.find((c) => c.id === clipId)!, ...updates })) return false;
 
     set((state) => {
       const newClips = state.project.timeline.clips.map((clip) => {
@@ -926,6 +929,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
     if (!clips.some((c) => c.id === clipId)) return false; // ESCSUITE-172
     if (!isSaneTransformWrite(transformUpdates)) return false; // ESCSUITE-255
+    const target = clips.find((c) => c.id === clipId)!;
+    // ESCSUITE-565: a redaction's opacity stays at 100%.
+    if (!redactionHolds({ ...target, transform: { ...target.transform, ...transformUpdates } })) return false;
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {
@@ -989,7 +995,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
   updateClipEffects: (clipId: string, effectsUpdates: Partial<ClipEffects>, skipHistory?: boolean) => {
     const { clips, tracks } = get().project.timeline;
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
-    if (!clips.some((c) => c.id === clipId)) return false; // ESCSUITE-172
+    const target = clips.find((c) => c.id === clipId);
+    if (!target) return false; // ESCSUITE-172
+    // ESCSUITE-565: a redaction has no blur of its own.
+    if (!redactionHolds({ ...target, effects: { ...target.effects, ...effectsUpdates } })) return false;
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {
@@ -1060,23 +1069,15 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
   updateClipAnimation: (clipId: string, animationUpdates: Partial<ClipAnimation>, skipHistory?: boolean) => {
     const { clips, tracks } = get().project.timeline;
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
-    if (!clips.some((c) => c.id === clipId)) return false; // ESCSUITE-172
+    const target = clips.find((c) => c.id === clipId);
+    if (!target) return false; // ESCSUITE-172
+    // ESCSUITE-565: no fade, blur or other see-through animation on a redaction.
+    if (!redactionHolds(withAnimationUpdates(target, animationUpdates))) return false;
 
     set((state) => {
       const newClips = state.project.timeline.clips.map(clip => {
         if (clip.id !== clipId) return clip;
-        const currentAnimation = clip.animation || { ...DEFAULT_ANIMATION };
-        return {
-          ...clip,
-          animation: {
-            ...currentAnimation,
-            ...animationUpdates,
-            // Deep merge in/out if provided
-            in: animationUpdates.in ? { ...currentAnimation.in, ...animationUpdates.in } : currentAnimation.in,
-            out: animationUpdates.out ? { ...currentAnimation.out, ...animationUpdates.out } : currentAnimation.out,
-            keyframes: animationUpdates.keyframes !== undefined ? animationUpdates.keyframes : currentAnimation.keyframes,
-          },
-        };
+        return withAnimationUpdates(clip, animationUpdates);
       });
 
       return {
@@ -1153,3 +1154,23 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     },
   })),
 });
+
+/**
+ * A clip with `animationUpdates` merged into its animation: `in` and `out`
+ * merged field by field, `keyframes` replaced whole when given. The one merge
+ * `updateClipAnimation` both checks (ESCSUITE-565) and writes.
+ */
+function withAnimationUpdates(clip: Clip, animationUpdates: Partial<ClipAnimation>): Clip {
+  const currentAnimation = clip.animation || { ...DEFAULT_ANIMATION };
+  return {
+    ...clip,
+    animation: {
+      ...currentAnimation,
+      ...animationUpdates,
+      // Deep merge in/out if provided
+      in: animationUpdates.in ? { ...currentAnimation.in, ...animationUpdates.in } : currentAnimation.in,
+      out: animationUpdates.out ? { ...currentAnimation.out, ...animationUpdates.out } : currentAnimation.out,
+      keyframes: animationUpdates.keyframes !== undefined ? animationUpdates.keyframes : currentAnimation.keyframes,
+    },
+  };
+}
