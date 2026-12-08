@@ -41,6 +41,17 @@ each entry is claimed. The sheet and the menu once showed `Ctrl+N` for New Proje
 which Chromium/Edge keep for a new window (a page cannot claim it), so both lost it; the menu item keeps its
 label and shows no hint. Add a chord to the table when you bind one, and never one the browser reserves.
 
+**Shift+letter keys (ESCSUITE-568).** `BOUND_SHIFT_KEYS` (the hook) lists the Shift+letter keys the
+cascade binds with no Ctrl/Cmd: `m` (Go to Next Marker) and `e` (Export Frame, the File menu's Export
+Frame...). The sheet test fails on a `Shift` + letter row outside it (the Keyframe Graph group aside),
+`FileMenu.test.tsx` fails on a Shift hint outside it, and the hook's test proves each is claimed.
+Shift+E was picked because nothing bound `e` or `E`, it reaches the page in every browser, and it is
+Export Frame in other editors; Ctrl+Shift+E would have broken the rule that every Ctrl+Shift chord
+stays the browser's (Firefox opens its network monitor on it). Shift+E runs only with something on the
+timeline, refuses Alt, Ctrl and Cmd, and is text typed in a field like every other key. The menu
+writes it `⇧E` on Apple platforms and `Shift+E` elsewhere (`shiftKeyLabel`), spoken `Shift+E`
+(`shiftKeySpoken`); the sheet's File group lists it as Shift + E, "Export Frame as PNG".
+
 **Hints name the platform's modifier (ESCSUITE-491).** Every chord answers Ctrl *or* Cmd
 (`e.ctrlKey || e.metaKey`), so no hint says "Ctrl" on its own: `utils/shortcutKeys.ts` reads the platform
 (`navigator.userAgentData.platform`, then `navigator.platform`, then the user agent; an iPad reports itself as a

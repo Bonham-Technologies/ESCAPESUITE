@@ -51,6 +51,30 @@ export interface ImportedTake {
    * says nothing about it either — see `importTake`.
    */
   alreadyInLibrary: boolean;
+  /**
+   * The moments the presenter marked while recording (ESCSUITE-567), seconds
+   * from the take's start, ascending: the primary's stored `marks`, with
+   * anything that is not a time dropped. Empty for a take without marks, and
+   * whenever nothing was imported.
+   */
+  marks: number[];
+}
+
+/**
+ * The take's marks as stored on its primary; IndexedDB is not type-checked.
+ * A mark past `duration` (when that is a usable length) is placed at the
+ * take's last moment rather than dropped: ESCAPECRAFT keeps a mark made in the
+ * last moment before Stop even when the probed length came out a frame short,
+ * and a marker past the take would point at nothing of it.
+ */
+function takeMarks(primary: SourceVideo, duration: number): number[] {
+  const stored: unknown = primary.marks;
+  if (!Array.isArray(stored)) return [];
+  const bounded = Number.isFinite(duration) && duration > 0;
+  return stored
+    .filter((time): time is number => typeof time === 'number' && Number.isFinite(time) && time >= 0)
+    .map((time) => (bounded ? Math.min(time, duration) : time))
+    .sort((a, b) => a - b);
 }
 
 /**
@@ -196,7 +220,7 @@ export async function importTake(
   // first place the take's parts are known, and it has to land before the
   // first write.
   if (parts.some((part) => isInLibrary(part.id))) {
-    return { clipParts: [], missingParts: 0, alreadyInLibrary: true };
+    return { clipParts: [], missingParts: 0, alreadyInLibrary: true, marks: [] };
   }
 
   // Every composited-PiP take ESCAPECRAFT has stored carries an empty Cues
@@ -320,5 +344,5 @@ export async function importTake(
     throw error;
   }
 
-  return { clipParts, missingParts, alreadyInLibrary: false };
+  return { clipParts, missingParts, alreadyInLibrary: false, marks: takeMarks(metadata, takeDuration) };
 }

@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useRecorderStore } from '../../store/recorderStore';
 import { AudioLevelMeters } from '../SourceToggles/AudioLevelMeters';
 import { CountdownAnnouncement } from '../AppHeader/CountdownAnnouncement';
+import { MarkAnnouncement } from '../AppHeader/MarkAnnouncement';
 import { TransportBar, type TransportBarProps } from './TransportBar';
 import { SpeakerNotes } from '../SpeakerNotes/SpeakerNotes';
 import styles from '../../App.module.css';
@@ -33,7 +34,8 @@ type FloatingControlsProps = Omit<TransportBarProps, 'blockedReasonId' | 'showCo
  * - its own polite, atomic live region, the header's phrases ("Recording
  *   starts in 3", "Recording", "Paused", "Saving...") plus "Saved" once a save
  *   puts a new take at the top of the library — a save that failed adds no
- *   take, and says nothing here;
+ *   take, and says nothing here — and each mark made during the take
+ *   (ESCSUITE-567, `MarkAnnouncement`);
  * - a blocked Record button's reason as visible text, wired to the button
  *   through `aria-describedby` exactly as the page's is.
  *
@@ -115,6 +117,7 @@ export function FloatingControls({ showNotes = false, ...transport }: FloatingCo
       <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
         {state === 'countdown' && <CountdownAnnouncement />}
         {phrase && <span role="status">{phrase}</span>}
+        {(state === 'recording' || state === 'paused') && <MarkAnnouncement />}
       </div>
     </main>
   );

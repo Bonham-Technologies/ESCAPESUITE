@@ -159,6 +159,7 @@ function resetStore(config: Partial<RecordingConfig> = {}): void {
     notice: null,
     systemAudioShared: true,
     hasStorageSpace: true,
+    takeMarks: [],
   })
 }
 
@@ -3169,5 +3170,61 @@ describe('screen wake lock', () => {
     mountController({ countdownSeconds: 0 })
     await act(async () => { useRecorderStore.setState({ state: 'recording' }) })
     expect(useRecorderStore.getState().state).toBe('recording')
+  })
+})
+
+// ESCSUITE-567: M (or the flag button) marks the moment, on the take's
+// recorded clock — the recorder's own `getDuration()`, which leaves pauses out
+// (the arithmetic itself: `core/takeMarks.test.ts`).
+describe('useRecordingController marks', () => {
+  function marks(): number[] {
+    return useRecorderStore.getState().takeMarks
+  }
+
+  it('marks the recorder’s recorded time, into the store and the take’s copy on disk', async () => {
+    const { result, recorder } = await startLiveTake()
+    recorder.duration = 2.0004
+    act(() => { result.current.handleMark() })
+    recorder.duration = 5.5
+    act(() => { result.current.handleMark() })
+
+    expect(marks()).toEqual([2, 5.5])
+    expect(takeStoreFactory.last().marks).toEqual([2, 5.5])
+  })
+
+  it('marks nothing while paused, and goes on from the recorded clock after a resume', async () => {
+    const { result, recorder } = await startLiveTake()
+    recorder.duration = 3
+    act(() => { result.current.handlePauseRecording() })
+    expect(state()).toBe('paused')
+    act(() => { result.current.handleMark() })
+    expect(marks()).toEqual([])
+
+    act(() => { result.current.handleResumeRecording() })
+    recorder.duration = 3.25
+    act(() => { result.current.handleMark() })
+    expect(marks()).toEqual([3.25])
+  })
+
+  it('marks nothing when idle or during the countdown', async () => {
+    const { result } = mountController({ countdownSeconds: 3 })
+    act(() => { result.current.handleMark() })
+    await startTake(result)
+    expect(state()).toBe('countdown')
+    act(() => { result.current.handleMark() })
+    expect(marks()).toEqual([])
+    expect(takeStoreFactory.last().marks).toEqual([])
+  })
+
+  it('starts every take with no marks, and keeps the last take’s until then for its save', async () => {
+    const { result, recorder } = await startLiveTake()
+    recorder.duration = 1
+    act(() => { result.current.handleMark() })
+    await act(async () => { recorder.callbacks.onStop?.(recorder.stopBlob) })
+    // The save reads them from the store (useRecordingSave), after onStop.
+    expect(marks()).toEqual([1])
+
+    await startTake(result)
+    expect(marks()).toEqual([])
   })
 })

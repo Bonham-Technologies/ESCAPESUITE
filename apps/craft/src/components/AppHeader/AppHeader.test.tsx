@@ -28,7 +28,7 @@ vi.mock('@escapesuite/shared/config', async (importOriginal) => ({
 let openSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
-  useRecorderStore.setState({ countdownValue: 0 })
+  useRecorderStore.setState({ countdownValue: 0, takeMarks: [] })
   isStandaloneMode.mockReturnValue(false)
   isFileOrigin.mockReturnValue(false)
   editorUrlIsRelative.mockReturnValue(false)
@@ -173,6 +173,39 @@ describe('AppHeader notices', () => {
     const { container } = renderHeader('idle', null)
 
     expect(container.querySelector(`.${styles.headerCenter}`)).toBeEmptyDOMElement()
+  })
+})
+
+// ESCSUITE-567: a mark is announced through the same region, after the state
+// phrase, as the presenter's visible sign that it landed.
+describe('AppHeader marks', () => {
+  const region = (container: HTMLElement) => container.querySelector(`.${styles.headerCenter}`) as HTMLElement
+
+  it('says the newest mark of a running take, with the one status span unchanged', () => {
+    const { container } = renderHeader('recording')
+    expect(region(container)).toHaveTextContent(/^Recording$/)
+
+    act(() => { useRecorderStore.setState({ takeMarks: [1.2] }) })
+    expect(region(container)).toHaveTextContent(/^RecordingMark 1 at 00:01$/)
+    act(() => { useRecorderStore.setState({ takeMarks: [1.2, 14.9] }) })
+    expect(region(container)).toHaveTextContent(/^RecordingMark 2 at 00:14$/)
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Recording$/)
+  })
+
+  it('keeps it in view while paused', () => {
+    useRecorderStore.setState({ takeMarks: [3] })
+    const { container } = renderHeader('paused')
+    expect(region(container)).toHaveTextContent(/^PausedMark 1 at 00:03$/)
+  })
+
+  it('says nothing about a finished take’s marks once it is saving, or after', () => {
+    useRecorderStore.setState({ takeMarks: [3] })
+    for (const state of ['saving', 'idle', 'countdown', 'preparing'] as const) {
+      const { container, unmount } = { ...renderHeader(state), unmount: () => document.body.replaceChildren() }
+      expect(region(container)).not.toHaveTextContent(/Mark/)
+      unmount()
+    }
   })
 })
 
