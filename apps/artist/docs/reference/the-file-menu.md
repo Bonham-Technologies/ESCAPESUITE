@@ -33,3 +33,38 @@ answers yes, and the item is absent otherwise, so Firefox and Safari see the fou
 always had. Save Project itself (the item, the header button and Ctrl+S) writes over the file the
 project was opened from or first saved to there; elsewhere it downloads. See
 [`saving-to-a-picked-file.md`](saving-to-a-picked-file.md).
+
+**Export Frame... and Copy Frame (ESCSUITE-568).** After Export Video..., the menu has Export
+Frame... (hint `⇧E` on Apple platforms, `Shift+E` elsewhere; its name reads "Shift+E" to a screen
+reader) and, where the browser can put a PNG on the clipboard, Copy Frame. Both save the frame
+under the playhead as a PNG of the **project's resolution** (odd sizes kept: a PNG has no even-size
+rule), drawn by the export renderer rather than read off the preview: `core/exportFrame.ts`'s
+`renderFramePng` loads the clips' media and draws the one frame with `core/elementFrames.ts`'s
+`createFrameComposer`, the pass the WebM and GIF exporters draw every frame with, onto an opaque
+(`alpha: false`) canvas of the project's size. So the still holds every visible track's clips,
+overlays and captions at that time, and nothing from a hidden track; `exportFrame.test.ts` pins
+that its draw calls equal the GIF exporter's for its frame at the same time. A clip whose source
+has no stored bytes refuses by name, as an export does.
+
+- **Export Frame...** (`app/useFrameExport.ts`) names the file `<project>-frame-<m>m<ss.mmm>s.png`
+  (no colons). Where the save picker may open (`mayPickSaveFile`) it asks first, before any
+  `await`, with the one type `PNG image`; a cancelled picker does nothing, a `SecurityError` falls
+  back to the download, and anything else says `Frame not saved: could not choose where to save:
+  …`. The PNG is written whole to the picked file (`writeBlobToFile`), or downloaded. The toast
+  says `Frame saved to <name>.` or `Frame exported as <file>.`; a failure says `Frame not saved:
+  <reason>`.
+- **Copy Frame** is present only when `canCopyPng()` answers yes: `ClipboardItem` and
+  `navigator.clipboard.write` exist and, where the browser has it, `ClipboardItem.supports('image/png')`
+  agrees; elsewhere the item is absent, the way Save Project As... is without a picker. It hands
+  `ClipboardItem` the PNG's promise so `write` starts inside the click (Safari refuses a write that
+  starts after an `await`). The toast says `Frame copied to the clipboard.` or `Frame not copied:
+  <reason>`.
+- Both are disabled with nothing on the timeline (like Export Video...) and while a frame is
+  being made; a second press in the same tick is ignored. The playhead and the project are read
+  from the store at the click (`getState()`), not subscribed to.
+- Tested by `core/exportFrame.test.ts`, `app/useFrameExport.test.ts`, the frame cases in
+  `app/FileMenu.test.tsx`, and in Chromium by `apps/e2e/tests/export/export-frame.spec.ts`
+  (the PNG's IHDR size and decoded pixels: title, caption, a hidden track left out; Shift+E;
+  Copy Frame read back from the clipboard; axe with the menu open) and
+  `apps/e2e/tests/standalone/artist-export-frame.spec.ts` (the offline file, over http and from
+  `file://`).
