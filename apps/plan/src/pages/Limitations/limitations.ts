@@ -51,7 +51,7 @@ export const LIMITATIONS: Limitation[] = [
     title: 'Blur is not redaction',
     body: [
       'ESCAPEARTIST’s Blur softens a region of the video. It hides things at a glance, but it is not safe for secrets: blurred or pixelated text can often be read back, by eye or with software made to do it. Use Redact for passwords, keys, account numbers and personal details.',
-      'Redact draws a solid box in one colour over the region. Nothing under it reaches the preview or an exported WebM, MP4 or GIF: the box is painted at full opacity before the frame is encoded, and ESCAPEARTIST will not let a redaction be faded, blurred or made see-through. The blur region’s settings say this and can turn a blur into a redaction. Make sure the box covers what it must for the whole time it is on screen.',
+      'Redact draws a solid box in one colour over the region. Nothing under it reaches the preview or an exported WebM, MP4 or GIF: the box is painted at full opacity before the frame is encoded, and ESCAPEARTIST will not let a redaction be faded, blurred or made see-through. The blur region’s settings say this and can turn a blur into a redaction. Make sure the box covers what it must for the whole time it is on screen, and keep it on a track above the video it covers: a new redaction is placed there, but a clip on a higher track is drawn over it.',
       'Redaction applies to what you export. A saved ESCAPEARTIST project (.veditor) still holds the original, unredacted video, with the box as a layer on top that anyone with the project can move or delete. Share the export, not the project.',
     ],
     sources: [
