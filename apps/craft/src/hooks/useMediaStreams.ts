@@ -210,7 +210,11 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
     try {
       // Get screen capture if enabled
       if (config.screenEnabled && capabilities.screenCapture) {
-        screen = await requestScreenCapture(config.systemAudioEnabled);
+        // A region take locks the shared surface (ESCSUITE-566); any other
+        // take asks exactly as before.
+        screen = await (config.recordRegion
+          ? requestScreenCapture(config.systemAudioEnabled, { lockSurface: true })
+          : requestScreenCapture(config.systemAudioEnabled));
         onPartial?.({ screen, webcam, mic });
       }
 

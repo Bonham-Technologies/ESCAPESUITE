@@ -326,7 +326,24 @@ describe('drawRegion', () => {
   it('draws the region alone from a source of the size it was fitted against', () => {
     const { ctx, calls } = recordingContext();
     drawRegion(ctx, source, 1920, 1080, guard(), 640, 360);
-    expect(calls).toEqual([['drawImage', source, 320, 120, 640, 360, 0, 0, 640, 360]]);
+    expect(calls).toEqual([['drawImage', source, -320, -120, 1920, 1080]]);
+  });
+
+  it('scales the whole picture so the region fills a canvas of another size', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 1920, 1080, guard(), 320, 180);
+    expect(calls).toEqual([['drawImage', source, -160, -60, 960, 540]]);
+  });
+
+  // QC, ESCSUITE-566: a <video>'s size is read before the draw, and it can take
+  // a new-size frame in between. A source rectangle meant for the old size
+  // would then read another part of the picture; the picture drawn whole into
+  // the old size's box can only show the same part of it.
+  it('reads no source rectangle, so a frame that changes size mid-draw cannot shift the region', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 1920, 1080, guard(), 640, 360);
+    const [call] = calls;
+    expect(call).toHaveLength(6);
   });
 
   it('draws nothing but black from a source that changed size', () => {

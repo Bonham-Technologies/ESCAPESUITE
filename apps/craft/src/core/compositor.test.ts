@@ -405,7 +405,8 @@ describe('Compositor', () => {
 
       expect(compositor.getCanvas().width).toBe(320)
       expect(compositor.getCanvas().height).toBe(360)
-      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, 320, 0, 320, 360, 0, 0, 320, 360)
+      // The whole frame, offset so the region fills the canvas (ESCSUITE-566).
+      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, -320, 0, 1920, 1080)
       compositor.stop()
     })
 
@@ -474,7 +475,7 @@ describe('Compositor', () => {
       screen.setMetadata({ readyState: 4, videoWidth: 1920, videoHeight: 1080 })
 
       compositor.start(30)
-      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, 320, 120, 640, 360, 0, 0, 640, 360)
+      expect(ctx.drawImage).toHaveBeenCalledWith(screen.element, -320, -120, 1920, 1080)
       ctx.drawImage.mockClear()
 
       settings = { ...settings, displaySurface: 'monitor', deviceId: 'screen:0:0' }

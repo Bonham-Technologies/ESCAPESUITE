@@ -305,6 +305,26 @@ describe('permissions', () => {
       )
     })
 
+    it('offers surface switching to an ordinary take', async () => {
+      vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(new MediaStream())
+
+      await requestScreenCapture(false)
+
+      expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledWith(
+        expect.objectContaining({ surfaceSwitching: 'include' })
+      )
+    })
+
+    it('locks the shared surface for a region take (ESCSUITE-566)', async () => {
+      vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(new MediaStream())
+
+      await requestScreenCapture(false, { lockSurface: true })
+
+      expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledWith(
+        expect.objectContaining({ surfaceSwitching: 'exclude' })
+      )
+    })
+
     it('maps NotAllowedError to a permission-denied message', async () => {
       vi.mocked(navigator.mediaDevices.getDisplayMedia).mockRejectedValue(
         Object.assign(new Error('denied'), { name: 'NotAllowedError' })

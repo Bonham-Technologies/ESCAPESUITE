@@ -240,8 +240,15 @@ export function drawRegion(
     ctx.fillRect(0, 0, outWidth, outHeight);
     return;
   }
+  // Draw the whole picture, scaled and offset so the crop lands on the
+  // destination, and let the canvas edge clip the rest. The picture's size is
+  // read before the draw, so a <video> that takes a new-size frame in between
+  // must not be read with a source rectangle meant for the old size: scaled
+  // into the old size's box, it can only show the same part of the picture.
   const { source: s, dest: d } = plan;
-  ctx.drawImage(source, s.x, s.y, s.width, s.height, d.x, d.y, d.width, d.height);
+  const sx = d.width / s.width;
+  const sy = d.height / s.height;
+  ctx.drawImage(source, d.x - s.x * sx, d.y - s.y * sy, sourceWidth * sx, sourceHeight * sy);
 }
 
 /** A region in the source's own pixels, rounded and clamped by `clampCrop`. */

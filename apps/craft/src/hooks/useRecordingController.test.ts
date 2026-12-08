@@ -3263,6 +3263,23 @@ describe('useRecordingController a region of the screen', () => {
     expect(state()).toBe('recording')
   })
 
+  it('never takes a region take\'s thumbnail from the whole-screen preview', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    harness.deps.previewRef.current = previewWithFrames()
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+    // The cropped canvas has drawn nothing yet, so only the raw preview is left.
+    const blank = document.createElement('canvas')
+    blank.width = 0
+    vi.spyOn(harness.deps.compositorRef.current!, 'getCanvas').mockReturnValue(blank)
+
+    await act(async () => { await result.current.handleStopRecording() })
+
+    expect(harness.deps.capturedThumbnailRef.current).toBeNull()
+  })
+
   it('keeps a region take on the device like any other (ESCSUITE-466)', async () => {
     recorderFactory.recorderType = 'webcodecs'
     const { stream } = screen1080()

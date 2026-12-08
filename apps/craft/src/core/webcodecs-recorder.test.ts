@@ -769,7 +769,7 @@ describe('WebCodecsRecorder', () => {
       expect(canvas.width).toBe(640)
       expect(canvas.height).toBe(360)
       expect(getCanvasContext(canvas)!.drawImage).toHaveBeenCalledWith(
-        video.element, 320, 120, 640, 360, 0, 0, 640, 360
+        video.element, -320, -120, 1920, 1080
       )
     })
 

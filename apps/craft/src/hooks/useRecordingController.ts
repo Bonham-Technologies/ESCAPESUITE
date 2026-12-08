@@ -292,6 +292,10 @@ export function useRecordingController({
     resolve(region);
   }, []);
 
+  // True while the take records a region (ESCSUITE-566): its thumbnail may
+  // come only from the cropped compositor canvas, never the raw preview.
+  const regionTakeRef = useRef(false);
+
   // Capture thumbnail from preview (video element or compositor canvas)
   const capturePreviewThumbnail = useCallback((): Promise<Blob | null> => {
     return new Promise((resolve) => {
@@ -306,6 +310,13 @@ export function useRecordingController({
           }
           // Fall through to video element
         }
+      }
+
+      // A region take's preview element shows the whole shared screen: the
+      // save decodes the (cropped) file for its thumbnail instead.
+      if (regionTakeRef.current) {
+        resolve(null);
+        return;
       }
 
       // Fall back to video element (screen-only / webcam-only modes)
@@ -790,6 +801,7 @@ export function useRecordingController({
         // records black from the first frame that matches neither.
         crop = cropForTake(region, size.sourceWidth, size.sourceHeight, track ?? null);
       }
+      regionTakeRef.current = crop !== null;
 
       // Which take this is, decided once and handed to everything below: the
       // compositor's mode, the factory, the recorder type the save path keys

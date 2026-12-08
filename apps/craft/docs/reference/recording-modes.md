@@ -135,8 +135,11 @@ no framing step and the recorder is initialized with the same config as before.
   asked for at most 1920×1080 (`requestScreenCapture`), which Chromium treats as a downscale limit,
   so a shared window larger than that, before or after a resize, is scaled by a factor that changes
   with its size; a window moved to a display with another pixel ratio changes its pixel size at the
-  same layout; and `surfaceSwitching: 'include'` lets the user switch what is shared mid-take. In
-  each case the same pixel crop would show something the user did not draw, and no frame says
+  same layout; and `surfaceSwitching: 'include'` lets the user switch what is shared mid-take
+  (a same-size tab keeps the frame size and `displaySurface`, and Chromium may not change the
+  track's `deviceId`). So a region take asks with `surfaceSwitching: 'exclude'`
+  (`requestScreenCapture(audio, { lockSurface: true })`, from `useMediaStreams`; every other take
+  asks exactly as before), and the surface check below is defence in depth. In each case the same pixel crop would show something the user did not draw, and no frame says
   which happened. So the crop is a `TakeCrop` carrying its `basis` (the frame size and the shared
   surface, `displaySurface|deviceId` from the track's settings, at confirm), and every path reads
   each frame through one `RegionGuard` (`captureRegion.ts`): from the first frame whose size differs
@@ -147,7 +150,13 @@ no framing step and the recorder is initialized with the same config as before.
   frame with no size yet (a `<video>` with nothing decoded) is black without ending the region. The
   crop itself never moves (`clampCrop`, which shifts an origin to save a size, is only for choosing
   the region). This also covers a resize between confirming the region and the countdown's end:
-  such a take is black from its first frame.
+  such a take is black from its first frame. A resize that leaves the frame size unchanged (a
+  window above the capture limit resized at the same aspect ratio) does not go black: the frame
+  still shows the same fraction of the source. `drawRegion` draws the whole picture scaled and
+  offset so the crop fills the canvas, with no source rectangle, so a `<video>` that takes a
+  new-size frame between the size check and the draw still shows only the same fraction of it.
+  A region take's thumbnail comes only from the cropped compositor canvas; without one the save
+  decodes it from the (cropped) file, never from the whole-screen preview.
 - **Remembered as fractions** (`captureRegion` in the store, session only), so the next take's
   framing step starts from it even when a window of another size is shared. Confirming the whole
   source forgets it.
