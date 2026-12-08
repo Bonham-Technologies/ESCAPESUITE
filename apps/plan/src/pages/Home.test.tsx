@@ -135,7 +135,7 @@ describe('Home (open-source landing)', () => {
     const items = within(card).getAllByRole('listitem').map((li) => li.textContent)
     expect(items).toEqual([
       'Multi-track timeline',
-      'Blur & redaction overlays',
+      'Redact with a solid box; blur for focus',
       'Remove silences, add captions',
       'MP4 & WebM export',
     ])

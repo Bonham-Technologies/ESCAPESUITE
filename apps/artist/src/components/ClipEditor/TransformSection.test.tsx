@@ -333,3 +333,23 @@ describe('TransformSection', () => {
     expect(onTransformChange).toHaveBeenCalledWith('opacity', 0.9)
   })
 })
+
+// ESCSUITE-565: a redaction is always fully opaque, so its opacity slider is
+// disabled and says why.
+describe('TransformSection with opacity locked', () => {
+  it('disables the opacity slider and explains it', () => {
+    renderSection({ opacityLocked: true, isOverlay: true, isShapeOverlay: true, clip: shapeClip(0.5, 0.5) })
+
+    expect(rowControl('Opacity')).toBeDisabled()
+    expect(rowControl('Opacity')).toHaveAccessibleDescription('A redaction is always fully opaque.')
+    // Position still moves.
+    expect(rowControl('Pos X')).toBeEnabled()
+  })
+
+  it('leaves the slider alone otherwise', () => {
+    renderSection()
+
+    expect(rowControl('Opacity')).toBeEnabled()
+    expect(screen.queryByText('A redaction is always fully opaque.')).not.toBeInTheDocument()
+  })
+})

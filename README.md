@@ -52,7 +52,7 @@ Check a download before you use it: every release lists each file's SHA-256 in `
 - Text and shape overlays with animations
 - Keyframe animation system with 10 easing curves
 - 11 transition types between clips
-- Blur effect for privacy/focus
+- Redact: a solid, opaque box that hides what is under it in every export. Blur softens a region for focus, but blurred text can be recovered, so it is [not redaction](https://escapesuite.tech/limitations#blur-is-not-redaction); a saved project still holds the original video
 - [Remove silences](apps/artist/docs/reference/remove-silences.md): find the pauses in a recording and cut them in one undoable step
 - [Captions](apps/artist/docs/reference/captions.md): import SRT/VTT files, or [transcribe on-device](apps/artist/docs/reference/on-device-transcription.md) with the browser's own speech recognition (desktop Chrome 139 or later; no audio leaves the device)
 - Export to WebM (VP9) or MP4 (H.264)

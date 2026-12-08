@@ -375,3 +375,77 @@ describe('ShapeSection and the undo stack', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+// ESCSUITE-565: a redaction's own layout, and the blur inspector's warning.
+describe('ShapeSection for a redaction', () => {
+  it('heads the section Redact and offers only an opaque colour, size and rotation', () => {
+    renderSection({ redact: true, strokeWidth: 0 })
+
+    expect(screen.getByText('Redact')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /fill$/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Fill opacity')).not.toBeInTheDocument()
+    expect(screen.queryByText('Stroke')).not.toBeInTheDocument()
+    expect(screen.queryByText('Blur')).not.toBeInTheDocument()
+    expect(rowControl('Size W')).toBeInTheDocument()
+    expect(rowControl('Size H')).toBeInTheDocument()
+    expect(rowControl('Rotation')).toBeInTheDocument()
+    expect(screen.getByText(/A solid box: nothing under it is in the preview or an export/)).toBeInTheDocument()
+    expect(screen.getByText(/Your saved project still holds the original video/)).toBeInTheDocument()
+  })
+
+  it('writes a picked colour at full opacity', () => {
+    const { onChange } = renderSection({ redact: true })
+
+    fireEvent.change(rowColor('Fill'), { target: { value: '#336699' } })
+
+    expect(onChange).toHaveBeenCalledWith({ fillColor: '#336699ff' })
+  })
+
+  it('still sizes and turns the box', () => {
+    const { onChange } = renderSection({ redact: true })
+
+    slide(rowControl('Size W'), 0.5)
+    slide(rowControl('Rotation'), 45)
+
+    expect(onChange).toHaveBeenCalledWith({ width: 0.5 })
+    expect(onChange).toHaveBeenCalledWith({ rotation: 45 })
+  })
+})
+
+describe('ShapeSection for a blur region', () => {
+  it('says blur is not safe for secrets', () => {
+    renderSection({ type: 'blur' })
+
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Blur hides things at a glance but is not safe for secrets: blurred text can be recovered. Use Redact for passwords, keys and personal details.'
+    )
+  })
+
+  it('converts the blur to a redaction', async () => {
+    const user = userEvent.setup()
+    const onConvertToRedaction = vi.fn()
+    render(
+      <ShapeSection
+        shapeData={{ ...baseShape, type: 'blur' }}
+        onChange={vi.fn()}
+        sliderGesture={inertSliderGesture}
+        onConvertToRedaction={onConvertToRedaction}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Convert to Redact' }))
+
+    expect(onConvertToRedaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no convert button without a handler, and no warning on other shapes', () => {
+    renderSection({ type: 'blur' })
+    expect(screen.queryByRole('button', { name: 'Convert to Redact' })).not.toBeInTheDocument()
+  })
+
+  it('shows no warning on a plain rectangle', () => {
+    renderSection()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+})

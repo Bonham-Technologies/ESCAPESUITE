@@ -95,6 +95,7 @@ import { croppedSourceRect, cropUpdateFor } from '../../core/clipCrop';
 import { cropCompensatesCentre, cropWriteFor } from '../../core/cropDrag';
 import { DEFAULT_SILENCE_OPTIONS, clipHasPeaks, findTakeSilences } from '../../core/silenceDetection';
 import { describeClip, relativeTimeInClip, fitToCanvasScale, maxPresetDuration } from './clipEditorModel';
+import { isRedaction } from '../../store/redaction';
 import { speedChangeLeftBehind } from '../../store/rippleRanges';
 import { leftBehindText } from '../leftBehindText';
 import type { ShowNotification } from '../../app/useNotification';
@@ -119,6 +120,8 @@ export interface ClipEditorActions {
   trackLocked: boolean;
   isTextOverlay: boolean;
   isShapeOverlay: boolean;
+  /** Whether the clip is a redaction — an opaque box (ESCSUITE-565). */
+  isRedaction: boolean;
   isOverlay: boolean;
   isAudio: boolean;
   isVideo: boolean;
@@ -195,6 +198,10 @@ export interface ClipEditorActions {
   handleShapeDataChange: (updates: Partial<ShapeOverlayData>) => void;
   handleAddText: () => void;
   handleAddShape: (type: ShapeType) => void;
+  /** Add a redaction: an opaque box (ESCSUITE-565). */
+  handleAddRedaction: () => void;
+  /** Turn the selected blur region into a redaction of the same box (ESCSUITE-565). */
+  handleConvertToRedaction: () => void;
   /**
    * The scale row's Reset: the whole of `DEFAULT_TRANSFORM`, rotation included.
    * Only valid while a clip is selected — it reads `selectedClip.id` unguarded.
@@ -263,6 +270,7 @@ export function useClipEditorActions(showNotification?: ShowNotification): ClipE
   const updateShapeOverlayData = useEditorStore((state) => state.updateShapeOverlayData);
   const addTextOverlayClip = useEditorStore((state) => state.addTextOverlayClip);
   const addShapeOverlayClip = useEditorStore((state) => state.addShapeOverlayClip);
+  const convertToRedaction = useEditorStore((state) => state.convertToRedaction);
   const setKeyframePanelOpen = useEditorStore((state) => state.setKeyframePanelOpen);
   const keyframePanelOpen = useEditorStore((state) => state.keyframePanelState.isOpen);
   // `cropClipId` is a scalar that changes only when the toggle below is
@@ -290,6 +298,7 @@ export function useClipEditorActions(showNotification?: ShowNotification): ClipE
   // Determine clip type
   const { isTextOverlay, isShapeOverlay, isOverlay, isAudio, isVideo, clipTypeLabel } =
     describeClip(selectedClip, sourceVideo);
+  const isRedactionClip = isRedaction(selectedClip);
 
   // Clip position is now stored directly on the clip
   const clipPosition = selectedClip?.timelinePosition ?? 0;
@@ -714,6 +723,14 @@ export function useClipEditorActions(showNotification?: ShowNotification): ClipE
     addShapeOverlayClip({ type });
   }, [addShapeOverlayClip]);
 
+  const handleAddRedaction = useCallback(() => {
+    addShapeOverlayClip({ type: 'rectangle', redact: true });
+  }, [addShapeOverlayClip]);
+
+  const handleConvertToRedaction = useCallback(() => {
+    if (selectedClip) convertToRedaction(selectedClip.id);
+  }, [selectedClip, convertToRedaction]);
+
   // The two that were inline arrows in the JSX. Not memoised — see the note at
   // the top of this file.
   const handleResetToDefaults = () => updateClipTransform(selectedClip!.id, { ...DEFAULT_TRANSFORM });
@@ -728,6 +745,7 @@ export function useClipEditorActions(showNotification?: ShowNotification): ClipE
     trackLocked,
     isTextOverlay,
     isShapeOverlay,
+    isRedaction: isRedactionClip,
     isOverlay,
     isAudio,
     isVideo,
@@ -769,6 +787,8 @@ export function useClipEditorActions(showNotification?: ShowNotification): ClipE
     handleShapeDataChange,
     handleAddText,
     handleAddShape,
+    handleAddRedaction,
+    handleConvertToRedaction,
     handleResetToDefaults,
     handleKeyframePanelToggle,
   };

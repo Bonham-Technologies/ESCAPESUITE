@@ -17,7 +17,7 @@ import {
   drawTransition,
   shapeBlursBackground,
 } from '../../core/canvasRenderer';
-import type { MediaDrawOptions, TransitionModifiers } from '../../core/exportTypes';
+import { drawsOverTransition, type MediaDrawOptions, type TransitionModifiers } from '../../core/exportTypes';
 import { openOutputFrame } from '../../core/outputTransform';
 import { videoForSlot } from '../../core/elementSlots';
 import { getClipsAtTime } from '../../store/projectStore';
@@ -330,9 +330,15 @@ export function drawPreviewFrame(
     return (a.track?.index || 0) - (b.track?.index || 0);
   });
 
+  // Redactions held back from the pass below to be drawn over the transition
+  // (ESCSUITE-565, `drawsOverTransition`).
+  const overTransition: Clip[] = [];
+
   // Draw all clips in track order (media and overlays interleaved for proper z-order)
   for (const { clip } of sortedClips) {
-    if (clip.overlayType) {
+    if (drawsOverTransition(clip, activeTransition, tracks)) {
+      overTransition.push(clip);
+    } else if (clip.overlayType) {
       // Draw overlay clip
       drawOverlayClip(
         ctx, canvas, projectSize, clip, time, editingTextClipId, media.blurScratch, scale
@@ -362,5 +368,10 @@ export function drawPreviewFrame(
       projectSize.height,
       options
     );
+  }
+
+  // ESCSUITE-565: every redaction above the transition, over it.
+  for (const clip of overTransition) {
+    drawOverlayClip(ctx, canvas, projectSize, clip, time, editingTextClipId, media.blurScratch, scale);
   }
 }

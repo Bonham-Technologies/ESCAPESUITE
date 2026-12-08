@@ -1,0 +1,1 @@
+- Added: Redact in ESCAPEARTIST, an opaque single-colour box that stays fully opaque and hides what is under it in the preview and every export; blur regions now warn that blur is not redaction and can be converted to one, and the hub's wording and known limitations page say what each tool does (ESCSUITE-565).

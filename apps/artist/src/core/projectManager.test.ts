@@ -37,7 +37,9 @@ import {
 } from './storage'
 import { isStorageUnavailable } from './storageErrors'
 import type { EditorBlock, Project, SourceVideo } from '../store/types'
-import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
+import { DEFAULT_SHAPE_OVERLAY_DATA, DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
+import type { ShapeOverlayData } from '../store/types'
+import { isRedaction } from '../store/redaction'
 import { extractWaveformData } from '../utils/waveform'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 import { OBJECT_URL_PATTERN, lastObjectUrl } from '../test/objectUrls'
@@ -1801,6 +1803,53 @@ describe('project file metadata round trip (ESCSUITE-97)', () => {
     // it with parseProject, which must keep the marker too.
     const parsed = parseProject(reopened)
     expect(parsed.ok && parsed.project.timeline.tracks.find((track) => track.id === 'captions')?.kind).toBe('captions')
+
+    await deleteVideo(videoId)
+  })
+
+  // ESCSUITE-565: a redaction's flag is an optional, additive field on the
+  // shape's data. It comes back from a saved .veditor, and a shape saved before
+  // it existed opens unchanged and is not a redaction.
+  it('carries a redaction through a save and a load, and opens an older shape as no redaction', async () => {
+    const videoId = uniqueId('redaction')
+    const source: SourceVideo = {
+      id: videoId, name: 'a.mp4', duration: 5, width: 1280, height: 720, frameRate: 30, mimeType: 'video/mp4', size: 2,
+    }
+    await storeVideo(videoId, new Blob([new Uint8Array([1, 2])], { type: 'video/mp4' }), source)
+    const base = createTestProject(videoId)
+    const shape = (id: string, shapeData: Partial<ShapeOverlayData>) => ({
+      ...base.timeline.clips[0],
+      id,
+      sourceVideoId: '',
+      duration: 1,
+      endTime: 1,
+      overlayType: 'shape' as const,
+      shapeData: { ...DEFAULT_SHAPE_OVERLAY_DATA, ...shapeData },
+    })
+    // The older shape is written exactly as a file from before ESCSUITE-565
+    // has it: no `redact` key at all.
+    const older = shape('older', {})
+    delete (older.shapeData as Partial<ShapeOverlayData>).redact
+    const project: Project = {
+      ...base,
+      timeline: {
+        ...base.timeline,
+        clips: [...base.timeline.clips, shape('redaction', { redact: true, fillColor: '#336699ff' }), older],
+      },
+    }
+
+    await saveProject(project, [source])
+    const { project: reopened } = await loadProject((await captured()).file)
+    const parsed = parseProject(reopened)
+    expect(parsed.ok).toBe(true)
+    const clips = parsed.ok ? parsed.project.timeline.clips : []
+
+    const redaction = clips.find((clip) => clip.id === 'redaction')
+    expect(redaction?.shapeData).toMatchObject({ redact: true, fillColor: '#336699ff' })
+    expect(isRedaction(redaction)).toBe(true)
+    const olderShape = clips.find((clip) => clip.id === 'older')
+    expect(olderShape?.shapeData).not.toHaveProperty('redact')
+    expect(isRedaction(olderShape)).toBe(false)
 
     await deleteVideo(videoId)
   })

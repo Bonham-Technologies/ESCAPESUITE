@@ -1293,3 +1293,103 @@ describe('an overlay clip whose start and end times are not 0 / duration is repa
     expect(warn).not.toHaveBeenCalled()
   })
 })
+
+// ESCSUITE-565 (review): the renderer already draws a redaction opaque
+// whatever its clip says, but a hand-edited file that leaves one see-through
+// used to open with a clip every store guard then refused to touch — the box
+// could not even be moved. It is repaired on load to the redaction the store
+// would allow, keeping its name, box and timing.
+describe('a redaction a file left see-through is repaired on load (ESCSUITE-565)', () => {
+  beforeEach(resetStoreForTest)
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const fileWith = (redaction: Record<string, unknown>) => ({
+    id: 'p',
+    name: 'Hand-edited',
+    created: 1,
+    modified: 1,
+    resolution: { width: 1920, height: 1080 },
+    timeline: {
+      tracks: [
+        { id: 't1', name: 'Track 1', index: 0, visible: true, locked: false, muted: false, volume: 1, height: 60 },
+      ],
+      clips: [
+        {
+          id: 'r1', sourceVideoId: '', name: 'Card number', startTime: 0, endTime: 2, duration: 2,
+          trackId: 't1', timelinePosition: 0, blendMode: 'normal', overlayType: 'shape',
+          transform: { x: 0.5, y: 0.5, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1 },
+          effects: { blur: 0 }, transition: { type: 'none', duration: 0.5 },
+          shapeData: {
+            type: 'rectangle', x: 0.3, y: 0.4, width: 0.2, height: 0.1, fillColor: '#000000ff',
+            strokeColor: '#000000', strokeWidth: 0, rotation: 0, redact: true,
+          },
+          ...redaction,
+        },
+      ],
+      textOverlays: [],
+      shapeOverlays: [],
+      duration: 2,
+    },
+  })
+
+  it('raises its opacity and fill alpha, drops its blur and see-through animation, and lets it move', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const parsed = parseProject(fileWith({
+      transform: { x: 0.5, y: 0.5, scaleX: 1, scaleY: 1, rotation: 0, opacity: 0.5 },
+      effects: { blur: 4 },
+      animation: {
+        ...DEFAULT_ANIMATION,
+        in: { type: 'scale', duration: 0.5, easing: 'linear' },
+        keyframes: { opacity: [{ time: 0, value: 0, easing: 'linear' }] },
+      },
+    }))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const clip = parsed.project.timeline.clips[0]
+    expect(clip).toMatchObject({
+      name: 'Card number',
+      transform: { opacity: 1 },
+      effects: { blur: 0 },
+      shapeData: { type: 'rectangle', fillColor: '#000000ff', x: 0.3, y: 0.4, width: 0.2, redact: true },
+      animation: { in: { type: 'none' } },
+    })
+    expect(clip.animation?.keyframes.opacity).toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    store().setProject(parsed.project)
+    expect(store().updateClipTransform('r1', { scaleX: 1.5 })).toBe(true)
+    expect(store().updateShapeOverlayData('r1', { x: 0.35 })).toBe(true)
+  })
+
+  it('raises a fill below full alpha, keeping its colour', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const parsed = parseProject(fileWith({
+      shapeData: {
+        type: 'ellipse', x: 0.3, y: 0.4, width: 0.2, height: 0.1, fillColor: '#33669980',
+        strokeColor: '#000000', strokeWidth: 0, rotation: 0, redact: true,
+      },
+    }))
+    expect(parsed.ok && parsed.project.timeline.clips[0].shapeData).toMatchObject({
+      type: 'rectangle', fillColor: '#336699ff', redact: true,
+    })
+  })
+
+  it('drops a transition it carries, keeping its length', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const parsed = parseProject(fileWith({ transition: { type: 'fade', duration: 1 } }))
+    expect(parsed.ok && parsed.project.timeline.clips[0]).toMatchObject({
+      name: 'Card number',
+      transition: { type: 'none', duration: 1 },
+    })
+  })
+
+  it('leaves a redaction that already holds exactly as it is, and warns nothing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const input = fileWith({})
+    const parsed = parseProject(input)
+    expect(parsed.ok && parsed.project.timeline.clips).toEqual(input.timeline.clips)
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
