@@ -206,6 +206,69 @@ test('standalone-release.yml publishes only for a CI run triggered by a push (GA
   assert.match(condition, /github\.event\.workflow_run\.head_branch == 'main'/);
 });
 
+/** A job's own `if:` (indented four spaces), with its continuation lines. */
+function jobCondition(jobText) {
+  return jobText.match(/^ {4}if:.*\n(?:(?: {6,}.*)?\n)*/m)?.[0] ?? '';
+}
+
+/** The jobs a job `needs:`, inline (`[a, b]`) or as a single name. */
+function jobNeeds(jobText) {
+  const value = jobText.match(/^ {4}needs:\s*(.*)$/m)?.[1] ?? '';
+  return value
+    .replace(/[[\]]/g, '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+test('no checkout in a workflow_run or pull_request_target workflow names event text as its ref (ESCSUITE-561)', () => {
+  // OpenSSF Scorecard's Dangerous-Workflow check flags such a checkout whatever the
+  // job's or step's `if:` says, so the commit reaches the checkout another way.
+  for (const { name, text } of workflows) {
+    const on = text.slice(text.search(/^'?on'?:/m), text.search(/^jobs:/m));
+    if (!/^ {2}(workflow_run|pull_request_target):/m.test(on)) continue;
+    for (const ref of blocks(text, 'ref')) {
+      assert.doesNotMatch(
+        ref,
+        /github\.event\.(workflow_run|pull_request)/,
+        `${name}: a checkout ref expands ${ref.trim()}; Scorecard counts it as untrusted code checkout`
+      );
+    }
+  }
+});
+
+test('standalone-release.yml checks out the triggering commit only for a push in this repository (ESCSUITE-561)', () => {
+  // workflow_run's `branches:` filter matches the head branch's name, so a fork's
+  // pull request from a branch called main would qualify without this guard.
+  const all = jobs(standaloneReleaseYml);
+  const byName = new Map(all.map((job) => [job.name, job]));
+  const ownGuard = (job) => {
+    const condition = jobCondition(job.text);
+    return (
+      /github\.event\.workflow_run\.event == 'push'/.test(condition) &&
+      /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/.test(condition)
+    );
+  };
+  // A job runs only when every job it needs succeeded, unless its `if:` says otherwise.
+  const guarded = (job) =>
+    ownGuard(job) ||
+    (!/always\(\)|failure\(\)|!\s*cancelled\(\)/.test(jobCondition(job.text)) &&
+      jobNeeds(job.text).some((need) => byName.has(need) && guarded(byName.get(need))));
+
+  const prepare = byName.get('prepare');
+  assert.ok(prepare, 'expected a prepare job');
+  assert.ok(ownGuard(prepare), 'prepare must run only for a push in this repository');
+  assert.match(jobCondition(prepare.text), /github\.event\.workflow_run\.conclusion == 'success'/);
+
+  const checkingOut = all.filter(({ text }) =>
+    blocks(text, 'ref').some((ref) => !/^\s*refs\/tags\//.test(ref))
+  );
+  assert.ok(checkingOut.length > 0, 'expected a job that checks out the triggering commit');
+  for (const job of checkingOut) {
+    assert.ok(guarded(job), `${job.name} checks out the triggering commit without the same-repository push guard`);
+  }
+});
+
 test('CODEOWNERS covers /.claude/ (CF-5)', () => {
   const owners = read('.github/CODEOWNERS');
   assert.match(owners, /^\/\.claude\/\s+@\S+/m);
