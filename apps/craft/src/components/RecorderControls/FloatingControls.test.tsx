@@ -5,8 +5,9 @@
 // The rule under test is the meters' — the same one the Sources panel draws
 // by: only while a take is live, Mic only when the microphone is on and
 // capturable, System whenever it was asked for.
-import { describe, it, expect, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { FloatingControls } from './FloatingControls'
 import { useRecorderStore } from '../../store/recorderStore'
 import { defaultConfig, type Recording, type RecordingConfig, type RecordingState } from '../../store/types'
@@ -24,6 +25,7 @@ function floatingFor(state: RecordingState, blockedReason: string | null = null)
       onResume={noop}
       onStart={noop}
       onStop={noop}
+      onMark={noop}
       onCancel={noop}
       blockedReason={blockedReason}
     />
@@ -55,6 +57,7 @@ function setStore(config: Partial<RecordingConfig>, options: { microphone?: bool
     currentDuration: 0,
     countdownValue: 0,
     recordings: [],
+    takeMarks: [],
   })
 }
 
@@ -63,6 +66,37 @@ beforeEach(() => {
 })
 
 describe('FloatingControls', () => {
+  // ESCSUITE-567: the window is where the presenter looks mid-take, so it has
+  // the flag button and says each mark itself.
+  it('has the mark button while recording, and announces a mark in the window', async () => {
+    const onMark = vi.fn()
+    const { container } = render(
+      <FloatingControls
+        state="recording"
+        isRecordingActive
+        onPause={noop}
+        onResume={noop}
+        onStart={noop}
+        onStop={noop}
+        onMark={onMark}
+        onCancel={noop}
+        blockedReason={null}
+      />
+    )
+    const main = screen.getByRole('main', { name: 'Recorder controls' })
+
+    await userEvent.setup().click(within(main).getByRole('button', { name: 'Mark this moment' }))
+    expect(onMark).toHaveBeenCalledTimes(1)
+
+    // The window's one live region says it, after the state phrase, with no
+    // second role="status".
+    expect(liveRegion(container)).toHaveTextContent(/^Recording$/)
+    act(() => { useRecorderStore.setState({ takeMarks: [3.4] }) })
+    expect(liveRegion(container)).toHaveTextContent(/^RecordingMark 1 at 00:03$/)
+    expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
+    expect(within(liveRegion(container)).getAllByRole('status')).toHaveLength(1)
+  })
+
   it('is one landmark, named by a hidden level-one heading, holding the transport bar', () => {
     renderFloating()
 
@@ -91,6 +125,7 @@ describe('FloatingControls', () => {
         onResume={noop}
         onStart={noop}
         onStop={noop}
+        onMark={noop}
         onCancel={noop}
         blockedReason={null}
         showNotes

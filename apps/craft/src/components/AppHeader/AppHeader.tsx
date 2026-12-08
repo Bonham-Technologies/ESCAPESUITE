@@ -2,6 +2,7 @@ import { isStandaloneMode, editorUrl } from '@escapesuite/shared/config';
 import type { RecordingState } from '../../store/types';
 import { editorBlockedReasonFor } from '../../utils/sendToEditor';
 import { CountdownAnnouncement } from './CountdownAnnouncement';
+import { MarkAnnouncement } from './MarkAnnouncement';
 import styles from '../../App.module.css';
 
 interface AppHeaderProps {
@@ -33,6 +34,10 @@ interface AppHeaderProps {
  * 3-2-1 countdown it says "Recording starts in 3", 2, 1 — the cancel window must
  * not be silent (ESCSUITE-231) — through `CountdownAnnouncement`, which owns the
  * `countdownValue` subscription so `App` never reads it.
+ *
+ * Each mark made during a take (ESCSUITE-567) is said there too, as
+ * "Mark 2 at 00:14" after the state phrase, by `MarkAnnouncement`, which like
+ * a notice has no `role` of its own.
  *
  * A `notice` is announced through that same region, and deliberately carries
  * **no** `role` of its own: the region's `aria-live` is what announces it, and
@@ -76,6 +81,7 @@ export function AppHeader({ state, notice, onOpenHelp }: AppHeaderProps) {
         {state === 'saving' && (
           <span className={styles.pausedIndicator} role="status">Saving...</span>
         )}
+        {(state === 'recording' || state === 'paused') && <MarkAnnouncement />}
         {notice && <span className={styles.noticeIndicator}>{notice}</span>}
       </div>
 

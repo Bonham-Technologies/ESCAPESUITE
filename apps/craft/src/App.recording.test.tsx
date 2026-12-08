@@ -508,6 +508,34 @@ describe('App keyboard shortcuts', () => {
     expect(recorder.stop).toHaveBeenCalledTimes(1);
   });
 
+  // ESCSUITE-567: M marks the moment of a recording take, the header says so,
+  // and the take's save is handed the mark.
+  it('marks the moment with M while recording, announces it, and never while paused', async () => {
+    armScreenCapture();
+    resetRecorderStore({ countdownSeconds: 0 });
+    await renderApp();
+    await startRecordingViaButton();
+    const recorder = recorderFactory.last();
+
+    recorder.duration = 2.5;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+    });
+    expect(useRecorderStore.getState().takeMarks).toEqual([2.5]);
+    expect(screen.getByText('Mark 1 at 00:02')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mark this moment' })).toHaveTextContent('1');
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+    });
+    expect(state()).toBe('paused');
+    recorder.duration = 4;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+    });
+    expect(useRecorderStore.getState().takeMarks).toEqual([2.5]);
+  });
+
   it('does nothing for R while a recording is already running', async () => {
     armScreenCapture();
     resetRecorderStore({ countdownSeconds: 0 });

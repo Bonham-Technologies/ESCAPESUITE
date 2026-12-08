@@ -7,6 +7,7 @@ import {
   DETACH_CHUNK_BYTES,
   detachFromDisk,
   JOURNAL_FILE,
+  MARKS_FILE,
   onTakeKept,
   partFileName,
   removeTakeDirectory,
@@ -74,6 +75,7 @@ describe('createTakeStore where the browser cannot keep a take', () => {
     expect(store.takeId).toBe('take-1')
     expect(await store.ready).toBe(false)
     store.write('primary', new Uint8Array([1]))
+    store.writeMark(1)
     const listener = vi.fn()
     store.onFailure(listener)
     expect(await store.finish()).toBeNull()
@@ -200,6 +202,19 @@ describe('createTakeStore where the browser keeps a take', () => {
     expect(await bytesOf(files!.mic!)).toEqual([5])
     // Memoized.
     expect(await store.finish()).toBe(files)
+    await store.discard()
+  })
+
+  it('appends each mark to the marks file, beside the parts but not one of them (ESCSUITE-567)', async () => {
+    const store = createTakeStore(journal())
+    await store.ready
+    store.writeMark(1.5)
+    store.write('primary', new Uint8Array([1]))
+    store.writeMark(12.25)
+    const files = await store.finish()
+    expect(Object.keys(files!)).toEqual(['primary'])
+    const marks = takeDir()!.file(MARKS_FILE)!
+    expect(new TextDecoder().decode(marks.flushedBytes)).toBe('1.5\n12.25\n')
     await store.discard()
   })
 

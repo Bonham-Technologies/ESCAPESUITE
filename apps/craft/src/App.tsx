@@ -146,6 +146,7 @@ function App() {
     handleResumeRecording,
     handleStopRecording,
     handleStartRecording,
+    handleMark,
   } = useRecordingController({
     config,
     setState,
@@ -219,6 +220,7 @@ function App() {
     handleStopRecording,
     cancelCountdown,
     handleCancelRecording,
+    handleMark,
     floatingWindow,
   });
 
@@ -264,6 +266,7 @@ function App() {
     onResume: handleResumeRecording,
     onStart: handleStartRecording,
     onStop: handleStopRecording,
+    onMark: handleMark,
     onCancel: state === 'countdown' ? cancelCountdown : handleCancelRecording,
     blockedReason,
   };

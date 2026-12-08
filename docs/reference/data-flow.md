@@ -19,3 +19,11 @@ parts are stored as `mediaType: 'audio'` with no dimensions and no thumbnail. Ev
 optional and `DB_VERSION` stays 1, so a single-file take — which is every recording made before
 it and every composited PiP take after it — is read exactly as before. A consumer that resolves
 one id should expect siblings: `getAllVideoMetadata()` filtered on `takeId`.
+
+Since ESCSUITE-567 a take's **primary** may also carry `marks`: the moments the presenter
+marked while recording (ESCAPECRAFT's M key or flag button), in seconds from the take's start
+on its recorded clock, so pauses are not counted, ascending. It is written only when the take
+has at least one mark, and ESCAPEARTIST turns each into a timeline marker (`Mark 1`, `Mark 2`,
+…) when the take is handed over (`apps/artist/docs/reference/integration-api.md`, "A handed-over
+take is several files"). Like every other field here it is optional: a recording without it
+loads as before.

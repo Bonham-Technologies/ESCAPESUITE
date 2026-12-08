@@ -19,6 +19,7 @@ import type { CompanionPart } from '../store/types'
 import { fixWebMMetadata } from './converter'
 import {
   JOURNAL_FILE,
+  MARKS_FILE,
   TAKE_PARTS,
   detachFromDisk,
   partFileName,
@@ -29,12 +30,19 @@ import {
   type TakeJournal,
 } from './takeStore'
 import { trimToWholeBlocks } from './webmTrim'
+import { marksWithin, parseMarkLines } from './takeMarks'
 
 export interface UnfinishedTake {
   journal: TakeJournal
   files: TakeFiles
   /** Bytes on disk across every part, for the prompt. */
   size: number
+  /**
+   * The marks made before the page died (ESCSUITE-567), ascending. Empty
+   * when there were none, or the marks file could not be read: a take is
+   * never refused over its marks.
+   */
+  marks: number[]
 }
 
 export interface RecoveredTake {
@@ -43,6 +51,8 @@ export interface RecoveredTake {
   /** Seconds: the primary's last block. */
   duration: number
   companions: CompanionPart[]
+  /** The take's marks that fall inside what was recovered (ESCSUITE-567). */
+  marks: number[]
   /**
    * False when a part's metadata repair threw and it is stored trimmed but
    * unrepaired: it plays, but may not seek — the save path's `NOT_SEEKABLE`
@@ -125,7 +135,16 @@ async function readTake(dir: FileSystemDirectoryHandle): Promise<UnfinishedTake 
     }
   }
   if (!files.primary || files.primary.size === 0) return null
-  return { journal, files, size }
+  return { journal, files, size, marks: await readMarks(dir) }
+}
+
+/** The take's marks file, read back; none when it is missing or unreadable. */
+async function readMarks(dir: FileSystemDirectoryHandle): Promise<number[]> {
+  try {
+    return parseMarkLines(await (await (await dir.getFileHandle(MARKS_FILE)).getFile()).text())
+  } catch {
+    return []
+  }
 }
 
 /**
@@ -253,6 +272,9 @@ export async function repairUnfinishedTake(take: UnfinishedTake): Promise<Recove
     blob: await detachFromDisk(primary.blob, 'video/webm'),
     duration: primary.duration,
     companions,
+    // A mark made in the last second the recorder was still holding is past
+    // the recovered end, so it goes with that second.
+    marks: marksWithin(take.marks, primary.duration),
     seekable,
   }
 }
