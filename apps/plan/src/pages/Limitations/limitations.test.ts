@@ -43,6 +43,8 @@ describe('LIMITATIONS', () => {
     ['speaker-notes', 'apps/craft/docs/reference/speaker-notes.md'],
     // ESCSUITE-564
     ['player-page', 'apps/artist/docs/reference/player-page.md'],
+    // ESCSUITE-566
+    ['record-a-region', 'apps/craft/docs/reference/recording-modes.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()

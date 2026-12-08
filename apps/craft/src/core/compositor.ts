@@ -2,6 +2,8 @@
 // Combines screen capture with webcam overlay
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
+import { drawRegion, RegionGuard, type TakeCrop } from './captureRegion';
+import { startHiddenTabTicker, type HiddenTabTicker } from './hiddenTabTicker';
 import {
   COMPOSITOR_MAX_WIDTH,
   DEFAULT_OVERLAY_PADDING,
@@ -46,20 +48,47 @@ export class Compositor {
    * `apps/craft/CLAUDE.md`, "The PiP frame gate".
    */
   private static readonly FRAME_TOLERANCE_MS = 4;
+  /** The part of the screen drawn, or null for all of it (ESCSUITE-566). */
+  private readonly screenRect: TakeCrop | null;
+  /** The guard the screen is read through, for a region: made with the screen stream. */
+  private region: RegionGuard | null = null;
+  /**
+   * The canvas is recorded (`start()`, not `startPreviewOnly()`), so it keeps
+   * being drawn while the tab is hidden (ESCSUITE-566).
+   */
+  private drawsWhileHidden = false;
+  /** What draws in place of animation frames while the tab is hidden. */
+  private hiddenTicker: HiddenTabTicker | null = null;
 
   constructor(
     width: number,
     height: number,
-    config: Partial<Omit<CompositorConfig, 'borderWidth' | 'cornerRadius'>> = {}
+    config: Partial<Omit<CompositorConfig, 'borderWidth' | 'cornerRadius'>> = {},
+    /**
+     * The part of the screen to draw (ESCSUITE-566), in the screen's own
+     * pixels; the canvas is then the region's size, and the overlay is
+     * placed inside it. Omitted, the whole screen is drawn, as before.
+     */
+    screenRect: TakeCrop | null = null,
+    /**
+     * The widest the canvas may be. Only a screen-only region take that
+     * MediaRecorder records passes `Infinity` (ESCSUITE-566): with no overlay
+     * there is no draw cost to save, and the file must be the region's size.
+     */
+    maxWidth: number = COMPOSITOR_MAX_WIDTH
   ) {
+    this.screenRect = screenRect;
     this.canvas = document.createElement('canvas');
     // Cap compositor resolution to 720p — reduces draw cost by ~55% vs 1080p
     // MediaRecorder re-encodes anyway so full resolution isn't needed here
-    const maxDim = COMPOSITOR_MAX_WIDTH;
+    const maxDim = maxWidth;
     if (width > maxDim) {
       const scale = maxDim / width;
       this.canvas.width = maxDim;
-      this.canvas.height = Math.round(height * scale);
+      // A region's frame stays even-sized for the encoder (ESCSUITE-566).
+      this.canvas.height = screenRect
+        ? Math.max(2, Math.round((height * scale) / 2) * 2)
+        : Math.round(height * scale);
     } else {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -101,6 +130,9 @@ export class Compositor {
       this.screenVideo.remove();
     }
 
+    // A region is read only through its guard, held to this stream's track
+    // and surface (ESCSUITE-566).
+    this.region = this.screenRect ? new RegionGuard(this.screenRect, stream) : null;
     this.screenVideo = document.createElement('video');
     this.screenVideo.srcObject = stream;
     this.screenVideo.muted = true;
@@ -136,6 +168,7 @@ export class Compositor {
    * Start compositing and return the output stream.
    */
   start(frameRate: number = CAPTURE_FRAME_RATE): MediaStream {
+    this.drawsWhileHidden = true;
     this.beginRender(frameRate);
     this.outputStream = this.canvas.captureStream(frameRate);
     return this.outputStream;
@@ -150,6 +183,7 @@ export class Compositor {
    * would sample the canvas 30 times a second for no reader.
    */
   startPreviewOnly(frameRate: number = CAPTURE_FRAME_RATE): void {
+    this.drawsWhileHidden = false;
     this.beginRender(frameRate);
   }
 
@@ -162,14 +196,49 @@ export class Compositor {
     // Only the loop is replaced — a second start() still leaves any earlier
     // captureStream() unstopped, same as before ESCSUITE-137, because nothing
     // calls start() twice today and so nothing depends on that case.
+    this.cancelLoop();
+    this.targetFrameRate = frameRate;
+    // 0 is always in the past, so the first render draws immediately.
+    this.nextFrameDue = 0;
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.drawsWhileHidden) document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.schedule();
+  }
+
+  /**
+   * Draw on animation frames, or — for a recorded canvas in a hidden tab,
+   * where animation frames stop — on the hidden-tab ticker (ESCSUITE-566).
+   * Without it a region take on MediaRecorder, or a composited picture-in-
+   * picture take, would record a frozen picture for as long as the CRAFT tab
+   * is hidden, where a take with neither keeps recording.
+   */
+  private schedule(): void {
+    if (this.drawsWhileHidden && document.hidden) {
+      if (this.animationFrameId !== null) {
+        cancelAnimationFrame(this.animationFrameId);
+        this.animationFrameId = null;
+      }
+      this.hiddenTicker ??= startHiddenTabTicker(1000 / this.targetFrameRate, this.tick);
+    } else {
+      this.hiddenTicker?.stop();
+      this.hiddenTicker = null;
+      if (this.animationFrameId === null) this.render();
+    }
+  }
+
+  // Listened to only between a recorded start and `stop()`.
+  private onVisibilityChange = (): void => {
+    this.schedule();
+  };
+
+  /** End whichever loop is running: animation frames or the hidden-tab ticker. */
+  private cancelLoop(): void {
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
-    this.targetFrameRate = frameRate;
-    // 0 is always in the past, so the first render draws immediately.
-    this.nextFrameDue = 0;
-    this.render();
+    this.hiddenTicker?.stop();
+    this.hiddenTicker = null;
   }
 
   /**
@@ -183,10 +252,8 @@ export class Compositor {
    * (up to 1280-wide) canvas reachable too. One per composited PiP take.
    */
   stop(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = null;
-    }
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.cancelLoop();
 
     if (this.screenVideo) {
       this.screenVideo.srcObject = null;
@@ -229,7 +296,11 @@ export class Compositor {
    */
   private render = (): void => {
     this.animationFrameId = requestAnimationFrame(this.render);
+    this.tick();
+  };
 
+  /** One beat of the loop: draw a frame if one is due. */
+  private tick = (): void => {
     const now = performance.now();
     if (now < this.nextFrameDue - Compositor.FRAME_TOLERANCE_MS) return;
 
@@ -255,7 +326,16 @@ export class Compositor {
 
     // Draw screen capture
     if (this.screenVideo && this.screenVideo.readyState >= 2) {
-      this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
+      const region = this.region;
+      if (region) {
+        // Only the region reaches the canvas: nothing outside it is ever
+        // drawn, so nothing outside it can be captured (ESCSUITE-566). From
+        // the first frame of another size or shared surface on, the region
+        // is black (see `RegionGuard`).
+        drawRegion(this.ctx, this.screenVideo, this.screenVideo.videoWidth, this.screenVideo.videoHeight, region, width, height);
+      } else {
+        this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
+      }
     }
 
     // Draw webcam overlay — through the geometry `convertToMP4` also draws
