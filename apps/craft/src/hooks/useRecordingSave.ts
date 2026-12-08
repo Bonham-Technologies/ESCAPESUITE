@@ -20,6 +20,7 @@ import {
   type CapturedTake,
 } from '../utils/recordingMetadata';
 import { COMPANION_PARTS } from '../utils/companionParts';
+import { marksWithin } from '../core/takeMarks';
 import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
 import { downloadFileStem } from '../utils/recordingFormat';
 import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED, folderCopyFailed } from '../utils/notices';
@@ -73,6 +74,8 @@ const NOTHING_CAPTURED: CapturedTake = {
 export interface RecoveredSave {
   createdAt: number;
   systemAudioShared: boolean;
+  /** The marks read back from the take's copy on disk (ESCSUITE-567). */
+  marks?: readonly number[];
 }
 
 /** Save a finished take. `recordedDuration` is what the recorder timed. */
@@ -242,6 +245,17 @@ export function useRecordingSave({
     // companions are still enough on their own — the only caller today always
     // says so, and the arm is kept for a test that hands parts over without
     // the mode.
+    // The take's marks (ESCSUITE-567): read from the store for a live take,
+    // as `systemAudioShared` is — it is reset only when the next take starts —
+    // and from the take's marks file for a recovered one, which
+    // `repairUnfinishedTake` has already cut to what was recovered. A live
+    // take's marks were all made while it recorded, so the bound is the longer
+    // of the two lengths: a probe a frame short of the recorder's own timing
+    // must not cost a mark made in the last moment before Stop.
+    const marks = recovered
+      ? marksWithin(recovered.marks ?? [], duration)
+      : marksWithin(useRecorderStore.getState().takeMarks, Math.max(duration, recordedDuration));
+
     const isCompanionTake =
       captured.separateTracks || (companions != null && companions.length > 0);
     // The take's own geometry, copied by the controller at the same moment it
@@ -264,6 +278,7 @@ export function useRecordingSave({
       // `mediaType`/`frameRate`, the same way a role already does for a
       // companion.
       capturedPicture: captured.hasVideoSource,
+      marks,
       ...(isCompanionTake
         ? { takeId: id, role: 'screen' as const, startOffset: 0, overlayPlacement }
         : {}),

@@ -125,4 +125,12 @@ export interface SourceVideo {
    * has always been given.
    */
   hasWebcam?: boolean
+  /**
+   * Primary part only: the moments the presenter marked while recording
+   * (ESCAPECRAFT's M key, ESCSUITE-567), in seconds from the take's start on
+   * its recorded clock (pauses are not counted), ascending. ESCAPEARTIST turns
+   * each into a timeline marker when the take is handed over. Absent on a take
+   * with no marks and on every recording made before the field existed.
+   */
+  marks?: number[]
 }

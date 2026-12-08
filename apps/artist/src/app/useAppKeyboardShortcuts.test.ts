@@ -17,6 +17,7 @@ import {
   isTextEntryTarget,
   BOUND_SINGLE_KEYS,
   BOUND_CHORDS,
+  BOUND_SHIFT_KEYS,
   type AppKeyboardShortcutsDeps,
 } from './useAppKeyboardShortcuts'
 import { useEditorStore } from '../store/projectStore'
@@ -66,6 +67,7 @@ beforeEach(() => {
     duplicateClip: vi.fn(),
     handleSaveProject: vi.fn(),
     handleLoadProject: vi.fn(),
+    handleExportFrame: vi.fn(),
     clips: [clip],
     handleZoomIn: vi.fn(),
     handleZoomOut: vi.fn(),
@@ -290,7 +292,7 @@ describe('letter case (ESCSUITE-247)', () => {
       for (const fn of [
         deps.copySelectedClips, deps.pasteClips, deps.duplicateClip, deps.handleSaveProject,
         deps.handleLoadProject, deps.setShowExport, deps.splitClip, deps.goToPreviousMarker,
-        deps.goToNextMarker,
+        deps.goToNextMarker, deps.handleExportFrame,
       ]) {
         expect(fn).not.toHaveBeenCalled()
       }
@@ -309,6 +311,13 @@ describe('the key table the shortcut sheet is pinned to', () => {
   it.each([...BOUND_SINGLE_KEYS])('%s is claimed by the cascade', (key) => {
     mountShortcuts({ selectedClipId: 'clip-1', selectedClipIds: new Set(['clip-1']) })
     expect(press(key)).toBe(false)
+  })
+})
+
+describe('the Shift table the sheet and the File menu are pinned to (ESCSUITE-568)', () => {
+  it.each([...BOUND_SHIFT_KEYS])('Shift+%s is claimed by the cascade', (key) => {
+    mountShortcuts()
+    expect(press(key.toUpperCase(), { shiftKey: true })).toBe(false)
   })
 })
 
@@ -552,6 +561,41 @@ describe('the file and export chords', () => {
 
     expect(press('e', { ctrlKey: true })).toBe(true)
     expect(deps.setShowExport).not.toHaveBeenCalled()
+  })
+
+  // ESCSUITE-568: File > Export Frame...
+  it.each(['E', 'e'])('Shift+E (reported as %s) exports the playhead’s frame', (key) => {
+    mountShortcuts()
+
+    expect(press(key, { shiftKey: true })).toBe(false)
+    expect(deps.handleExportFrame).toHaveBeenCalledTimes(1)
+    expect(deps.setShowExport).not.toHaveBeenCalled()
+  })
+
+  it('Shift+E does nothing on an empty timeline', () => {
+    mountShortcuts({ clips: [] })
+
+    expect(press('E', { shiftKey: true })).toBe(true)
+    expect(deps.handleExportFrame).not.toHaveBeenCalled()
+  })
+
+  it('a bare E, Alt+Shift+E and Ctrl+Shift+E are not Export Frame', () => {
+    mountShortcuts()
+
+    expect(press('e')).toBe(true)
+    expect(press('E', { shiftKey: true, altKey: true })).toBe(true)
+    expect(press('E', { shiftKey: true, ctrlKey: true })).toBe(true)
+    expect(press('E', { shiftKey: true, metaKey: true })).toBe(true)
+    expect(deps.handleExportFrame).not.toHaveBeenCalled()
+  })
+
+  it('Shift+E typed into a text field stays a capital E', () => {
+    mountShortcuts()
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+
+    expect(pressInto(field, 'E', { shiftKey: true })).toBe(true)
+    expect(deps.handleExportFrame).not.toHaveBeenCalled()
   })
 })
 

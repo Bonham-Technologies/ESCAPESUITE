@@ -66,7 +66,7 @@ beforeEach(async () => {
   notices = []
   // What `handleStartRecording` sets at the top of every take; a test that
   // cares sets it the way the just-finished take left it.
-  useRecorderStore.setState({ systemAudioShared: true })
+  useRecorderStore.setState({ systemAudioShared: true, takeMarks: [] })
   await clearAllRecordings()
 })
 
@@ -350,7 +350,7 @@ describe('useRecordingSave list entry', () => {
   })
 
   it('marks it audible when the picker did share system audio', async () => {
-    useRecorderStore.setState({ systemAudioShared: true })
+    useRecorderStore.setState({ systemAudioShared: true, takeMarks: [] })
     const { result } = mountSave()
 
     await result.current(RAW, 4, null, captured({ systemAudioEnabled: true }))
@@ -959,7 +959,7 @@ describe('useRecordingSave for a recovered take', () => {
     const { result } = mountSave()
     // This tab's own state must not leak into a take from another visit.
     capturedThumbnailRef.current = new Blob(['this-tab-preview'])
-    useRecorderStore.setState({ systemAudioShared: true })
+    useRecorderStore.setState({ systemAudioShared: true, takeMarks: [] })
 
     await result.current(RAW, 6, null, captured({ systemAudioEnabled: true }), RECOVERED)
 
@@ -1099,5 +1099,57 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     await result.current(RAW, 3, null, captured())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(notices).toEqual([])
+  })
+})
+
+// ESCSUITE-567: the marks made while recording are stored on the take's
+// primary, for ESCAPEARTIST to turn into timeline markers.
+describe('useRecordingSave marks', () => {
+  it('stores the live take’s marks on the primary only, ascending', async () => {
+    recorderTypeRef.current = 'webcodecs'
+    useRecorderStore.setState({ takeMarks: [1.5, 3.25] })
+    const { result } = mountSave()
+
+    await result.current(RAW, 6, [{ role: 'mic', blob: new Blob(['mic'], { type: 'audio/webm' }), startOffset: 0 }],
+      captured({ micAcquired: true, separateTracks: true }))
+
+    const stored = await getRecordingsMetadata()
+    const primary = stored.find((m) => m.role === 'screen')!
+    const mic = stored.find((m) => m.role === 'mic')!
+    expect(primary.marks).toEqual([1.5, 3.25])
+    expect('marks' in mic).toBe(false)
+  })
+
+  it('keeps a mark made just before Stop even when the file probes a little shorter', async () => {
+    useRecorderStore.setState({ takeMarks: [5.98] })
+    thumbnailModule.extractVideoMetadata.mockResolvedValueOnce({ duration: 5.96, width: 1920, height: 1080 })
+    const { result } = mountSave()
+
+    // The file probes at 5.96 s; the recorder timed 6.
+    await result.current(RAW, 6, null, captured())
+
+    const [meta] = await getRecordingsMetadata()
+    expect(meta.marks).toEqual([5.98])
+  })
+
+  it('writes no marks field for a take without marks, as before', async () => {
+    const { result } = mountSave()
+    await result.current(RAW, 4, null, captured())
+    const [meta] = await getRecordingsMetadata()
+    expect('marks' in meta).toBe(false)
+  })
+
+  it('stores a recovered take’s marks from its copy on disk, not the store', async () => {
+    useRecorderStore.setState({ takeMarks: [0.5] })
+    const { result } = mountSave()
+
+    await result.current(RAW, 4, null, captured(), {
+      createdAt: 1_700_000_000_000,
+      systemAudioShared: false,
+      marks: [2, 3.5],
+    })
+
+    const [meta] = await getRecordingsMetadata()
+    expect(meta.marks).toEqual([2, 3.5])
   })
 })

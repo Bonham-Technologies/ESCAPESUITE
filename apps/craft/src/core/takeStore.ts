@@ -14,6 +14,7 @@
  * - `take.json` — the journal: which take, when it started, which recorder,
  *   and what the save path needs to describe it (`TakeJournal`). Written once,
  *   flushed, before any media byte.
+ * - `marks.txt` — the marks made so far, one per line (`MARKS_FILE`).
  * - `primary.webm`, and for a separate-tracks take `webcam.webm`, `mic.webm`
  *   and `system.webm` — the muxed bytes as the recorder wrote them.
  *
@@ -31,11 +32,19 @@ import type { CompanionRole } from '../store/types'
 import type { CapturedTake } from '../utils/recordingMetadata'
 import { TAKE_STORE_WORKER_SOURCE } from './takeStoreWorker'
 import { getSupportedMimeType } from './permissions'
+import { markLine } from './takeMarks'
 
 /** The OPFS directory every take's own directory lives in. */
 export const TAKES_DIRECTORY = 'escapecraft-takes'
 /** The journal's file name inside a take's directory. */
 export const JOURNAL_FILE = 'take.json'
+/**
+ * The marks file inside a take's directory (ESCSUITE-567): one take-relative
+ * time per line, appended as each mark is made (`core/takeMarks.ts`). A
+ * separate file rather than a rewrite of the journal, so a write torn by a
+ * crash can cost at most a mark, never the take.
+ */
+export const MARKS_FILE = 'marks.txt'
 /** How long the worker may take to say whether it can write at all (ms). */
 export const TAKE_STORE_OPEN_TIMEOUT_MS = 5000
 /**
@@ -101,6 +110,11 @@ export interface TakeStore {
    * transferred, so the caller must not touch it afterwards.
    */
   write(part: TakePart, data: Uint8Array | Blob, position?: number): void
+  /**
+   * Append one mark (seconds on the take's recorded clock) to `MARKS_FILE`.
+   * Fire-and-forget like `write`, and flushed with it.
+   */
+  writeMark(time: number): void
   /** A sink for Mediabunny's `StreamTarget`, writing one part. */
   writable(part: TakePart): WritableStream<StreamTargetChunk>
   /** Called once if a write or flush fails (most likely the quota). */
@@ -376,6 +390,12 @@ export function createTakeStore(journal: TakeJournal): TakeStore {
         transfer.push(payload)
       }
       worker!.postMessage({ op: 'write', name: partFileName(part), data: payload, at: position }, transfer)
+    },
+
+    writeMark(time) {
+      if (!accepting()) return
+      const payload = new TextEncoder().encode(markLine(time)).buffer as ArrayBuffer
+      worker!.postMessage({ op: 'write', name: MARKS_FILE, data: payload }, [payload])
     },
 
     writable(part) {
