@@ -194,12 +194,20 @@ test.describe('Redact (ESCSUITE-565)', () => {
   })
 
   for (const format of ['webm', 'mp4'] as const) {
-    test(`exports as ${format === 'webm' ? 'WebM' : 'MP4'} with the box a uniform fill`, async ({ page }) => {
+    test(`exports as ${format === 'webm' ? 'WebM' : 'MP4'} with the box a uniform fill`, async ({ page, browserName }) => {
       const bytes = await exportAs(page, format)
       test.skip(bytes === null, `this browser cannot encode ${format}; CI's Chromium proves it`)
       const mimeType = format === 'webm' ? 'video/webm' : 'video/mp4'
       const sample = await sampleFile(page, bytes!, mimeType, 'video')
       test.skip(sample === null, `this browser cannot play its own ${format} export back to sample it`)
+      // WebKit's Linux port paints a <video> outside the document black
+      // (ESCSUITE-475), so the reader sees pure black there whatever the file
+      // holds. The fill is mid blue, so black is never a pass: elsewhere it
+      // fails below, and only this engine's all-black read is skipped.
+      test.skip(
+        browserName === 'webkit' && sample!.max.every((c) => c === 0),
+        'This engine paints a <video> outside the document black (WebKit’s Linux port does), so the export cannot be sampled here',
+      )
       expectFill(sample!, TOLERANCE[format], `${format} box`)
     })
   }
