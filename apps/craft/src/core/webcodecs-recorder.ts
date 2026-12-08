@@ -27,6 +27,7 @@ import { CAPTURE_FRAME_RATE } from './captureFrameRate';
 import { newFrameTiming, stampFrame, type FrameTiming } from './frameTiming';
 import { createAudioCapture, type AudioCapture, type AudioCaptureOptions } from './audioWorkletCapture';
 import { startAudioContext } from './audioContextStart';
+import { drawRegion, RegionGuard } from './captureRegion';
 import { openFrameCaptureVideo, releaseFrameCaptureVideo, type FrameCaptureVideo } from './frameCaptureVideo';
 import { detachFromDisk, TakeStorageError, type TakeFiles, type TakePart, type TakeStore } from './takeStore';
 
@@ -387,8 +388,20 @@ export class WebCodecsRecorder {
    * as 48 kHz: 8.1 % of drift and the wrong pitch.
    */
   private sampleRate = this.requestedSampleRate;
+  // The size the primary encodes: the source's, or the region's (ESCSUITE-566).
   private width = 0;
   private height = 0;
+  /**
+   * The region of the screen the primary encodes, behind the guard every
+   * frame is read through (ESCSUITE-566), or null for the whole frame. Only
+   * ever set for a screen take with a region.
+   */
+  private region: RegionGuard | null = null;
+  /**
+   * The region-sized black canvas encoded for a track frame the region guard
+   * will not read (ESCSUITE-566). Made on the first such frame.
+   */
+  private regionCanvas: HTMLCanvasElement | null = null;
 
   // Track ended handlers
   private trackEndedHandlers: Map<MediaStreamTrack, () => void> = new Map();
@@ -458,8 +471,20 @@ export class WebCodecsRecorder {
 
     // Get video dimensions from track settings
     const settings = this.videoTrack.getSettings();
-    this.width = settings.width || 1920;
-    this.height = settings.height || 1080;
+    const sourceWidth = settings.width || 1920;
+    const sourceHeight = settings.height || 1080;
+    // A region crops the screen, never a webcam-only take's camera
+    // (ESCSUITE-566): the encoder is configured for the region alone, so
+    // nothing outside it is ever encoded.
+    // The crop is taken as the controller fitted it to the real frame, and is
+    // not refitted here: the settings can be missing, and fitting the region
+    // to a guessed 1920×1080 would move it off where it was drawn. Every frame
+    // is read through its guard, which turns the take black from the first
+    // frame of another size or surface on.
+    const cropsScreen = !!screenStream && config.screenEnabled && !!config.screenCrop;
+    this.region = cropsScreen ? new RegionGuard({ ...config.screenCrop! }, screenStream!) : null;
+    this.width = this.region?.crop.width ?? sourceWidth;
+    this.height = this.region?.crop.height ?? sourceHeight;
 
     // Safe to re-enable: no take that reaches this recorder captures frames
     // through the compositor. Composited PiP never gets here — the factory still
@@ -483,7 +508,7 @@ export class WebCodecsRecorder {
       // A disposal during the wait takes the element down, which either
       // rejects `play()` or runs out the clock: both end in the disposal
       // check, not a notice.
-      const capture = await openFrameCaptureVideo(this.videoTrack, this.width, this.height, (own) => {
+      const capture = await openFrameCaptureVideo(this.videoTrack, sourceWidth, sourceHeight, (own) => {
         this.frameCaptureVideo = own;
       }).catch((e: unknown) => {
         this.abortIfDisposed();
@@ -1507,7 +1532,8 @@ export class WebCodecsRecorder {
       () => this.videoEncoder,
       () => {
         this.frameCount++;
-      }
+      },
+      this.region
     );
   }
 
@@ -1525,7 +1551,8 @@ export class WebCodecsRecorder {
     timing: FrameTiming,
     active: () => boolean,
     encoderOf: () => VideoEncoder | null,
-    onFrameEncoded: () => void
+    onFrameEncoded: () => void,
+    region: RegionGuard | null = null
   ): Promise<void> {
     const targetFrameInterval = 1000 / this.frameRate;
     let lastFrameTime = 0;
@@ -1562,7 +1589,10 @@ export class WebCodecsRecorder {
               continue;
             }
             const { timestamp, keyFrame } = stamp;
-            const frame = new VideoFrame(sourceFrame, { timestamp });
+            // With a region, the copy shows only the region (ESCSUITE-566).
+            const frame = region
+              ? this.regionFrame(sourceFrame, region, timestamp)
+              : new VideoFrame(sourceFrame, { timestamp });
             // Close source frame immediately - we've copied the data we need
             sourceFrame.close();
 
@@ -1588,6 +1618,54 @@ export class WebCodecsRecorder {
   }
 
   /**
+   * One track frame of a take with a region, as the region-sized frame the
+   * encoder was configured for (ESCSUITE-566), read through the take's
+   * `RegionGuard`:
+   *
+   * - a frame the guard reads is copied with the region as its `visibleRect`,
+   *   which copies no pixels;
+   * - any other frame (another size, another shared surface, or any frame
+   *   after one of those) is a black frame, and nothing is read out of it. It
+   *   is encoded rather than skipped: it keeps its slot on the recording clock
+   *   and the key frame that slot may carry, and shows that the region is gone
+   *   instead of freezing on the last picture of it.
+   */
+  private regionFrame(sourceFrame: VideoFrame, region: RegionGuard, timestamp: number): VideoFrame {
+    const visible = sourceFrame.visibleRect;
+    const plan = visible ? region.plan(visible.width, visible.height) : null;
+    if (visible && plan) {
+      const { source } = plan;
+      return new VideoFrame(sourceFrame, {
+        timestamp,
+        visibleRect: { x: visible.x + source.x, y: visible.y + source.y, width: source.width, height: source.height },
+      });
+    }
+    if (!this.regionCanvas) {
+      this.regionCanvas = document.createElement('canvas');
+      this.regionCanvas.width = this.width;
+      this.regionCanvas.height = this.height;
+      const ctx = this.regionCanvas.getContext('2d', { alpha: false })!;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+    return new VideoFrame(this.regionCanvas, { timestamp });
+  }
+
+  /**
+   * Draw the capture `<video>` onto the fallback canvas: the whole frame, or
+   * only the region of a take that has one (ESCSUITE-566), through the take's
+   * `RegionGuard`, so a video of another size or surface is drawn black.
+   */
+  private drawCaptureFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement): void {
+    const region = this.region;
+    if (region) {
+      drawRegion(ctx, video, video.videoWidth, video.videoHeight, region, this.width, this.height);
+    } else {
+      ctx.drawImage(video, 0, 0, this.width, this.height);
+    }
+  }
+
+  /**
    * Start frame capture using video element + canvas (fallback method)
    */
   private startVideoElementCapture(frameDurationUs: number): void {
@@ -1607,7 +1685,7 @@ export class WebCodecsRecorder {
             const stamp = this.nextFrameTiming(this.screenTiming);
             if (stamp) {
               // Draw current video frame to canvas
-              this.ctx.drawImage(this.videoElement, 0, 0, this.width, this.height);
+              this.drawCaptureFrame(this.ctx, this.videoElement);
 
               // Create VideoFrame from canvas. `duration` stays nominal: the
               // muxer derives the real packet durations from the timestamps.
@@ -1652,7 +1730,7 @@ export class WebCodecsRecorder {
             const stamp = this.nextFrameTiming(this.screenTiming);
             if (stamp) {
               // Draw current video frame to canvas
-              this.ctx.drawImage(this.videoElement, 0, 0, this.width, this.height);
+              this.drawCaptureFrame(this.ctx, this.videoElement);
 
               // Create VideoFrame from canvas. `duration` stays nominal: the
               // muxer derives the real packet durations from the timestamps.
@@ -2075,6 +2153,8 @@ export class WebCodecsRecorder {
     this.audioSource = null;
     this.canvas = null;
     this.ctx = null;
+    this.regionCanvas = null;
+    this.region = null;
     this.micMeter = null;
     this.systemMeter = null;
     this.videoTrack = null;

@@ -269,7 +269,8 @@ function captureRequestFailed(
  * - monitorTypeSurfaces: "include" enables monitor/screen selection
  */
 export async function requestScreenCapture(
-  withSystemAudio: boolean
+  withSystemAudio: boolean,
+  options: { lockSurface?: boolean } = {}
 ): Promise<MediaStream> {
   // Build video constraints with display surface preferences
   // These help guide users to select appropriate capture sources
@@ -297,8 +298,10 @@ export async function requestScreenCapture(
     preferCurrentTab: false,
     // Include monitor/screen options in picker
     monitorTypeSurfaces: 'include',
-    // Allow surface switching during capture (e.g., if user switches windows)
-    surfaceSwitching: 'include',
+    // Allow surface switching during capture (e.g., if user switches windows),
+    // except for a region take (ESCSUITE-566): its crop is drawn on one
+    // surface, so the browser must not offer "Share this tab instead".
+    surfaceSwitching: options.lockSurface ? 'exclude' : 'include',
   };
 
   try {

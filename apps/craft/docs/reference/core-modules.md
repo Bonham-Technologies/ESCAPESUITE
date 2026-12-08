@@ -42,10 +42,27 @@
   `'webcodecs' | 'mediarecorder'`, which is what the controller puts in `recorderTypeRef`
   and what the save path branches on to decide whether the blob needs repairing
 - `permissions.ts`: Environment capability detection with detailed unavailability reasons
+- `captureRegion.ts`: the geometry of recording a region of the screen (ESCSUITE-566): the
+  letterboxed picture in the preview, a drag as fractions of the source, fractions to source pixels,
+  and `clampCrop` (even, inside the source, a minimum size), which every crop passes through;
+  `cropForTake`, whose `TakeCrop` carries the frame size and shared surface it was fitted against;
+  and `RegionGuard`, which every recording path reads each frame of a running take through
+  (`regionDraw`/`drawRegion`): the crop as drawn from a frame of that size and surface, and black
+  for the rest of the take from the first frame of another size or surface. Pure apart from the
+  guard's latch and its read of the track's settings; see "Recording Modes" → "Recording a region
+  of the screen"
+- `hiddenTabTicker.ts`: a steady tick from a `blob:` worker's timer, falling back to a page timer,
+  for the compositor to draw a recorded canvas on while the tab is hidden (ESCSUITE-566)
 - `compositor.ts`: Canvas-based PiP compositing for webcam overlay on screen, throttled to
   the take's target frame rate by the deadline gate described under "The PiP frame gate".
   `start()` returns the recorded `captureStream`; `startPreviewOnly()` is the same draw loop
   with no capture, for a separate-tracks take where the canvas is only what the user watches.
+  An optional fourth constructor argument is a region of the screen (ESCSUITE-566, a `TakeCrop`):
+  the canvas is then the region's size and only the region is drawn, through a `RegionGuard` made
+  with the screen stream, with the overlay placed inside it. A fifth,
+  the width cap, is `Infinity` only for a screen-only region take MediaRecorder records. A
+  compositor started with `start()` keeps drawing on `hiddenTabTicker.ts` while the tab is hidden,
+  where animation frames stop; `startPreviewOnly()` does not.
   The overlay it draws is `core/overlayGeometry.ts`'s `drawOverlay()`, not its own method.
   `stop()` (and so `dispose()`) also stops that `captureStream()`'s own tracks (ESCSUITE-137):
   no caller ever did — `useRecordingController` folds the output stream's video track into
