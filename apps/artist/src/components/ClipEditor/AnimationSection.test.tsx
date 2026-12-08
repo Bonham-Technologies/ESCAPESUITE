@@ -254,3 +254,26 @@ describe('AnimationSection', () => {
     })
   })
 })
+
+// ESCSUITE-565: on a redaction the presets that fade or blur it are listed
+// but cannot be chosen.
+describe('AnimationSection on a redaction', () => {
+  const disabledOptions = (label: 'Animate In' | 'Animate Out') =>
+    Array.from(group(label).getByRole('combobox').querySelectorAll('option'))
+      .filter((option) => option.disabled)
+      .map((option) => option.value)
+
+  it('disables Fade and Blur in, and Fade, Scale Up and Blur out', () => {
+    renderSection({ redaction: true })
+
+    expect(disabledOptions('Animate In')).toEqual(['fade', 'blur'])
+    expect(disabledOptions('Animate Out')).toEqual(['fade', 'scale-up', 'blur'])
+  })
+
+  it('disables nothing on any other clip', () => {
+    renderSection()
+
+    expect(disabledOptions('Animate In')).toEqual([])
+    expect(disabledOptions('Animate Out')).toEqual([])
+  })
+})

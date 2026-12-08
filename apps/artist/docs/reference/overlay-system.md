@@ -5,6 +5,54 @@
 - Blur uses offscreen canvas capture to avoid self-reference issues
 - Blur rotation transforms the clip region without rotating the blurred content
 
+#### Redact: an opaque box (ESCSUITE-565)
+**Blur is not redaction.** A blurred or pixelated region keeps enough of the picture under it
+for text in it to be recovered, so a blur region is for focus, never for secrets. A redaction is
+the tool for those: a rectangle painted in one solid, opaque colour, so nothing under it is in
+the preview or any export.
+
+- **What it is**: a shape overlay with `shapeData.redact === true` (an optional, additive field:
+  absent means not a redaction, and only `true` makes one; older files open unchanged). Added by
+  the inspector's **Redact** button beside Blur (`addShapeOverlayClip({ redact: true })`), named
+  "Redact", opaque black, no stroke, no blur. Helpers: `src/store/redaction.ts`.
+- **Convert to Redact**: the blur region's inspector says, in warning ink, that blur hides things
+  at a glance but is not safe for secrets, and offers **Convert to Redact**
+  (`convertToRedaction`, one undo step). The ellipse becomes the rectangle around it, so the
+  redaction covers at least what the blur did; see-through presets go back to None and opacity
+  and blur keyframes are dropped.
+- **It stays opaque — the store**: `redactionHolds(clip)` must hold for the clip any write would
+  produce, or the write is refused (`false`, no undo entry), in `updateClip`,
+  `updateClipTransform`, `updateClipEffects`, `updateClipAnimation`, `updateShapeOverlayData`
+  and `setClipKeyframe`. It holds when the shape is a rectangle, its fill is fully opaque
+  (`#RRGGBB` or `#RRGGBBff`), its opacity is 1, it has no blur, no opacity keyframe is below 1,
+  no blur keyframe is above 0, and neither preset is one that fades or blurs it
+  (`SEE_THROUGH_PRESETS`: in Fade and Blur; out Fade, Scale Up and Blur — checked against the
+  preset generators by `redaction.test.ts`).
+- **It stays opaque — the UI**: its inspector section ("Redact") offers only the colour (written
+  at full alpha), size and rotation; the Transform section's Opacity slider is disabled and says
+  why; the see-through presets are disabled in the Animation section; the keyframe panel offers
+  no Opacity or Blur row.
+- **It stays opaque — the renderer**: `drawShapeOverlayToCanvasAnimated` draws a redaction as one
+  `fillRect` at `globalAlpha` 1, filter `none`, `source-over`, with the fill raised to full alpha,
+  whatever the clip's animation or the caller's context state say, and with no stroke and no
+  background capture. So even a hand-edited project file cannot make one a tint. Every pipeline
+  draws through that function: the preview, MP4, WebM, GIF and the headless renderer.
+- **What the tests prove**: `canvasRenderer.redaction.test.ts`, and one test in each of
+  `exportMP4.test.ts`, `exportWebM.test.ts` and `exportGIF.test.ts`, replay the frame each
+  exporter hands its encoder onto pixels (`src/test/doubles/rasterise.ts`) and find every pixel
+  under the box exactly the fill colour, carrying none of the media under it. That is the frame
+  *before* encoding. MP4 (H.264) and WebM (VP9) are lossy and GIF is quantised to a palette, so
+  the decoded file's pixels can differ slightly from the fill, and chroma subsampling can bleed a
+  pixel or two across the box's edge. What cannot happen is the hidden picture coming back: the
+  encoder is never given it, only a uniform box. `apps/e2e/tests/escapeartist/redact.spec.ts`
+  exports in a real browser and samples the box: uniform, the fill within the codec's
+  tolerance, and nothing of the text under it.
+- **What it does not do**: it hides the picture in what you export. Your saved project
+  (`.veditor`) still holds the original, unredacted source video, with the redaction as an
+  overlay on top; share the export, not the project. Motion presets (Slide, Scale, Pop) and
+  position or scale keyframes still move or resize the box, as on any overlay: place it so it
+  covers what it must for the whole clip.
+
 #### Legacy overlay arrays
 Older ARTIST versions stored overlays in `timeline.textOverlays` / `timeline.shapeOverlays`
 instead of as clips. Those arrays are **input-only — write-never, read-once**: nothing in the
