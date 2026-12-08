@@ -103,7 +103,11 @@ export function useTakeRecovery({
           recovered.duration,
           recovered.companions.length > 0 ? recovered.companions : null,
           journal.captured,
-          { createdAt: journal.startedAt, systemAudioShared: journal.systemAudioShared }
+          {
+            createdAt: journal.startedAt,
+            systemAudioShared: journal.systemAudioShared,
+            marks: recovered.marks,
+          }
         );
         // Stored: the copy on disk has done its job.
         await discardUnfinishedTake(take);

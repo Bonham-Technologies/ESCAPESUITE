@@ -414,3 +414,42 @@ describe('placeTakeOnTimeline', () => {
     expect(store().history.past).toHaveLength(before)
   })
 })
+
+// ESCSUITE-567: the marks ESCAPECRAFT recorded become timeline markers, each
+// at its time from the take's start, measured from where the take lands.
+describe('placeTakeOnTimeline with the take’s marks', () => {
+  it('adds one marker per mark at its time in the take, named in order', () => {
+    store().placeTakeOnTimeline([screenPart, webcamPart], [1.5, 4.25])
+
+    expect(store().markers.map((m) => [m.time, m.label])).toEqual([
+      [1.5, 'Mark 1'],
+      [4.25, 'Mark 2'],
+    ])
+    expect(new Set(store().markers.map((m) => m.id)).size).toBe(2)
+  })
+
+  it('places the markers after the work already on the timeline, among the markers already there', () => {
+    store().addClipToTimeline(
+      { id: 'existing', sourceVideoId: video.id, name: 'existing', startTime: 0, endTime: 4, duration: 4 },
+      undefined,
+      2
+    )
+    store().addMarker(7, 'Mine')
+
+    store().placeTakeOnTimeline([screenPart], [0.5, 2])
+
+    // The take starts at 6 (2 + 4).
+    expect(store().markers.map((m) => [m.time, m.label])).toEqual([
+      [6.5, 'Mark 1'],
+      [7, 'Mine'],
+      [8, 'Mark 2'],
+    ])
+  })
+
+  it('adds nothing for a take without marks, or one whose parts were all lost', () => {
+    store().placeTakeOnTimeline([screenPart])
+    store().placeTakeOnTimeline([screenPart], [])
+    store().placeTakeOnTimeline([], [3])
+    expect(store().markers).toEqual([])
+  })
+})

@@ -12,7 +12,7 @@
 // ones — the button is disabled *and* has no handler — and each is asserted on
 // its own rather than folded into an "inactive" case.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecorderControls } from './RecorderControls'
 import { useRecorderStore } from '../../store/recorderStore'
@@ -31,6 +31,7 @@ function makeCallbacks() {
     onResume: vi.fn(),
     onStart: vi.fn(),
     onStop: vi.fn(),
+    onMark: vi.fn(),
     onCancel: vi.fn(),
   }
 }
@@ -172,6 +173,56 @@ describe('RecorderControls mid-take', () => {
   })
 })
 
+// ESCSUITE-567: the flag button marks the moment, as M does.
+describe('RecorderControls mark button', () => {
+  beforeEach(() => {
+    useRecorderStore.setState({ takeMarks: [] })
+  })
+
+  const markButton = () => screen.queryByRole('button', { name: 'Mark this moment' })
+
+  it('marks the moment while recording', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderControls({ state: 'recording' })
+
+    expect(markButton()).toBeEnabled()
+    expect(markButton()).toHaveAttribute('title', 'Mark this moment (M)')
+    await user.click(markButton()!)
+
+    expect(calls.onMark).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays in place but refuses while paused', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderControls({ state: 'paused' })
+
+    expect(markButton()).toBeDisabled()
+    expect(markButton()).toHaveAttribute('title', 'Resume to mark a moment')
+    await user.click(markButton()!)
+    expect(calls.onMark).not.toHaveBeenCalled()
+  })
+
+  for (const state of ['idle', 'preparing', 'countdown', 'saving'] as const) {
+    it(`is not there in ${state}`, () => {
+      renderControls({ state })
+      expect(markButton()).toBeNull()
+    })
+  }
+
+  it('shows how many marks the take has, hidden from assistive tech', () => {
+    const { container } = renderControls({ state: 'recording' })
+    expect(container.querySelector(`.${styles.markCount}`)).toBeNull()
+
+    act(() => { useRecorderStore.setState({ takeMarks: [1, 2.5] }) })
+
+    const count = container.querySelector(`.${styles.markCount}`)!
+    expect(count).toHaveTextContent('2')
+    expect(count).toHaveAttribute('aria-hidden', 'true')
+    expect(markButton()).toHaveAccessibleName('Mark this moment')
+  })
+
+})
+
 describe('RecorderControls between states', () => {
   it.each(['preparing', 'saving'] as RecordingState[])(
     'disables the record button, with no handler at all, while %s',
@@ -227,13 +278,13 @@ describe('RecorderControls when recording is blocked', () => {
 })
 
 describe('RecorderControls shortcuts hint', () => {
-  it('lists the four window shortcuts', () => {
+  it('lists the five window shortcuts', () => {
     const { container } = renderControls()
 
     const keys = [...container.querySelectorAll(`.${styles.shortcutKey}`)].map((k) => k.textContent)
-    expect(keys).toEqual(['R', 'P', 'S', 'Esc'])
+    expect(keys).toEqual(['R', 'P', 'S', 'M', 'Esc'])
     const hints = [...container.querySelectorAll(`.${styles.shortcut}`)].map((s) => s.textContent)
-    expect(hints).toEqual(['R Record', 'P Pause', 'S Stop', 'Esc Cancel'])
+    expect(hints).toEqual(['R Record', 'P Pause', 'S Stop', 'M Mark', 'Esc Cancel'])
   })
 })
 

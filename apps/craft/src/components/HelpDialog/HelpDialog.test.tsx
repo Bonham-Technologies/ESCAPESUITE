@@ -79,6 +79,8 @@ describe('HelpDialog framing', () => {
       'P',
       'S',
       'Esc',
+      // ESCSUITE-567: marking a moment while recording.
+      'M',
     ])
   })
 })

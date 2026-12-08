@@ -1,4 +1,4 @@
-// The recorder's window-level keyboard shortcuts: R, P, S and Escape, each
+// The recorder's window-level keyboard shortcuts: R, P, S, M and Escape, each
 // gated on the state the app is in.
 //
 // One effect, and the only window listener App itself binds (VideoPlayer binds its own while the playback dialog is open).
@@ -30,6 +30,8 @@ export interface KeyboardShortcutsDeps {
   handleStopRecording: () => void;
   cancelCountdown: () => void;
   handleCancelRecording: () => void;
+  /** Mark this moment of the take (ESCSUITE-567). */
+  handleMark: () => void;
   /**
    * The open "Float controls" Picture-in-Picture window, or null. Keys pressed
    * there never reach the page's window, so the listener is bound on it too.
@@ -47,6 +49,7 @@ export function useKeyboardShortcuts({
   handleStopRecording,
   cancelCountdown,
   handleCancelRecording,
+  handleMark,
   floatingWindow = null,
 }: KeyboardShortcutsDeps): void {
   // Keyboard shortcuts
@@ -92,6 +95,15 @@ export function useKeyboardShortcuts({
             handleStopRecording();
           }
           break;
+        case 'm':
+          // Only while recording (ESCSUITE-567): a paused take has no frame on
+          // screen to mark, and no other state has a take at all. The playback
+          // dialog's own M (mute) never meets this one: a modal is open then,
+          // and this listener has already returned above.
+          if (state === 'recording') {
+            handleMark();
+          }
+          break;
         case 'escape':
           if (state === 'countdown') {
             cancelCountdown();
@@ -120,5 +132,5 @@ export function useKeyboardShortcuts({
       window.removeEventListener('keydown', handleKeyDown);
       floatingWindow?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [state, canRecord, modalOpen, handleStartRecording, handlePauseRecording, handleResumeRecording, handleStopRecording, cancelCountdown, handleCancelRecording, floatingWindow]);
+  }, [state, canRecord, modalOpen, handleStartRecording, handlePauseRecording, handleResumeRecording, handleStopRecording, cancelCountdown, handleCancelRecording, handleMark, floatingWindow]);
 }

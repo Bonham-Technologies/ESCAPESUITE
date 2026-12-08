@@ -781,8 +781,14 @@ export interface EditorState {
    * webcam over the screen. Positions are measured from the end of whatever the
    * timeline already holds, so a handoff into a session with work in it appends
    * rather than lands on top. An empty list places nothing and records nothing.
+   *
+   * `marks` are the moments the presenter marked while recording
+   * (ESCSUITE-567), seconds from the take's start: each becomes a marker
+   * labelled "Mark N" at the take's start plus that time, in the same `set`.
+   * Markers are not edits, so the undo step this records takes the clips back
+   * and leaves the markers, as it would any marker added by hand.
    */
-  placeTakeOnTimeline: (parts: TakeClipPart[]) => void;
+  placeTakeOnTimeline: (parts: TakeClipPart[], marks?: readonly number[]) => void;
   /**
    * `alone` (ESCSUITE-355) acts on `clipId` only. Without it every clip linked
    * to `clipId` is ripple deleted with it, each closing the gap on its own row.

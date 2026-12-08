@@ -13,7 +13,7 @@ import {
   withTakeClaimed,
   type UnfinishedTake,
 } from './takeRecovery'
-import { JOURNAL_FILE, takeLockName, TAKES_DIRECTORY, type TakeJournal } from './takeStore'
+import { JOURNAL_FILE, MARKS_FILE, takeLockName, TAKES_DIRECTORY, type TakeJournal } from './takeStore'
 import { installBrowserStorageDouble, type BrowserStorageDouble } from '../test/doubles/opfs'
 import { el } from '../test/webmFixture'
 
@@ -207,6 +207,25 @@ describe('repairUnfinishedTake', () => {
     // The repair's output, not the file as it was.
     const bytes = new Uint8Array(await recovered.blob.arrayBuffer())
     expect([...bytes.slice(-2)]).toEqual([0xec, 0x80])
+  })
+
+  it('keeps the marks written before the crash, up to the recovered end (ESCSUITE-567)', async () => {
+    await leaveTake('m', {
+      [JOURNAL_FILE]: journalText('m'),
+      'primary.webm': webm(2.5),
+      // The last line was torn by the crash; the 2.9 s mark is past what the
+      // recorder handed over before it died.
+      [MARKS_FILE]: '0.75\n2.1\n2.9\n1.',
+    })
+    const [take] = await findUnfinishedTakes()
+    expect(take.marks).toEqual([0.75, 2.1, 2.9])
+    expect((await repairUnfinishedTake(take)).marks).toEqual([0.75, 2.1])
+  })
+
+  it('recovers a take with no marks file with no marks', async () => {
+    const take = await takeWith({ 'primary.webm': webm(1) })
+    expect(take.marks).toEqual([])
+    expect((await repairUnfinishedTake(take)).marks).toEqual([])
   })
 
   it('leaves out a companion that holds nothing whole', async () => {
