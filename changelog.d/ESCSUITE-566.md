@@ -1,1 +1,0 @@
-- Added: ESCAPECRAFT can record only a region of the screen, drawn on the preview after you choose what to share, so nothing outside it reaches the file (ESCSUITE-566).

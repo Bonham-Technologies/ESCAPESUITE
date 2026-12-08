@@ -1,1 +1,0 @@
-- Added: the offline ESCAPECRAFT and ESCAPEARTIST files are reproducible: rebuild a release from its tag and you get byte-for-byte the same files as the download, and CI checks this for every change and every release; docs/VERIFY.md has the steps (ESCSUITE-509).

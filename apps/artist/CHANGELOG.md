@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.22.0
+
+### Minor Changes
+
+- e4b7384: ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet now show, as it happens, how many network requests the page has made since it opened and to which sites, with the analytics page views and events named, plus how many attempts the site's security policy blocked and where they were headed. On escapesuite.tech it reads "This session: N requests, all to this site"; the offline file reads "0 requests". It is the page's own report, and links to the Known limitations page, which gains a section on what the count can't see (such as WebSockets, background workers and browser extensions) and how to check for yourself.
+- 9f673a9: ESCAPEARTIST's export dialog has a new "Player page" option: alongside a WebM or MP4 export it writes an HTML page that plays the video with switchable captions (with a language menu when there are translations), the timeline's markers as chapters and a clickable transcript. Keep the two files in one folder and open the page from it: it needs no server and makes no network request. In Chrome and Edge you pick the folder; in other browsers the video and the page are two downloads. The Known limitations page says what differs between browsers.
+- 07db64f: ESCAPEARTIST has a new Redact tool beside Blur: a solid box in one colour that hides what is under it completely, in the preview and in every WebM, MP4 and GIF export. A redaction always stays fully opaque, so it cannot be faded, blurred or made see-through, and the Animate In and Out effects that would slide or shrink it off what it hides are switched off for it. Blur regions now say that blur is not safe for secrets, because blurred text can be read back, and offer to convert the blur into a redaction. A saved project still holds the original video. The site's feature list and known limitations page now say what each tool does.
+- dfd7bc1: Mark the moments you will want to find again while you record. In ESCAPECRAFT, press M (or the new flag button next to Pause, also in the Float controls window) while a take is recording to mark a mistake or the start of a section; the button counts your marks, and the status line says "Mark 2 at 00:14" for screen readers and at a glance. Paused time is not counted, so a mark lands on the moment you saw. Open the recording in ESCAPEARTIST and each mark is a marker on the timeline ("Mark 1", "Mark 2", …) at that moment, ready to jump to, rename or turn into YouTube chapters. A take recovered after a crash keeps the marks made before it. Recordings made before this have no marks and open as they always did.
+- 562bd7e: You can now save the frame under the playhead as a PNG: File > Export Frame..., or Shift+E. The image is the full project resolution, not the size of the preview, and holds exactly what an export would show at that moment, titles and captions included and hidden tracks left out. Where your browser allows it, File > Copy Frame puts the same image on the clipboard, ready to paste into a bug report or a document.
+
+### Patch Changes
+
+- 586ce9b: Transcribe to captions now asks the browser's on-device speech recognition for punctuation and capital letters, where the browser offers it (Chrome 151 and later), so captions can come out as sentences rather than one unpunctuated run of words. Transcription still happens only on this device, and browsers without the option transcribe as before.
+- d273450: A clip you add to the timeline now fits the project canvas. A video or image larger than the canvas (say a 2560x1440 screen recording in a 1080p project) used to show only its middle, with the edges cut off in the preview and the export; one smaller than the canvas sat as a small box in a black frame. Both are now scaled to fit, centred and fully visible, with black bars only where the shapes differ. A clip the same size as the canvas is unchanged, as are takes handed over from ESCAPECRAFT and projects you have already saved. Change the size afterwards in the clip's Transform section as before.
+- 2d27ee9: Deleting a clip and quickly undoing it while the preview is still loading another file no longer leaves that clip blank in the preview: the preview used to let go of the clip's file just as the undo brought the clip back. Leaving the editor while a file is still loading also no longer keeps that file held in the browser's memory.
+- Updated dependencies [e4b7384]
+- Updated dependencies [dfd7bc1]
+  - @escapesuite/shared@1.6.0
+
 ## 2.21.2
 
 ### Patch Changes

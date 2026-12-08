@@ -1,1 +1,0 @@
-- Added: ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet show a live count of the page's network requests by site, analytics included, and of the attempts the security policy blocked; the offline file shows 0. The Known limitations page says what the count can't see (ESCSUITE-529).

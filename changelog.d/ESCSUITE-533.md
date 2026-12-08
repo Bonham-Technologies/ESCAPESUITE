@@ -1,1 +1,0 @@
-- Added: ESCAPECRAFT keeps your speaker notes on this device and shows them in the Float controls window on top of what you record, never in the recording itself; the "Known limitations" page says a whole-screen recording still shows them (ESCSUITE-533).

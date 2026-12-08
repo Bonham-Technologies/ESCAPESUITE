@@ -1,1 +1,0 @@
-- Changed: a clip added to the ESCAPEARTIST timeline is scaled to fit the project canvas (letterboxed, nothing cut off) instead of being placed at its native pixel size; same-size clips, ESCAPECRAFT takes and saved projects are unchanged (ESCSUITE-540).

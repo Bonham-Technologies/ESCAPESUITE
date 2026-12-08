@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.22.0
+
+### Minor Changes
+
+- 9be4249: You can now choose which microphone and which camera ESCAPECRAFT records, from a list under the Microphone and Webcam switches, and the choice is remembered on this device for next time. The list shows device names once the browser has been allowed to use them, and updates when you plug a device in or unplug it. If the device you chose is no longer connected, ESCAPECRAFT records the default one and tells you so. A new "Voice processing" switch (on by default) turns the browser's echo cancellation, noise suppression and automatic volume off together, for recording music or a microphone that already processes its own sound.
+- e4b7384: ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet now show, as it happens, how many network requests the page has made since it opened and to which sites, with the analytics page views and events named, plus how many attempts the site's security policy blocked and where they were headed. On escapesuite.tech it reads "This session: N requests, all to this site"; the offline file reads "0 requests". It is the page's own report, and links to the Known limitations page, which gains a section on what the count can't see (such as WebSockets, background workers and browser extensions) and how to check for yourself.
+- 5c630dd: ESCAPECRAFT can now save every recording into a folder you choose, as ordinary files, so your recordings no longer live only in the browser's storage, which the browser may clear. Turn on "Save recordings to a folder" under your recordings and pick a folder: each recording saved after that is also written there, under the same name Download gives it, every track of a separate-tracks recording included. Your library works as before. If the browser needs your permission again after a reload, the setting says so and offers "Allow again"; until then, and if a copy fails (for example a full disk), the recording is still saved in your library and a message says it was not copied and why. This is offered in Chrome and Edge on a computer and in other Chromium-based browsers that have the folder picker; Chrome for Android 132 and later and Samsung Internet 29 and later have it too, but it has not been tested there. Firefox, Safari and every browser on an iPhone or iPad show no setting and work as before. The "Known limitations" page says which browsers have it.
+- 9988b31: ESCAPECRAFT now keeps your speaker notes. Type your script into the new "Speaker notes" box in the sidebar: it stays on this device, comes back after a reload, and is never saved into a recording. Open Float controls and your notes show in that small window on top of whatever you are recording, where you can scroll, resize and edit them; the window opens taller to fit them, and stays its usual size when you have no notes. When you record a window or a browser tab, the floating window is not in the video; a whole-screen recording shows every window on screen, your notes included, and the "Known limitations" page now says so.
+- 6fbdb46: ESCAPECRAFT can record only part of your screen. Turn on "Record only a region of the screen", start a recording, choose what to share, then draw the region on the preview (or type its position and size) before the countdown. Only that region is saved: nothing else you shared reaches the file, with or without the webcam overlay, which is placed inside the region. The region is remembered until you close the page. The Known limitations page explains what it covers.
+- dfd7bc1: Mark the moments you will want to find again while you record. In ESCAPECRAFT, press M (or the new flag button next to Pause, also in the Float controls window) while a take is recording to mark a mistake or the start of a section; the button counts your marks, and the status line says "Mark 2 at 00:14" for screen readers and at a glance. Paused time is not counted, so a mark lands on the moment you saw. Open the recording in ESCAPEARTIST and each mark is a marker on the timeline ("Mark 1", "Mark 2", …) at that moment, ready to jump to, rename or turn into YouTube chapters. A take recovered after a crash keeps the marks made before it. Recordings made before this have no marks and open as they always did.
+
+### Patch Changes
+
+- Updated dependencies [e4b7384]
+- Updated dependencies [dfd7bc1]
+  - @escapesuite/shared@1.6.0
+
 ## 2.21.2
 
 ### Patch Changes
