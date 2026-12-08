@@ -179,3 +179,32 @@ test('injectOfflineCsp refuses a script whose end the browser would place elsewh
   // The real builds' shape passes: an escaped "<\/script" inside the code is fine.
   assert.doesNotThrow(() => assertScriptBoundaries(PAGE));
 });
+
+// ESCSUITE-564: ARTIST's player page export builds an HTML page of its own, so
+// its code carries the text of a CSP <meta>. In the single-file build that code
+// is inside an inline <script>, where the browser reads no element at all.
+const PAGE_WITH_CSP_TEXT_IN_SCRIPT = PAGE.replace(
+  '<script>window.a=1</script>',
+  '<script>window.a=[`<meta charset="utf-8">`,`<meta http-equiv="Content-Security-Policy" content="${p()}">`]</script>'
+);
+
+test('findCspMetas reads only <meta> elements, not the text of a CSP <meta> inside a script', () => {
+  assert.deepEqual(findCspMetas(PAGE_WITH_CSP_TEXT_IN_SCRIPT), []);
+  const out = injectOfflineCsp(PAGE_WITH_CSP_TEXT_IN_SCRIPT);
+  const metas = findCspMetas(out);
+  assert.equal(metas.length, 1);
+  assert.ok(metas[0].index < out.indexOf('<script'), 'the injected policy is the one found');
+  assert.ok(out.includes('content="${p()}"'), 'the script text is left as it was');
+});
+
+test('injectOfflineCsp still refuses a real second policy beside script text that looks like one', () => {
+  const page = PAGE_WITH_CSP_TEXT_IN_SCRIPT.replace(
+    '<title>t</title>',
+    `<meta http-equiv="Content-Security-Policy" content="default-src *">\n    <title>t</title>`
+  );
+  assert.equal(findCspMetas(page).length, 1);
+  assert.throws(() => injectOfflineCsp(page), /already has a Content-Security-Policy/);
+  // In the body, or after every script, a policy <meta> is still a second one.
+  const late = PAGE.replace('<div id="root"></div>', '<div id="root"></div><meta http-equiv="content-security-policy" content="x">');
+  assert.throws(() => injectOfflineCsp(late), /already has a Content-Security-Policy/);
+});
