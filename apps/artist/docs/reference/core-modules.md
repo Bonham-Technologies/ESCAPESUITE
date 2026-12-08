@@ -236,6 +236,10 @@
   `writer.addFrame`. No audio mixing, no muxer, no encoder queue. Also exports
   `estimateGifBytes(width, height, frames)`, the up-front size heuristic the dialog shows
   before the first frame exists
+- `exportFrame.ts`: Export Frame (ESCSUITE-568). `renderFramePng` draws the frame at one
+  timeline time with `elementFrames.ts`'s loader and composer onto a canvas of the project's
+  resolution and encodes it as PNG; `exportFrameTime` (the export frame the playhead is in),
+  `frameFileName`, `PNG_FILE_TYPE`, and `canCopyPng` / `copyPngToClipboard` for Copy Frame. See [`the-file-menu.md`](the-file-menu.md)
 - `gifEncoder.ts`: the one importer of `gifenc`. `createGifWriter()` returns
   `{ addFrame, bytesWritten, finish }`, where `addFrame` is `quantize` -> `applyPalette` ->
   `writeFrame` behind one method

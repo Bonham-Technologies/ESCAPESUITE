@@ -5,6 +5,8 @@ import {
   currentShortcutPlatform,
   modifierKey,
   modifierKeyName,
+  shiftKeyLabel,
+  shiftKeySpoken,
   shortcutPlatform,
 } from './shortcutKeys'
 
@@ -124,5 +126,14 @@ describe('chords macOS keeps for itself', () => {
       expect(chordLabel(key, 'apple')).toBe(`⌘${key}`)
       expect(chordSpoken(key, 'apple')).toBe(`Command+${key}`)
     }
+  })
+})
+
+// ESCSUITE-568: a Shift+letter key with no Ctrl/Cmd (Export Frame's Shift+E).
+describe('Shift+letter hints', () => {
+  it('writes ⇧E on Apple platforms and Shift+E elsewhere, and says Shift+E', () => {
+    expect(shiftKeyLabel('E', 'apple')).toBe('⇧E')
+    expect(shiftKeyLabel('E', 'other')).toBe('Shift+E')
+    expect(shiftKeySpoken('E')).toBe('Shift+E')
   })
 })

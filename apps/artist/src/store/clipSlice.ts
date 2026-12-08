@@ -192,7 +192,7 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
   // code rather than a convention, and every part's position is measured
   // against the *same* timeline — a run would measure each part against a
   // timeline the part before it had already lengthened.
-  placeTakeOnTimeline: (parts: TakeClipPart[]) => set((state) => {
+  placeTakeOnTimeline: (parts: TakeClipPart[], marks: readonly number[] = []) => set((state) => {
     // Every part missing is a real case (the caller skips a part whose blob is
     // gone). Placing nothing must not record an undo step that undoes nothing,
     // or leave an empty track behind.
@@ -303,7 +303,20 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
       });
     });
 
+    // The take's marks (ESCSUITE-567) as markers, measured from where the take
+    // landed, in the default marker colour. Numbered in take order so "Mark 3"
+    // is the third press of M; a YouTube chapter list reads the label.
+    const takeMarkers = marks.map((time, index) => ({
+      id: uuidv4(),
+      time: takeStart + time,
+      label: `Mark ${index + 1}`,
+      color: '#ffcc00',
+    }));
+
     return {
+      ...(takeMarkers.length > 0
+        ? { markers: [...state.markers, ...takeMarkers].sort((a, b) => a.time - b.time) }
+        : {}),
       project: {
         ...state.project,
         modified: Date.now(),

@@ -1,6 +1,13 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { nextMenuIndex } from './menuNavigation';
-import { chordLabel, chordSpoken, currentShortcutPlatform, type ShortcutPlatform } from '../utils/shortcutKeys';
+import {
+  chordLabel,
+  chordSpoken,
+  currentShortcutPlatform,
+  shiftKeyLabel,
+  shiftKeySpoken,
+  type ShortcutPlatform,
+} from '../utils/shortcutKeys';
 import styles from '../App.module.css';
 
 interface FileMenuProps {
@@ -23,6 +30,15 @@ interface FileMenuProps {
   onSaveProjectAs?: () => void | Promise<void>;
   /** Open the export dialog. */
   onExport: () => void;
+  /** Save the playhead's frame as a PNG (ESCSUITE-568). */
+  onExportFrame?: () => void | Promise<void>;
+  /**
+   * Copy the playhead's frame to the clipboard (ESCSUITE-568). Absent where
+   * the browser cannot put a PNG there, and so is the item.
+   */
+  onCopyFrame?: () => void | Promise<void>;
+  /** A frame is being saved or copied, so both frame items are disabled. */
+  isExportingFrame?: boolean;
   /** A project load is in flight, so Open is disabled. */
   isLoading: boolean;
   /** A save is in flight, so Save is disabled. */
@@ -42,6 +58,11 @@ interface FileMenuItem {
    * (`BOUND_CHORDS`); absent when none is.
    */
   shortcut?: string;
+  /**
+   * The letter of the Shift+letter key that runs it (no Ctrl/Cmd), shown as
+   * `⇧E` or `Shift+E` (ESCSUITE-568). Only a key in `BOUND_SHIFT_KEYS`.
+   */
+  shiftShortcut?: string;
   run: () => void | Promise<void>;
   disabled: boolean;
   /** Draw the hairline rule above this item. */
@@ -50,7 +71,7 @@ interface FileMenuItem {
 
 /**
  * The header's File dropdown: the button that opens it, the backdrop that
- * closes it on an outside click, and the four menu items with their shortcut
+ * closes it on an outside click, and the menu items with their shortcut
  * hints.
  *
  * Every item does its thing and then closes the menu; deciding what "its
@@ -76,6 +97,9 @@ export function FileMenu({
   onSaveProject,
   onSaveProjectAs,
   onExport,
+  onExportFrame,
+  onCopyFrame,
+  isExportingFrame = false,
   isLoading,
   isSaving,
   canExport,
@@ -125,6 +149,18 @@ export function FileMenu({
       disabled: !canExport,
       separatorBefore: true,
     },
+    ...(onExportFrame
+      ? [{
+          label: 'Export Frame...',
+          shiftShortcut: 'E',
+          run: onExportFrame,
+          disabled: !canExport || isExportingFrame,
+          separatorBefore: false,
+        }]
+      : []),
+    ...(onCopyFrame
+      ? [{ label: 'Copy Frame', run: onCopyFrame, disabled: !canExport || isExportingFrame, separatorBefore: false }]
+      : []),
   ];
 
   // The items the roving focus walks. A `disabled` <button> is out of
@@ -229,6 +265,14 @@ export function FileMenu({
                         {chordLabel(item.shortcut, onPlatform)}
                       </span>
                       <span className="visually-hidden"> {chordSpoken(item.shortcut, onPlatform)}</span>
+                    </>
+                  )}
+                  {item.shiftShortcut && (
+                    <>
+                      <span className={styles.menuItemShortcut} aria-hidden="true">
+                        {shiftKeyLabel(item.shiftShortcut, onPlatform)}
+                      </span>
+                      <span className="visually-hidden"> {shiftKeySpoken(item.shiftShortcut)}</span>
                     </>
                   )}
                 </button>

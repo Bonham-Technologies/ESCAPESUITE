@@ -16,6 +16,7 @@ function makeHandlers() {
     handleStopRecording: vi.fn<() => void>(),
     cancelCountdown: vi.fn<() => void>(),
     handleCancelRecording: vi.fn<() => void>(),
+    handleMark: vi.fn<() => void>(),
   }
 }
 
@@ -198,6 +199,79 @@ describe('useKeyboardShortcuts Escape', () => {
     press('Escape')
 
     expect(handlers.cancelCountdown).not.toHaveBeenCalled()
+    expect(handlers.handleCancelRecording).not.toHaveBeenCalled()
+  })
+})
+
+// ESCSUITE-567: M marks the moment, and only while a take is recording.
+describe('useKeyboardShortcuts M', () => {
+  it('marks the moment while recording, shifted or not', () => {
+    mountShortcuts('recording')
+
+    press('m')
+    press('M')
+
+    expect(handlers.handleMark).toHaveBeenCalledTimes(2)
+  })
+
+  for (const state of ['idle', 'preparing', 'countdown', 'paused', 'saving'] as const) {
+    it(`does nothing in ${state}`, () => {
+      mountShortcuts(state)
+
+      press('m')
+
+      expect(handlers.handleMark).not.toHaveBeenCalled()
+    })
+  }
+
+  it('does nothing while the user types in a field, on the page or in the Float controls window', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const inner = frame.contentWindow! as Window & typeof globalThis
+    const notes = inner.document.createElement('textarea')
+    inner.document.body.append(notes)
+    const input = document.createElement('input')
+    const textarea = document.createElement('textarea')
+    const select = document.createElement('select')
+    document.body.append(input, textarea, select)
+    renderHook((props: KeyboardShortcutsDeps) => useKeyboardShortcuts(props), {
+      initialProps: { ...deps('recording'), floatingWindow: inner },
+    })
+
+    for (const field of [input, textarea, select]) press('m', field)
+    act(() => {
+      notes.dispatchEvent(new inner.KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+    })
+
+    expect(handlers.handleMark).not.toHaveBeenCalled()
+  })
+
+  it('answers M pressed in the Float controls window', () => {
+    const floating = new EventTarget() as unknown as Window
+    renderHook((props: KeyboardShortcutsDeps) => useKeyboardShortcuts(props), {
+      initialProps: { ...deps('recording'), floatingWindow: floating },
+    })
+
+    press('m', floating)
+
+    expect(handlers.handleMark).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing while a modal is open (the playback dialog keeps M for mute)', () => {
+    mountShortcuts('recording', true, true)
+
+    press('m')
+
+    expect(handlers.handleMark).not.toHaveBeenCalled()
+  })
+
+  it('is no other shortcut', () => {
+    mountShortcuts('recording')
+
+    press('m')
+
+    expect(handlers.handlePauseRecording).not.toHaveBeenCalled()
+    expect(handlers.handleStopRecording).not.toHaveBeenCalled()
     expect(handlers.handleCancelRecording).not.toHaveBeenCalled()
   })
 })
@@ -386,6 +460,7 @@ describe('modifier chords and held keys are not recorder shortcuts (ESCSUITE-222
     ['s', 'recording', 'handleStopRecording'],
     ['Escape', 'countdown', 'cancelCountdown'],
     ['Escape', 'recording', 'handleCancelRecording'],
+    ['m', 'recording', 'handleMark'],
   ]
 
   for (const [key, state, handler] of keys) {

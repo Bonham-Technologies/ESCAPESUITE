@@ -122,6 +122,7 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: [MOD, 'S'], description: 'Save Project' },
       { keys: [MOD, 'O'], description: 'Open Project' },
       { keys: [MOD, 'E'], description: 'Export Video' },
+      { keys: ['Shift', 'E'], description: 'Export Frame as PNG' },
     ],
   },
 ];

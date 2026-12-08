@@ -9,4 +9,9 @@
   nothing, and ARTIST imports it alone rather than answering "Recording not found". Given a
   primary, ARTIST resolves the siblings and places every part of the take on the timeline in one
   undo step; see `apps/artist/CLAUDE.md`'s "A handed-over take is several files" for the detail
+- The marks made while recording (ESCSUITE-567, `keyboard-shortcuts.md`) travel on the
+  primary's stored record as `SourceVideo.marks` (seconds from the take's start, pauses left
+  out), written by `useRecordingSave` from the store's `takeMarks` (or, for a recovered take,
+  from its marks file) and only when there is at least one. ESCAPEARTIST places one timeline
+  marker per mark when it places the take; see the root `docs/reference/data-flow.md`
 - Same-origin deployment (Vercel) enables seamless data sharing

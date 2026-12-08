@@ -494,7 +494,19 @@ test.describe('ESCAPEARTIST Accessibility', () => {
     // `aria-required-children` violation of critical impact.
     await page.getByRole('button', { name: 'File menu' }).click()
     await expect(page.getByRole('menu', { name: 'File options' })).toBeVisible()
-    expect(await page.getByRole('menuitem').count()).toBe(4)
+    // New, Open, Save, Export Video and (ESCSUITE-568) Export Frame, with
+    // Copy Frame where the browser can put a PNG on the clipboard.
+    // Exact per browser: Copy Frame's presence is the app's own `canCopyPng`
+    // test, asked of the page here, so a missing or extra item still fails.
+    await expect(page.getByRole('menuitem', { name: /^Export Frame\.\.\./ })).toBeVisible()
+    const copiesPng = await page.evaluate(() => {
+      // Not every browser has ClipboardItem, nor its static `supports`.
+      const Item = (globalThis as { ClipboardItem?: { supports?: (type: string) => boolean } }).ClipboardItem
+      if (!Item || typeof navigator.clipboard?.write !== 'function') return false
+      return typeof Item.supports === 'function' ? Item.supports('image/png') : true
+    })
+    await expect(page.getByRole('menuitem', { name: 'Copy Frame' })).toHaveCount(copiesPng ? 1 : 0)
+    expect(await page.getByRole('menuitem').count()).toBe(copiesPng ? 6 : 5)
 
     const results = await runAxeCheck(page, {
       // Disable color-contrast for canvas-based timeline
