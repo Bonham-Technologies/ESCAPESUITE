@@ -131,6 +131,14 @@
   font-weight: 500;
 }
 
+/* ESCSUITE-567: the newest mark of the take, beside the state phrase. */
+.markIndicator {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  margin-left: var(--spacing-sm);
+}
+
 /* The app's one notice channel — see src/utils/notices.ts */
 .noticeIndicator {
   /* Text on the header, so the AA-safe red rather than the brand one. No
@@ -299,6 +307,28 @@
 .controlButton svg {
   width: 24px;
   height: 24px;
+}
+
+/* ESCSUITE-567: the mark button carries the take's mark count in its corner. */
+.markButton {
+  position: relative;
+}
+
+.markCount {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  /* The accent that carries white text at WCAG AA, in both themes. */
+  background-color: var(--accent-strong);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* Recordings list in sidebar */
@@ -952,6 +982,13 @@
 .floatingControls .controlsBar {
   padding: 0.5rem;
   border-top: none;
+  /* Five controls while a take is live (ESCSUITE-567's mark button is the
+     fifth) still fit the 360px window. */
+  gap: 0.5rem;
+}
+
+.floatingControls .timer {
+  min-width: 80px;
 }
 
 .floatingControls .recordBlockedReason {
