@@ -50,7 +50,14 @@ import {
 import type { Clip, ExportOptions, ExportProgress, SourceVideo, Track } from '../store/types'
 import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
 import { captionStyleFor } from './captions'
-import { REDACTION_FRAME, expectRedactedFrame, expectSeeThroughFrame, redactionScene } from '../test/fixtures/redaction'
+import {
+  REDACTION_FRAME,
+  expectRedactedFrame,
+  expectSeeThroughFrame,
+  redactionCarryingTransitionScene,
+  redactionOverTransitionScene,
+  redactionScene,
+} from '../test/fixtures/redaction'
 
 vi.mock('mediabunny', async () => {
   const { createMediabunnyDouble } = await import('../test/doubles/mediabunny')
@@ -814,6 +821,25 @@ describe('exportToMP4 rendering', () => {
     const { clips, tracks } = redactionScene(CLIP_DURATION, false)
     await run({ clips, tracks, projectResolution: REDACTION_FRAME })
     expectSeeThroughFrame(ctx().calls)
+  })
+
+  // ESCSUITE-565 (QC): a transition is drawn after the track loop, so its two
+  // clips used to land on top of a redaction for the whole transition. The
+  // export ends inside the transition; the last frame's box is still the fill.
+  it('keeps a redaction over both clips of a transition under it', async () => {
+    await storeSource('video2')
+    const { clips, tracks, sources, timeRange } = redactionOverTransitionScene(CLIP_DURATION)
+    await run({ clips, tracks, sources, options: { timeRange }, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
+  })
+
+  // ESCSUITE-565 (QC): a redaction that carries a transition itself (a
+  // hand-edited file) was taken over by it — skipped as the outgoing side, with
+  // the media under it drawn as the incoming one. It never takes part in one.
+  it('draws a redaction that carries a transition of its own as a plain redaction', async () => {
+    const { clips, tracks, sources, timeRange } = redactionCarryingTransitionScene(CLIP_DURATION)
+    await run({ clips, tracks, sources, options: { timeRange }, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
   })
 
   it('draws overlays over the media, bottom track first', async () => {

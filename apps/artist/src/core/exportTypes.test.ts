@@ -19,6 +19,7 @@ import {
   calculateTimelineDuration,
   checkAborted,
   findSupportedVideoConfig,
+  drawsOverTransition,
   getActiveTransition,
   getBaseDimensions,
   getIncomingClipTime,
@@ -50,6 +51,7 @@ import {
 } from './exportTypes'
 import type { Clip, Track, SourceVideo, TransitionType } from '../store/types'
 import { PRESET_SUPPRESSION } from '../utils/animation'
+import { makeTransitionInfo } from '../test/fixtures/clipFixtures'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 import { lastObjectUrl } from '../test/objectUrls'
 import { installWebCodecsDoubles, removeWebCodecsGlobals, VideoFrameDouble } from '../test/doubles/webcodecs'
@@ -240,6 +242,54 @@ describe('getActiveTransition', () => {
     ]
     expect(getActiveTransition(clips, hiddenTracks, 4.5)).toBeNull()
     expect(getActiveTransition(clips, [], 4.5)).toBeNull()
+  })
+  // ESCSUITE-565: a redaction never takes part in a transition. One that
+  // carries a transition (only a hand-edited file can) would otherwise be
+  // skipped by the frame loops as the outgoing side, and one that follows a
+  // media clip on its track would be taken for the incoming side.
+  const redact = { overlayType: 'shape' as const, shapeData: { redact: true } as Clip['shapeData'] }
+
+  it('never takes a redaction as the outgoing clip', () => {
+    const clips = [
+      timedClip('box', 't1', 0, 5, { type: 'fade', duration: 1 }, redact),
+      timedClip('secret', 't0', 0, 20),
+    ]
+    expect(getActiveTransition(clips, tracks, 4.5)).toBeNull()
+  })
+
+  it('never takes a redaction as the incoming clip', () => {
+    const clips = [
+      timedClip('a', 't0', 0, 5, { type: 'fade', duration: 1 }),
+      timedClip('box', 't0', 5, 5, { type: 'none', duration: 0 }, redact),
+      timedClip('next', 't1', 0, 20),
+    ]
+    expect(getActiveTransition(clips, tracks, 4.5)!.incomingClip.id).toBe('next')
+  })
+})
+
+// ESCSUITE-565: which redactions a frame loop holds back to draw over the
+// transition — those above either side; one below both stays hidden in place.
+describe('drawsOverTransition', () => {
+  const tracks = [track('t0', 0), track('t1', 1), track('t2', 2), track('t3', 3)]
+  const redact = { overlayType: 'shape' as const, shapeData: { redact: true } as Clip['shapeData'] }
+  const transition = makeTransitionInfo({
+    outgoingClip: timedClip('out', 't1', 0, 5),
+    incomingClip: timedClip('in', 't2', 5, 5),
+  })
+
+  it('holds back a redaction above either side', () => {
+    expect(drawsOverTransition(timedClip('box', 't3', 0, 9, undefined, redact), transition, tracks)).toBe(true)
+    expect(drawsOverTransition(timedClip('box', 't2', 0, 9, undefined, redact), transition, tracks)).toBe(true)
+  })
+
+  it('leaves a redaction below both sides in place', () => {
+    expect(drawsOverTransition(timedClip('box', 't0', 0, 9, undefined, redact), transition, tracks)).toBe(false)
+    expect(drawsOverTransition(timedClip('box', 't1', 0, 9, undefined, redact), transition, tracks)).toBe(false)
+  })
+
+  it('leaves every other clip in place, and everything when no transition is running', () => {
+    expect(drawsOverTransition(timedClip('text', 't3', 0, 9, undefined, { overlayType: 'text' }), transition, tracks)).toBe(false)
+    expect(drawsOverTransition(timedClip('box', 't3', 0, 9, undefined, redact), null, tracks)).toBe(false)
   })
 })
 

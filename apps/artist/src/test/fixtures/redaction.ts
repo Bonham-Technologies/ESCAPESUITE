@@ -16,7 +16,8 @@
 // check can fail.
 import { expect } from 'vitest'
 import type { Clip, Track } from '../../store/types'
-import { makeAnimation, makeClip, makeShapeData, makeTrack } from './clipFixtures'
+import type { SourceVideo } from '../../store/types'
+import { makeAnimation, makeClip, makeShapeData, makeSourceVideo, makeTrack } from './clipFixtures'
 import { inspectBox, rasteriseCalls, type BoxReport } from '../doubles/rasterise'
 import type { CanvasCall } from '../doubles/canvas'
 
@@ -47,6 +48,56 @@ export function redactionScene(duration: number, redact = true): { clips: Clip[]
       }),
     ],
     tracks: [makeTrack(), makeTrack({ id: 'track2', index: 1 })],
+  }
+}
+
+/** A scene, the sources its media clips read, and the export range that ends inside its transition. */
+export interface RedactionTransitionScene {
+  clips: Clip[]
+  tracks: Track[]
+  sources: SourceVideo[]
+  timeRange: { start: number; end: number }
+}
+
+/**
+ * The box over two media clips on the bottom track, `a` (video1) fading into
+ * `b` (video2) for the whole of its `duration`, so the export's first half
+ * clip is all inside the transition. The pipelines draw a transition after the
+ * track loop, so without care its two clips land on top of the redaction.
+ */
+export function redactionOverTransitionScene(duration: number): RedactionTransitionScene {
+  const redaction = redactionScene(2 * duration).clips[1]
+  return {
+    clips: [
+      makeClip({ id: 'a', duration, endTime: duration, transition: { type: 'fade', duration } }),
+      makeClip({ id: 'b', sourceVideoId: 'video2', duration, endTime: duration, timelinePosition: duration }),
+      redaction,
+    ],
+    tracks: redactionScene(duration).tracks,
+    sources: [
+      makeSourceVideo({ width: 640, height: 360 }),
+      makeSourceVideo({ id: 'video2', width: 640, height: 360 }),
+    ],
+    timeRange: { start: 0, end: duration / 2 },
+  }
+}
+
+/**
+ * A redaction that carries a transition of its own — only a hand-edited file
+ * can hold one, since the store refuses it — fading for its whole `duration`
+ * into the media clip under it, which runs on for twice as long.
+ */
+export function redactionCarryingTransitionScene(duration: number): RedactionTransitionScene {
+  const { clips, tracks } = redactionScene(2 * duration)
+  const [secret, redaction] = clips
+  return {
+    clips: [
+      secret,
+      { ...redaction, duration, endTime: duration, transition: { type: 'fade', duration } },
+    ],
+    tracks,
+    sources: [makeSourceVideo({ width: 640, height: 360 })],
+    timeRange: { start: 0, end: duration / 2 },
   }
 }
 
