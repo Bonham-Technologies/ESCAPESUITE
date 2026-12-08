@@ -92,3 +92,17 @@ export function chordLabel(key: string, platform: ShortcutPlatform): string {
 export function chordSpoken(key: string, platform: ShortcutPlatform): string {
   return `${modifierKeyName(platform, key)}+${key}`;
 }
+
+/**
+ * A Shift+letter key (no Ctrl/Cmd) as a hint shows it: `⇧E` on Apple
+ * platforms, written the way macOS's own menus write it, and `Shift+E`
+ * elsewhere (ESCSUITE-568).
+ */
+export function shiftKeyLabel(key: string, platform: ShortcutPlatform): string {
+  return platform === 'apple' ? `⇧${key}` : `Shift+${key}`;
+}
+
+/** A Shift+letter key spelled out for a screen reader: `Shift+E`. */
+export function shiftKeySpoken(key: string): string {
+  return `Shift+${key}`;
+}

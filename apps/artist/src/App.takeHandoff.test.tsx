@@ -148,3 +148,29 @@ describe('a ?loadVideo= handoff and the startup session question', () => {
     expect(useEditorStore.getState().history.past).toHaveLength(1)
   })
 })
+
+// ESCSUITE-567: the marks ESCAPECRAFT stored with the take arrive as timeline
+// markers, placed with the take once the session question is answered.
+describe('a ?loadVideo= handoff of a take with marks', () => {
+  it('draws one marker per mark on the ruler, at its time, once the take is placed', async () => {
+    vi.mocked(getVideo).mockResolvedValue({
+      blob: new Blob(['webm'], { type: 'video/webm' }),
+      metadata: { ...HANDED_OVER, marks: [1.2, 3.5] },
+    } as never)
+    await renderApp()
+    await flushImport()
+    expect(useEditorStore.getState().markers).toEqual([])
+
+    await act(async () => {
+      answerSessionRead(undefined)
+      await Promise.resolve()
+    })
+
+    expect(useEditorStore.getState().markers.map((m) => [m.time, m.label])).toEqual([
+      [1.2, 'Mark 1'],
+      [3.5, 'Mark 2'],
+    ])
+    expect(screen.getByRole('button', { name: 'Marker Mark 1 at 0:01 — Delete to remove' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Marker Mark 2 at 0:03 — Delete to remove' })).toBeInTheDocument()
+  })
+})

@@ -49,7 +49,7 @@ notes are not one).
   and hint and says "Your notes are in the Float controls window." instead of drawing the box. One
   place to type, and the CRAFT tab's own document then holds no notes at all, so even a capture of
   CRAFT's own tab cannot show them. Closing the window brings the box back, edits included.
-- **Typing is not a shortcut.** R / P / S / Esc are bound on the window too, and the typing guard
+- **Typing is not a shortcut.** R / P / S / M / Esc are bound on the window too, and the typing guard
   in `useKeyboardShortcuts` used to be `instanceof HTMLTextAreaElement`, which is false for an
   element of the Picture-in-Picture window's own realm: typing "s" in the notes stopped the take.
   The guard now matches the target's tag name (`INPUT`, `TEXTAREA`, `SELECT`), whichever window

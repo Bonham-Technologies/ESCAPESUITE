@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { KeyboardShortcuts } from './KeyboardShortcuts'
 import { pretendElementsAreVisible } from '../../test/doubles/layout'
 import styles from './KeyboardShortcuts.module.css'
-import { BOUND_SINGLE_KEYS, BOUND_CHORDS } from '../../app/useAppKeyboardShortcuts'
+import { BOUND_SINGLE_KEYS, BOUND_CHORDS, BOUND_SHIFT_KEYS } from '../../app/useAppKeyboardShortcuts'
 import { TRANSPORT_KEYS } from '../Preview/transportKeys'
 import { modifierKey } from '../../utils/shortcutKeys'
 import { readFileSync } from 'node:fs'
@@ -270,6 +270,29 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
       }
     }
     expect(unbound).toEqual([])
+  })
+
+  it('every Shift+letter row outside the keyframe graph group is bound by the cascade (ESCSUITE-568)', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+    const shiftRows: string[] = []
+    const unbound: string[] = []
+    for (const heading of screen.getAllByRole('heading', { level: 3 })) {
+      if (heading.textContent === 'Keyframe Graph') continue // owned by the focused graph, not the app cascade
+      for (const row of Array.from(heading.parentElement!.querySelectorAll(`.${styles.shortcutRow}`))) {
+        const keys = Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent ?? '')
+        if (keys.length !== 2 || keys[0] !== 'Shift') continue
+        shiftRows.push(keys[1])
+        if (!BOUND_SHIFT_KEYS.includes(keys[1].toLowerCase())) unbound.push(keys.join('+'))
+      }
+    }
+    expect(shiftRows).toEqual(['M', 'E'])
+    expect(unbound).toEqual([])
+  })
+
+  it('lists Export Frame as Shift+E in the File group (ESCSUITE-568)', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+    const row = screen.getByText('Export Frame as PNG').closest(`.${styles.shortcutRow}`)!
+    expect(Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent)).toEqual(['Shift', 'E'])
   })
 
   it.each(['other', 'apple'] as const)('every Ctrl/Cmd chord row is bound by the cascade (ESCSUITE-269, %s)', (platform) => {

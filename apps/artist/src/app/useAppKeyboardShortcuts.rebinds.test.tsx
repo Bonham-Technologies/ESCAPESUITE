@@ -31,6 +31,7 @@ import { addClip, resetStoreForTest, store } from '../test/fixtures/projectStore
 const appCallbacks = {
   handleSaveProject: () => {},
   handleLoadProject: () => {},
+  handleExportFrame: () => {},
   handleZoomIn: () => {},
   handleZoomOut: () => {},
   showNotification: () => {},

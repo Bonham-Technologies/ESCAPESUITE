@@ -53,11 +53,12 @@ function take(takeId: string, startedAt: number): UnfinishedTake {
     },
     files: { primary: new File([new Uint8Array(4)], 'primary.webm') },
     size: 4,
+    marks: [],
   }
 }
 
 function recovered(t: UnfinishedTake, extra: Partial<RecoveredTake> = {}): RecoveredTake {
-  return { journal: t.journal, blob: new Blob(['take']), duration: 7, companions: [], seekable: true, ...extra }
+  return { journal: t.journal, blob: new Blob(['take']), duration: 7, companions: [], marks: [], seekable: true, ...extra }
 }
 
 const A = take('a', 1)
@@ -129,7 +130,7 @@ describe('useTakeRecovery', () => {
 
   it('recovers: repairs, saves as the take was, deletes the copy, and moves on to the next', async () => {
     const companions = [{ role: 'mic' as const, blob: new Blob(['m']), startOffset: 0, duration: 7 }]
-    recovery.repairUnfinishedTake.mockResolvedValue(recovered(A, { companions }))
+    recovery.repairUnfinishedTake.mockResolvedValue(recovered(A, { companions, marks: [1.5, 6.25] }))
     const { result } = mount()
     await waitFor(() => expect(result.current.pendingTake).toBe(A))
 
@@ -138,7 +139,8 @@ describe('useTakeRecovery', () => {
     expect(deps.setState.mock.calls).toEqual([['saving'], ['idle']])
     expect(deps.saveRecording).toHaveBeenCalledWith(
       expect.any(Blob), 7, companions, A.journal.captured,
-      { createdAt: 1, systemAudioShared: false }
+      // The marks made before the crash go with it (ESCSUITE-567).
+      { createdAt: 1, systemAudioShared: false, marks: [1.5, 6.25] }
     )
     expect(recovery.discardUnfinishedTake).toHaveBeenCalledWith(A)
     expect(deps.setNotice).not.toHaveBeenCalled()

@@ -30,6 +30,7 @@ import { useAppKeyboardShortcuts } from './app/useAppKeyboardShortcuts';
 import { useTimelineHeight } from './app/useTimelineHeight';
 import { useHostIntegration } from './app/useHostIntegration';
 import { useInspectorCollapsed } from './app/useInspectorCollapsed';
+import { useFrameExport } from './app/useFrameExport';
 import { canPickSaveFile } from './core/saveFile';
 import type { Project } from './store/types';
 import styles from './App.module.css';
@@ -169,6 +170,9 @@ function App() {
     clearSession,
   });
 
+  // File > Export Frame... / Copy Frame and Shift+E (ESCSUITE-568).
+  const { exportFrame, copyFrame, isExportingFrame } = useFrameExport(showNotification);
+
   // A host's LOAD_PROJECT replaces the project, so Save must not write it over
   // the file the previous one was opened from (ESCSUITE-470). Both are stable,
   // so the host listener installed once on mount calls the live pair.
@@ -212,6 +216,7 @@ function App() {
     duplicateClip,
     handleSaveProject,
     handleLoadProject,
+    handleExportFrame: exportFrame,
     clips,
     handleZoomIn,
     handleZoomOut,
@@ -279,6 +284,9 @@ function App() {
         onSaveProject={handleSaveProject}
         onSaveProjectAs={canPickSaveFile() ? handleSaveProjectAs : undefined}
         onExport={() => setShowExport(true)}
+        onExportFrame={exportFrame}
+        onCopyFrame={copyFrame}
+        isExportingFrame={isExportingFrame}
         isLoading={isLoading}
         isSaving={isSaving}
         canExport={clips.length > 0}

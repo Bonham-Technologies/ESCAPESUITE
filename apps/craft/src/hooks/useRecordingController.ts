@@ -33,6 +33,7 @@ import { CaptureRequestError, hasSystemAudio, stopStream } from '../core/permiss
 import { AudioOutputUnavailableError } from '../core/audioContextStart';
 import { FrameCaptureUnavailableError } from '../core/frameCaptureVideo';
 import { createTakeStore, TakeStorageError, type TakeStore } from '../core/takeStore';
+import { takeMarkTime } from '../core/takeMarks';
 import { v4 as uuidv4 } from 'uuid';
 import {
   AUDIO_UNAVAILABLE,
@@ -196,6 +197,8 @@ export interface RecordingController {
   handleStartRecording: () => Promise<void>;
   /** Confirm the framing step's region (ESCSUITE-566); null records the whole source. */
   confirmRegion: (region: NormalizedRegion | null) => void;
+  /** Mark this moment of a recording take (ESCSUITE-567); nothing in any other state. */
+  handleMark: () => void;
 }
 
 /**
@@ -512,6 +515,20 @@ export function useRecordingController({
     }
   }, []);
 
+  // Mark this moment (ESCSUITE-567). Only while actually recording: a paused
+  // take has no frame on screen to mark, and every other state has no take.
+  // The time is the recorder's own recorded clock, so pauses are already out
+  // of it; it goes to the store (the save and the live region read it there)
+  // and to the take's copy on disk, so a crash keeps it.
+  const handleMark = useCallback(() => {
+    const recorder = recorderRef.current;
+    const store = useRecorderStore.getState();
+    if (!recorder || store.state !== 'recording') return;
+    const time = takeMarkTime(recorder);
+    store.setTakeMarks([...store.takeMarks, time]);
+    takeStoreRef.current?.writeMark(time);
+  }, []);
+
   // Stop recording
   const handleStopRecording = useCallback(async () => {
     clearDurationTicker();
@@ -586,6 +603,9 @@ export function useRecordingController({
       // take just finished until the next one starts — which is exactly when
       // it is reset, here, and nowhere else.
       setNotice(null);
+      // Nor the previous one's marks (ESCSUITE-567): they stay in the store
+      // until here, because the save reads them after onStop.
+      useRecorderStore.getState().setTakeMarks([]);
       // A new take never inherits the previous one's frame (ESCSUITE-176): a
       // discard path that does not run through a save — onError, or a save
       // that rejects before useRecordingSave.ts clears this itself — would
@@ -1279,5 +1299,6 @@ export function useRecordingController({
     handleStopRecording,
     handleStartRecording,
     confirmRegion,
+    handleMark,
   };
 }

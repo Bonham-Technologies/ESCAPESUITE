@@ -290,6 +290,14 @@ export interface RecorderStore {
    */
   speakerNotes: string;
 
+  /**
+   * The marks made in the current take (ESCSUITE-567), seconds on its
+   * recorded clock, in the order made (so ascending). Emptied when a take
+   * starts and kept until the next one does, like `systemAudioShared`:
+   * the save reads it for the take just finished. See `core/takeMarks.ts`.
+   */
+  takeMarks: number[];
+
   // Streams (not persisted)
   screenStream: MediaStream | null;
   webcamStream: MediaStream | null;
@@ -309,6 +317,7 @@ export interface RecorderStore {
   setDevicePreferences: (preferences: Partial<DevicePreferences>) => void;
   /** Change the speaker notes and remember them on this device. */
   setSpeakerNotes: (notes: string) => void;
+  setTakeMarks: (marks: number[]) => void;
   setCapabilities: (caps: EnvironmentCapabilities) => void;
   setDetailedCapabilities: (caps: DetailedCapabilities) => void;
   setCapabilitiesReady: (ready: boolean) => void;
