@@ -211,6 +211,16 @@ export interface ShapeOverlayData {
   rotation: number;         // degrees
   // Blur effect (blurs the region underneath the shape)
   blurAmount?: number;      // blur radius in pixels (0 = no blur)
+  /**
+   * A redaction (ESCSUITE-565): a rectangle drawn as one opaque, solid colour,
+   * so nothing under it reaches the preview or an export. Optional and
+   * additive: absent (every shape before redactions, and every other shape)
+   * means not a redaction, and only `true` makes one. While it is set the
+   * store refuses any write that would let the picture underneath show
+   * through, and the renderer draws the box at full opacity whatever the clip's
+   * animation says. See `store/redaction.ts`.
+   */
+  redact?: boolean;
 }
 
 // Default shape overlay data
@@ -968,6 +978,14 @@ export interface EditorState {
   /** `boolean` for the same reason as the clip actions above (ESCSUITE-87). */
   updateTextOverlayData: (clipId: string, textData: Partial<TextOverlayData>, skipHistory?: boolean) => boolean;
   updateShapeOverlayData: (clipId: string, shapeData: Partial<ShapeOverlayData>, skipHistory?: boolean) => boolean;
+  /**
+   * ESCSUITE-565: turn a shape overlay (the blur inspector's "Convert to
+   * Redact") into a redaction of the same box — `toRedaction` in
+   * `store/redaction.ts`. One write, one history entry. `false`, writing
+   * nothing, for a clip that is not a shape overlay, is already a redaction or
+   * sits on a locked track.
+   */
+  convertToRedaction: (clipId: string) => boolean;
 
   // Actions - Playback
   /**

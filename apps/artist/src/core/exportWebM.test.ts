@@ -47,6 +47,7 @@ import {
 import type { Clip, ExportOptions, ExportProgress, SourceVideo, Track } from '../store/types'
 import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
 import { captionStyleFor } from './captions'
+import { REDACTION_FRAME, expectRedactedFrame, expectSeeThroughFrame, redactionScene } from '../test/fixtures/redaction'
 
 vi.mock('mediabunny', async () => {
   const { createMediabunnyDouble } = await import('../test/doubles/mediabunny')
@@ -572,6 +573,22 @@ describe('exportToWebM rendering', () => {
     )
 
     expect(ctx().argsFor('drawImage')).toHaveLength(6)
+  })
+
+  // ESCSUITE-565: a redaction reaches the encoder as an opaque box. The frame
+  // the exporter drew is replayed onto pixels; every pixel under the box is the
+  // fill, exactly, though the clip asks for 20% opacity, a half-alpha fill, a
+  // blur and a Fade In. The same scene without the flag lets the media through.
+  it('hands the encoder a frame whose pixels under a redaction are exactly its fill', async () => {
+    const { clips, tracks } = redactionScene(CLIP_DURATION)
+    await run({ clips, tracks, projectResolution: REDACTION_FRAME })
+    expectRedactedFrame(ctx().calls)
+  })
+
+  it('lets the media through the same box when it is not a redaction', async () => {
+    const { clips, tracks } = redactionScene(CLIP_DURATION, false)
+    await run({ clips, tracks, projectResolution: REDACTION_FRAME })
+    expectSeeThroughFrame(ctx().calls)
   })
 
   it('draws overlays over the media, bottom track first', async () => {
