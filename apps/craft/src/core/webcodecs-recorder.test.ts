@@ -781,18 +781,114 @@ describe('WebCodecsRecorder', () => {
       expect(allFramesClosed()).toBe(true)
     })
 
-    it('keeps the region inside a frame that shrank, as a resized window does', async () => {
+    /** A track frame whose visible area is `width`×`height` from `x`,`y`. */
+    function sizedFrame(name: string, width: number, height: number, x = 0, y = 0): VideoFrameDouble {
+      const frame = new VideoFrameDouble(name, { timestamp: 0 })
+      Object.defineProperty(frame, 'visibleRect', { value: { x, y, width, height } })
+      return frame
+    }
+
+    /** Every rectangle read out of the source frame, as `visibleRect`s, is inside the region drawn. */
+    function expectReadsOnlyTheRegion() {
+      const reads = getCreatedFrames('VideoFrame')
+        .map(f => f.init?.visibleRect as DOMRectInit | undefined)
+        .filter((r): r is DOMRectInit => !!r)
+      expect(reads.length).toBeGreaterThan(0)
+      for (const r of reads) {
+        expect(r.x!).toBeGreaterThanOrEqual(crop.x)
+        expect(r.y!).toBeGreaterThanOrEqual(crop.y)
+        expect(r.x! + r.width!).toBeLessThanOrEqual(crop.x + crop.width)
+        expect(r.y! + r.height!).toBeLessThanOrEqual(crop.y + crop.height)
+      }
+    }
+
+    // QC, ESCSUITE-566: a shared window that shrinks mid-take used to slide
+    // the region back inside the smaller frame, onto pixels the user left out.
+    // The region now stands where it was drawn: the frame is cut to what it
+    // still has of it, drawn where it was on a region-sized black frame, so
+    // the encoder's size holds and nothing outside the rectangle is read.
+    it('never moves the region onto pixels outside it when the frame shrinks, as a resized window does', async () => {
       const processor = installTrackProcessorDouble()
       await recorder.initialize(screenStream, null, null, regionConfig)
       recorder.start()
-      const small = new VideoFrameDouble('raw-small', { timestamp: 0 })
-      Object.defineProperty(small, 'visibleRect', { value: { x: 0, y: 0, width: 800, height: 400 } })
+      const small = sizedFrame('raw-small', 800, 400)
       processor.pushFrame(small)
       await flush()
 
+      expectReadsOnlyTheRegion()
+      const cut = getCreatedFrames('VideoFrame').find(f => f.source === small && f.init?.visibleRect)!
+      expect(cut.init!.visibleRect).toEqual({ x: 320, y: 120, width: 480, height: 280 })
+
+      const encoded = lastVideoEncoder().encodes
+      expect(encoded).toHaveLength(1)
+      const canvas = encoded[0].data.source as HTMLCanvasElement
+      expect([canvas.width, canvas.height]).toEqual([640, 360])
+      const ctx = getCanvasContext(canvas)!
+      expect(ctx.calls.map(c => c.method)).toEqual(['fillRect', 'drawImage'])
+      expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 640, 360)
+      expect(ctx.drawImage).toHaveBeenCalledWith(cut, 0, 0, 480, 280)
+      expect(allFramesClosed()).toBe(true)
+    })
+
+    it('encodes a black frame of the region\'s size when none of the region is left in the frame', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      const tiny = sizedFrame('raw-tiny', 300, 100)
+      processor.pushFrame(tiny)
+      await flush()
+
+      // Nothing is read out of the source frame at all.
+      expect(getCreatedFrames('VideoFrame').filter(f => f.source === tiny)).toHaveLength(0)
+      const encoded = lastVideoEncoder().encodes
+      expect(encoded).toHaveLength(1)
+      const canvas = encoded[0].data.source as HTMLCanvasElement
+      expect([canvas.width, canvas.height]).toEqual([640, 360])
+      const ctx = getCanvasContext(canvas)!
+      expect(ctx.calls.map(c => c.method)).toEqual(['fillRect'])
+      // The frame still takes its slot on the recording clock, key frame and all.
+      expect(encoded[0].options).toMatchObject({ keyFrame: true })
+      expect(allFramesClosed()).toBe(true)
+    })
+
+    it('keeps the region where it was drawn when the frame grows', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      processor.pushFrame(sizedFrame('raw-big', 2560, 1440, 8, 4))
+      await flush()
+
       expect(lastVideoEncoder().encodes[0].data.init).toMatchObject({
-        visibleRect: { x: 160, y: 40, width: 640, height: 360 },
+        visibleRect: { x: 328, y: 124, width: 640, height: 360 },
       })
+    })
+
+    it('draws only what a shrunk capture video still has of the region onto the fallback canvas', async () => {
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      const video = getLastVideoDouble()!
+      video.setMetadata({ videoWidth: 800, videoHeight: 400 })
+      recorder.start()
+      const canvas = getCreatedFrames('VideoFrame')[0].source as HTMLCanvasElement
+      const ctx = getCanvasContext(canvas)!
+
+      expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 640, 360)
+      expect(ctx.drawImage).toHaveBeenCalledWith(video.element, 320, 120, 480, 280, 0, 0, 480, 280)
+    })
+
+    it('takes the region as the controller fitted it, not refitted to a guessed source size', async () => {
+      // No size in the track's settings: the recorder would guess 1920×1080,
+      // and fitting the region to that guess would pull it off where it was
+      // drawn on a larger screen.
+      const processor = installTrackProcessorDouble()
+      const bare = createTrackDouble('video', { settings: {} })
+      const far = { x: 2400, y: 1200, width: 640, height: 360 }
+      await recorder.initialize(createStreamDouble([bare]), null, null, { ...defaultConfig, screenCrop: far })
+      recorder.start()
+      processor.pushFrame(sizedFrame('raw-1440p', 3200, 1800))
+      await flush()
+
+      expect(lastVideoEncoder().configureCalls[0]).toMatchObject({ width: 640, height: 360 })
+      expect(lastVideoEncoder().encodes[0].data.init).toMatchObject({ visibleRect: far })
     })
 
     it('ignores the region on a webcam-only take', async () => {

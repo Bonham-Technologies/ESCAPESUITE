@@ -211,12 +211,14 @@ export const LIMITATIONS: Limitation[] = [
     title: 'Recording a region of the screen: what it keeps out, and what it does not',
     body: [
       'With “Record only a region of the screen” turned on, ESCAPECRAFT asks you to draw a region on the preview after you choose what to share, before the countdown. Only that region is recorded: the rest of what you shared never reaches the file, its thumbnail or the copy kept in case the tab closes. It works for a screen-only recording and for one with the webcam overlaid, which is then placed inside the region. With the webcam recorded as a separate file, the screen file is cropped and the webcam file is the whole camera picture, as before. It needs a screen to crop, so it is turned off when Screen is.',
-      'The region is a fixed rectangle in what you shared, not a window that follows anything: whatever moves into it while you record is recorded. Your browser still shares the whole screen, window or tab with ESCAPECRAFT, and shows its usual sharing indicator; the region is cropped on your device before anything is saved. If the shared window is resized while you record, the region is not redrawn: part of it may come out black or shifted, but nothing outside the region is recorded.',
+      'The region is a fixed rectangle in what you shared, not a window that follows anything: whatever moves into it while you record is recorded. Your browser still shares the whole screen, window or tab with ESCAPECRAFT, and shows its usual sharing indicator; the region is cropped on your device before anything is saved. If the shared window is resized while you record, the region stays where you drew it: any part of it the window no longer covers comes out black, and nothing outside the region is recorded.',
       'A region wider than 1280 pixels, recorded with the webcam overlaid, is scaled down to 1280 pixels wide, as a whole-screen recording with the overlay is. The region is remembered until you close or reload the page, and is not stored.',
+      'With the webcam overlaid, or in a browser without WebCodecs (such as older versions of Safari and Firefox), where ESCAPECRAFT records with the browser’s built-in recorder, the region is drawn onto a canvas that is recorded. ESCAPECRAFT keeps drawing it while its tab is hidden, but a browser slows a hidden page down, so the recording can be less smooth, or in some browsers only about one frame a second, while the ESCAPECRAFT tab is hidden. Keep the ESCAPECRAFT tab visible, for example in a window of its own, for the smoothest recording.',
     ],
     sources: [
       repoFile('apps/craft/docs/reference/recording-modes.md'),
       repoFile('apps/craft/src/core/captureRegion.ts'),
+      repoFile('apps/craft/src/core/hiddenTabTicker.ts'),
       repoFile('apps/e2e/tests/escapecraft/record-region.spec.ts'),
       ticket('ESCSUITE-566'),
     ],

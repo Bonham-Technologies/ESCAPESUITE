@@ -2,7 +2,8 @@
 // Combines screen capture with webcam overlay
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
-import type { PixelRect } from './captureRegion';
+import { drawRegion, type PixelRect } from './captureRegion';
+import { startHiddenTabTicker, type HiddenTabTicker } from './hiddenTabTicker';
 import {
   COMPOSITOR_MAX_WIDTH,
   DEFAULT_OVERLAY_PADDING,
@@ -49,6 +50,15 @@ export class Compositor {
   private static readonly FRAME_TOLERANCE_MS = 4;
   /** The part of the screen drawn, or null for all of it (ESCSUITE-566). */
   private readonly screenRect: PixelRect | null;
+  /** The loop is running: between a start and `stop()`. */
+  private running = false;
+  /**
+   * The canvas is recorded (`start()`, not `startPreviewOnly()`), so it keeps
+   * being drawn while the tab is hidden (ESCSUITE-566).
+   */
+  private drawsWhileHidden = false;
+  /** What draws in place of animation frames while the tab is hidden. */
+  private hiddenTicker: HiddenTabTicker | null = null;
 
   constructor(
     width: number,
@@ -155,6 +165,7 @@ export class Compositor {
    * Start compositing and return the output stream.
    */
   start(frameRate: number = CAPTURE_FRAME_RATE): MediaStream {
+    this.drawsWhileHidden = true;
     this.beginRender(frameRate);
     this.outputStream = this.canvas.captureStream(frameRate);
     return this.outputStream;
@@ -169,6 +180,7 @@ export class Compositor {
    * would sample the canvas 30 times a second for no reader.
    */
   startPreviewOnly(frameRate: number = CAPTURE_FRAME_RATE): void {
+    this.drawsWhileHidden = false;
     this.beginRender(frameRate);
   }
 
@@ -181,14 +193,49 @@ export class Compositor {
     // Only the loop is replaced — a second start() still leaves any earlier
     // captureStream() unstopped, same as before ESCSUITE-137, because nothing
     // calls start() twice today and so nothing depends on that case.
+    this.cancelLoop();
+    this.targetFrameRate = frameRate;
+    // 0 is always in the past, so the first render draws immediately.
+    this.nextFrameDue = 0;
+    this.running = true;
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.drawsWhileHidden) document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.schedule();
+  }
+
+  /**
+   * Draw on animation frames, or — for a recorded canvas in a hidden tab,
+   * where animation frames stop — on the hidden-tab ticker (ESCSUITE-566).
+   * Without it a region take on MediaRecorder, or a composited picture-in-
+   * picture take, would record a frozen picture for as long as the CRAFT tab
+   * is hidden, where a take with neither keeps recording.
+   */
+  private schedule(): void {
+    if (this.drawsWhileHidden && document.hidden) {
+      if (this.animationFrameId !== null) {
+        cancelAnimationFrame(this.animationFrameId);
+        this.animationFrameId = null;
+      }
+      this.hiddenTicker ??= startHiddenTabTicker(1000 / this.targetFrameRate, this.tick);
+    } else {
+      this.hiddenTicker?.stop();
+      this.hiddenTicker = null;
+      if (this.animationFrameId === null) this.render();
+    }
+  }
+
+  private onVisibilityChange = (): void => {
+    if (this.running) this.schedule();
+  };
+
+  /** End whichever loop is running: animation frames or the hidden-tab ticker. */
+  private cancelLoop(): void {
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
-    this.targetFrameRate = frameRate;
-    // 0 is always in the past, so the first render draws immediately.
-    this.nextFrameDue = 0;
-    this.render();
+    this.hiddenTicker?.stop();
+    this.hiddenTicker = null;
   }
 
   /**
@@ -202,10 +249,9 @@ export class Compositor {
    * (up to 1280-wide) canvas reachable too. One per composited PiP take.
    */
   stop(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = null;
-    }
+    this.running = false;
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.cancelLoop();
 
     if (this.screenVideo) {
       this.screenVideo.srcObject = null;
@@ -248,7 +294,11 @@ export class Compositor {
    */
   private render = (): void => {
     this.animationFrameId = requestAnimationFrame(this.render);
+    this.tick();
+  };
 
+  /** One beat of the loop: draw a frame if one is due. */
+  private tick = (): void => {
     const now = performance.now();
     if (now < this.nextFrameDue - Compositor.FRAME_TOLERANCE_MS) return;
 
@@ -277,8 +327,10 @@ export class Compositor {
       const r = this.screenRect;
       if (r) {
         // Only the region reaches the canvas: nothing outside it is ever
-        // drawn, so nothing outside it can be captured (ESCSUITE-566).
-        this.ctx.drawImage(this.screenVideo, r.x, r.y, r.width, r.height, 0, 0, width, height);
+        // drawn, so nothing outside it can be captured (ESCSUITE-566). A
+        // screen that shrank mid-take gives only what it still has of the
+        // region, where it was; the region never moves.
+        drawRegion(this.ctx, this.screenVideo, this.screenVideo.videoWidth, this.screenVideo.videoHeight, r, width, height);
       } else {
         this.ctx.drawImage(this.screenVideo, 0, 0, width, height);
       }

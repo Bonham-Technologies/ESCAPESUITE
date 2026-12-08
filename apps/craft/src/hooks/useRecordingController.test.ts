@@ -3405,6 +3405,71 @@ describe('useRecordingController a region of the screen', () => {
     expect(recorderFactory.createRecorder).not.toHaveBeenCalled()
   })
 
+  /** The page's preview `<video>`, showing `stream` at `width`×`height`. */
+  function previewShowing(stream: MediaStream, width: number, height: number) {
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'srcObject', { value: stream, writable: true, configurable: true })
+    const resize = (w: number, h: number) => {
+      Object.defineProperty(video, 'videoWidth', { value: w, configurable: true })
+      Object.defineProperty(video, 'videoHeight', { value: h, configurable: true })
+    }
+    resize(width, height)
+    return {
+      video,
+      /** The shared window changes size: the element reports it as a `resize` event. */
+      resizeTo(w: number, h: number) {
+        resize(w, h)
+        video.dispatchEvent(new Event('resize'))
+      },
+    }
+  }
+
+  // QC, ESCSUITE-566: the crop was worked out from the track's settings, with
+  // a 1920×1080 guess when they had no size, so the rectangle recorded was not
+  // the one drawn whenever the real frame was another size.
+  it('works the crop out against the frame the preview really shows, not a guessed size', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const track = createTrackDouble('video', { id: 'screen-video', settings: {} })
+    const stream = createStreamDouble([track])
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    harness.deps.previewRef.current = previewShowing(stream, 2560, 1440).video
+    const started = await startToFraming(result)
+
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 2560, sourceHeight: 1440 })
+    await confirm(result, started, RIGHT_HALF)
+
+    expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 1280, y: 0, width: 1280, height: 1440 })
+  })
+
+  it('follows a shared window resized while the region is being drawn', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const preview = previewShowing(stream, 1920, 1080)
+    harness.deps.previewRef.current = preview.video
+    const started = await startToFraming(result)
+
+    act(() => preview.resizeTo(1280, 720))
+    expect(useRecorderStore.getState().framing).toEqual({ sourceWidth: 1280, sourceHeight: 720 })
+    await confirm(result, started, RIGHT_HALF)
+
+    expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 640, y: 0, width: 640, height: 720 })
+    // The step is over: a later resize changes nothing.
+    act(() => preview.resizeTo(800, 600))
+    expect(useRecorderStore.getState().framing).toBeNull()
+  })
+
+  it('ignores a preview that is not showing the shared screen', async () => {
+    recorderFactory.recorderType = 'webcodecs'
+    const { stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    harness.deps.previewRef.current = previewShowing(createStreamDouble([]), 640, 480).video
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+
+    expect(recorderFactory.last().initializeCalls[0].config.screenCrop).toEqual({ x: 960, y: 0, width: 960, height: 1080 })
+  })
+
   it('a confirm with no framing step waiting does nothing', async () => {
     const { result } = mountController({ countdownSeconds: 0 })
     act(() => { result.current.confirmRegion(RIGHT_HALF) })

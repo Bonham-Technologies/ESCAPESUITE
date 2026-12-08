@@ -59,7 +59,7 @@ import { analytics } from '../utils/analytics';
 import { drawThumbnail } from '../utils/previewThumbnail';
 import { holdScreenAwake } from '@escapesuite/shared/utils';
 import { useRecorderStore } from '../store/recorderStore';
-import type { AudioLevels, RecordingConfig, RecordingState } from '../store/types';
+import type { AudioLevels, FramingRequest, RecordingConfig, RecordingState } from '../store/types';
 import type { AcquiredStreams, AcquisitionResult } from './useMediaStreams';
 import type { SaveRecording } from './useRecordingSave';
 
@@ -741,23 +741,50 @@ export function useRecordingController({
       // Nothing is built yet: the recorder needs the region's size. The wait
       // ends on a confirm, on any cancel (which also releases the capture, as
       // it does in 'preparing' today), or on the share ending, which cancels.
+      //
+      // The region is kept as fractions of the picture, and turned into pixels
+      // against the frame the preview really shows when it is confirmed: the
+      // track's settings can have no size (and 1920×1080 is only a guess), and
+      // a shared window can be resized while the region is drawn.
       let crop: PixelRect | null = null;
       if (config.recordRegion && config.screenEnabled && screen) {
         const track = screen.getVideoTracks()[0];
         const settings = track?.getSettings() ?? {};
-        const sourceWidth = settings.width || 1920;
-        const sourceHeight = settings.height || 1080;
+        const preview = previewRef.current;
+        /** The size of the frame the preview shows, once it is showing the share. */
+        const shownSize = (): FramingRequest | null =>
+          preview && preview.srcObject === screen && preview.videoWidth > 0 && preview.videoHeight > 0
+            ? { sourceWidth: preview.videoWidth, sourceHeight: preview.videoHeight }
+            : null;
+        let size: FramingRequest = shownSize() ?? {
+          sourceWidth: settings.width || 1920,
+          sourceHeight: settings.height || 1080,
+        };
         setPreviewStream(screen);
+        // The preview's first frame, and any resize of the shared window,
+        // bring the real size: the selector is redrawn for it.
+        const measure = () => {
+          const shown = shownSize();
+          if (!framingRef.current || !shown) return;
+          if (shown.sourceWidth === size.sourceWidth && shown.sourceHeight === size.sourceHeight) return;
+          size = shown;
+          useRecorderStore.getState().setFraming(size);
+        };
+        preview?.addEventListener('resize', measure);
+        preview?.addEventListener('loadedmetadata', measure);
         const region = await new Promise<NormalizedRegion | null>((resolve) => {
           framingRef.current = resolve;
-          useRecorderStore.getState().setFraming({ sourceWidth, sourceHeight });
+          useRecorderStore.getState().setFraming(size);
           const shareEnded = () => {
             if (framingRef.current === resolve) handleCancelRecording();
           };
           track?.addEventListener('ended', shareEnded, { once: true });
         });
+        preview?.removeEventListener('resize', measure);
+        preview?.removeEventListener('loadedmetadata', measure);
         if (myAttempt !== attemptRef.current || cancelledRef.current) return;
-        crop = cropForTake(region, sourceWidth, sourceHeight);
+        size = shownSize() ?? size;
+        crop = cropForTake(region, size.sourceWidth, size.sourceHeight);
       }
 
       // Which take this is, decided once and handed to everything below: the
@@ -1211,6 +1238,7 @@ export function useRecordingController({
     saveRecording,
     compositorRef,
     micStreamRef,
+    previewRef,
     recorderTypeRef,
     setPreviewStream,
     setIsPiPActive,

@@ -431,6 +431,21 @@ describe('Compositor', () => {
       expect([compositor.getCanvas().width, compositor.getCanvas().height]).toEqual([1920, 540])
     })
 
+    // QC, ESCSUITE-566: a shared window resized mid-take must never slide the
+    // region onto pixels outside it.
+    it('draws only what a shrunk screen still has of the region, where it was, on black', () => {
+      const compositor = new Compositor(640, 360, {}, { x: 320, y: 120, width: 640, height: 360 }, Infinity)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      screen.setMetadata({ videoWidth: 800, videoHeight: 400 })
+
+      compositor.start(30)
+
+      const screenDraws = ctx.drawImage.mock.calls.filter(c => c[0] === screen.element)
+      expect(screenDraws).toEqual([[screen.element, 320, 120, 480, 280, 0, 0, 480, 280]])
+      compositor.stop()
+    })
+
     it('replaces the previous screen video when a new stream is set', () => {
       const compositor = new Compositor(1280, 720)
       const first = attachScreen(compositor)
@@ -629,6 +644,121 @@ describe('Compositor', () => {
 
     compositor.stop()
     expect(pendingFrameCount()).toBe(0)
+  })
+
+  // QC, ESCSUITE-566: requestAnimationFrame stops in a hidden tab. When the
+  // canvas is what a take records (a region take on MediaRecorder, or a
+  // composited picture-in-picture take), a stopped loop is a frozen recording,
+  // so while the tab is hidden the compositor draws on a timer instead.
+  describe('in a hidden tab', () => {
+    let hidden = false
+
+    beforeEach(() => {
+      hidden = false
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function setHidden(value: boolean) {
+      hidden = value
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+
+    /** Let `ms` pass on both clocks: the timers' and `performance.now()`'s. */
+    function elapse(ms: number, step = 1000 / 30) {
+      for (let t = 0; t < ms; t += step) {
+        now += step
+        vi.advanceTimersByTime(step)
+      }
+    }
+
+    const screenDrawCount = (ctx: RecordingCanvasRenderingContext2D, screen: VideoElementDouble) =>
+      ctx.drawImage.mock.calls.filter(c => c[0] === screen.element).length
+
+    it('keeps drawing a recorded canvas while the tab is hidden', () => {
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.start(30)
+      const before = screenDrawCount(ctx, screen)
+
+      setHidden(true)
+      // The animation frame a hidden tab would never run is given up.
+      expect(pendingFrameCount()).toBe(0)
+      elapse(1000)
+
+      // About a second's worth of frames at 30 a second.
+      expect(screenDrawCount(ctx, screen) - before).toBeGreaterThanOrEqual(29)
+      compositor.stop()
+    })
+
+    it('goes back to animation frames when the tab is shown again', () => {
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.start(30)
+      setHidden(true)
+      elapse(100)
+
+      setHidden(false)
+      expect(pendingFrameCount()).toBe(1)
+      const shown = screenDrawCount(ctx, screen)
+      elapse(1000)
+      // The timer is gone: only animation frames draw now.
+      expect(screenDrawCount(ctx, screen)).toBe(shown)
+      now += 40
+      tickAnimationFrames()
+      expect(screenDrawCount(ctx, screen)).toBe(shown + 1)
+      compositor.stop()
+    })
+
+    it('draws on the timer from the first frame when started in a hidden tab', () => {
+      hidden = true
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.start(30)
+
+      expect(pendingFrameCount()).toBe(0)
+      elapse(500)
+      expect(screenDrawCount(ctx, screen)).toBeGreaterThanOrEqual(14)
+      compositor.stop()
+    })
+
+    it('stop() ends the timer and stops listening for the tab', () => {
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.start(30)
+      setHidden(true)
+      compositor.stop()
+      const stopped = ctx.drawImage.mock.calls.length
+
+      elapse(1000)
+      setHidden(false)
+      expect(ctx.drawImage.mock.calls.length).toBe(stopped)
+      expect(pendingFrameCount()).toBe(0)
+      void screen
+    })
+
+    it('leaves a preview-only canvas, which nothing records, to animation frames', () => {
+      const compositor = new Compositor(1280, 720)
+      const ctx = ctxOf(compositor)
+      const screen = attachScreen(compositor)
+      compositor.startPreviewOnly()
+      const before = screenDrawCount(ctx, screen)
+
+      setHidden(true)
+      elapse(1000)
+
+      expect(screenDrawCount(ctx, screen)).toBe(before)
+      expect(pendingFrameCount()).toBe(1)
+      compositor.stop()
+    })
   })
 
   it('detaches both hidden video elements from the DOM on stop()', () => {

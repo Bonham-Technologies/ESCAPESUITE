@@ -124,15 +124,30 @@ no framing step and the recorder is initialized with the same config as before.
   canvas or an encoder passes through: even origin and size (4:2:0 frames, VP9), inside the
   source, at least `MIN_REGION_SIZE` (32) on each side. A region covering the whole source is no
   region (`cropForTake` answers null) and the take records as one with the setting off.
+- **The rectangle recorded is the one drawn.** The region is kept as fractions and turned into
+  pixels when it is confirmed, against the frame the preview `<video>` really shows
+  (`videoWidth`/`videoHeight`, once it shows the share), not the track's settings, which can have
+  no size (1920×1080 is only the last-resort guess). The preview's first frame and any resize of the
+  shared window during the framing step update the framing request, and the selector starts again
+  for the measured size. The recorder takes the crop as given and does not refit it.
+- **The region never moves once the take starts.** A shared window resized mid-take changes the
+  frame under a fixed rectangle. Every path reads each frame through `regionDraw`/`drawRegion`: the
+  region intersected with that frame where it stands, never shifted (`clampCrop`, which shifts an
+  origin to save a size, is only for choosing the region). What the frame no longer has of the region
+  is black; nothing outside the rectangle drawn is ever read.
 - **Remembered as fractions** (`captureRegion` in the store, session only), so the next take's
   framing step starts from it even when a window of another size is shared. Confirming the whole
   source forgets it.
 - **How each path crops.** `useRecordingController` resolves the crop once, after the framing
   step, and hands it to everything below:
   - *Screen only, WebCodecs:* the recorder gets the raw screen and `screenCrop`; the encoder is
-    configured at the region's size and each frame is copied with `visibleRect` set to the region
-    (`new VideoFrame(frame, { visibleRect })`), clamped per frame to the frame's own size in case
-    the shared window is resized mid-take. The `<video>`+canvas fallback draws only the region.
+    configured at the region's size and each frame that holds the whole region is copied with
+    `visibleRect` set to it (`new VideoFrame(frame, { visibleRect })`, no pixel copy). A frame that
+    has shrunk under the region has only what it still has of it cut out (a `visibleRect` inside the
+    region) and drawn where it was on a region-sized black canvas, so the encoder's size holds; a
+    frame with none of the region left is encoded as a black frame, not skipped, so it keeps its slot
+    on the recording clock and any key frame due in it. The `<video>`+canvas fallback draws only the
+    region, through `drawRegion`.
   - *Screen only, MediaRecorder* (no WebCodecs): a `Compositor` with the region and no webcam is
     started and its canvas is recorded, so the cropping canvas is the only thing MediaRecorder sees.
     That canvas is the region's own size, with no 1280-pixel cap (the fifth constructor argument):
@@ -141,6 +156,17 @@ no framing step and the recorder is initialized with the same config as before.
     the region; the overlay is placed and sized against the region, not the whole screen. The
     compositor's 1280-pixel width cap still applies, so a region wider than 1280 is recorded scaled
     to 1280 wide (height kept even), exactly as a whole-screen composited take is.
+  - *A hidden CRAFT tab:* where the compositor's canvas is what is recorded (the two cases above),
+    its loop would stop with `requestAnimationFrame` whenever the CRAFT tab is hidden, freezing the
+    take, where a screen-only take on the raw track keeps recording. So a compositor started with
+    `start()` draws on `core/hiddenTabTicker.ts` while `document.hidden`: a dedicated worker's
+    timer, started from a `blob:` URL, which browsers do not throttle like a hidden page's timers,
+    falling back to a page timer (about once a second in a hidden Chromium tab) where no worker can
+    be started. It returns to animation frames when the tab is shown. A `startPreviewOnly()`
+    compositor, which nothing records, is left to animation frames. The unit tests cover the switch;
+    no automated test hides a real browser tab, so how fast a browser keeps capturing a hidden
+    page's canvas is not proven here, and /limitations says to keep the tab visible for the
+    smoothest take.
   - *Separate tracks:* the screen file is cropped like a WebCodecs screen take; the webcam file is
     the camera's whole picture, as before.
   - *Webcam only:* there is no screen to crop, so the setting is disabled and says so

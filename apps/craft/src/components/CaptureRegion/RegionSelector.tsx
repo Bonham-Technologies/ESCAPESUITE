@@ -58,8 +58,12 @@ const toDraft = (rect: PixelRect): Draft => ({
 export function RegionSelector({ onConfirm, onCancel, panelHost }: RegionSelectorProps) {
   const framing = useRecorderStore((s) => s.framing);
   if (!framing) return null;
+  // Keyed by the size: when the real size of what was shared arrives (the
+  // preview's first frame, or a window resized while it is framed), the step
+  // starts again for it rather than keeping pixels of the old size.
   return (
     <RegionSelectorBody
+      key={`${framing.sourceWidth}x${framing.sourceHeight}`}
       sourceWidth={framing.sourceWidth}
       sourceHeight={framing.sourceHeight}
       onConfirm={onConfirm}

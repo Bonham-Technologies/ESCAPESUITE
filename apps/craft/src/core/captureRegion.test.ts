@@ -6,6 +6,8 @@ import {
   coversWholeSource,
   cropForTake,
   describeCrop,
+  drawRegion,
+  regionDraw,
   regionFromDrag,
   toNormalized,
   toSourcePixels,
@@ -143,5 +145,109 @@ describe('describeCrop', () => {
     expect(describeCrop({ x: 320, y: 0, width: 320, height: 360 })).toBe(
       '320 × 360 pixels, 320 from the left and 0 from the top'
     );
+  });
+});
+
+// ESCSUITE-566, QC: a shared window that shrinks mid-take must never slide the
+// region onto pixels the user left out. The region is intersected with each
+// frame where it stands, and whatever of it the frame no longer has is black.
+describe('regionDraw', () => {
+  const crop = { x: 320, y: 120, width: 640, height: 360 };
+
+  /** Every source pixel a plan reads is inside the original region and the frame. */
+  function expectInside(plan: NonNullable<ReturnType<typeof regionDraw>>, frameWidth: number, frameHeight: number) {
+    const { source } = plan;
+    expect(source.x).toBeGreaterThanOrEqual(crop.x);
+    expect(source.y).toBeGreaterThanOrEqual(crop.y);
+    expect(source.x + source.width).toBeLessThanOrEqual(crop.x + crop.width);
+    expect(source.y + source.height).toBeLessThanOrEqual(crop.y + crop.height);
+    expect(source.x + source.width).toBeLessThanOrEqual(frameWidth);
+    expect(source.y + source.height).toBeLessThanOrEqual(frameHeight);
+  }
+
+  it('reads the region as it is from a frame that holds all of it', () => {
+    expect(regionDraw(crop, 1920, 1080)).toEqual({ covers: true, source: crop, dest: { x: 0, y: 0, width: 640, height: 360 } });
+  });
+
+  it('never moves the region when the frame shrinks: it reads only the part the frame still has', () => {
+    const plan = regionDraw(crop, 800, 400)!;
+    expect(plan).toEqual({
+      covers: false,
+      source: { x: 320, y: 120, width: 480, height: 280 },
+      dest: { x: 0, y: 0, width: 480, height: 280 },
+    });
+    expectInside(plan, 800, 400);
+  });
+
+  it('keeps a region at the origin where it is when the frame is smaller on both axes', () => {
+    const plan = regionDraw({ x: 0, y: 0, width: 640, height: 360 }, 500, 300)!;
+    expect(plan.source).toEqual({ x: 0, y: 0, width: 500, height: 300 });
+    expect(plan.dest).toEqual({ x: 0, y: 0, width: 500, height: 300 });
+  });
+
+  it('scales the destination onto an output of another size (the capped compositor canvas)', () => {
+    const plan = regionDraw(crop, 800, 400, 320, 180)!;
+    expect(plan.source).toEqual({ x: 320, y: 120, width: 480, height: 280 });
+    expect(plan.dest).toEqual({ x: 0, y: 0, width: 240, height: 140 });
+  });
+
+  it('keeps every size even, so a cut frame is still whole 4:2:0 samples', () => {
+    const plan = regionDraw(crop, 801, 401)!;
+    expect(plan.source).toEqual({ x: 320, y: 120, width: 480, height: 280 });
+  });
+
+  it('is null when nothing of the region is left in the frame', () => {
+    expect(regionDraw(crop, 300, 1080)).toBeNull();
+    expect(regionDraw(crop, 1920, 100)).toBeNull();
+    expect(regionDraw(crop, 321, 1080)).toBeNull();
+  });
+
+  it('never selects a pixel outside the region, whatever the frame size', () => {
+    for (const [w, h] of [[2, 2], [330, 130], [640, 360], [959, 479], [960, 480], [961, 481], [4000, 3000]]) {
+      const plan = regionDraw(crop, w, h);
+      if (plan) expectInside(plan, w, h);
+    }
+  });
+});
+
+describe('drawRegion', () => {
+  type Call = [string, ...unknown[]];
+  function recordingContext() {
+    const calls: Call[] = [];
+    const ctx = {
+      fillStyle: '',
+      fillRect: (...args: unknown[]) => calls.push(['fillRect', ctx.fillStyle, ...args]),
+      drawImage: (...args: unknown[]) => calls.push(['drawImage', ...args]),
+    };
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+  }
+  const crop = { x: 320, y: 120, width: 640, height: 360 };
+  const source = {} as CanvasImageSource;
+
+  it('draws the region alone when the source holds all of it', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 1920, 1080, crop, 640, 360);
+    expect(calls).toEqual([['drawImage', source, 320, 120, 640, 360, 0, 0, 640, 360]]);
+  });
+
+  it('fills black, then draws only what the shrunk source still has of the region', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 800, 400, crop, 640, 360);
+    expect(calls).toEqual([
+      ['fillRect', '#000', 0, 0, 640, 360],
+      ['drawImage', source, 320, 120, 480, 280, 0, 0, 480, 280],
+    ]);
+  });
+
+  it('draws nothing but black when none of the region is left', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 200, 100, crop, 640, 360);
+    expect(calls).toEqual([['fillRect', '#000', 0, 0, 640, 360]]);
+  });
+
+  it('draws the region as it is when the source has no size yet', () => {
+    const { ctx, calls } = recordingContext();
+    drawRegion(ctx, source, 0, 0, crop, 640, 360);
+    expect(calls).toEqual([['drawImage', source, 320, 120, 640, 360, 0, 0, 640, 360]]);
   });
 });

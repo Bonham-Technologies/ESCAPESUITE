@@ -10,7 +10,13 @@
 // cannot start or end mid-sample, and VP9 wants even dimensions), inside the
 // source, and at least `MIN_REGION_SIZE` on each side.
 //
-// Pure: no DOM, no state.
+// Once a take has started, its crop never moves. A shared window can be
+// resized while it is recorded, so each frame is read through `regionDraw`:
+// the crop intersected with that frame where it stands, never shifted, so no
+// pixel outside the rectangle the user drew is ever read; whatever of the
+// region the frame no longer has is black.
+//
+// Pure: no DOM, no state. `drawRegion` only draws on the context it is handed.
 
 /** A rectangle in pixels: of the source, of a frame, or of an element. */
 export interface PixelRect {
@@ -77,8 +83,8 @@ export function regionFromDrag(
  * frame is smaller than that), and never past an edge. An origin past the edge
  * is pulled back so the size survives; a size past the edge is cut.
  *
- * Used once when a take starts, and again on every frame of a WebCodecs take,
- * because a shared window can be resized while it is recorded.
+ * Used only while the region is chosen and when a take starts: once a take
+ * is running its crop never moves (see `regionDraw`).
  */
 export function clampCrop(rect: PixelRect, frameWidth: number, frameHeight: number): PixelRect {
   const maxWidth = Math.max(2, evenFloor(frameWidth));
@@ -88,6 +94,77 @@ export function clampCrop(rect: PixelRect, frameWidth: number, frameHeight: numb
   const x = clamp(evenFloor(rect.x), 0, evenFloor(frameWidth - width));
   const y = clamp(evenFloor(rect.y), 0, evenFloor(frameHeight - height));
   return { x, y, width, height };
+}
+
+/** How to draw what a frame still has of a take's crop: see `regionDraw`. */
+export interface RegionDraw {
+  /** The frame holds the whole crop: `source` is the crop itself. */
+  covers: boolean;
+  /** The pixels to read, in the frame's own pixels: inside both the crop and the frame. */
+  source: PixelRect;
+  /** Where they go on the crop-shaped output. */
+  dest: PixelRect;
+}
+
+/**
+ * What a `frameWidth`×`frameHeight` frame still has of `crop`, and where it
+ * goes on an `outWidth`×`outHeight` output of the crop's shape (by default
+ * the crop's own size). The crop is intersected with the frame where it
+ * stands and never moved, so `source` is always inside the rectangle the user
+ * drew; sizes are even-floored, so a cut frame is still whole 4:2:0 samples.
+ * `null` when less than two pixels of the region are left on either axis:
+ * nothing of it is in the frame any more.
+ */
+export function regionDraw(
+  crop: PixelRect,
+  frameWidth: number,
+  frameHeight: number,
+  outWidth: number = crop.width,
+  outHeight: number = crop.height
+): RegionDraw | null {
+  const x = Math.max(0, crop.x);
+  const y = Math.max(0, crop.y);
+  const width = evenFloor(Math.min(crop.x + crop.width, frameWidth) - x);
+  const height = evenFloor(Math.min(crop.y + crop.height, frameHeight) - y);
+  if (width < 2 || height < 2) return null;
+  const scaleX = outWidth / crop.width;
+  const scaleY = outHeight / crop.height;
+  return {
+    covers: x === crop.x && y === crop.y && width === crop.width && height === crop.height,
+    source: { x, y, width, height },
+    dest: { x: (x - crop.x) * scaleX, y: (y - crop.y) * scaleY, width: width * scaleX, height: height * scaleY },
+  };
+}
+
+/**
+ * Draw `crop` of a `sourceWidth`×`sourceHeight` picture onto the whole of an
+ * `outWidth`×`outHeight` canvas, through `regionDraw`: a picture that no longer
+ * holds all of the region fills the canvas black first, then gets only what it
+ * still has of it drawn, where it was. A picture with no size yet (a `<video>`
+ * with no frame) is drawn through the crop as it is; a browser clips that to
+ * the picture, so it still reads nothing outside the crop.
+ */
+export function drawRegion(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  crop: PixelRect,
+  outWidth: number,
+  outHeight: number
+): void {
+  if (!(sourceWidth > 0 && sourceHeight > 0)) {
+    ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, outWidth, outHeight);
+    return;
+  }
+  const plan = regionDraw(crop, sourceWidth, sourceHeight, outWidth, outHeight);
+  if (!plan?.covers) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, outWidth, outHeight);
+  }
+  if (!plan) return;
+  const { source: s, dest: d } = plan;
+  ctx.drawImage(source, s.x, s.y, s.width, s.height, d.x, d.y, d.width, d.height);
 }
 
 /** A region in the source's own pixels, rounded and clamped by `clampCrop`. */

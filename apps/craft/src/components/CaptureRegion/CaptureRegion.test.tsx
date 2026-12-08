@@ -53,6 +53,19 @@ describe('RegionSelector', () => {
     return { onConfirm, onCancel }
   }
 
+  // QC, ESCSUITE-566: the size the step starts with can be a guess until the
+  // preview's first frame, and a shared window can be resized while the
+  // region is drawn; the step starts again for the real size.
+  it('starts again for the real size when the size of what was shared changes', () => {
+    renderSelector({ sourceWidth: 1920, sourceHeight: 1080 })
+    expect(values()).toEqual(['0', '0', '1920', '1080'])
+
+    act(() => useRecorderStore.setState({ framing: { sourceWidth: 2560, sourceHeight: 1440 } }))
+
+    expect(values()).toEqual(['0', '0', '2560', '1440'])
+    expect(screen.getByText(/pixels of what you shared \(2560 × 1440\)/)).toBeInTheDocument()
+  })
+
   it('draws nothing while no take is waiting for a region', () => {
     const { container } = render(<RegionSelector onConfirm={() => {}} onCancel={() => {}} />)
     expect(container).toBeEmptyDOMElement()
