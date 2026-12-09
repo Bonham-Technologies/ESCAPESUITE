@@ -1,7 +1,8 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { resolve as resolvePath, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ARTIST_URL, exportButtonName, importMediaAndAddToTimeline, openExportDialog } from '../../utils/artist'
+import { elementsOnRevokedUrls, trackMediaAndRevokes, watchDeadBlobRequests } from '../../utils/blobRequestTracker'
 import { waitForAppReady } from '../../utils/ready'
 
 /**
@@ -27,54 +28,6 @@ const SOURCE = resolvePath(
 )
 
 const QUIET_MS = 10_000
-
-declare global {
-  interface Window {
-    __esc538: { media: HTMLMediaElement[]; revoked: Set<string> }
-  }
-}
-
-/** Record every media element the page creates and every object URL it revokes. */
-async function trackMediaAndRevokes(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const record = { media: [] as HTMLMediaElement[], revoked: new Set<string>() }
-    window.__esc538 = record
-    const createElement = Document.prototype.createElement
-    Document.prototype.createElement = function (this: Document, tag: string, options?: ElementCreationOptions) {
-      const element = createElement.call(this, tag, options)
-      if (element instanceof HTMLMediaElement) record.media.push(element)
-      return element
-    } as typeof Document.prototype.createElement
-    const revoke = URL.revokeObjectURL.bind(URL)
-    URL.revokeObjectURL = (url: string) => {
-      record.revoked.add(url)
-      revoke(url)
-    }
-  })
-}
-
-/** Elements still pointing at a URL the page has revoked. */
-function elementsOnRevokedUrls(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const { media, revoked } = window.__esc538
-    return media
-      .filter((element) => element.getAttribute('src') !== null && revoked.has(element.src))
-      .map((element) => `<${element.localName}> ${element.src}`)
-  })
-}
-
-/** Failed loads of a revoked `blob:` URL, from the network and the console. */
-function watchDeadBlobRequests(page: Page): { reset: () => void; seen: () => string[] } {
-  let seen: string[] = []
-  page.on('requestfailed', (request) => {
-    const error = request.failure()?.errorText ?? ''
-    if (request.url().startsWith('blob:') && /ERR_FILE_NOT_FOUND/.test(error)) seen.push(`${request.url()} ${error}`)
-  })
-  page.on('console', (message) => {
-    if (message.type() === 'error' && /ERR_FILE_NOT_FOUND/.test(message.text())) seen.push(message.text())
-  })
-  return { reset: () => (seen = []), seen: () => seen }
-}
 
 test('no element is left holding a revoked blob: URL after an import or an export', async ({ page }) => {
   test.setTimeout(150_000)
