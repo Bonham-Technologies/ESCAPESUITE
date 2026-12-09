@@ -206,6 +206,28 @@ test('moves the leftover changesets out of .changeset and keeps README.md and co
   assert.ok(existsSync(join(stash, 'escsuite-1-a.md')));
 });
 
+test('reads pre mode\'s .changeset/pre/*.md too, as @changesets/read does, and moves them aside', () => {
+  const root = repoLike({
+    '.changeset/escsuite-1-a.md': '---\n"@escapesuite/craft": patch\n---\n\nA.\n',
+    '.changeset/pre/escsuite-0-b.md': '---\n"@escapesuite/shared": patch\n---\n\nB.\n',
+    '.changeset/pre/README.md': 'not a changeset\n',
+  });
+  assert.deepEqual(leftoverChangesets(root), ['escsuite-1-a.md', 'pre/escsuite-0-b.md']);
+  const stash = join(mkdtempSync(join(tmpdir(), 'release-untagged-stash-')), 'leftover');
+  tmpDirs.push(dirname(stash));
+  assert.deepEqual(moveLeftoverChangesets(root, stash), ['escsuite-1-a.md', 'pre/escsuite-0-b.md']);
+  assert.deepEqual(leftoverChangesets(root), []);
+  assert.ok(existsSync(join(stash, 'pre', 'escsuite-0-b.md')));
+});
+
+test('a package counts as private on any truthy "private", as should-skip-package reads it', () => {
+  const root = repoLike({
+    'packages/shared/package.json': { name: '@escapesuite/shared', private: 'true', version: '1.6.0' },
+  });
+  const shared = readWorkspacePackages(root).find((pkg) => pkg.name === '@escapesuite/shared');
+  assert.equal(shared.private, true);
+});
+
 /** A committed git repository at `root`, with `tags` on its head. */
 function gitInit(root, tags) {
   const git = (...args) =>

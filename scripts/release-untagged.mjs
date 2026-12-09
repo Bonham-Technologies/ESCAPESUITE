@@ -36,7 +36,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -131,7 +131,8 @@ export function readWorkspacePackages(root, globs = readWorkspaceGlobs(root)) {
     .sort()
     .map((dir) => {
       const json = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8'));
-      return { dir, name: json.name, version: json.version, private: json.private === true };
+      // Truthy, as `@changesets/should-skip-package` reads `packageJson.private`.
+      return { dir, name: json.name, version: json.version, private: Boolean(json.private) };
     });
 }
 
@@ -175,13 +176,25 @@ export function untaggedPackages(root, tags, hasRemoteTag = () => false) {
     .filter(({ tag }) => !known.has(tag) && !hasRemoteTag(tag));
 }
 
-/** The `.changeset/*.md` files `changesets/action` would read as changesets. */
+/**
+ * The files `changesets/action` would read as changesets, relative to
+ * `.changeset/`: `*.md` there and in `pre/` (where pre mode keeps the ones it
+ * has versioned), as `@changesets/read` lists them, filtered by base name.
+ */
 export function leftoverChangesets(root) {
   const dir = join(root, '.changeset');
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => !name.startsWith('.') && name.endsWith('.md'))
-    .filter((name) => !NOT_CHANGESETS.some((rule) => (typeof rule === 'string' ? rule === name : rule.test(name))))
+  const pre = join(dir, 'pre');
+  const files = [
+    ...readdirSync(dir),
+    ...(existsSync(pre) && statSync(pre).isDirectory() ? readdirSync(pre).map((name) => `pre/${name}`) : []),
+  ];
+  return files
+    .filter((file) => {
+      const name = file.split('/').pop();
+      if (name.startsWith('.') || !name.endsWith('.md')) return false;
+      return !NOT_CHANGESETS.some((rule) => (typeof rule === 'string' ? rule === name : rule.test(name)));
+    })
     .sort();
 }
 
@@ -189,8 +202,10 @@ export function leftoverChangesets(root) {
 export function moveLeftoverChangesets(root, destination) {
   const names = leftoverChangesets(root);
   if (names.length === 0) return names;
-  mkdirSync(destination, { recursive: true });
-  for (const name of names) renameSync(join(root, '.changeset', name), join(destination, name));
+  for (const name of names) {
+    mkdirSync(dirname(join(destination, name)), { recursive: true });
+    renameSync(join(root, '.changeset', name), join(destination, name));
+  }
   return names;
 }
 
