@@ -43,9 +43,20 @@ export function elementsOnRevokedUrls(page: Page): Promise<string[]> {
   })
 }
 
-/** How many object URLs the page has revoked so far. */
-export function revokedUrlCount(page: Page): Promise<number> {
-  return page.evaluate(() => window.__escBlobTracker.revoked.size)
+/** `blob:` URLs that elements still hold and the page has not revoked: what is loaded right now. */
+export function liveBlobUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const { media, revoked } = window.__escBlobTracker
+    return media
+      .filter((element) => element.getAttribute('src') !== null && element.src.startsWith('blob:'))
+      .map((element) => element.src)
+      .filter((url) => !revoked.has(url))
+  })
+}
+
+/** Every object URL the page has revoked so far. */
+export function revokedUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...window.__escBlobTracker.revoked])
 }
 
 /** Failed loads of a revoked `blob:` URL (ERR_FILE_NOT_FOUND), from the network and the console. */
