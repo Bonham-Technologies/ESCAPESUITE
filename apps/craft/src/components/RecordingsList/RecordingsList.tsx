@@ -146,7 +146,7 @@ export function RecordingsList({
   onDelete,
 }: RecordingsListProps) {
   return (
-    <section className={styles.sidebarSection} style={{ flex: 1, overflow: 'hidden' }}>
+    <section className={`${styles.sidebarSection} ${styles.recordingsSection}`}>
       <h2 className={styles.sidebarTitle}>Recordings</h2>
       <div className={styles.recordingsList}>
         {recordings.length === 0 ? (
