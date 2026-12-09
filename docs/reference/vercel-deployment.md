@@ -84,6 +84,9 @@ it after load, so search engines saw `/privacy`, `/terms` and `/limitations` as 
 and by the `escapeplan-route-heads` plugin in `apps/plan/vite.config.ts`, which writes the copies
 at build time (and serves the right head from the dev server). Titles stay at 60 characters or
 fewer and descriptions at 50 to 160; CRAFT's and ARTIST's are in their own `index.html`.
+Each of those files, and `404.html`, also carries its page pre-rendered in `#root`
+(ESCSUITE-555; see `docs/reference/escapeplan.md`), so the served HTML holds the page's headings
+and text before any JavaScript runs.
 `scripts/build-all.mjs` refuses to publish when any rewrite destination is missing from `dist/`,
 and `apps/e2e/tests/production/route-heads.spec.ts` reads every `sitemap.xml` route's served HTML.
 `sitemap.xml` itself is written by the hub's build from its route list (ESCSUITE-457; see

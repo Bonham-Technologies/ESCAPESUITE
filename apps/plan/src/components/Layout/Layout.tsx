@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { Outlet, Link } from 'react-router-dom'
 import Header from './Header'
+import { CopyrightYear } from './CopyrightYear'
 import { GITHUB_URL } from '../../lib/launch'
 import { initTheme, cleanupTheme } from '@escapesuite/shared/theme'
 import { themeStorage } from '../../utils/themeStorage'
@@ -51,7 +52,7 @@ export default function Layout() {
           <span className={styles.footerDivider}>|</span>
           <a href="https://github.com/sponsors/Bonham-Technologies" target="_blank" rel="noopener noreferrer">Support &amp; sponsorship</a>
         </div>
-        <p>&copy; {new Date().getFullYear()} <a href="https://bonham.tech/" target="_blank" rel="noopener noreferrer">Bonham Technologies, LLC</a> &middot; <a href="https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache License 2.0</a></p>
+        <p>&copy; <CopyrightYear /> <a href="https://bonham.tech/" target="_blank" rel="noopener noreferrer">Bonham Technologies, LLC</a> &middot; <a href="https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache License 2.0</a></p>
       </footer>
     </div>
   )

@@ -19,6 +19,35 @@
   `src/lib/routeMeta.ts`. Pages call `useRouteSeo(path)` (`src/lib/seo.ts`), and the build writes
   the same head into each route's own HTML (`dist/privacy/index.html`, ...), so the served HTML
   and the running page agree. See `docs/reference/vercel-deployment.md`.
+- Pre-rendering (ESCSUITE-555): each hub page's raw HTML carries the page itself, not an empty
+  `<div id="root">`, so crawlers and link previews that run no JavaScript read its headings and
+  text. The `build` script runs a second, server build (`vite build --ssr src/entry-server.tsx`,
+  into `dist-ssr/`, gitignored) and then `tools/prerender.mjs`, which calls the bundle's
+  `prerender` to write `render(url)` (`renderToString` of the same tree `main.tsx` mounts, with a
+  `StaticRouter`) into `#root` of each route's file (`dist/index.html`, `dist/privacy/index.html`,
+  ...) and the not-found page into `dist/404.html`, then deletes `dist-ssr/`. The routeHeads and
+  sitemap plugins skip the server build. `#root` names the page it holds
+  (`data-prerendered="/privacy"`, `"not-found"` in `404.html`); `main.tsx` hydrates it
+  (`hydrateRoot`) only when that is the page the router renders at the current address
+  (`shouldHydrate` in `src/lib/prerender.ts`), and otherwise renders afresh with `createRoot`: the
+  dev server's empty root, a page's own file such as `/privacy/index.html` (the router redirects
+  it), or the offline worker's fallback page for an unknown path. No inline script is added, so
+  the hosted CSP hashes are unchanged.
+  Hydration needs the client's first render to match the HTML exactly. `GatedAnalytics` renders
+  no element, so leaving it out of the server tree changes nothing. The theme toggle's first
+  render reads the theme module's defaults on both sides (the stored or system theme is applied
+  by `initTheme` in the layout's effect, after hydration, as before). The footer's year is
+  `CopyrightYear`: `useSyncExternalStore` with the build year (`__BUILD_YEAR__`, a `define` in
+  `vite.config.ts`) as the server snapshot, so the pre-rendered year matches the hydration render
+  and React moves it on to the current year at once when they differ. `index.html`'s `<noscript>`
+  is a one-line note with no heading, so no page ships two H1s.
+  Tests: `src/lib/prerender.test.ts`, `src/entry-server.test.tsx` (every page renders its H1 and
+  text, and hydrating each one logs nothing and keeps the same nodes),
+  `src/components/Layout/CopyrightYear.test.tsx`, `src/main.test.tsx` (both paths), and
+  `apps/e2e/tests/production/prerender.spec.ts` (the raw HTML of `/`, `/limitations` and
+  `/privacy` has its H1 and a body sentence in `#root`; in the browser, with the app's script held
+  back and then released, each hydrates with no console error or warning, keeps the served `<h1>`
+  node and does not move it).
 - Structured data (ESCSUITE-465): `index.html`'s JSON-LD block ships on every route. Its
   `operatingSystem` comes from `SUPPORTED_BROWSERS` in `src/lib/routeMeta.ts`, which
   `applyRouteHead` writes into each route's HTML (the build fails if the block or the field is
