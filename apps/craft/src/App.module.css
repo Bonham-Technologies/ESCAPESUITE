@@ -163,7 +163,22 @@
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* ESCSUITE-574: the sidebar scrolls when its sections outgrow the window.
+     It was `overflow: hidden`, and the Recordings section shrank to whatever
+     the Sources and Speaker notes sections left: on a 1366x768 or 1280x720
+     window that was a strip at the bottom edge, every take's buttons sat
+     below the viewport, and nothing scrolled to them. No section shrinks now
+     (see .recordingsSection), so the sidebar is the one scroller. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* The library's section: fills whatever height the sidebar has left, so the
+   folder setting under it stays at the bottom, but never shrinks below its
+   rows (`flex-shrink: 0`, basis `auto`). It used to be `flex: 1; overflow:
+   hidden`, which let it shrink to nothing (ESCSUITE-574). */
+.recordingsSection {
+  flex: 1 0 auto;
 }
 
 .sidebarSection {
