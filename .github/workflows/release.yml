@@ -1,6 +1,14 @@
 name: Release
 
+# The "Version Packages" release PR is refreshed nightly and on demand, not on
+# every push (ESCSUITE-575): each push to `changeset-release/main` needs the
+# owner's "Approve and run" before CI reports `ci-status`, so refreshing it after
+# every merge kept it from ever going green. A push to `main` only publishes, and
+# only when it is the release PR's merge (see the untagged check below).
 on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -16,6 +24,8 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # A manual run can name any branch; only main's state is released.
+    if: github.ref == 'refs/heads/main'
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       publishedPackages: ${{ steps.changesets.outputs.published-packages }}
@@ -35,11 +45,35 @@ jobs:
           node-version: 24
           cache: 'pnpm'
 
+      # Lists every package version with no `<name>@<version>` tag yet, using
+      # `changeset git-tag`'s own filter (ESCSUITE-575). On a push, none means an
+      # ordinary merge: the steps below are skipped and the release PR is left
+      # alone. Some means the release PR has merged: leftover changesets (ones
+      # "Update branch" pulled into it) are moved out of this checkout, so the
+      # action below finds none and publishes; they stay in the repository for
+      # the next refresh. A scheduled or manual refresh fails here instead when
+      # versioning those leftovers would bump past a version never tagged.
+      - name: Check for untagged package versions
+        id: untagged
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            node scripts/release-untagged.mjs --move-leftovers-to "$RUNNER_TEMP/leftover-changesets"
+          else
+            node scripts/release-untagged.mjs --fail-if-stranded
+          fi
+
       - name: Install dependencies
+        if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Create Release Pull Request or Tag
         id: changesets
+        # A schedule or manual run opens or refreshes the release PR (or, with no
+        # changesets left, publishes); a push runs it only to publish the release
+        # PR's merge.
+        if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
         # v2 line — compatible with @changesets/cli v3 (`changeset git-tag` NDJSON events).
         # Creates one GitHub Release per tag, named `<pkg>@<version>`, with that
         # version's CHANGELOG.md entry as the body.
