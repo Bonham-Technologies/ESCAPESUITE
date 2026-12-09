@@ -36,15 +36,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: 'pnpm'
-
       # Lists every package version with no `<name>@<version>` tag yet, using
       # `changeset git-tag`'s own filter (ESCSUITE-575). On a push, none means an
       # ordinary merge: the steps below are skipped and the release PR is left
@@ -53,6 +44,9 @@ jobs:
       # action below finds none and publishes; they stay in the repository for
       # the next refresh. A scheduled or manual refresh fails here instead when
       # versioning those leftovers would bump past a version never tagged.
+      # Runs on the runner's own Node, before setup: on an ordinary merge the
+      # pnpm and Node setup below are skipped too, because setup-node's pnpm
+      # cache post-step fails when no install created the store.
       - name: Check for untagged package versions
         id: untagged
         env:
@@ -63,6 +57,17 @@ jobs:
           else
             node scripts/release-untagged.mjs --fail-if-stranded
           fi
+
+      - name: Setup pnpm
+        if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
 
       - name: Install dependencies
         if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'

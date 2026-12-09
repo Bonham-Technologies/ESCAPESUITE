@@ -100,6 +100,20 @@ test('on a push, changesets/action runs only for the release PR merge; on a refr
   );
 });
 
+test('an ordinary merge skips pnpm and Node setup, whose pnpm cache post-step fails without an install', () => {
+  const release = job('release');
+  const check = step(release, /untagged/);
+  for (const name of [/Setup pnpm/, /Setup Node\.js/, /Install dependencies/]) {
+    const setup = step(release, name);
+    assert.ok(check.index < setup.index, `the check runs before ${name}`);
+    assert.equal(
+      stepCondition(setup.text).replace(/\s+/g, ' ').trim(),
+      "if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'",
+      `${name} is skipped on an ordinary merge`
+    );
+  }
+});
+
 test('the jobs after the release still key off what the action published', () => {
   assert.match(job('release'), /published: \$\{\{ steps\.changesets\.outputs\.published \}\}/);
   for (const name of ['mark-per-package-releases-not-latest', 'upload-standalone']) {
