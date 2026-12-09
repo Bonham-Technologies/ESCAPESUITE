@@ -40,12 +40,13 @@
   `CopyrightYear`: `useSyncExternalStore` with the build year (`__BUILD_YEAR__`, a `define` in
   `vite.config.ts`) as the server snapshot, so the pre-rendered year matches the hydration render
   and React moves it on to the current year at once when they differ. `index.html`'s `<noscript>`
-  is a one-line note with no heading, so no page ships two H1s.
+  is a one-line note with no heading, so no page ships two H1s; it keeps its links to `/craft/`
+  and `/artist/`, because the pre-rendered hero opens the tools with buttons, which need JavaScript.
   Tests: `src/lib/prerender.test.ts`, `src/entry-server.test.tsx` (every page renders its H1 and
   text, and hydrating each one logs nothing and keeps the same nodes),
   `src/components/Layout/CopyrightYear.test.tsx`, `src/main.test.tsx` (both paths), and
-  `apps/e2e/tests/production/prerender.spec.ts` (the raw HTML of `/`, `/limitations` and
-  `/privacy` has its H1 and a body sentence in `#root`; in the browser, with the app's script held
+  `apps/e2e/tests/production/prerender.spec.ts` (the raw HTML of `/`, `/limitations`,
+  `/privacy` and `/terms` has its H1 and a body sentence in a `#root` that names that page; in the browser, with the app's script held
   back and then released, each hydrates with no console error or warning, keeps the served `<h1>`
   node and does not move it).
 - Structured data (ESCSUITE-465): `index.html`'s JSON-LD block ships on every route. Its

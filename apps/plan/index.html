@@ -56,9 +56,10 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- The build pre-renders each page into #root (ESCSUITE-555), so this is only a note. -->
+    <!-- The build pre-renders each page into #root (ESCSUITE-555), so this is only a note. Its
+         links stay: the pre-rendered hero opens the tools with buttons, which need JavaScript. -->
     <noscript>
-      <p style="max-width:680px;margin:2rem auto;padding:0 24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.55;text-align:center">You can read this page without JavaScript. ESCAPECRAFT and ESCAPEARTIST need it to record and edit.</p>
+      <p style="max-width:680px;margin:2rem auto;padding:0 24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.55;text-align:center">You can read this page without JavaScript. <a href="/craft/">ESCAPECRAFT</a> and <a href="/artist/">ESCAPEARTIST</a> need it to record and edit.</p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

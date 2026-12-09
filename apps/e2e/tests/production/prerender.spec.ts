@@ -11,7 +11,7 @@ import { rootElement, textOf } from '../../utils/prerendered'
  * client hydrates that markup instead of rendering afresh.
  *
  * This reads the served HTML with no JavaScript and checks each page's H1 and
- * a sentence of its body are inside `#root`. Then it loads each page in the
+ * a sentence of its body are inside `#root`, which names that page. Then it loads each page in the
  * browser with the app's script held back, measures the H1, lets the script
  * run, and checks that hydration logged nothing, kept the very same DOM nodes
  * (a mismatch makes React throw the markup away and render afresh) and moved
@@ -37,6 +37,11 @@ const PAGES = [
     h1: 'Privacy Policy',
     text: 'Your video recordings and editing projects are always processed entirely on your device',
   },
+  {
+    path: '/terms',
+    h1: 'Terms of Service',
+    text: 'Agreement to Terms',
+  },
 ] as const
 
 test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
@@ -48,6 +53,9 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
 
       const root = rootElement(html)
       expect(root, 'the page has a #root').not.toBeNull()
+      // The spa-fallback and not-found specs compare routes with #root blanked,
+      // so this is where each route is pinned to its own page.
+      expect(root!.open).toBe(`<div id="root" data-prerendered="${path}">`)
       const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)]
       expect(headings, `${path}: exactly one <h1> in the whole document`).toHaveLength(1)
       expect(headings[0].index, `${path}: the <h1> is inside #root`).toBeGreaterThan(root!.start)
@@ -57,10 +65,20 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
     })
   }
 
+  // The pre-rendered hero opens the tools with buttons, which do nothing
+  // without JavaScript, so the <noscript> note keeps plain links to them.
+  test('without JavaScript, the page still links to both tools', async ({ request }) => {
+    const html = await (await request.get(`${BASE}/`)).text()
+    const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? ''
+    expect(noscript).toContain('<a href="/craft/">ESCAPECRAFT</a>')
+    expect(noscript).toContain('<a href="/artist/">ESCAPEARTIST</a>')
+  })
+
   test('the not-found page is pre-rendered into 404.html', async ({ request }) => {
     const response = await request.get(`${BASE}/no-such-page-escsuite-555`)
     expect(response.status()).toBe(404)
     const root = rootElement(await response.text())
+    expect(root?.open).toBe('<div id="root" data-prerendered="not-found">')
     expect(textOf(root?.inner ?? '')).toContain('Page not found')
   })
 
