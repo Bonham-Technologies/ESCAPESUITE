@@ -1,1 +1,0 @@
-- Changed: in ESCAPEARTIST, Transcribe to captions asks the browser's on-device speech recognition for punctuation and capital letters where the browser offers it (Chrome 151 and later), still entirely on this device; other browsers transcribe as before (ESCSUITE-510).

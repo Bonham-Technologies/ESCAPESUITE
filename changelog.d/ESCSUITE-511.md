@@ -1,1 +1,0 @@
-- Added: in ESCAPECRAFT, choose which microphone and camera to record from a list under their switches, remembered on this device, falling back to the default with a notice when the chosen one is unplugged; a "Voice processing" switch turns echo cancellation, noise suppression and automatic gain off together (ESCSUITE-511).

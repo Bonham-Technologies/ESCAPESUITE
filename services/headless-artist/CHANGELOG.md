@@ -1,5 +1,11 @@
 # @escapesuite/headless-artist
 
+## 0.8.1
+
+### Patch Changes
+
+- b6f1de5: The kit now pins Playwright 1.65.2, and the reference container moves to the matching `playwright:v1.65.2-noble` base image. Nothing changes for a `render` or `serve` caller.
+
 ## 0.8.0
 
 ### Minor Changes

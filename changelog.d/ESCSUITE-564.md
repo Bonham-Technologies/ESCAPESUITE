@@ -1,1 +1,0 @@
-- Added: ESCAPEARTIST's export dialog can also write an offline player page beside a WebM or MP4: opened from the folder with no server, it plays the video with switchable captions, chapters from the timeline's markers and a clickable transcript, and makes no network request (ESCSUITE-564).

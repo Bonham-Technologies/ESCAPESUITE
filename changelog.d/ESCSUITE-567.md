@@ -1,1 +1,0 @@
-- Added: press M (or the flag button, also in Float controls) while recording in ESCAPECRAFT to mark a moment; opening the take in ESCAPEARTIST puts a timeline marker at each mark, paused time left out, and a take recovered after a crash keeps its marks (ESCSUITE-567).

@@ -1,1 +1,0 @@
-- Added: OpenSSF Scorecard: a SHA-pinned weekly workflow (also on every push to `main`) scores the repository's supply-chain practices and publishes the results, shown by a new README badge that links to the public viewer; `docs/reference/scorecard.md` explains the workflow and the checks a one-maintainer project scores low on (ESCSUITE-514).
