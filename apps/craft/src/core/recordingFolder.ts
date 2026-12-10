@@ -219,15 +219,45 @@ async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Pro
 }
 
 /**
- * Copy a take that is already in the library into the chosen folder. Never
- * rejects: the take is stored whatever happens here, and the caller turns a
- * failure into one notice (`folderCopyFailed`). Every file is tried, so one
- * that fails costs only itself.
+ * The take's marks (ESCSUITE-567) as the text of its marks file: one
+ * `m:ss Mark N` line per mark, in order, each time floored to the second (the
+ * form a video chapter list takes; minutes run past 59 rather than adding hours).
  */
-export async function copyTakeToFolder(files: TakeFile[]): Promise<FolderCopyOutcome> {
+export function marksFileText(marks: readonly number[]): string {
+  return marks
+    .map((time, index) => {
+      const whole = Math.floor(time)
+      return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')} Mark ${index + 1}\n`
+    })
+    .join('')
+}
+
+/**
+ * The marks file for a take whose primary file is `primaryName`
+ * (`recording_<stamp>.webm` gives `recording_<stamp>_marks.txt`), or null for a
+ * take without marks, which gets no extra file (ESCSUITE-577).
+ */
+function marksFile(primaryName: string | undefined, marks: readonly number[]): TakeFile | null {
+  if (primaryName === undefined || marks.length === 0) return null
+  const dot = primaryName.lastIndexOf('.')
+  const stem = dot > 0 ? primaryName.slice(0, dot) : primaryName
+  return { name: `${stem}_marks.txt`, blob: new Blob([marksFileText(marks)], { type: 'text/plain' }) }
+}
+
+/**
+ * Copy a take that is already in the library into the chosen folder: its
+ * files, primary first, and, when the take has `marks`, a text file listing
+ * them after the media (ESCSUITE-577), so they survive outside the library as
+ * the take does. Never rejects: the take is stored whatever happens here, and
+ * the caller turns a failure into one notice (`folderCopyFailed`). Every file
+ * is tried, so one that fails costs only itself.
+ */
+export async function copyTakeToFolder(takeFiles: TakeFile[], marks: readonly number[] = []): Promise<FolderCopyOutcome> {
   const folder = await loadFolder()
   if (!folder) return { kind: 'off' }
   const folderName = folder.name
+  const marksText = marksFile(takeFiles[0]?.name, marks)
+  const files = marksText ? [...takeFiles, marksText] : takeFiles
   const count = files.length
 
   if ((await folderPermission(folder)) !== 'granted') {

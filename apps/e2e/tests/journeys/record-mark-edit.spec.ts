@@ -21,6 +21,9 @@ import { closeFloatingControls, openFloatingControls } from '../../utils/floatCo
  *   4. The stored take carries both marks; "Open in Editor" names it.
  *   5. ESCAPEARTIST opens it and draws a marker per mark, and a click on each
  *      marker puts the playhead at that mark's time.
+ *   6. With those markers deleted, adding the take to the timeline again from
+ *      the library brings them back (ESCSUITE-577); undoing that add takes
+ *      them off with its clip, and redo puts them back (ESCSUITE-578).
  *
  * The dev servers run the two apps on separate origins, so the IndexedDB they
  * share in production is two databases here (journey 01 says the same). The
@@ -207,7 +210,7 @@ test.describe('Journey: mark moments while recording, find them in the editor', 
       return stored
     })
 
-    await test.step('ESCAPEARTIST draws a marker at each mark', async () => {
+    const artist = await test.step('ESCAPEARTIST draws a marker at each mark', async () => {
       const artist = await context.newPage()
       await artist.goto(ARTIST_URL)
       await seedStoredTake(artist, take)
@@ -226,6 +229,43 @@ test.describe('Journey: mark moments while recording, find them in the editor', 
         await flag.click()
         await expect.poll(() => playheadSeconds(artist), { message: `the playhead is not at mark ${index + 1}` }).toBeCloseTo(time, 1)
       }
+      return artist
+    })
+
+    // ESCSUITE-577: not only the first hand-off. The take added to the
+    // timeline again from the library brings its marks as markers, measured
+    // from where it lands.
+    await test.step('adding the take again from the library brings its markers again', async () => {
+      const marks = take.metadata.marks!
+      const flags = artist.getByRole('button', { name: /^Marker Mark \d+ at / })
+      while ((await flags.count()) > 0) {
+        await flags.first().focus()
+        await artist.keyboard.press('Delete')
+      }
+      await expect(flags).toHaveCount(0)
+
+      // Back to the start, so the copy lands at 0 and each marker at its mark.
+      await artist.locator('body').click({ position: { x: 1, y: 1 } })
+      await artist.keyboard.press('Home')
+      await expect.poll(() => playheadSeconds(artist)).toBeCloseTo(0, 1)
+
+      await artist.getByTitle('Add to timeline').first().click()
+      await expect(artist.getByText(/^2 clips · 2 tracks$/)).toBeVisible()
+      await expect(flags).toHaveCount(marks.length)
+      for (const [index, time] of marks.entries()) {
+        await expect(
+          artist.getByRole('button', { name: `Marker Mark ${index + 1} at ${artistTime(time)} — Delete to remove` })
+        ).toBeVisible()
+      }
+
+      // The markers belong to the add's undo step, as the hand-off's do.
+      await artist.locator('body').click({ position: { x: 1, y: 1 } })
+      await artist.keyboard.press('Control+z')
+      await expect(artist.getByText(/^1 clip · 1 track$/)).toBeVisible()
+      await expect(flags).toHaveCount(0)
+      await artist.keyboard.press('Control+Shift+z')
+      await expect(artist.getByText(/^2 clips · 2 tracks$/)).toBeVisible()
+      await expect(flags).toHaveCount(marks.length)
     })
   })
 })

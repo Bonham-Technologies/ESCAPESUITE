@@ -11,6 +11,7 @@ import { formatFileSize, formatDuration } from '../utils/timeUtils';
 import { DEFAULT_IMAGE_DURATION } from '../store/types';
 import { lockedSourceVideoIds } from '../store/trackLock';
 import { holdsNoWork } from '../store/projectFactory';
+import { takeMarks } from '../utils/takeParts';
 import type { SourceVideo } from '../store/types';
 import {
   CaptionParseError,
@@ -873,14 +874,21 @@ export function VideoLibrary({ showNotification, clearSession }: VideoLibraryPro
     (media: typeof sourceVideos[0]) => {
       // Auto-fit: the store's addClipToTimeline computes uniform fit scale
       const duration = media.mediaType === 'image' ? DEFAULT_IMAGE_DURATION : media.duration;
-      addClipToTimeline({
-        id: crypto.randomUUID(),
-        sourceVideoId: media.id,
-        name: media.name,
-        startTime: 0,
-        endTime: duration,
-        duration: duration,
-      });
+      addClipToTimeline(
+        {
+          id: crypto.randomUUID(),
+          sourceVideoId: media.id,
+          name: media.name,
+          startTime: 0,
+          endTime: duration,
+          duration: duration,
+        },
+        undefined,
+        undefined,
+        // ESCSUITE-577: a take's marks come with it every time, not only on
+        // the first hand-off; none for anything else.
+        takeMarks(media, duration)
+      );
     },
     [addClipToTimeline]
   );

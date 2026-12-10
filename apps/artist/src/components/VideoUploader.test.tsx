@@ -1891,6 +1891,24 @@ describe('VideoLibrary', () => {
     expect(clips[0].transform.scaleY).toBe(1)
   })
 
+  // ESCSUITE-577: a take ESCAPECRAFT stored with marks brings them every time
+  // it is added from the library, not only on the first hand-off.
+  it('adds a take\'s marks as markers from where it lands', () => {
+    store().addSourceVideo({ ...videoMeta, marks: [1.5, 12] })
+    store().seekTo(3)
+    render(<VideoLibrary clearSession={clearSession} />)
+
+    fireEvent.click(screen.getByTitle('Add to timeline'))
+
+    expect(store().project.timeline.clips[0].timelinePosition).toBe(3)
+    // A mark past the take's length (its probe came out a frame short) is
+    // placed at its last moment, as on the first hand-off.
+    expect(store().markers.map((m) => [m.time, m.label])).toEqual([
+      [4.5, 'Mark 1'],
+      [13, 'Mark 2'],
+    ])
+  })
+
   it('gives an image the default still duration rather than its own', () => {
     store().addSourceVideo(imageMeta)
     render(<VideoLibrary clearSession={clearSession} />)

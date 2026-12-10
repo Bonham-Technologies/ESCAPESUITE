@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import type { StateCreator } from 'zustand';
-import type { EditorState, Clip, ClipTransform, ClipEffects, BlendMode, Transition, ClipAnimation, TakeClipPart, TrimOrigin, SourceVideo } from './types';
+import type { EditorState, Clip, ClipTransform, ClipEffects, BlendMode, Transition, ClipAnimation, TakeClipPart, TrimOrigin, SourceVideo, Marker } from './types';
 import { DEFAULT_TRANSFORM, DEFAULT_EFFECTS, DEFAULT_TRANSITION, DEFAULT_ANIMATION } from './types';
 import { cloneClip } from '../utils/deepClone';
 import { maxPresetDuration, scaleAnimationTime, splitAnimation, trimAnimation, KEYFRAME_TIME_EPSILON } from '../utils/animation';
@@ -35,6 +35,33 @@ export type ClipSlice = Pick<EditorState, 'addClipToTimeline' | 'placeTakeOnTime
  * it (ESCSUITE-355): the keyframe tolerance, a millisecond.
  */
 const LINK_EDGE_EPSILON = KEYFRAME_TIME_EPSILON;
+
+/**
+ * A take's marks (ESCSUITE-567) as markers, measured from `takeStart`, where
+ * the take landed, in the default marker colour; none for a take without
+ * marks. Numbered in take order so "Mark 3" is the third press of M; a YouTube
+ * chapter list reads the label. Both ways a take reaches the timeline use it:
+ * the hand-off (`placeTakeOnTimeline`) and the library's Add to timeline
+ * (`addClipToTimeline`, ESCSUITE-577). Each also hands them to `pushToHistory`,
+ * so undoing that step takes them off and redo puts them back (ESCSUITE-578).
+ */
+function takeMarkers(marks: readonly number[], takeStart: number): Marker[] {
+  return marks.map((time, index) => ({
+    id: uuidv4(),
+    time: takeStart + time,
+    label: `Mark ${index + 1}`,
+    color: '#ffcc00',
+  }));
+}
+
+/** `added` merged into `markers` in time order; nothing to change when there are none. */
+function withAddedMarkers(
+  markers: Marker[],
+  added: readonly Marker[]
+): { markers: Marker[] } | Record<string, never> {
+  if (added.length === 0) return {};
+  return { markers: [...markers, ...added].sort((a, b) => a.time - b.time) };
+}
 
 /**
  * The two halves of `clip` split `splitTime` seconds in, or `null` when that
@@ -125,7 +152,7 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
   // through `get()` — the store's own state, the same way `addTrack` reads it —
   // so the action can answer `false` without writing, and `true` once the `set`
   // has run. See the shared doc comment on `EditorState` in `types.ts`.
-  addClipToTimeline: (clipData, trackId?, position?) => set((state) => {
+  addClipToTimeline: (clipData, trackId?, position?, marks: readonly number[] = []) => set((state) => {
     // Only an explicit id can be locked — findEmptyTrack already skips locked
     // tracks (Task 1), so an omitted trackId can never land on one.
     if (isTrackLocked(state.project.timeline.tracks, trackId)) return state; // ESCSUITE-84
@@ -172,8 +199,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     };
 
     const newClips = [...state.project.timeline.clips, newClip];
+    const addedMarkers = takeMarkers(marks, timelinePosition);
 
     return {
+      ...withAddedMarkers(state.markers, addedMarkers),
       project: {
         ...state.project,
         modified: Date.now(),
@@ -184,7 +213,8 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(newClips),
         },
       },
-      history: pushToHistory(state),
+      // A take's markers ride on the entry, as the hand-off's do (ESCSUITE-578).
+      history: pushToHistory(state, false, addedMarkers),
     };
   }),
 
@@ -304,20 +334,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
       });
     });
 
-    // The take's marks (ESCSUITE-567) as markers, measured from where the take
-    // landed, in the default marker colour. Numbered in take order so "Mark 3"
-    // is the third press of M; a YouTube chapter list reads the label.
-    const takeMarkers = marks.map((time, index) => ({
-      id: uuidv4(),
-      time: takeStart + time,
-      label: `Mark ${index + 1}`,
-      color: '#ffcc00',
-    }));
+    const addedMarkers = takeMarkers(marks, takeStart);
 
     return {
-      ...(takeMarkers.length > 0
-        ? { markers: [...state.markers, ...takeMarkers].sort((a, b) => a.time - b.time) }
-        : {}),
+      ...withAddedMarkers(state.markers, addedMarkers),
       project: {
         ...state.project,
         modified: Date.now(),
@@ -330,7 +350,7 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
       },
       // The markers ride on the entry, so undoing the take takes them off
       // with its clips and redo puts them back (ESCSUITE-578).
-      history: pushToHistory(state, false, takeMarkers),
+      history: pushToHistory(state, false, addedMarkers),
     };
   }),
 

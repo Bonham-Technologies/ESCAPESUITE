@@ -1014,6 +1014,20 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     expect(notices).toEqual([])
   })
 
+  // ESCSUITE-577: a take's marks reach the folder too, beside its media.
+  it('writes a take\'s marks beside it as a text file', async () => {
+    useRecorderStore.setState({ takeMarks: [1.5, 2.75] })
+    const { result } = mountSave()
+    await result.current(RAW, 3, null, captured())
+
+    const stem = downloadNames()[0].replace(/\.webm$/, '')
+    await vi.waitFor(() =>
+      expect(folder.committedNames()).toEqual([`${stem}.webm`, `${stem}_marks.txt`]),
+    )
+    expect(await folder.text(`${stem}_marks.txt`)).toBe('0:01 Mark 1\n0:02 Mark 2\n')
+    expect(notices).toEqual([])
+  })
+
   it('writes every part of a separate-tracks take', async () => {
     recorderTypeRef.current = 'webcodecs'
     const parts = [
