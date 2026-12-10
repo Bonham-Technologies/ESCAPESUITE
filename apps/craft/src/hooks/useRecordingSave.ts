@@ -22,6 +22,7 @@ import {
 import { COMPANION_PARTS } from '../utils/companionParts';
 import { marksWithin } from '../core/takeMarks';
 import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
+import { trackFolderCopy } from '../core/folderCopyStatus';
 import { downloadFileStem } from '../utils/recordingFormat';
 import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED, folderCopyFailed } from '../utils/notices';
 import type { CompanionPart, Recording, RecordingState } from '../store/types';
@@ -446,7 +447,9 @@ export function useRecordingSave({
     // not replace the news that the library itself lost a track, so then its
     // failure goes to the console only.
     folderFiles.unshift(folderFile(sourceVideo.name, blob));
-    void copyTakeToFolder(folderFiles).then((outcome) => {
+    // ESCSUITE-579: the folder setting shows the copy running and landing off
+    // `trackFolderCopy`, and asks before the tab closes on one still running.
+    void trackFolderCopy(copyTakeToFolder(folderFiles)).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));

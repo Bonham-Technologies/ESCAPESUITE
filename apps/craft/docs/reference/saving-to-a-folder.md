@@ -47,6 +47,17 @@ also written there as ordinary files. The library works exactly as before: the f
   goes through the same save and is copied too. A save that fails writes nothing.
 - **Not awaited.** Writing a long take to disk can take a while and the library already has it,
   so the save returns (and the controller goes back to idle) without waiting for the copy.
+- **Its progress is shown (ESCSUITE-579).** The copy goes through `trackFolderCopy`
+  (`core/folderCopyStatus.ts`), which counts copies still running and keeps the folder the last
+  finished one landed in. The setting (`hooks/useFolderCopyStatus.ts`) draws a status line under
+  "Saving each recording to …", a polite live region (`role="status"`, `aria-live="polite"`)
+  present, empty, whenever a folder is on: `Saving to folder…` while any copy runs, then
+  `Saved to “<folder>”.` A failed copy leaves the line empty (its notice says why, as below), and
+  choosing, forgetting or allowing the folder again clears "Saved to". While a copy runs and a
+  folder is on, a `beforeunload` listener makes closing or reloading the tab ask first; it is a
+  count, not a flag, so two takes copying at once keep the guard until the last ends, and it is
+  removed when the setting unmounts. With no folder chosen the "copy" only reads that setting, so
+  nothing is shown or guarded.
 - **It never asks.** The copy only reads the permission: at save time there is no click to ask
   from. Not `granted`, it writes nothing and fails with "permission to write there has lapsed".
 - **Whole files or none.** Each file is written through `createWritable()` (no
@@ -72,8 +83,11 @@ also written there as ordinary files. The library works exactly as before: the f
   directory whose writable commits on `close()`), the ESCSUITE-530 block in
   `hooks/useRecordingSave.test.ts` (names match Download, every part of a separate-tracks take, a
   lapsed permission and a failed write leave the take listed with one notice; a take that lost a
-  part keeps `SEPARATE_TRACK_NOT_SAVED` when its folder copy fails too), and
-  `components/RecordingFolderSetting/RecordingFolderSetting.test.tsx`.
+  part keeps `SEPARATE_TRACK_NOT_SAVED` when its folder copy fails too; ESCSUITE-579: the copy is
+  counted as running until it lands), and
+  `components/RecordingFolderSetting/RecordingFolderSetting.test.tsx` (ESCSUITE-579: with the
+  double's `writeGate` holding writes, the status line, the `beforeunload` guard across several
+  copies and on unmount, a failed copy, and a folder change).
 - E2E: every e2e config launches Chromium without its local file pickers
   (`apps/e2e/utils/filePickers.ts`), so `showDirectoryPicker` is missing and every other spec
   sees no setting. `apps/e2e/tests/regressions/ESCSUITE-530.spec.ts` puts a stand-in picker back
@@ -82,7 +96,9 @@ also written there as ordinary files. The library works exactly as before: the f
   and checks the folder's files against each row's real download (names and sizes), for a plain
   take and a separate-tracks take; a lapsed permission and a full disk leave the take in the
   library with the notice and nothing in the folder; and without the stand-in there is no
-  setting.
+  setting. `ESCSUITE-579.spec.ts` holds the take's writes on a gate and checks the status line
+  ("Saving to folder…", then "Saved to “<folder>”.") and that a dispatched `beforeunload` is
+  cancelled only while the copy runs.
 - Unverified: the offline single-file build (`file://`). Chromium offers the picker there (checked:
   `showDirectoryPicker` is a function on a `file://` page and IndexedDB opens), so the setting
   appears, but remembering a real picked folder and writing to it from a `file://` page have not

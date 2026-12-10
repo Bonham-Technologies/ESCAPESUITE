@@ -328,7 +328,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(clips),
         },
       },
-      history: pushToHistory(state),
+      // The markers ride on the entry, so undoing the take takes them off
+      // with its clips and redo puts them back (ESCSUITE-578).
+      history: pushToHistory(state, false, takeMarkers),
     };
   }),
 

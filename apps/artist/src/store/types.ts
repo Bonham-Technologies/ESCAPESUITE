@@ -565,6 +565,14 @@ export interface UndoableState {
    * so). Absent on every other entry, which leaves them as they are.
    */
   editor?: EditorBlock;
+  /**
+   * The markers the step this entry stands beside brought with it (a take's
+   * marks, ESCSUITE-578), as they stood when the entry was made. Undo across
+   * the step takes them off and redo puts them back; every other marker is
+   * left as it is, since adding or removing one records no step. Absent on
+   * every other entry.
+   */
+  addedMarkers?: Marker[];
 }
 
 // Keyframe panel UI state
