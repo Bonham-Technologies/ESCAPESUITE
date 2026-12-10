@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { StrictMode } from 'react'
+import { act } from 'react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { ErrorBoundary } from '@escapesuite/shared/components'
+import App from './App'
+import { prerender, render } from './entry-server'
+import { NOT_FOUND_ROUTE, PRERENDERED_ATTRIBUTE, PRERENDER_TARGETS } from './lib/prerender'
+import indexHtml from '../index.html?raw'
+
+/**
+ * ESCSUITE-555: the build renders every hub page to HTML with `render(url)`
+ * and writes it into that page's file, so a crawler (or anyone without
+ * JavaScript) reads the page's headings and text. The client then hydrates
+ * that markup, so the first client render must produce exactly the same HTML.
+ */
+
+function parse(markup: string): HTMLElement {
+  const host = document.createElement('div')
+  host.innerHTML = markup
+  return host
+}
+
+/** The H1's text, its `<br>` read as the line break (a space) it shows. */
+const h1Text = (markup: string) => {
+  const h1 = parse(markup).querySelector('h1')
+  h1?.querySelectorAll('br').forEach((br) => br.replaceWith(' '))
+  return h1?.textContent?.replace(/\s+/g, ' ').trim()
+}
+
+const PAGES = [
+  {
+    url: '/',
+    h1: "How-to videos for networks the cloud can't reach.",
+    text: 'ESCAPE Suite records and edits screencasts entirely in the browser',
+  },
+  {
+    url: '/privacy',
+    h1: 'Privacy Policy',
+    text: 'Your video recordings and editing projects are always processed entirely on your device',
+  },
+  {
+    url: '/terms',
+    h1: 'Terms of Service',
+    text: 'Agreement to Terms',
+  },
+  {
+    url: '/limitations',
+    h1: 'Known limitations, and how to check nothing leaves',
+    text: 'Here is what it cannot do yet, and what the hosted site does send.',
+  },
+  {
+    url: '/404',
+    h1: 'Page not found',
+    text: 'There is no page at this address.',
+  },
+] as const
+
+describe('render (ESCSUITE-555)', () => {
+  for (const { url, h1, text } of PAGES) {
+    it(`renders ${url} with its H1 and main text inside the layout`, () => {
+      const markup = render(url)
+      expect(h1Text(markup)).toBe(h1)
+      const page = parse(markup)
+      expect(page.querySelectorAll('h1')).toHaveLength(1)
+      expect(page.querySelector('main#main')?.textContent?.replace(/\s+/g, ' ')).toContain(text)
+      // The layout around it: header navigation and footer links.
+      expect(page.querySelector('nav[aria-label="Main navigation"]')).not.toBeNull()
+      expect(page.querySelector('footer a[href="/limitations"]')).not.toBeNull()
+    })
+  }
+
+  it('renders the copyright year the client renders first', () => {
+    expect(parse(render('/')).querySelector('footer')?.textContent).toContain(`© ${__BUILD_YEAR__} `)
+  })
+})
+
+describe('prerender', () => {
+  it('writes each page’s markup into #root of its own file, and returns the files', () => {
+    const files = new Map(PRERENDER_TARGETS.map(({ file }) => [file, indexHtml]))
+    const written = new Map<string, string>()
+
+    const result = prerender({
+      read: (file) => {
+        const html = files.get(file)
+        if (html === undefined) throw new Error(`no ${file}`)
+        return html
+      },
+      write: (file, html) => written.set(file, html),
+    })
+
+    expect(result).toEqual(PRERENDER_TARGETS.map(({ file }) => file))
+    expect([...written.keys()]).toEqual(result)
+    for (const { file, route } of PRERENDER_TARGETS) {
+      const doc = new DOMParser().parseFromString(written.get(file)!, 'text/html')
+      const root = doc.getElementById('root')!
+      expect(root.getAttribute(PRERENDERED_ATTRIBUTE)).toBe(route)
+      expect(root.querySelectorAll('h1')).toHaveLength(1)
+    }
+    expect(h1Text(written.get('404.html')!)).toBe('Page not found')
+    expect(PRERENDER_TARGETS.find(({ file }) => file === '404.html')?.route).toBe(NOT_FOUND_ROUTE)
+  })
+})
+
+describe('hydrating the pre-rendered markup', () => {
+  let root: Root | undefined
+
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = undefined
+    document.body.innerHTML = ''
+    vi.useRealTimers()
+  })
+
+  /** Hydrates `render(url)` the way `main.tsx` does, with a memory router at `url`. */
+  async function hydrate(url: string) {
+    const container = document.createElement('div')
+    container.id = 'root'
+    container.innerHTML = render(url)
+    document.body.appendChild(container)
+    const h1 = container.querySelector('h1')
+    const recoverable = vi.fn()
+    const consoleError = vi.spyOn(console, 'error')
+
+    await act(async () => {
+      root = hydrateRoot(
+        container,
+        <StrictMode>
+          <MemoryRouter initialEntries={[url]}>
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
+          </MemoryRouter>
+        </StrictMode>,
+        { onRecoverableError: recoverable }
+      )
+    })
+    return { container, h1, recoverable, consoleError }
+  }
+
+  for (const { url } of PAGES) {
+    it(`${url}: the client’s first render matches the server’s, so React keeps the nodes`, async () => {
+      const { container, h1, recoverable, consoleError } = await hydrate(url)
+      expect(recoverable).not.toHaveBeenCalled()
+      expect(consoleError).not.toHaveBeenCalled()
+      // Hydrated, not replaced: the very same <h1> node is still in the page.
+      expect(container.querySelector('h1')).toBe(h1)
+    })
+  }
+
+  it('updates a copyright year the build froze, once hydrated, without a mismatch', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(__BUILD_YEAR__ + 3, 5, 1))
+    const { container, recoverable, consoleError } = await hydrate('/')
+    expect(recoverable).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(container.querySelector('footer')?.textContent).toContain(`© ${__BUILD_YEAR__ + 3} `)
+  })
+})

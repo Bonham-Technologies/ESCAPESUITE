@@ -56,14 +56,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- The build pre-renders each page into #root (ESCSUITE-555), so this is only a note. Its
+         links stay: the pre-rendered hero opens the tools with buttons, which need JavaScript. -->
     <noscript>
-      <div style="max-width:680px;margin:10vh auto;padding:0 24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.55;color:#1f2937;text-align:center">
-        <h1>How-to videos for networks the cloud can't reach</h1>
-        <p>ESCAPE Suite records and edits screencasts entirely in the browser — free and open source under the Apache License 2.0. Nothing is uploaded, and the single-file offline build runs on isolated and regulated networks with no internet at all.</p>
-        <p>Under the hood: <strong>ESCAPECRAFT</strong> records your screen and webcam, and <strong>ESCAPEARTIST</strong> is a full multi-track video editor. Export to WebM and MP4.</p>
-        <p><a href="/craft/">Start recording</a> &nbsp;&middot;&nbsp; <a href="/artist/">Open the editor</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Bonham-Technologies/ESCAPESUITE">View on GitHub</a></p>
-        <p style="color:#6b7280;font-size:.9rem">This application requires JavaScript. Please enable it to use ESCAPE Suite.</p>
-      </div>
+      <p style="max-width:680px;margin:2rem auto;padding:0 24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.55;text-align:center">You can read this page without JavaScript. <a href="/craft/">ESCAPECRAFT</a> and <a href="/artist/">ESCAPEARTIST</a> need it to record and edit.</p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
