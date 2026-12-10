@@ -1,0 +1,1 @@
+- Fixed: release runs no longer fail trying to attach builds to the per-package releases, which GitHub's immutable releases keep closed once published; the offline builds, their SBOMs, `SHA256SUMS.txt` and attestations are on the `v<version>` release, which `/releases/latest` points to (ESCSUITE-585).
