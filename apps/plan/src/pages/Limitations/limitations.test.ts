@@ -38,7 +38,7 @@ describe('LIMITATIONS', () => {
     // ESCSUITE-530
     ['save-recordings-to-a-folder', 'apps/craft/docs/reference/saving-to-a-folder.md'],
     // ESCSUITE-531
-    ['air-gapped', 'docs/AIR-GAPPED.md'],
+    ['air-gapped', 'docs/user/offline.md'],
     // ESCSUITE-533
     ['speaker-notes', 'apps/craft/docs/reference/speaker-notes.md'],
     // ESCSUITE-564

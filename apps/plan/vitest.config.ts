@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { userDocs } from './vite.user-docs.ts'
 
 export default defineConfig({
-  plugins: [react()],
+  // As in vite.config.ts: the tests render the repo's docs/user/ (ESCSUITE-558).
+  plugins: [react(), userDocs()],
   // As in vite.config.ts (ESCSUITE-555).
   define: { __BUILD_YEAR__: JSON.stringify(new Date().getFullYear()) },
   test: {

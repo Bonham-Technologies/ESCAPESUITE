@@ -127,6 +127,44 @@ test.describe('ESCAPEPLAN Known limitations Accessibility', () => {
   })
 })
 
+// ESCSUITE-558: the user docs, Markdown rendered in the Legal pages' layout:
+// running text full of links, code, and on /docs/offline two wide tables.
+test.describe('ESCAPEPLAN docs Accessibility', () => {
+  for (const path of ['/docs', '/docs/getting-started', '/docs/offline']) {
+    for (const theme of ['dark', 'light'] as const) {
+      test(`${path} passes axe-core audit (${theme} theme)`, async ({ page }) => {
+        await page.goto(`http://localhost:5173${path}?theme=${theme}`)
+        await waitForAppReady(page, 'plan')
+        // Anchor on the real page: an empty one has no violations either.
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+        await expect(page.getByRole('main').getByRole('link').first()).toBeVisible()
+
+        const results = await runAxeCheck(page, {})
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+
+  test('/docs/offline has a valid heading hierarchy, and its tables fit a phone screen', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 })
+    await page.goto('http://localhost:5173/docs/offline')
+    await waitForAppReady(page, 'plan')
+    const { valid, errors } = await checkHeadingHierarchy(page)
+    expect(errors).toEqual([])
+    expect(valid).toBe(true)
+    // A wide table scrolls inside its own box rather than widening the page.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  })
+
+  test('the hub header links to /docs', async ({ page }) => {
+    await page.goto('http://localhost:5173/')
+    await waitForAppReady(page, 'plan')
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Docs' }).click()
+    await expect(page).toHaveURL(/\/docs$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'ESCAPE Suite documentation' })).toBeVisible()
+  })
+})
+
 // ESCSUITE-413: the legal pages are running text full of links, like
 // /limitations, and no audit visited them, so a link drawn in the button
 // accent (2.96:1 on the dark background) shipped unnoticed. Both themes, every
