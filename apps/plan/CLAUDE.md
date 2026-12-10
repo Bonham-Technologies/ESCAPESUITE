@@ -45,6 +45,7 @@ pnpm lint                # Run ESLint
 ```
 src/
 ├── main.tsx              # Entry point
+├── entry-server.tsx      # Build-time pre-render of every page (ESCSUITE-555; docs/reference/escapeplan.md)
 ├── App.tsx                # Routes (/, /privacy, /terms, /limitations)
 ├── index.css              # Global styles and CSS variables
 ├── components/

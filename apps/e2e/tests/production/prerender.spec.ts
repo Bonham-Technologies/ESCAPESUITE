@@ -1,0 +1,147 @@
+import { test, expect } from '@playwright/test'
+import { rootElement, textOf } from '../../utils/prerendered'
+
+/**
+ * ESCSUITE-555: every hub route was served an empty `<div id="root">`, so a
+ * crawler or link preview that runs no JavaScript saw no headings or text,
+ * only the head and a `<noscript>` note naming the home page on every route.
+ *
+ * The hub's build now pre-renders each page into its own HTML file
+ * (`apps/plan/src/entry-server.tsx`, `apps/plan/tools/prerender.mjs`), and the
+ * client hydrates that markup instead of rendering afresh.
+ *
+ * This reads the served HTML with no JavaScript and checks each page's H1 and
+ * a sentence of its body are inside `#root`, which names that page. Then it loads each page in the
+ * browser with the app's script held back, measures the H1, lets the script
+ * run, and checks that hydration logged nothing, kept the very same DOM nodes
+ * (a mismatch makes React throw the markup away and render afresh) and moved
+ * nothing.
+ *
+ * Runs against `pnpm build:deploy` + `scripts/serve-dist.mjs` (port 5190).
+ */
+const BASE = 'http://localhost:5190'
+
+const PAGES = [
+  {
+    path: '/',
+    h1: "How-to videos for networks the cloud can't reach.",
+    text: 'ESCAPE Suite records and edits screencasts entirely in the browser',
+  },
+  {
+    path: '/limitations',
+    h1: 'Known limitations, and how to check nothing leaves',
+    text: 'Here is what it cannot do yet, and what the hosted site does send.',
+  },
+  {
+    path: '/privacy',
+    h1: 'Privacy Policy',
+    text: 'Your video recordings and editing projects are always processed entirely on your device',
+  },
+  {
+    path: '/terms',
+    h1: 'Terms of Service',
+    text: 'Agreement to Terms',
+  },
+] as const
+
+test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
+  for (const { path, h1, text } of PAGES) {
+    test(`${path}: the served HTML carries its H1 and text in #root, with no JavaScript`, async ({ request }) => {
+      const response = await request.get(`${BASE}${path}`)
+      expect(response.status()).toBe(200)
+      const html = await response.text()
+
+      const root = rootElement(html)
+      expect(root, 'the page has a #root').not.toBeNull()
+      // The spa-fallback and not-found specs compare routes with #root blanked,
+      // so this is where each route is pinned to its own page.
+      expect(root!.open).toBe(`<div id="root" data-prerendered="${path}">`)
+      const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)]
+      expect(headings, `${path}: exactly one <h1> in the whole document`).toHaveLength(1)
+      expect(headings[0].index, `${path}: the <h1> is inside #root`).toBeGreaterThan(root!.start)
+      expect(headings[0].index).toBeLessThan(root!.end)
+      expect(textOf(headings[0][1])).toBe(h1)
+      expect(textOf(root!.inner)).toContain(text)
+    })
+  }
+
+  // The pre-rendered hero opens the tools with buttons, which do nothing
+  // without JavaScript, so the <noscript> note keeps plain links to them.
+  test('without JavaScript, the page still links to both tools', async ({ request }) => {
+    const html = await (await request.get(`${BASE}/`)).text()
+    const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? ''
+    expect(noscript).toContain('<a href="/craft/">ESCAPECRAFT</a>')
+    expect(noscript).toContain('<a href="/artist/">ESCAPEARTIST</a>')
+  })
+
+  test('the not-found page is pre-rendered into 404.html', async ({ request }) => {
+    const response = await request.get(`${BASE}/no-such-page-escsuite-555`)
+    expect(response.status()).toBe(404)
+    const root = rootElement(await response.text())
+    expect(root?.open).toBe('<div id="root" data-prerendered="not-found">')
+    expect(textOf(root?.inner ?? '')).toContain('Page not found')
+  })
+
+  for (const { path, h1 } of PAGES) {
+    test(`${path}: hydrates with no console error, the same nodes and no layout shift`, async ({ page }) => {
+      const problems: string[] = []
+      page.on('console', (message) => {
+        // Chromium warns about Permissions-Policy features it doesn't know
+        // (vercel.json lists `browsing-topics`): a header warning, not this page's.
+        if (/^Error with Permissions-Policy header: Unrecognized feature/.test(message.text())) return
+        if (message.type() === 'error' || message.type() === 'warning') {
+          problems.push(`${message.type()}: ${message.text()}`)
+        }
+      })
+      page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
+
+      // The analytics script is Vercel's platform route, which the local
+      // server answers 404 (a console error that is not this page's).
+      await page.route('**/_vercel/**', (route) =>
+        route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })
+      )
+
+      // Hold back the app's own script, so the page shows only the served markup.
+      let release!: () => void
+      const released = new Promise<void>((resolve) => (release = resolve))
+      await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+        await released
+        await route.continue()
+      })
+
+      await page.goto(`${BASE}${path}`, { waitUntil: 'commit' })
+      const heading = page.getByRole('heading', { level: 1 })
+      await expect(heading).toBeVisible()
+      // Home's H1 breaks its line with a <br>, which textContent leaves out.
+      await expect(heading).toHaveText(h1.replace('networks the', 'networksthe'))
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        ;(window as unknown as { __servedH1: Element | null }).__servedH1 = document.querySelector('h1')
+      })
+      const before = await heading.boundingBox()
+      expect(
+        await page.evaluate(() => Object.keys(document.querySelector('h1')!).some((key) => key.startsWith('__react'))),
+        'nothing has run on the served markup yet'
+      ).toBe(false)
+
+      release()
+      // React tags each node it hydrates with its own properties.
+      await page.waitForFunction(() =>
+        Object.keys(document.querySelector('h1') ?? {}).some((key) => key.startsWith('__reactFiber$'))
+      )
+      // The layout's mount effect (theme set-up) has run too.
+      await page.waitForFunction(() => 'ESCAPE_THEME' in window)
+      await page.evaluate(() => document.fonts.ready)
+
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { __servedH1: Element | null }).__servedH1 === document.querySelector('h1')
+        ),
+        'React hydrated the served <h1> rather than replacing it'
+      ).toBe(true)
+      expect(await heading.boundingBox()).toEqual(before)
+      expect(problems.filter((line) => /hydrat/i.test(line))).toEqual([])
+      expect(problems).toEqual([])
+    })
+  }
+})
