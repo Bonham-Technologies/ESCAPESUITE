@@ -349,7 +349,9 @@ jobs:
   # included (ESCSUITE-337).
   standalone:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Two builds and two E2E suites take about 6 min; 45 leaves room for the browser
+    # download (8 min) and the apt retries (29 min) at their caps (ESCSUITE-583).
+    timeout-minutes: 45
     needs: [lint-and-typecheck, test]
     steps:
       - name: Checkout code
@@ -417,9 +419,10 @@ jobs:
 
       # Browser download and apt system-deps are installed as two separate,
       # individually timed steps. `playwright install --with-deps` shells out to
-      # apt, which stalled for 30 minutes on a runner; a step cap plus a retry
-      # (each install-deps attempt bounded on its own, ESCSUITE-552) turns that
-      # hang into a fast, visible failure.
+      # apt, which stalled for 30 minutes on a runner; a step cap plus retries
+      # (each install-deps attempt bounded on its own, ESCSUITE-552, and spaced to
+      # ride out a short mirror outage, ESCSUITE-583) turn that hang into a
+      # bounded, visible failure.
       - name: Install Playwright browser (cache miss)
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 8
@@ -435,27 +438,12 @@ jobs:
           exit 1
 
       - name: Install Playwright system dependencies
-        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
-        # that attempt instead of the whole step, apt keeps the packages it already
-        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
-        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
-        timeout-minutes: 15
-        run: |
-          for attempt in 1 2 3; do
-            # `timeout` returns as soon as pnpm dies, so a process under sudo that
-            # outlives its SIGTERM (apt-get, dpkg) would keep holding apt's lock:
-            # kill whatever is left of the attempt's process group before retrying.
-            timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium &
-            pid=$!
-            if wait "$pid"; then
-              exit 0
-            fi
-            sudo kill -KILL -- "-$pid" 2>/dev/null || true
-            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/3)"
-            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
-          done
-          echo "::error::playwright install-deps chromium failed after 3 attempts"
-          exit 1
+        # 4 attempts, each running `apt-get update` first and bounded on its own, 60/120/240 s
+        # apart; if all fail, the job summary says CI infrastructure, not a test (ESCSUITE-552,
+        # ESCSUITE-583). Worst case 28 min (see the script); playwright-install-deps-retry.test.mjs
+        # checks this step and its job leave room for it.
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh chromium
 
       - name: Run standalone E2E tests
         run: pnpm test:e2e:standalone
@@ -523,9 +511,11 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # A shard runs about a quarter of the suite; 30 min still covers a cold browser
-    # cache (two capped 8-minute installs) on top of it.
-    timeout-minutes: 30
+    # A shard runs about a quarter of the suite (up to about 12 min). 45 min covers a
+    # cold browser cache (8-minute cap) and the apt retries (29-minute cap) besides,
+    # though a shard whose installs run near both caps has little test time left
+    # (ESCSUITE-583; docs/reference/ci-cd-pipeline.md).
+    timeout-minutes: 45
     needs: build
     strategy:
       # Every shard runs to the end, so a failure in one still reports the others'
@@ -574,27 +564,12 @@ jobs:
           exit 1
 
       - name: Install Playwright system dependencies
-        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
-        # that attempt instead of the whole step, apt keeps the packages it already
-        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
-        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
-        timeout-minutes: 15
-        run: |
-          for attempt in 1 2 3; do
-            # `timeout` returns as soon as pnpm dies, so a process under sudo that
-            # outlives its SIGTERM (apt-get, dpkg) would keep holding apt's lock:
-            # kill whatever is left of the attempt's process group before retrying.
-            timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps chromium &
-            pid=$!
-            if wait "$pid"; then
-              exit 0
-            fi
-            sudo kill -KILL -- "-$pid" 2>/dev/null || true
-            echo "::warning::playwright install-deps chromium failed (attempt ${attempt}/3)"
-            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
-          done
-          echo "::error::playwright install-deps chromium failed after 3 attempts"
-          exit 1
+        # 4 attempts, each running `apt-get update` first and bounded on its own, 60/120/240 s
+        # apart; if all fail, the job summary says CI infrastructure, not a test (ESCSUITE-552,
+        # ESCSUITE-583). Worst case 28 min (see the script); playwright-install-deps-retry.test.mjs
+        # checks this step and its job leave room for it.
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh chromium
 
       # services/headless-artist pins the same @playwright/test range as apps/e2e —
       # keep the two package.json entries identical (apps/e2e/scripts/playwright-version.test.mjs
@@ -703,7 +678,8 @@ jobs:
   # never skip itself with a job-level `if:`: ci-status fails any need not `success`.
   e2e-cross-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 40 before the apt retries grew from a 15- to a 29-minute cap (ESCSUITE-583).
+    timeout-minutes: 55
     # Hangs off the entry points only (not `build`): it starts its own dev servers, so
     # it runs beside `e2e` instead of after it.
     needs: [lint-and-typecheck, test]
@@ -779,27 +755,12 @@ jobs:
 
       - name: Install Playwright system dependencies
         if: steps.specs.outputs.count != '0'
-        # Each attempt has its own bound (ESCSUITE-552): a stalled apt mirror fails
-        # that attempt instead of the whole step, apt keeps the packages it already
-        # fetched, and the next attempt resumes. 3 x (4m + 30s kill grace) + 2 x 20s
-        # of sleep fits in 15 minutes; scripts/playwright-install-deps-retry.test.mjs checks it.
-        timeout-minutes: 15
-        run: |
-          for attempt in 1 2 3; do
-            # `timeout` returns as soon as pnpm dies, so a process under sudo that
-            # outlives its SIGTERM (apt-get, dpkg) would keep holding apt's lock:
-            # kill whatever is left of the attempt's process group before retrying.
-            timeout -k 30s 4m pnpm --filter=@escapesuite/e2e exec playwright install-deps firefox webkit &
-            pid=$!
-            if wait "$pid"; then
-              exit 0
-            fi
-            sudo kill -KILL -- "-$pid" 2>/dev/null || true
-            echo "::warning::playwright install-deps failed (attempt ${attempt}/3)"
-            [ "$attempt" = "3" ] || { sleep 20; sudo dpkg --configure -a || true; }
-          done
-          echo "::error::playwright install-deps failed after 3 attempts"
-          exit 1
+        # 4 attempts, each running `apt-get update` first and bounded on its own, 60/120/240 s
+        # apart; if all fail, the job summary says CI infrastructure, not a test (ESCSUITE-552,
+        # ESCSUITE-583). Worst case 28 min (see the script); playwright-install-deps-retry.test.mjs
+        # checks this step and its job leave room for it.
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh firefox webkit
 
       # As in nightly.yml (ESCSUITE-389, ESCSUITE-396): without a sound device Firefox's
       # AudioContext never resumes and every recording test times out; the pipe sink

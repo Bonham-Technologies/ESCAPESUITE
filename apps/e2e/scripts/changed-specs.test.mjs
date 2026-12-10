@@ -341,7 +341,7 @@ test('ci.yml runs the e2e-cross-browser job on every event and gates ci-status o
   assert.match(crossBrowser, /scripts\/changed-specs\.mjs/)
   assert.match(crossBrowser, /E2E_CROSS_BROWSER: '1'/)
   assert.match(crossBrowser, /--project=firefox --project=webkit/)
-  assert.match(crossBrowser, /playwright install-deps firefox webkit/)
+  assert.match(crossBrowser, /bash scripts\/playwright-install-deps\.sh firefox webkit/)
   assert.match(crossBrowser, /module-pipe-sink/, 'Firefox needs the PulseAudio sink (ESCSUITE-389)')
 
   const ciStatus = job('ci-status')

@@ -236,10 +236,13 @@ The CI workflow is optimized to balance thoroughness with speed:
 ### Playwright Install Resilience
 The browser download and the apt system-dependency install are separate steps,
 each with a plain-bash retry. The browser download is capped at
-`timeout-minutes: 8` with one retry; `playwright install-deps` makes up to 3
-attempts, each bounded on its own with `timeout`, inside `timeout-minutes: 15`
-(ESCSUITE-552). A stalled apt run fails that attempt fast and visibly instead
-of burning the whole job timeout. See `docs/reference/ci-cd-pipeline.md`.
+`timeout-minutes: 8` with one retry; `playwright install-deps` runs through
+`scripts/playwright-install-deps.sh`, which makes up to 4 attempts (each
+`apt-get update` first, each bounded on its own with `timeout`), 60, 120 and
+240 s apart, inside `timeout-minutes: 29` (ESCSUITE-552, ESCSUITE-583). A
+stalled apt run fails that attempt instead of burning the whole job timeout,
+and if every attempt fails the job summary says it is a CI infrastructure
+failure, not a test failure. See `docs/reference/ci-cd-pipeline.md`.
 
 ### Test Configuration
 - Tests run against development servers started by Playwright
