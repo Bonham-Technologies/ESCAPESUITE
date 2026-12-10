@@ -216,9 +216,10 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   - after a failed attempt, kills what is left of that attempt's process group
     (`timeout` returns as soon as its child dies, so an `apt-get` or `dpkg`
     under `sudo` that outlived its SIGTERM would otherwise keep apt's lock into
-    the retry), runs `dpkg --configure -a` (bounded to 60 s), then waits 60,
-    120 and 240 s before attempts 2, 3 and 4: about 10 minutes of retrying, to
-    ride out a short apt mirror outage (ESCSUITE-583);
+    the retry), runs `dpkg --configure -a` (bounded to 60 s with
+    `timeout -k 10s 50s`), then waits 60, 120 and 240 s before attempts 2, 3
+    and 4: about 10 minutes of retrying, to ride out a short apt mirror outage
+    (ESCSUITE-583);
   - when every attempt fails, prints an `::error` annotation titled
     "CI infrastructure (not a test failure)" and adds a "CI infrastructure
     failure (not a test failure)" block to the job summary, saying no test ran

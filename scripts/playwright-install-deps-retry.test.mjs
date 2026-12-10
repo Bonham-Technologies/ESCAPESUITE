@@ -57,7 +57,8 @@ export function durationSeconds(text) {
 /**
  * The retry budget of `scripts/playwright-install-deps.sh`, read from its own
  * constants: `{ attempts, attemptSeconds, sleeps, dpkgSeconds, worstCase }`,
- * where `attemptSeconds` is one attempt's bound plus `timeout`'s kill grace.
+ * where `attemptSeconds` is one attempt's bound plus `timeout`'s kill grace
+ * (and `dpkgSeconds` likewise for the `dpkg --configure -a` repair).
  * Throws if a constant is missing or the script stops using it.
  */
 export function scriptBudget(script) {
@@ -77,15 +78,19 @@ export function scriptBudget(script) {
     .split(/\s+/)
     .map(Number);
   const dpkg = read(/^DPKG_TIMEOUT=(\S+)$/m, 'DPKG_TIMEOUT=<duration>');
+  const dpkgGrace = read(/^DPKG_KILL_GRACE=(\S+)$/m, 'DPKG_KILL_GRACE=<duration>');
 
   // The constants only bound anything if the commands use them.
   assert.match(script, /\btimeout -k "\$KILL_GRACE" "\$ATTEMPT_TIMEOUT" bash -c\b/);
-  assert.match(script, /"\$SUDO" timeout "\$DPKG_TIMEOUT" dpkg --configure -a/);
+  assert.match(
+    script,
+    /"\$SUDO" timeout -k "\$DPKG_KILL_GRACE" "\$DPKG_TIMEOUT" dpkg --configure -a/,
+  );
   assert.match(script, /"\$SUDO" kill -KILL -- "-\$pid"/);
   assert.equal(sleeps.length, attempts - 1, 'one sleep between each pair of attempts');
 
   const attemptSeconds = durationSeconds(bound) + durationSeconds(grace);
-  const dpkgSeconds = durationSeconds(dpkg);
+  const dpkgSeconds = durationSeconds(dpkg) + durationSeconds(dpkgGrace);
   const worstCase =
     attempts * attemptSeconds +
     sleeps.reduce((sum, s) => sum + s, 0) +

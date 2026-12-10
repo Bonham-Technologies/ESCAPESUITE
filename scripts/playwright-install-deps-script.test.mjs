@@ -140,7 +140,7 @@ test(
     const between = r.log.slice(r.log.indexOf(install('chromium')) + 1, r.log.lastIndexOf(UPDATE));
     assert.equal(between.length, 3, between.join('\n'));
     assert.match(between[0], /^sudo kill -KILL -- -\d+$/);
-    assert.equal(between[1], 'sudo timeout 60s dpkg --configure -a');
+    assert.equal(between[1], 'sudo timeout -k 10s 50s dpkg --configure -a');
     assert.equal(between[2], 'sleep 60');
   },
 );

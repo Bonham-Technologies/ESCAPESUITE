@@ -22,7 +22,7 @@
 # failure, both as an annotation and in the job summary, and exits 1.
 #
 # Worst case: 4 x (4m + 30s kill grace) + (60 + 120 + 240) s of waits
-# + 3 x 60s of dpkg = 28 min. Each step running it has timeout-minutes: 29;
+# + 3 x (50s + 10s kill grace) of dpkg = 28 min. Each step running it has timeout-minutes: 29;
 # scripts/playwright-install-deps-retry.test.mjs reads the constants below and
 # checks every step and job still fits them.
 #
@@ -39,7 +39,8 @@ ATTEMPTS=4
 ATTEMPT_TIMEOUT="${ATTEMPT_TIMEOUT:-4m}"
 KILL_GRACE=30s
 SLEEPS=(60 120 240)
-DPKG_TIMEOUT=60s
+DPKG_TIMEOUT=50s
+DPKG_KILL_GRACE=10s
 
 export SUDO="${SUDO:-sudo}"
 SLEEP="${SLEEP:-sleep}"
@@ -59,7 +60,7 @@ for ((attempt = 1; attempt <= ATTEMPTS; attempt++)); do
   "$SUDO" kill -KILL -- "-$pid" 2>/dev/null || true
   echo "::warning::${what} failed (attempt ${attempt}/${ATTEMPTS})"
   if ((attempt < ATTEMPTS)); then
-    "$SUDO" timeout "$DPKG_TIMEOUT" dpkg --configure -a || true
+    "$SUDO" timeout -k "$DPKG_KILL_GRACE" "$DPKG_TIMEOUT" dpkg --configure -a || true
     "$SLEEP" "${SLEEPS[attempt - 1]}"
   fi
 done
