@@ -7,7 +7,8 @@ on:
     branches: [main, dev]
   # The changesets "Version Packages" PR runs here too: github-actions[bot]'s pushes to
   # `changeset-release/main` fire `pull_request`, and its runs wait for the owner's
-  # "Approve and run" (ESCSUITE-547).
+  # "Approve and run" (ESCSUITE-547). release.yml pushes that branch nightly and on
+  # demand, not on every merge to main, so there is one run to approve (ESCSUITE-575).
 
 # Cancel in-progress runs when a new commit is pushed to the same branch/PR
 # Pushes to main group by commit SHA instead, so every merged commit runs to the end and
