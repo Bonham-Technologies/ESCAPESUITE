@@ -72,6 +72,15 @@ describe('Header', () => {
     expect(logoLink.getAttribute('aria-label')).toContain(visible)
   })
 
+  // ESCSUITE-558: the docs, before GitHub in the header's navigation.
+  it('links to the docs before GitHub', () => {
+    renderHeader()
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const links = within(nav).getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual(['Docs', 'GitHub'])
+    expect(links[0]).toHaveAttribute('href', '/docs')
+  })
+
   it('has link to GitHub', () => {
     renderHeader()
     const githubLink = screen.getByRole('link', { name: /GitHub/i })

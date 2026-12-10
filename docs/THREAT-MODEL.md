@@ -41,7 +41,7 @@ You have to trust each of these; the controls below narrow what each one can do.
   from disk in that profile can read what the offline apps store
   (`apps/e2e/tests/standalone/air-gapped.spec.ts` shows it). Firefox and Safari are not tested and
   may keep each file's storage separate; assume it applies unless you have checked
-  ([AIR-GAPPED.md](AIR-GAPPED.md#the-shared-file-origin)). The hosted site has its own origin.
+  ([offline.md](user/offline.md#the-shared-file-origin)). The hosted site has its own origin.
 - **A page that embeds an app** (the [integration API](reference/integration-api.md)) is sent each
   finished export. escapesuite.tech refuses to be framed by other sites.
 

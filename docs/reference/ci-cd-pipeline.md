@@ -82,7 +82,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
      `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
   3. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
-     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/AIR-GAPPED.md`) under
+     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/user/offline.md`) under
      `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped` so it
      does not empty the e2e step's `test-results/`, and `PULSE_SERVER` pointed nowhere so Chromium
      stays off the audio sink. `playwright.config.ts` ignores `tests/standalone/`, hence the
@@ -205,18 +205,46 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   version (1.65.2) as `apps/e2e`, so its Chromium tests share that cache
 - Playwright browser download and apt system-deps are separate steps, each with
   a plain-bash retry, so an apt stall fails fast instead of hanging the job.
-  The browser download step has `timeout-minutes: 8`. The system-deps step
-  (`playwright install-deps`, in `ci.yml`, `nightly.yml` and `perf.yml`) bounds
-  each of its 3 attempts on its own with `timeout -k 30s 4m`, then kills what
-  is left of a failed attempt's process group (`timeout` returns as soon as
-  pnpm dies, so an `apt-get` or `dpkg` under `sudo` that outlived its SIGTERM
-  would otherwise keep apt's lock into the retry), runs
-  `dpkg --configure -a` before a retry, and has `timeout-minutes: 15`, room for
-  all 3 attempts and the 20 s sleeps between them (ESCSUITE-552). Before, one
-  attempt that hung on a slow mirror used up the whole 8-minute step and the
-  retry never ran (two red `main` runs on 2026-12-03).
-  `scripts/playwright-install-deps-retry.test.mjs` fails if a step loses its
-  per-attempt bound or its cleanup, or its attempts no longer fit in its timeout
+  The browser download step has `timeout-minutes: 8`. Every system-deps step
+  (in `ci.yml`'s `standalone`, `e2e` and `e2e-cross-browser` jobs, `nightly.yml`
+  and `perf.yml`) runs `bash scripts/playwright-install-deps.sh <browsers>`
+  (never under `sudo`: the script calls `sudo` itself for apt) with
+  `timeout-minutes: 29`. The script:
+  - makes up to 4 attempts. Each runs `sudo apt-get update` (a fresh package
+    index, in case the mirror moved on) and then `playwright install-deps`,
+    both bounded together with `timeout -k 30s 4m` (ESCSUITE-552);
+  - after a failed attempt, kills what is left of that attempt's process group
+    (`timeout` returns as soon as its child dies, so an `apt-get` or `dpkg`
+    under `sudo` that outlived its SIGTERM would otherwise keep apt's lock into
+    the retry), runs `dpkg --configure -a` (bounded to 60 s with
+    `timeout -k 10s 50s`), then waits 60, 120 and 240 s before attempts 2, 3
+    and 4: about 10 minutes of retrying, to ride out a short apt mirror outage
+    (ESCSUITE-583);
+  - when every attempt fails, prints an `::error` annotation titled
+    "CI infrastructure (not a test failure)" and adds a "CI infrastructure
+    failure (not a test failure)" block to the job summary, saying no test ran
+    and to re-run the job once the mirror recovers, then exits 1.
+
+  Worst case: 4 x (4 min + 30 s) + 7 min of waits + 3 x 60 s of `dpkg` =
+  28 min, so the step's 29-minute cap never cuts off the last attempt. The job
+  timeouts were raised to fit both install steps at their caps: `standalone`,
+  `e2e` (each shard) and `perf` 45 min (from 30), `e2e-cross-browser` 55 (from
+  40); the nightly keeps 120. History: before ESCSUITE-552 one attempt that hung
+  on a slow mirror used up the whole 8-minute step and the retry never ran (two
+  red `main` runs on 2026-12-03); before ESCSUITE-583 three attempts 20 s apart
+  all failed during a mirror outage and turned PR e2e shards red.
+
+  Limits: only a failure of all 4 attempts is labelled as infrastructure. An
+  attempt that succeeds late, after earlier ones hung to their 4-minute bound,
+  can leave an `e2e` shard little of its 45 minutes for tests (a shard's tests
+  take up to about 12 minutes); if the job then hits its timeout, it shows as an
+  ordinary job timeout, not as a CI infrastructure failure, though the step's
+  `::warning` lines (one per failed attempt) show what happened.
+  `scripts/playwright-install-deps-script.test.mjs` runs the script against
+  fake `sudo`, `pnpm` and `sleep` (attempt order, waits, the hung-attempt bound,
+  the failure annotation and summary); `scripts/playwright-install-deps-retry.test.mjs`
+  reads the script's constants and fails if any install-deps step stops running
+  the script, or a step or its job no longer has room for the worst case
 
 **E2E retries and flaky tests** (ESCSUITE-352):
 - In CI, `apps/e2e/playwright.config.ts` retries a failing test twice. A test that fails and then
@@ -326,8 +354,9 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   a miss; one wins and the others log a harmless "unable to reserve cache" warning.
 
 **Release** (`.github/workflows/release.yml`):
-- A release is cut by adding a changeset and merging it to `main`. At the next nightly refresh, or when the owner runs the workflow by hand (**Release PR cadence** below), `changesets/action` (v2) pushes a `changeset-release/main` branch with the version bump and opens or updates the "Version Packages" PR itself (the org setting "Allow GitHub Actions to create and approve pull requests" is enabled for this repo). CI on that bot-authored PR runs on `pull_request` and is held as "action required" until someone approves it (ESCSUITE-547, see the top of this page). Relaxing the repository's fork-PR approval policy (now `first_time_contributors_new_to_github`) did not change this, so the hold is enforced at the organisation level (Organization → Settings → Actions → General → "Fork pull request workflows from outside collaborators"; org admin only). Approve the run under Actions ("Approve and run") or with `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`. Merging the PR tags each changed package and creates a per-package GitHub Release, with the craft/artist standalone HTML and the headless-artist kit tarball attached to their respective releases.
-- Releases are named after the tag (`<pkg>@<version>`) and their body is that version's entry from the package's `CHANGELOG.md`, written by the action itself. The two failure modes differ: if a versioned package has a `CHANGELOG.md` but no entry for the new version, the action throws (`Could not find changelog entry for …`) and fails the job loudly; if the `CHANGELOG.md` is missing entirely, the action silently skips that package's release — a tag and nothing else — and it is the **attach job** that turns the run red: since ESCSUITE-83 it looks each released package's GitHub Release up by tag (`getReleaseByTag`, six attempts ten seconds apart, because the list endpoint did not always show a release published half a minute earlier and six per-package releases shipped with no asset on 2026-09-26) and calls `core.setFailed` naming every tag it could not find, rather than skipping the upload behind an `if (release)` and staying green.
+- A release is cut by adding a changeset and merging it to `main`. At the next nightly refresh, or when the owner runs the workflow by hand (**Release PR cadence** below), `changesets/action` (v2) pushes a `changeset-release/main` branch with the version bump and opens or updates the "Version Packages" PR itself (the org setting "Allow GitHub Actions to create and approve pull requests" is enabled for this repo). CI on that bot-authored PR runs on `pull_request` and is held as "action required" until someone approves it (ESCSUITE-547, see the top of this page). Relaxing the repository's fork-PR approval policy (now `first_time_contributors_new_to_github`) did not change this, so the hold is enforced at the organisation level (Organization → Settings → Actions → General → "Fork pull request workflows from outside collaborators"; org admin only). Approve the run under Actions ("Approve and run") or with `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`. Merging the PR tags each changed package and creates a per-package GitHub Release carrying that version's changelog notes and no files (**Immutable releases** below); the offline builds are on the umbrella release.
+- Releases are named after the tag (`<pkg>@<version>`) and their body is that version's entry from the package's `CHANGELOG.md`, written by the action itself. The two failure modes differ: if a versioned package has a `CHANGELOG.md` but no entry for the new version, the action throws (`Could not find changelog entry for …`) and fails the job loudly; if the `CHANGELOG.md` is missing entirely, the action silently skips that package's release — a tag and nothing else — and the run stays green: `mark-per-package-releases-not-latest` looks each release up by tag (`getReleaseByTag`, six attempts ten seconds apart, because a release published half a minute earlier is not always visible yet, ESCSUITE-83) and logs that it found nothing to mark. Until ESCSUITE-585 an attach job turned that case red, because the missing release also meant a missing build; with no files on per-package releases, nothing is lost but the release notes.
+- **Immutable releases** (ESCSUITE-585). The repository has GitHub's immutable releases turned on, so a release takes no new assets once it is published (an upload answers 422), and its tag likely cannot be reused even after the release is deleted, so a broken release is fixed by publishing a new version. `changesets/action` publishes each per-package release in one call, so those releases carry only their notes: no build, SBOM, `SHA256SUMS.txt` or attestation. The workflow's former attach job, which uploaded those files afterwards, made release runs fail and was removed. The umbrella `v<version>` release from `standalone-release.yml` carries every build, SBOM, checksum and attestation, because its single `gh release create` uploads all of them before the release is published. Tests: `scripts/release-immutable.test.mjs`.
 - **Release PR cadence** (ESCSUITE-575). `release.yml` runs on three triggers, its `release` job on `main` only (`if: github.ref == 'refs/heads/main'`, as a manual run can name any branch):
   - **Nightly at 09:00 UTC (`schedule`) and on demand (`workflow_dispatch`): refresh.** `changesets/action` runs as before: with changesets on `main` it opens or updates the Version Packages PR, one push to `changeset-release/main` a day at most, so one CI run to approve. It used to run on every push to `main`, re-pushing the PR after each merge, and each push needed its own "Approve and run", so the PR rarely reached a green `ci-status`.
   - **Push to `main`: publish only the release PR's merge.** First `node scripts/release-untagged.mjs` lists every workspace package (`pnpm-workspace.yaml`'s `apps/*`, `packages/*`, `services/*`; never the root package) whose version has no `<name>@<version>` tag, local (the checkout has `fetch-depth: 0`, so every tag) or on `origin`. It counts only what `changeset git-tag` tags, reading `.changeset/config.json` at run time: never a package in `ignore` (`@escapesuite/e2e`), a private one only while `privatePackages.tag` is true, never one without a version. None untagged: an ordinary merge; the pnpm and Node setup, the install and the action are skipped (the check runs on the runner's own Node first, because setup-node's pnpm cache post-step fails when no install created the store) and the PR is left alone. Some untagged: the release PR has merged. Any leftover changesets (the `.changeset/*.md` and `.changeset/pre/*.md` files `@changesets/read` lists: ones "Update branch" pulled into the PR after its last refresh; never `README.md` or `config.json`) are moved to `$RUNNER_TEMP` in that run's checkout only, so the action finds no changesets and takes its publish path as before (tags, per-package GitHub Releases, `published` for the jobs after it). The leftovers stay in the repository and go into the next refresh.
@@ -341,8 +370,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   and kit tarball assets. It is the higher of the two rather than ESCAPECRAFT's because an
   artist-only bump would otherwise reuse the existing tag, cut no release, and leave `latest`
   pointing at the previous ESCAPEARTIST build. The HTML assets are named for their own app
-  (`ESCAPECRAFT-<craft version>.html`, `ESCAPEARTIST-<artist version>.html`, matching the names
-  `release.yml` attaches to the per-package releases); the kit tarball carries the umbrella version.
+  (`ESCAPECRAFT-<craft version>.html`, `ESCAPEARTIST-<artist version>.html`, matching the
+  per-package tags `release.yml` publishes); the kit tarball carries the umbrella version.
+  It is the only release with files: the per-package releases carry notes only (**Immutable
+  releases** above), so a release that bumps only the kit puts no kit tarball on any release
+  until the next app bump cuts a new umbrella release.
 - **GitHub's `/releases/latest` is reserved for the umbrella release** (ESCSUITE-195). Before this
   ticket, both this workflow's `gh release create` and `changesets/action`'s per-package ones let
   GitHub pick "latest" by creation time, so a kit-, shared- or plan-only publish (which cuts no
@@ -403,10 +435,8 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `pnpm build:standalone` there (Node 24, no pnpm cache), downloads the release's
   `SHA256SUMS.txt` and runs `node scripts/compare-builds.mjs --sums ... rebuild`, so a release
   whose offline files do not rebuild byte for byte from its tag turns the job red (ESCSUITE-509).
-  `release.yml`'s `upload-standalone` job does the same for the per-package releases: one
-  `SHA256SUMS.txt` per release, an attestation over every build and sums file, the notes line
-  appended to the changelog body, and a final step that runs the same script for each release it
-  attached to (`--signer-workflow .../release.yml`). Tests: `scripts/verify-release-assets.test.mjs`
+  The per-package releases from `release.yml` carry no files, so they have no sums, attestations
+  or verify step (ESCSUITE-585). Tests: `scripts/verify-release-assets.test.mjs`
   (the script, against a fake `gh`) and `scripts/release-verification.test.mjs` (the workflow
   wiring), both in `pnpm test:scripts`. Releases up to v2.18.27 predate this and carry neither.
 - **SBOMs** (ESCSUITE-430). Every build ships with an SPDX 2.3 SBOM, `<build name>.spdx.json`,
@@ -421,10 +451,8 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   push to `main`, so no pull request's code runs there) into the `standalone-release` artifact;
   the `release` job stages them in `release-assets/` (so `SHA256SUMS.txt` and the provenance
   attestation cover them), attests each with `actions/attest-sbom` (locked to a commit in `actions.lock`;
-  `subject-path` the versioned build, `sbom-path` its SBOM) and attaches them. `release.yml`'s
-  `upload-standalone` job writes them to `sboms/` after each build, lists build and SBOM in that
-  release's `SHA256SUMS.txt`, attests the same way and uploads the SBOM with the build. Both
-  release notes mention the SBOM. `scripts/verify-release-assets.sh` then requires every build
+  `subject-path` the versioned build, `sbom-path` its SBOM) and attaches them. The release
+  notes mention the SBOM. `scripts/verify-release-assets.sh` then requires every build
   but a `-latest.html` alias to have its `.spdx.json`, every `.spdx.json` to name a build, and
   `gh attestation verify --predicate-type https://spdx.dev/Document/v2.3` to pass for every
   build. Tests: `scripts/generate-sbom.test.mjs` (the document, and the real workspace's craft

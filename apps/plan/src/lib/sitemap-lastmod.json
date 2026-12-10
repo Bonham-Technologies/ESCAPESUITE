@@ -26,6 +26,33 @@
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "9c03c564306cebb748b57d156ae9b6bac452c38ec5b757cd08fafeac3827bbe8"
+    "sha256": "cad9c8a17c3e3667618739adb3a0293fb7ff3c1568b03d2ea0aaa17ad763d7ab"
+  },
+  "/docs": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/README.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "1ace29fe6f35ccb93e17f31f6a7963b494ced42df5e192e31164d48b406ea938"
+  },
+  "/docs/getting-started": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/getting-started.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "4d33ff5f1a46b1c2ebbff09e1680c9e6cba266441e1021c544284ee1f555ef48"
+  },
+  "/docs/offline": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/offline.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "774ca786a6d2ebc33e40b773d1ba9848c6d49e10c7b5cc228ce2eb9749c0b554"
   }
 }

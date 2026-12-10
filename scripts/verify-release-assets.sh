@@ -8,8 +8,9 @@
 #   4. every build (*.html, *.tgz) has an SPDX SBOM attestation over its digest,
 #      and every build but a -latest.html alias has its <name>.spdx.json on the
 #      release, while every .spdx.json there names a build (ESCSUITE-430).
-# Exits non-zero if any check fails. Both release workflows run it against the
-# releases they have just published; docs/VERIFY.md gives users the same steps.
+# Exits non-zero if any check fails. standalone-release.yml runs it against the
+# umbrella release it has just published (per-package releases carry no builds
+# since ESCSUITE-585); docs/VERIFY.md gives users the same steps.
 #
 # Usage: verify-release-assets.sh <tag> <owner/repo> [<signer-workflow>]
 #   <signer-workflow>, e.g. owner/repo/.github/workflows/standalone-release.yml,

@@ -25,11 +25,11 @@ Each hosted app works offline after the first visit: open it once while online (
 | **ESCAPECRAFT** | Screen & webcam recorder | [escapesuite.tech/craft](https://escapesuite.tech/craft) |
 | **ESCAPEARTIST** | Video editor with timeline & effects | [escapesuite.tech/artist](https://escapesuite.tech/artist) |
 
-Or download the offline build from [Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest) — a single HTML file that runs air-gapped, no internet required. Putting it on a disconnected network? [Air-gapped deployment](docs/AIR-GAPPED.md) covers which build to use, checking it, what works per browser, and which features need a download before you disconnect.
+Or download the offline build from [Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest) — a single HTML file that runs air-gapped, no internet required. Putting it on a disconnected network? [Air-gapped deployment](docs/user/offline.md) covers which build to use, checking it, what works per browser, and which features need a download before you disconnect.
 
 What it can't do yet, what the hosted site sends, and how to check for yourself that nothing leaves your machine: [Known limitations](https://escapesuite.tech/limitations).
 
-Check a download before you use it: every release lists each file's SHA-256 in `SHA256SUMS.txt` and carries a GitHub build-provenance attestation for it, and each build ships with an SPDX SBOM (`.spdx.json`) listing the dependencies inside it. [Verify your download](docs/VERIFY.md) gives the steps for Linux, macOS and Windows. The `-latest.html` files are replaced with every release, so check one against the `SHA256SUMS.txt` from the same release.
+Check a download before you use it: every `v<version>` release lists each file's SHA-256 in `SHA256SUMS.txt` and carries a GitHub build-provenance attestation for it, and each build ships with an SPDX SBOM (`.spdx.json`) listing the dependencies inside it. [Verify your download](docs/VERIFY.md) gives the steps for Linux, macOS and Windows. The `-latest.html` files are replaced with every release, so check one against the `SHA256SUMS.txt` from the same release.
 
 ## Features
 
@@ -100,7 +100,7 @@ pnpm build:deploy        # Combined build for deployment, outputs to /dist
 
 `pnpm build:deploy` produces a static `dist/` directory (ESCAPEPLAN at the root, ESCAPECRAFT at `/craft/`, ESCAPEARTIST at `/artist/`) that you can deploy to any static host — Vercel, Netlify, GitHub Pages, S3, or a plain web server.
 
-The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile shares one origin (Firefox and Safari are not tested, so assume the same there), so open only files you trust in the profile that holds your offline recordings (see [the shared `file://` origin](docs/AIR-GAPPED.md#the-shared-file-origin)).
+The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile shares one origin (Firefox and Safari are not tested, so assume the same there), so open only files you trust in the profile that holds your offline recordings (see [the shared `file://` origin](docs/user/offline.md#the-shared-file-origin)).
 
 What each privacy claim rests on, what checks it, and what it does not defend against (including that a host other than Vercel sends none of the hosted site's security headers unless you configure them) is in the [threat model](docs/THREAT-MODEL.md).
 

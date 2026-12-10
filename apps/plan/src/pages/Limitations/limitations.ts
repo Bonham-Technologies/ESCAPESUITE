@@ -277,7 +277,7 @@ export const LIMITATIONS: Limitation[] = [
       'The Air-gapped deployment guide covers checking the files before you carry them across, serving the suite from an internal web server instead, and each browser in turn.',
     ],
     sources: [
-      repoFile('docs/AIR-GAPPED.md'),
+      repoFile('docs/user/offline.md'),
       repoFile('apps/e2e/tests/standalone/air-gapped.spec.ts'),
       {
         label: 'MDN: Same-origin policy, file origins',

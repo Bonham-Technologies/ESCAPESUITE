@@ -57,9 +57,8 @@ test('release.yml marks every per-package release make_latest: false', () => {
     /^\s{2}\S.*:\s*$/m // next top-level job key
   );
 
-  // Gated on the same "did changesets publish anything" output the attach
-  // job uses, so it never runs — and never fails — on a push with no
-  // changesets.
+  // Gated on the release job's "did changesets publish anything" output, so
+  // it never runs — and never fails — on a push with no changesets.
   assert.match(job, /needs:\s*release/);
   assert.match(job, /needs\.release\.outputs\.published\s*==\s*'true'/);
 

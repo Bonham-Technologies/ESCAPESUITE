@@ -91,7 +91,7 @@ cd apps/e2e && pnpm exec playwright test --config=playwright.standalone.config.t
 
 `apps/e2e/tests/standalone/air-gapped.spec.ts` runs this in Chromium with the browser context
 offline (ESCSUITE-531). What works on a disconnected network, per browser, and what needs a
-download first: [Air-gapped deployment](AIR-GAPPED.md).
+download first: [Air-gapped deployment](user/offline.md).
 
 ## Single-File Sanity Check
 
@@ -103,7 +103,7 @@ download first: [Air-gapped deployment](AIR-GAPPED.md).
 
 ## Privacy note for the offline build
 
-Under `file://`, Chromium gives every local HTML file the same origin, so another HTML file opened from disk in the same browser profile can read the recordings and projects the offline ESCAPECRAFT and ESCAPEARTIST keep in IndexedDB. The same shared origin is what lets a recording flow from a downloaded ESCAPECRAFT file to a downloaded ESCAPEARTIST file. The hosted deployment does not have this property, because its origin is its own. The mitigation is the ordinary one: open only HTML files you trust, or keep the offline tools in a separate browser profile. Firefox and Safari are not tested and may keep each local file's storage separate; until you have checked yours, assume the same applies (`docs/AIR-GAPPED.md`, "The shared `file://` origin").
+Under `file://`, Chromium gives every local HTML file the same origin, so another HTML file opened from disk in the same browser profile can read the recordings and projects the offline ESCAPECRAFT and ESCAPEARTIST keep in IndexedDB. The same shared origin is what lets a recording flow from a downloaded ESCAPECRAFT file to a downloaded ESCAPEARTIST file. The hosted deployment does not have this property, because its origin is its own. The mitigation is the ordinary one: open only HTML files you trust, or keep the offline tools in a separate browser profile. Firefox and Safari are not tested and may keep each local file's storage separate; until you have checked yours, assume the same applies (`docs/user/offline.md`, "The shared `file://` origin").
 
 ## Cleanup
 

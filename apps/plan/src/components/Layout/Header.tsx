@@ -18,6 +18,7 @@ export default function Header() {
       </div>
 
       <nav className={styles.nav} aria-label="Main navigation">
+        <Link to="/docs">Docs</Link>
         <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
         <ThemeToggle />
       </nav>

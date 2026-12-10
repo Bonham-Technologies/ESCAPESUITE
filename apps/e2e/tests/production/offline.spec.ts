@@ -264,7 +264,16 @@ test.describe('A new deploy replaces the old offline copy (ESCSUITE-469)', () =>
         readFileSync(join(assets, oldScript), 'utf8') + '\n;window.__escsuite469Build = "second";\n'
       )
       rmSync(join(assets, oldScript))
-      for (const html of ['index.html', '404.html', 'privacy/index.html', 'terms/index.html', 'limitations/index.html']) {
+      for (const html of [
+        'index.html',
+        '404.html',
+        'privacy/index.html',
+        'terms/index.html',
+        'limitations/index.html',
+        'docs/index.html',
+        'docs/getting-started/index.html',
+        'docs/offline/index.html',
+      ]) {
         const file = join(copy, html)
         writeFileSync(file, readFileSync(file, 'utf8').replaceAll(`/assets/${oldScript}`, `/assets/${newScript}`))
       }

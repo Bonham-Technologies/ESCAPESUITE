@@ -10,6 +10,7 @@ import {
   routeHtmlFile,
 } from './src/lib/routeMeta.ts'
 import { buildSitemapXml, sitemapEntries } from './src/lib/sitemap.ts'
+import { userDocs } from './vite.user-docs.ts'
 
 /**
  * Serves each hub route its own head before any JavaScript runs (ESCSUITE-458).
@@ -72,6 +73,9 @@ export default defineConfig({
   define: { __BUILD_YEAR__: JSON.stringify(new Date().getFullYear()) },
   plugins: [
     react(),
+    // `virtual:user-docs`, the /docs pages (ESCSUITE-558). In both builds: the
+    // pre-render bundle renders those pages too.
+    userDocs(),
     routeHeads(),
     sitemap(),
     // Run with ANALYZE=true to generate bundle-stats.html
