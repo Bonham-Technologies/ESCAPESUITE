@@ -481,3 +481,124 @@ describe('addClipToTimeline with the take’s marks', () => {
     expect(store().markers).toEqual([])
   })
 })
+
+// ESCSUITE-578: the take's markers come with the take, so they go with it on
+// undo and come back with it on redo. Markers are otherwise not edits, so a
+// marker the user adds, renames or removes along the way is left as it is.
+describe('undoing and redoing a take placed with marks', () => {
+  const labels = () => store().markers.map((m) => [m.time, m.label])
+
+  it('undo takes the take’s markers off with its clips, and redo puts them back', () => {
+    store().placeTakeOnTimeline([screenPart, webcamPart], [1.5, 4.25])
+    const placed = store().markers.map((m) => ({ ...m }))
+
+    store().undo()
+    expect(placedClips()).toHaveLength(0)
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    expect(placedClips()).toHaveLength(2)
+    expect(store().markers).toEqual(placed)
+
+    // And again: the redo leaves the step undoable the same way.
+    store().undo()
+    expect(store().markers).toEqual([])
+  })
+
+  it('keeps the markers that were there before the take', () => {
+    store().addMarker(0.5, 'Before')
+
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    store().undo()
+
+    expect(labels()).toEqual([[0.5, 'Before']])
+  })
+
+  it('keeps a marker the user added after the take, through the undo of a later step and of the take', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    store().addMarker(3, 'Mine')
+    store().addClipToTimeline(
+      { id: 'later', sourceVideoId: video.id, name: 'later', startTime: 0, endTime: 2, duration: 2 },
+      undefined,
+      10
+    )
+
+    store().undo() // the later clip
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+      [3, 'Mine'],
+    ])
+
+    store().undo() // the take
+    expect(labels()).toEqual([[3, 'Mine']])
+
+    store().redo()
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+      [3, 'Mine'],
+    ])
+  })
+
+  it('redo brings back a take marker as the user last left it, and not one they removed', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    const [first, second] = store().markers
+    store().updateMarker(first.id, { label: 'Intro' })
+    store().removeMarker(second.id)
+
+    store().undo()
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    expect(labels()).toEqual([[1, 'Intro']])
+  })
+
+  it('redo brings back none of the take’s markers when the user removed them all', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    for (const marker of store().markers) store().removeMarker(marker.id)
+    store().addMarker(3, 'Mine')
+
+    store().undo()
+    store().redo()
+
+    expect(placedClips()).toHaveLength(1)
+    expect(labels()).toEqual([[3, 'Mine']])
+    const { past } = store().history
+    expect(past[past.length - 1].addedMarkers).toBeUndefined()
+  })
+
+  it('undoes and redoes two takes in turn, each with its own markers, a moved one where it was moved', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    store().placeTakeOnTimeline([screenPart], [1, 2]) // appends at 6
+    const moved = store().markers.find((m) => m.time === 7)!
+    store().updateMarker(moved.id, { time: 9.5 })
+
+    store().undo() // the second take
+    expect(placedClips()).toHaveLength(1)
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+    ])
+
+    store().undo() // the first take
+    expect(placedClips()).toHaveLength(0)
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+    ])
+
+    store().redo()
+    expect(placedClips()).toHaveLength(2)
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+      [8, 'Mark 2'],
+      [9.5, 'Mark 1'],
+    ])
+  })
+})
+

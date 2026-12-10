@@ -38,26 +38,29 @@ const LINK_EDGE_EPSILON = KEYFRAME_TIME_EPSILON;
 
 /**
  * A take's marks (ESCSUITE-567) as markers, measured from `takeStart`, where
- * the take landed, in the default marker colour, merged into `markers` in time
- * order; nothing to change for a take without marks. Numbered in take order so
- * "Mark 3" is the third press of M; a YouTube chapter list reads the label.
- * Both ways a take reaches the timeline use it: the hand-off
- * (`placeTakeOnTimeline`) and the library's Add to timeline
- * (`addClipToTimeline`, ESCSUITE-577).
+ * the take landed, in the default marker colour; none for a take without
+ * marks. Numbered in take order so "Mark 3" is the third press of M; a YouTube
+ * chapter list reads the label. Both ways a take reaches the timeline use it:
+ * the hand-off (`placeTakeOnTimeline`) and the library's Add to timeline
+ * (`addClipToTimeline`, ESCSUITE-577). Each also hands them to `pushToHistory`,
+ * so undoing that step takes them off and redo puts them back (ESCSUITE-578).
  */
-function withTakeMarkers(
-  markers: Marker[],
-  marks: readonly number[],
-  takeStart: number
-): { markers: Marker[] } | Record<string, never> {
-  if (marks.length === 0) return {};
-  const takeMarkers = marks.map((time, index) => ({
+function takeMarkers(marks: readonly number[], takeStart: number): Marker[] {
+  return marks.map((time, index) => ({
     id: uuidv4(),
     time: takeStart + time,
     label: `Mark ${index + 1}`,
     color: '#ffcc00',
   }));
-  return { markers: [...markers, ...takeMarkers].sort((a, b) => a.time - b.time) };
+}
+
+/** `added` merged into `markers` in time order; nothing to change when there are none. */
+function withAddedMarkers(
+  markers: Marker[],
+  added: readonly Marker[]
+): { markers: Marker[] } | Record<string, never> {
+  if (added.length === 0) return {};
+  return { markers: [...markers, ...added].sort((a, b) => a.time - b.time) };
 }
 
 /**
@@ -196,9 +199,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     };
 
     const newClips = [...state.project.timeline.clips, newClip];
+    const addedMarkers = takeMarkers(marks, timelinePosition);
 
     return {
-      ...withTakeMarkers(state.markers, marks, timelinePosition),
+      ...withAddedMarkers(state.markers, addedMarkers),
       project: {
         ...state.project,
         modified: Date.now(),
@@ -329,8 +333,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
       });
     });
 
+    const addedMarkers = takeMarkers(marks, takeStart);
+
     return {
-      ...withTakeMarkers(state.markers, marks, takeStart),
+      ...withAddedMarkers(state.markers, addedMarkers),
       project: {
         ...state.project,
         modified: Date.now(),
@@ -341,7 +347,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(clips),
         },
       },
-      history: pushToHistory(state),
+      // The markers ride on the entry, so undoing the take takes them off
+      // with its clips and redo puts them back (ESCSUITE-578).
+      history: pushToHistory(state, false, addedMarkers),
     };
   }),
 

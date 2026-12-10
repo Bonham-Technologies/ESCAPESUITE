@@ -1,7 +1,7 @@
 // Undo/redo history for the editor store: the snapshot taken before a change and
 // the cap on how many are kept. Every mutating action pushes through here.
 
-import type { EditorBlock, EditorState, SourceVideo, UndoableState } from './types';
+import type { EditorBlock, EditorState, Marker, SourceVideo, UndoableState } from './types';
 import { createUndoableSnapshot } from '../utils/deepClone';
 import { calculateTimelineDuration } from './projectFactory';
 import { sameSourceVideo } from './sourceVideoEquality';
@@ -21,9 +21,15 @@ function getUndoableState(state: EditorState, withEditor = false): UndoableState
   return { ...snapshot, editor };
 }
 
-// Helper to push state to history (call before making changes)
-function pushToHistory(state: EditorState, withEditor = false): { past: UndoableState[]; future: UndoableState[] } {
-  const snapshot = getUndoableState(state, withEditor);
+// Helper to push state to history (call before making changes). `addedMarkers`
+// names the markers the change adds (ESCSUITE-578), so undoing it removes them.
+function pushToHistory(
+  state: EditorState,
+  withEditor = false,
+  addedMarkers: readonly Marker[] = []
+): { past: UndoableState[]; future: UndoableState[] } {
+  const taken = getUndoableState(state, withEditor);
+  const snapshot = addedMarkers.length > 0 ? { ...taken, addedMarkers: structuredClone([...addedMarkers]) } : taken;
   const newPast = [...state.history.past, snapshot];
 
   // Limit history size

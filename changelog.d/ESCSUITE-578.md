@@ -1,0 +1,1 @@
+- Fixed: in ESCAPEARTIST, undoing a take opened from ESCAPECRAFT left its "Mark 1", "Mark 2", … markers on the emptied timeline; undo now takes them off with the take, redo puts them back, and markers you added yourself stay (ESCSUITE-578).

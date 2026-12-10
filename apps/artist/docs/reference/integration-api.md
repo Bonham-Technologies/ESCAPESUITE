@@ -142,19 +142,23 @@ length at its last moment, and handing back none when nothing was imported. `pla
 the clips, at the take's start plus the mark, labelled `Mark 1`, `Mark 2`, … in take order and
 coloured like any marker, sorted in among the markers already there. So a handoff that appends
 after earlier work puts its markers after that work too, and the export dialog's YouTube
-chapters (`captions.md`) read them like hand-made markers, labels included. Markers are not
-edits (`historySlice.ts`), so undoing the placement takes the clips off and leaves the markers,
-as it would leave any marker added by hand; Delete on a flag removes one. A take with no
-`marks` (every recording made before the field existed) places exactly as before. The
-library's Add to timeline (`VideoUploader`) does the same for a take added again later
-(ESCSUITE-577): it reads the row's `marks` through the same `takeMarks` (`utils/takeParts.ts`)
-and hands them to `addClipToTimeline(clip, trackId, position, marks)`, which adds the markers
-from the clip's position in the same `set` (none when a locked track refuses the clip). A
-re-sent handoff of a take already in the library places nothing, so it adds no markers either
-(`ImportedTake.marks` is empty then). Tests:
-`app/takeImport.test.ts`, `store/__tests__/projectStore.takePlacement.test.ts`,
-`components/VideoUploader.test.tsx`, `App.takeHandoff.test.tsx`, and the journey
-`apps/e2e/tests/journeys/record-mark-edit.spec.ts`.
+chapters (`captions.md`) read them like hand-made markers, labels included. The markers
+belong to the placement's undo step (ESCSUITE-578): its entry carries them as
+`UndoableState.addedMarkers`, so undoing the placement takes them off with the clips and redo
+puts them back, each as the user last left it (renamed, recoloured or moved) and not one the
+user removed in between. Markers are otherwise not edits (`historySlice.ts`), so every other
+marker, one added by hand after the take included, stays through both; Delete on a flag
+removes one. A take with no `marks` (every recording made before the field existed) places
+exactly as before. The library's Add to timeline (`VideoUploader`) does the same for a take
+added again later (ESCSUITE-577): it reads the row's `marks` through the same `takeMarks`
+(`utils/takeParts.ts`) and hands them to `addClipToTimeline(clip, trackId, position, marks)`,
+which adds the markers from the clip's position in the same `set` (none when a locked track
+refuses the clip). A re-sent handoff
+of a take already in the library places nothing, so it adds no markers either
+(`ImportedTake.marks` is empty then). Tests: `app/takeImport.test.ts`,
+`store/__tests__/projectStore.takePlacement.test.ts`, `components/VideoUploader.test.tsx`,
+`App.takeHandoff.test.tsx`, the journey `apps/e2e/tests/journeys/record-mark-edit.spec.ts` and
+`apps/e2e/tests/regressions/ESCSUITE-578.spec.ts`.
 
 **The webcam clip's transform is seeded from the take's `overlayPlacement`** (decision 8), so
 the import looks like what the user saw while recording and stays editable — which is the
