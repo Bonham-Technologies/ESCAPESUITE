@@ -1,4 +1,5 @@
 import { useRecordingFolder } from '../../hooks/useRecordingFolder';
+import { useFolderCopyStatus, useLeaveGuard } from '../../hooks/useFolderCopyStatus';
 import { allowFolder, chooseFolder, forgetFolder } from '../../core/recordingFolder';
 import { useRecorderStore } from '../../store/recorderStore';
 import { folderNotChosen, folderNotForgotten } from '../../utils/notices';
@@ -15,10 +16,19 @@ import styles from '../../App.module.css';
  * asked again before CRAFT writes there: then the line says so and "Allow
  * again" asks, from its own click (the prompt needs one). Until then takes are
  * saved to the library only, each with a notice saying the copy failed.
+ *
+ * The save does not wait for a take's copy (ESCSUITE-579), so the status line
+ * under it says "Saving to folder…" while one runs, and closing the tab asks
+ * first; then "Saved to" the folder. A failed copy says so in the notice, as
+ * before, and the line then claims nothing. The line is a polite live region,
+ * drawn (empty) whenever a folder is on, so a screen reader hears each change.
  */
 export function RecordingFolderSetting() {
   const { available, loaded, folder, permission } = useRecordingFolder();
   const setNotice = useRecorderStore((s) => s.setNotice);
+  const { inFlight, savedTo } = useFolderCopyStatus();
+  // With no folder chosen, a "copy" only reads that setting: nothing to guard.
+  useLeaveGuard(folder !== null && inFlight > 0);
 
   if (!available || !loaded) return null;
 
@@ -57,6 +67,9 @@ export function RecordingFolderSetting() {
             {granted
               ? `Saving each recording to “${folder.name}”.`
               : `Not saving to “${folder.name}” until you allow it again.`}
+          </p>
+          <p className={styles.storagePersistence} role="status" aria-live="polite">
+            {inFlight > 0 ? 'Saving to folder…' : savedTo !== null ? `Saved to “${savedTo}”.` : ''}
           </p>
           <div className={styles.folderActions}>
             {!granted && (
