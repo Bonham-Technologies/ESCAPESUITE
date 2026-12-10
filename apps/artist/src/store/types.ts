@@ -792,9 +792,11 @@ export interface EditorState {
   // Actions - Clips
   /**
    * `marks` (ESCSUITE-577) are a take's marks when it is added from the
-   * library: each becomes a "Mark N" marker at `position` plus that time, in
-   * the same `set`, exactly as `placeTakeOnTimeline` places them. A refused
-   * clip (a locked track) adds no marker either.
+   * library: each becomes a "Mark N" marker where the clip lands (`position`,
+   * or the playhead) plus that time, in the same `set`, exactly as
+   * `placeTakeOnTimeline` places them, and the add's undo entry carries them as
+   * `addedMarkers` (ESCSUITE-578), so undo takes them off and redo puts them
+   * back. A refused clip (a locked track) adds no marker either.
    */
   addClipToTimeline: (clip: Omit<Clip, 'trackId' | 'timelinePosition' | 'blendMode' | 'transform' | 'effects' | 'transition'>, trackId?: string, position?: number, marks?: readonly number[]) => void;
   /**

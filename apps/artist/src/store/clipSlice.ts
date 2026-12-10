@@ -213,7 +213,8 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(newClips),
         },
       },
-      history: pushToHistory(state),
+      // A take's markers ride on the entry, as the hand-off's do (ESCSUITE-578).
+      history: pushToHistory(state, false, addedMarkers),
     };
   }),
 

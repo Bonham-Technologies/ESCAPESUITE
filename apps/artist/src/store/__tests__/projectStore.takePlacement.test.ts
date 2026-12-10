@@ -602,3 +602,76 @@ describe('undoing and redoing a take placed with marks', () => {
   })
 })
 
+// ESCSUITE-577 with ESCSUITE-578: a take added from the library brings its
+// marks the same way the hand-off does, so its undo step carries them too.
+describe('undoing and redoing a take added from the library with marks', () => {
+  const clip = { id: 'again', sourceVideoId: video.id, name: 'again', startTime: 0, endTime: 4, duration: 4 }
+  const labels = () => store().markers.map((m) => [m.time, m.label])
+
+  it('undo takes the clip’s markers off with it, and redo puts them back', () => {
+    store().addClipToTimeline(clip, undefined, 2, [0.5, 1.75])
+    const added = store().markers.map((m) => ({ ...m }))
+
+    store().undo()
+    expect(placedClips()).toHaveLength(0)
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    expect(placedClips()).toHaveLength(1)
+    expect(store().markers).toEqual(added)
+
+    store().undo()
+    expect(store().markers).toEqual([])
+  })
+
+  it('keeps markers from before the add and ones the user added after it', () => {
+    store().addMarker(1, 'Before')
+    store().addClipToTimeline(clip, undefined, 2, [0.5])
+    store().addMarker(5, 'After')
+
+    store().undo()
+    expect(labels()).toEqual([
+      [1, 'Before'],
+      [5, 'After'],
+    ])
+
+    store().redo()
+    expect(labels()).toEqual([
+      [1, 'Before'],
+      [2.5, 'Mark 1'],
+      [5, 'After'],
+    ])
+  })
+
+  it('undoes a library add and a hand-off in turn, each with its own markers', () => {
+    store().placeTakeOnTimeline([screenPart], [1])
+    store().addClipToTimeline(clip, undefined, 10, [0.5])
+
+    store().undo() // the library add
+    expect(labels()).toEqual([[1, 'Mark 1']])
+
+    store().undo() // the hand-off
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    store().redo()
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [10.5, 'Mark 1'],
+    ])
+  })
+
+  it('records no markers on the entry of an add without marks, and no entry for a refused one', () => {
+    store().addClipToTimeline(clip, undefined, 0)
+    const { past } = store().history
+    expect(past).toHaveLength(1)
+    expect(past[0].addedMarkers).toBeUndefined()
+
+    const track = store().project.timeline.tracks[0]
+    store().updateTrack(track.id, { locked: true })
+    const before = store().history.past.length
+    store().addClipToTimeline({ ...clip, id: 'again-2' }, track.id, 0, [1])
+    expect(store().history.past).toHaveLength(before)
+    expect(store().markers).toEqual([])
+  })
+})

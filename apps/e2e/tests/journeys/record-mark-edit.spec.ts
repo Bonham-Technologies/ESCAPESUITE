@@ -22,7 +22,8 @@ import { closeFloatingControls, openFloatingControls } from '../../utils/floatCo
  *   5. ESCAPEARTIST opens it and draws a marker per mark, and a click on each
  *      marker puts the playhead at that mark's time.
  *   6. With those markers deleted, adding the take to the timeline again from
- *      the library brings them back (ESCSUITE-577).
+ *      the library brings them back (ESCSUITE-577); undoing that add takes
+ *      them off with its clip, and redo puts them back (ESCSUITE-578).
  *
  * The dev servers run the two apps on separate origins, so the IndexedDB they
  * share in production is two databases here (journey 01 says the same). The
@@ -256,6 +257,15 @@ test.describe('Journey: mark moments while recording, find them in the editor', 
           artist.getByRole('button', { name: `Marker Mark ${index + 1} at ${artistTime(time)} — Delete to remove` })
         ).toBeVisible()
       }
+
+      // The markers belong to the add's undo step, as the hand-off's do.
+      await artist.locator('body').click({ position: { x: 1, y: 1 } })
+      await artist.keyboard.press('Control+z')
+      await expect(artist.getByText(/^1 clip · 1 track$/)).toBeVisible()
+      await expect(flags).toHaveCount(0)
+      await artist.keyboard.press('Control+Shift+z')
+      await expect(artist.getByText(/^2 clips · 2 tracks$/)).toBeVisible()
+      await expect(flags).toHaveCount(marks.length)
     })
   })
 })

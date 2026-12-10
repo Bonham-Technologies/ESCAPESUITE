@@ -152,8 +152,8 @@ removes one. A take with no `marks` (every recording made before the field exist
 exactly as before. The library's Add to timeline (`VideoUploader`) does the same for a take
 added again later (ESCSUITE-577): it reads the row's `marks` through the same `takeMarks`
 (`utils/takeParts.ts`) and hands them to `addClipToTimeline(clip, trackId, position, marks)`,
-which adds the markers from the clip's position in the same `set` (none when a locked track
-refuses the clip). A re-sent handoff
+which adds the markers from the clip's position in the same `set` and records them on that
+add's undo entry the same way (none when a locked track refuses the clip). A re-sent handoff
 of a take already in the library places nothing, so it adds no markers either
 (`ImportedTake.marks` is empty then). Tests: `app/takeImport.test.ts`,
 `store/__tests__/projectStore.takePlacement.test.ts`, `components/VideoUploader.test.tsx`,
