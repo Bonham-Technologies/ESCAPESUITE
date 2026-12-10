@@ -23,6 +23,7 @@ export class PickedFileDouble {
     return {
       write: async (data: Blob) => {
         if (!open) throw new DOMException('closed', 'InvalidStateError')
+        if (folder.writeGate) await folder.writeGate
         folder.writes += 1
         if (folder.writeErrorAt === folder.writes && folder.writeError) throw folder.writeError
         pending.push(data)
@@ -57,6 +58,8 @@ export class PickedFolderDouble {
   writeErrorAt = 0
   writeError: DOMException | null = null
   createWritableError: DOMException | null = null
+  /** While set, every write waits for it: a slow disk (ESCSUITE-579). */
+  writeGate: Promise<unknown> | null = null
   /** What `abort()` throws after discarding the write, if anything. */
   abortError: DOMException | null = null
   getFileHandleError: DOMException | null = null
