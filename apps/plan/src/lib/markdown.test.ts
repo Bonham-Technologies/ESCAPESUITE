@@ -81,13 +81,30 @@ describe('renderUserDoc: links', () => {
     expect(html(`[x](${href})`)).toContain(`<a href="${out}">x</a>`)
   })
 
-  it.each(['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,hi', 'vbscript:x', 'file:///etc/passwd', '//evil.example/x'])(
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'data:text/html,hi',
+    'vbscript:x',
+    'file:///etc/passwd',
+    '//evil.example/x',
+    // A browser reads each of these as //evil.example: a backslash is a slash
+    // and a tab is dropped.
+    '/\\evil.example/x',
+    '</\t/evil.example/x>',
+    // Markdown unescapes `\\\\` to `\\`, so this is the URL `\\evil.example/x`.
+    '\\\\\\\\evil.example/x',
+  ])(
     'leaves %s inert: its text, with no link',
     (href) => {
       const out = html(`[click *me*](${href})`)
       expect(out).toBe('<p>click <em>me</em></p>\n')
     }
   )
+
+  it('writes a root-relative link as the browser reads it', () => {
+    expect(html('[x](</\tlimitations>)')).toContain('<a href="/limitations">x</a>')
+  })
 
   it('keeps a link title, escaped', () => {
     expect(html('[x](https://example.com "A \\"quoted\\" title")')).toContain(
@@ -121,6 +138,10 @@ describe('renderUserDoc: heading anchors, as GitHub makes them', () => {
     expect(out).toContain(
       '<h3 id="installing-the-models-without-a-network-not-documented">Installing the models without a network: not documented</h3>'
     )
+  })
+
+  it.each(['Main', 'root'])('fails, naming the file, on a heading that would take the hub\'s id (%s)', (heading) => {
+    expect(() => renderUserDoc(`# T\n\n## ${heading}\n`, 'docs/user/x.md')).toThrow(/docs\/user\/x\.md: the heading/)
   })
 
   it('numbers repeated headings, counting the title', () => {

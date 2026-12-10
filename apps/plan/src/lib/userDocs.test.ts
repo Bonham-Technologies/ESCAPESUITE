@@ -104,7 +104,7 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
   it('names the browsers that export video, as the README and the structured data do', () => {
     const gettingStarted = docs.find((doc) => doc.path === '/docs/getting-started')!
     const [last, ...rest] = [...SUPPORTED_BROWSERS].reverse()
-    expect(gettingStarted.html.replace(/\s+/g, ' ')).toContain(`Exporting video needs ${rest.reverse().join(', ')} or ${last}.`)
+    expect(gettingStarted.html.replace(/\s+/g, ' ')).toContain(`which ${rest.reverse().join(', ')} and ${last} all provide`)
   })
 
   it('carries no script and no raw HTML', () => {

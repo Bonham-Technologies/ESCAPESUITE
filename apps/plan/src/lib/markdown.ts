@@ -11,7 +11,8 @@
  * another user doc goes to its `/docs` page, a link to any other file in the
  * repo goes to that file on GitHub. The files are the repo's own, but they are
  * treated as text all the same: raw HTML is shown escaped, and a link whose URL
- * is not http(s), mailto, an anchor or a path renders as its text alone.
+ * is not http(s), mailto, an anchor or a path on this host renders as its text
+ * alone.
  */
 import { Marked, Renderer, type Tokens } from 'marked'
 
@@ -67,10 +68,35 @@ function escapeHtml(text: string): string {
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 const SAFE_SCHEME = /^(?:https?|mailto):/i
 
-/** A path inside the repo, resolved the way GitHub resolves a relative link in `file`. */
-function resolveInRepo(href: string, file: string): { path: string; hash: string } {
-  const url = new URL(href, `https://repo.invalid/${file}`)
+/** Stand-in origins: what a link resolves against, so one that leaves it is caught. */
+const REPO_ORIGIN = 'https://repo.invalid'
+const HUB_ORIGIN = 'https://hub.invalid'
+
+/**
+ * Ids the hub's own layout uses (`Layout.tsx`'s `<main id="main">`, the
+ * mount point in `index.html`): a heading may not take one, or the skip link
+ * and the page's anchors would land on the heading instead.
+ */
+const RESERVED_IDS = new Set(['main', 'root'])
+
+/**
+ * A path inside the repo, resolved the way GitHub resolves a relative link in
+ * `file`, or null when the link leaves the repo (`\\host/x`, which a browser
+ * reads as `//host/x`).
+ */
+function resolveInRepo(href: string, file: string): { path: string; hash: string } | null {
+  const url = new URL(href, `${REPO_ORIGIN}/${file}`)
+  if (url.origin !== REPO_ORIGIN) return null
   return { path: url.pathname.slice(1), hash: url.hash }
+}
+
+/**
+ * A root-relative link as the browser will read it, or null when it reaches
+ * another host: `/\\host` and `/<tab>/host` are both `//host` to a browser.
+ */
+function onHub(href: string): string | null {
+  const url = new URL(href, HUB_ORIGIN)
+  return url.origin === HUB_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : null
 }
 
 export function renderUserDoc(markdown: string, file: string): RenderedUserDoc {
@@ -83,8 +109,10 @@ export function renderUserDoc(markdown: string, file: string): RenderedUserDoc {
     if (href.startsWith('#')) return href
     if (SCHEME.test(href)) return SAFE_SCHEME.test(href) ? href : null
     if (href.startsWith('//')) return null
-    if (href.startsWith('/')) return href
-    const { path, hash } = resolveInRepo(href, file)
+    if (href.startsWith('/')) return onHub(href)
+    const resolved = resolveInRepo(href, file)
+    if (resolved === null) return null
+    const { path, hash } = resolved
     repoLinks.add(path)
     const docsPath = docsPathFor(path)
     return docsPath ? `${docsPath}${hash}` : `${REPO_BLOB_URL}${path}${hash}`
@@ -107,6 +135,7 @@ export function renderUserDoc(markdown: string, file: string): RenderedUserDoc {
         title = text
         return ''
       }
+      if (RESERVED_IDS.has(id)) throw new Error(`${file}: the heading "${text}" would take the hub's own id "${id}"`)
       return `<h${depth} id="${escapeHtml(id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
     },
     // Raw HTML, a block or a tag, is shown as the text it is.

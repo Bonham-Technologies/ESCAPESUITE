@@ -25,7 +25,7 @@ const DOCS = [
     path: '/docs/getting-started',
     title: 'Getting started — ESCAPE Suite',
     h1: 'Getting started',
-    text: 'Recording works in all modern browsers. Exporting video needs Chrome, Edge, Firefox 155+ or Safari 26.6+.',
+    text: "Exporting WebM or MP4 needs your browser's video encoder (WebCodecs), which Chrome, Edge, Firefox 155+ and Safari 26.6+ all provide;",
   },
   {
     path: '/docs/offline',

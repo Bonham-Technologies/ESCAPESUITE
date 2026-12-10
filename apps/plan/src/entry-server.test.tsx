@@ -58,7 +58,7 @@ const PAGES = [
   {
     url: '/docs/getting-started',
     h1: 'Getting started',
-    text: 'Press Export video and choose WebM, MP4 or GIF.',
+    text: 'Press Export and choose WebM, MP4 or GIF.',
   },
   {
     url: '/docs/offline',

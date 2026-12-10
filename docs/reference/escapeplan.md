@@ -87,8 +87,10 @@
   `marked` never ships to the browser (`apps/e2e/tests/production/docs.spec.ts` checks every chunk
   the page loads). The renderer: the file's one `#` heading is the page's H1 and is left out of the
   body (none, or two, fails the build); raw HTML, block or inline, is shown escaped; a link whose
-  URL is not `http(s):`, `mailto:`, `#…` or a path renders as its text alone; images fail the build
-  (none are served yet); headings get GitHub's anchors (the heading "The shared `file://` origin" is
+  URL is not `http(s):`, `mailto:`, `#…` or a path on the hub renders as its text alone (a path is
+  checked as the browser reads it, so `/\host` and `\\host`, which a browser takes for `//host`,
+  are left inert too); images fail the build (none are served yet); a heading whose anchor would be
+  one of the layout's own ids (`main`, `root`) fails the build; headings get GitHub's anchors (the heading "The shared `file://` origin" is
   `#the-shared-file-origin`, repeats numbered `-1`, `-2`); tables go in a `div.doc-table` that
   scrolls sideways on a narrow screen. Relative links are resolved from the file as GitHub does:
   one to another user doc goes to its `/docs` page, one to any other repo file to that file on
