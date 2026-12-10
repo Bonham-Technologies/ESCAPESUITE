@@ -6,9 +6,10 @@
  * Optional dependencies are in it, marked OPTIONAL_DEPENDENCY_OF; dev
  * dependencies (vite, vitest, eslint…) are not.
  *
- * Both release workflows attach the SBOM next to the build and attest it
- * against the build's digest with actions/attest-sbom; docs/VERIFY.md tells
- * users how to check it.
+ * standalone-release.yml attaches the SBOM next to the build on the umbrella
+ * release and attests it against the build's digest with actions/attest-sbom
+ * (the per-package releases carry no files, ESCSUITE-585); docs/VERIFY.md
+ * tells users how to check it.
  *
  * Usage:
  *   node scripts/generate-sbom.mjs --build <file> --package <name> [--package <name>…] --output <file>

@@ -116,11 +116,11 @@ test('an ordinary merge skips pnpm and Node setup, whose pnpm cache post-step fa
   }
 });
 
-test('the jobs after the release still key off what the action published', () => {
+test('the job after the release still keys off what the action published', () => {
   assert.match(job('release'), /published: \$\{\{ steps\.changesets\.outputs\.published \}\}/);
-  for (const name of ['mark-per-package-releases-not-latest', 'upload-standalone']) {
-    assert.match(job(name), /^ {4}if: needs\.release\.outputs\.published == 'true'\s*$/m, name);
-  }
+  // The only follow-up job since ESCSUITE-585 removed the attach job.
+  const name = 'mark-per-package-releases-not-latest';
+  assert.match(job(name), /^ {4}if: needs\.release\.outputs\.published == 'true'\s*$/m, name);
 });
 
 test('one Release run at a time per ref, never cancelled', () => {
