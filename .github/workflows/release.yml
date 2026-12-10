@@ -103,6 +103,14 @@ jobs:
   # (ESCSUITE-195). `changesets/action`'s `create-github-releases` input has
   # no way to set this at creation time, so this job sets it right after, for
   # every tag the `release` job above just published.
+  #
+  # Nothing in this workflow attaches files to a per-package release
+  # (ESCSUITE-585). The repository has GitHub's immutable releases turned
+  # on, so a published release takes no new assets (an upload answers 422).
+  # A per-package release carries only its changelog notes; every offline
+  # build, its SBOM, SHA256SUMS.txt and their attestations are on the
+  # umbrella release, which standalone-release.yml creates with all of them
+  # in one `gh release create`.
   mark-per-package-releases-not-latest:
     name: Mark Per-Package Releases Not Latest
     runs-on: ubuntu-latest
@@ -116,9 +124,9 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            // Same eventual-consistency concern as the attach job below: the
-            // release the changesets step just created is not always visible
-            // to getReleaseByTag immediately (ESCSUITE-83).
+            // The release the changesets step just created is not always
+            // visible to getReleaseByTag immediately (ESCSUITE-83), so each
+            // lookup retries while GitHub catches up.
             const ATTEMPTS = 6;
             const RETRY_MS = 10000;
             const packages = JSON.parse('${{ needs.release.outputs.publishedPackages }}');
@@ -151,12 +159,11 @@ jobs:
                 const release = await findRelease(tagName);
                 if (!release) {
                   // The tag exists but changesets/action created no release
-                  // for it (a missing CHANGELOG.md, say) — nothing to mark,
-                  // and not this job's problem: a release that does not
-                  // exist cannot be GitHub's "latest" either. The attach job
-                  // below is the one that fails the run for craft, artist
-                  // and headless-artist, where a missing release also means
-                  // a missing asset.
+                  // for it (a missing CHANGELOG.md, say) — nothing to mark:
+                  // a release that does not exist cannot be GitHub's
+                  // "latest" either. It carries no files in any case: the
+                  // offline builds are on the umbrella release
+                  // (ESCSUITE-585).
                   console.log(`No release found for ${tagName}; nothing to mark.`);
                   continue;
                 }
@@ -206,332 +213,3 @@ jobs:
 
           echo "Marking $TAG latest"
           gh release edit "$TAG" --repo "$REPO" --latest
-
-  # Attach standalone builds and the headless-artist kit to the GitHub Release
-  # when craft, artist, or headless-artist is released
-  upload-standalone:
-    name: Attach Standalone Builds
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: release
-    if: needs.release.outputs.published == 'true'
-    # Replaces the workflow-level permissions for this job: contents: write
-    # attaches the builds, id-token and attestations sign and store their
-    # build-provenance attestations (ESCSUITE-401) and SBOM attestations
-    # (ESCSUITE-430). No pull-requests access.
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - name: Check if craft, artist, or headless-artist was released
-        id: check-apps
-        run: |
-          PACKAGES='${{ needs.release.outputs.publishedPackages }}'
-          echo "Published packages: $PACKAGES"
-
-          # Check for craft
-          if echo "$PACKAGES" | grep -q '"name":"@escapesuite/craft"'; then
-            CRAFT_VERSION=$(echo "$PACKAGES" | jq -r '.[] | select(.name == "@escapesuite/craft") | .version')
-            echo "craft_released=true" >> $GITHUB_OUTPUT
-            echo "craft_version=$CRAFT_VERSION" >> $GITHUB_OUTPUT
-            echo "ESCAPECRAFT version: $CRAFT_VERSION"
-          else
-            echo "craft_released=false" >> $GITHUB_OUTPUT
-          fi
-
-          # Check for artist
-          if echo "$PACKAGES" | grep -q '"name":"@escapesuite/artist"'; then
-            ARTIST_VERSION=$(echo "$PACKAGES" | jq -r '.[] | select(.name == "@escapesuite/artist") | .version')
-            echo "artist_released=true" >> $GITHUB_OUTPUT
-            echo "artist_version=$ARTIST_VERSION" >> $GITHUB_OUTPUT
-            echo "ESCAPEARTIST version: $ARTIST_VERSION"
-          else
-            echo "artist_released=false" >> $GITHUB_OUTPUT
-          fi
-
-          # Check for headless-artist
-          if echo "$PACKAGES" | grep -q '"name":"@escapesuite/headless-artist"'; then
-            HEADLESS_VERSION=$(echo "$PACKAGES" | jq -r '.[] | select(.name == "@escapesuite/headless-artist") | .version')
-            echo "headless_released=true" >> $GITHUB_OUTPUT
-            echo "headless_version=$HEADLESS_VERSION" >> $GITHUB_OUTPUT
-            echo "headless-artist version: $HEADLESS_VERSION"
-          else
-            echo "headless_released=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Checkout
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup pnpm
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Build standalone versions
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true'
-        run: pnpm build:standalone
-        env:
-          VITE_BUILD_MODE: standalone
-
-      - name: Build headless-artist kit
-        if: steps.check-apps.outputs.headless_released == 'true'
-        run: pnpm --filter=@escapesuite/headless-artist run pack:kit
-
-      - name: Prepare versioned builds
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        run: |
-          set -euo pipefail
-          # Each build gets an SPDX SBOM of its production dependency tree in
-          # sboms/, named for the build (ESCSUITE-430).
-          mkdir -p uploads sboms
-
-          # ESCAPECRAFT
-          if [ "${{ steps.check-apps.outputs.craft_released }}" == "true" ]; then
-            VERSION="${{ steps.check-apps.outputs.craft_version }}"
-            cp apps/craft/dist/index.html "uploads/ESCAPECRAFT-${VERSION}.html"
-            node scripts/generate-sbom.mjs --build "uploads/ESCAPECRAFT-${VERSION}.html" --package @escapesuite/craft --output "sboms/ESCAPECRAFT-${VERSION}.spdx.json"
-            echo "Created ESCAPECRAFT build for version $VERSION"
-            ls -la uploads/ESCAPECRAFT*
-          fi
-
-          # ESCAPEARTIST
-          if [ "${{ steps.check-apps.outputs.artist_released }}" == "true" ]; then
-            VERSION="${{ steps.check-apps.outputs.artist_version }}"
-            cp apps/artist/dist/index.html "uploads/ESCAPEARTIST-${VERSION}.html"
-            node scripts/generate-sbom.mjs --build "uploads/ESCAPEARTIST-${VERSION}.html" --package @escapesuite/artist --output "sboms/ESCAPEARTIST-${VERSION}.spdx.json"
-            echo "Created ESCAPEARTIST build for version $VERSION"
-            ls -la uploads/ESCAPEARTIST*
-          fi
-
-          # headless-artist kit
-          if [ "${{ steps.check-apps.outputs.headless_released }}" == "true" ]; then
-            VERSION="${{ steps.check-apps.outputs.headless_version }}"
-            cp "services/headless-artist/dist/escapesuite-headless-artist-${VERSION}.tgz" "uploads/escapesuite-headless-artist-${VERSION}.tgz"
-            # The kit's headless.html inlines ESCAPEARTIST's render bundle, so
-            # its SBOM lists that tree next to the CLI's own (playwright).
-            node scripts/generate-sbom.mjs --build "uploads/escapesuite-headless-artist-${VERSION}.tgz" --package @escapesuite/headless-artist --package @escapesuite/artist --output "sboms/escapesuite-headless-artist-${VERSION}.spdx.json"
-            echo "Created headless-artist kit for version $VERSION"
-            ls -la uploads/escapesuite-headless-artist*
-          fi
-
-          # Each per-package release carries one build and its SBOM, so each
-          # gets its own SHA256SUMS.txt naming just those two files
-          # (ESCSUITE-401, ESCSUITE-430). The same file name can be on the
-          # umbrella vX.Y.Z release too, built by another workflow: check a
-          # download against the sums on its own release.
-          for file in uploads/*; do
-            name=$(basename "$file")
-            sbom="${name%.*}.spdx.json"
-            mkdir -p "sums/${name}"
-            {
-              (cd uploads && sha256sum -- "$name")
-              (cd sboms && sha256sum -- "$sbom")
-            } > "sums/${name}/SHA256SUMS.txt"
-            cat "sums/${name}/SHA256SUMS.txt"
-          done
-
-      - name: Attest build provenance for every build, its SBOM and its SHA256SUMS.txt
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            uploads/*
-            sboms/*
-            sums/*/SHA256SUMS.txt
-
-      # One SBOM attestation per build, over the build's own digest (ESCSUITE-430).
-      - name: Attest the ESCAPECRAFT SBOM
-        if: steps.check-apps.outputs.craft_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
-        with:
-          subject-path: uploads/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.html
-          sbom-path: sboms/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.spdx.json
-
-      - name: Attest the ESCAPEARTIST SBOM
-        if: steps.check-apps.outputs.artist_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
-        with:
-          subject-path: uploads/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.html
-          sbom-path: sboms/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.spdx.json
-
-      - name: Attest the headless render kit SBOM
-        if: steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
-        with:
-          subject-path: uploads/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.tgz
-          sbom-path: sboms/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.spdx.json
-
-      - name: Attach builds to GitHub Release
-        id: attach
-        if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const fs = require('fs');
-
-            // changesets/action created the per-package releases in the job
-            // before this one, but the list endpoint does not always show a
-            // release that new (six per-package releases shipped with no
-            // asset on 2026-09-26, each looked up 20-40 s after it was
-            // published — ESCSUITE-83). Look each one up by its tag, retry
-            // while GitHub catches up, and fail the run if it never appears:
-            // a release with no asset must be red, not green.
-            const ATTEMPTS = 6;
-            const RETRY_MS = 10000;
-
-            async function findRelease(tagName) {
-              for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-                try {
-                  const { data } = await github.rest.repos.getReleaseByTag({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    tag: tagName
-                  });
-                  return data;
-                } catch (error) {
-                  if (error.status !== 404) throw error;
-                  console.log(`Release ${tagName} not visible yet (attempt ${attempt}/${ATTEMPTS})`);
-                  if (attempt < ATTEMPTS) {
-                    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-                  }
-                }
-              }
-              return null;
-            }
-
-            // Every package is attempted before the step fails, so one
-            // package's problem never hides the state of the others.
-            const missing = [];
-            const failed = [];
-            // Releases that got all three files, for the verify step below.
-            const attached = [];
-
-            const verifyUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/blob/main/docs/VERIFY.md`;
-            const verifyLine =
-              'Verify your download: `SHA256SUMS.txt` lists the SHA-256 of the files here, and each file ' +
-              'has a GitHub build-provenance attestation. The build also has an SPDX SBOM ' +
-              '(`.spdx.json`) listing the dependencies inside it, with an SBOM attestation tying it ' +
-              `to the build. Steps: ${verifyUrl}`;
-
-            async function attach(tagName, fileName, contentType) {
-              // The build's SPDX SBOM, named for it (ESCSUITE-430).
-              const sbomName = `${fileName.replace(/\.[^.]+$/, '')}.spdx.json`;
-              try {
-                const release = await findRelease(tagName);
-                if (!release) {
-                  missing.push(tagName);
-                  return;
-                }
-                await github.rest.repos.uploadReleaseAsset({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  release_id: release.id,
-                  name: fileName,
-                  data: fs.readFileSync(`uploads/${fileName}`),
-                  headers: { 'content-type': contentType }
-                });
-                console.log(`Attached ${fileName} to release ${tagName}`);
-                await github.rest.repos.uploadReleaseAsset({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  release_id: release.id,
-                  name: sbomName,
-                  data: fs.readFileSync(`sboms/${sbomName}`),
-                  headers: { 'content-type': 'application/json' }
-                });
-                console.log(`Attached ${sbomName} to release ${tagName}`);
-                // ESCSUITE-401: the build's checksum, and a pointer to the
-                // verification steps under the changelog entry.
-                await github.rest.repos.uploadReleaseAsset({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  release_id: release.id,
-                  name: 'SHA256SUMS.txt',
-                  data: fs.readFileSync(`sums/${fileName}/SHA256SUMS.txt`),
-                  headers: { 'content-type': 'text/plain' }
-                });
-                console.log(`Attached SHA256SUMS.txt to release ${tagName}`);
-                const body = release.body || '';
-                if (!body.includes(verifyUrl)) {
-                  // make_latest: 'false' restated on purpose: this edit can
-                  // land after the job above re-pointed /releases/latest at
-                  // the umbrella release, and the API documents make_latest
-                  // as defaulting to true. A per-package release must never
-                  // take "latest" (ESCSUITE-195, -218).
-                  await github.rest.repos.updateRelease({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    release_id: release.id,
-                    body: `${body}\n\n${verifyLine}`.trim(),
-                    make_latest: 'false'
-                  });
-                }
-                attached.push(tagName);
-              } catch (error) {
-                console.log(`Attaching ${fileName} to ${tagName} failed: ${error.message}`);
-                failed.push(`${tagName} (${error.message})`);
-              }
-            }
-
-            if ('${{ steps.check-apps.outputs.craft_released }}' === 'true') {
-              const version = '${{ steps.check-apps.outputs.craft_version }}';
-              await attach(`@escapesuite/craft@${version}`, `ESCAPECRAFT-${version}.html`, 'text/html');
-            }
-
-            if ('${{ steps.check-apps.outputs.artist_released }}' === 'true') {
-              const version = '${{ steps.check-apps.outputs.artist_version }}';
-              await attach(`@escapesuite/artist@${version}`, `ESCAPEARTIST-${version}.html`, 'text/html');
-            }
-
-            if ('${{ steps.check-apps.outputs.headless_released }}' === 'true') {
-              const version = '${{ steps.check-apps.outputs.headless_version }}';
-              await attach(`@escapesuite/headless-artist@${version}`, `escapesuite-headless-artist-${version}.tgz`, 'application/gzip');
-            }
-
-            core.setOutput('tags', attached.join(' '));
-
-            const problems = [];
-            if (missing.length > 0) {
-              problems.push(
-                `No GitHub Release found for ${missing.join(', ')} after ${ATTEMPTS} attempts — ` +
-                'the tag exists but changesets/action created no release for it (a missing ' +
-                'CHANGELOG.md?), so nothing was attached. Attach the build from this run by hand ' +
-                'once the release exists.'
-              );
-            }
-            if (failed.length > 0) {
-              problems.push(`Upload failed for ${failed.join('; ')} — re-run this job, or attach by hand.`);
-            }
-            if (problems.length > 0) {
-              core.setFailed(problems.join('\n'));
-            }
-
-      # Downloads each per-package release the step above attached to, as a
-      # user would, and checks its build against SHA256SUMS.txt and the
-      # build-provenance attestation (ESCSUITE-401), and for its SBOM and SBOM
-      # attestation (ESCSUITE-430). Runs for the releases
-      # that did get their files even when another package's attach failed.
-      - name: Verify checksums and attestations of every attached release
-        if: ${{ !cancelled() && steps.attach.outputs.tags != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAGS: ${{ steps.attach.outputs.tags }}
-        run: |
-          status=0
-          for tag in $TAGS; do
-            bash scripts/verify-release-assets.sh "$tag" "$REPO" "${REPO}/.github/workflows/release.yml" || status=1
-          done
-          exit "$status"

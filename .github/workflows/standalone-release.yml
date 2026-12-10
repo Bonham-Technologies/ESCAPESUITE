@@ -141,8 +141,8 @@ jobs:
             fi
           done
           # PR builds are previews, so every name carries the PR suffix; a push
-          # to main leaves the names as the bare versions the per-package
-          # releases in release.yml use.
+          # to main leaves the names as the bare versions, the same as the
+          # per-package release tags release.yml publishes.
           # A pull request from a fork arrives with no number in
           # `workflow_run.pull_requests` (GitHub leaves it empty for forks), so a
           # preview built from one is named by its commit instead of with a bare
@@ -192,8 +192,9 @@ jobs:
           fi
 
           # Copy to versioned names. Each HTML build carries its own app's
-          # version — the same name release.yml attaches to that package's own
-          # release — while the kit tarball carries the umbrella version.
+          # version (the per-package releases carry no files since
+          # ESCSUITE-585: immutable releases take none after publishing), while
+          # the kit tarball carries the umbrella version.
           cp "$CRAFT_HTML" "dist/craft/ESCAPECRAFT-${CRAFT_VERSION}.html"
           cp "$ARTIST_HTML" "dist/artist/ESCAPEARTIST-${ARTIST_VERSION}.html"
           cp "$KIT_TGZ" "dist/kit/escapesuite-headless-artist-${VERSION}.tgz"

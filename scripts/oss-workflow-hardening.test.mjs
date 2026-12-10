@@ -286,13 +286,13 @@ const SCORECARD = `${WORKFLOW_DIR}/scorecard.yml`;
 const scorecardYml = existsSync(join(repoRoot, SCORECARD)) ? read(SCORECARD) : null;
 
 /**
- * The only jobs, in any workflow, that may mint an OIDC token: the two release
- * jobs that sign build-provenance and SBOM attestations (ESCSUITE-401,
- * ESCSUITE-430) and Scorecard's analysis job, which signs the results it
- * publishes (ESCSUITE-514). Any other `id-token: write` fails.
+ * The only jobs, in any workflow, that may mint an OIDC token: the umbrella
+ * release job, which signs build-provenance and SBOM attestations
+ * (ESCSUITE-401, ESCSUITE-430), and Scorecard's analysis job, which signs the
+ * results it publishes (ESCSUITE-514). release.yml signs nothing since
+ * ESCSUITE-585. Any other `id-token: write` fails.
  */
 const ID_TOKEN_JOBS = [
-  'release.yml upload-standalone',
   'scorecard.yml analysis',
   'standalone-release.yml release',
 ];

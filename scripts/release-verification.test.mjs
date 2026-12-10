@@ -117,39 +117,21 @@ test('standalone-release.yml verifies the published release and fails on a misma
   assert.doesNotMatch(verify, /continue-on-error:\s*true/);
 });
 
-test('release.yml writes SHA256SUMS.txt and attests every per-package build it attaches', () => {
-  const upload = job(releaseYml, 'upload-standalone');
-  const perms = permissions(upload);
-  assert.match(perms, /contents:\s*write/);
-  assert.match(perms, /id-token:\s*write/);
-  assert.match(perms, /attestations:\s*write/);
-
-  const prepare = step(upload, /Prepare versioned builds/);
-  assert.match(prepare, /sha256sum/);
-  assert.match(prepare, /SHA256SUMS\.txt/);
-
-  const attestIndex = upload.search(ATTEST_ACTION);
-  const attachIndex = upload.search(/- name: Attach builds to GitHub Release/);
-  assert.notEqual(attestIndex, -1, 'expected a SHA-pinned actions/attest-build-provenance step');
-  assert.ok(attestIndex < attachIndex, 'attestations must exist before the builds are attached');
-
-  const attach = step(upload, /Attach builds to GitHub Release/);
-  assert.match(attach, /name:\s*'SHA256SUMS\.txt'/);
-  assert.match(attach, /docs\/VERIFY\.md/);
-  // The notes edit must not hand a per-package release GitHub's "latest".
-  const update = attach.slice(attach.indexOf('updateRelease'));
-  assert.match(update.slice(0, update.indexOf('});')), /make_latest:\s*'false'/);
-});
-
-test('release.yml verifies every per-package release it attached to', () => {
-  const upload = job(releaseYml, 'upload-standalone');
-  const verify = step(upload, /Verify/);
-  assert.match(verify, /steps\.attach\.outputs\.tags/);
-  assert.match(
-    verify,
-    /bash scripts\/verify-release-assets\.sh "\$tag" "\$REPO" "\$\{REPO\}\/\.github\/workflows\/release\.yml"/
-  );
-  assert.match(verify, /exit "?\$status"?/);
+// ESCSUITE-585: immutable releases take no assets after publishing, so the
+// per-package releases release.yml publishes carry only their notes. The
+// sums, attestations and verify run belong to the umbrella release alone;
+// release-immutable.test.mjs pins the rest.
+test('release.yml attests, attaches and verifies nothing: the umbrella release carries it all', () => {
+  // Its comments may still name these files; its YAML and scripts may not.
+  const code = releaseYml
+    .split('\n')
+    .filter((line) => !/^\s*(#|\/\/)/.test(line))
+    .join('\n');
+  assert.doesNotMatch(code, ATTEST_ACTION);
+  assert.doesNotMatch(code, /actions\/attest-sbom@/);
+  assert.doesNotMatch(code, /SHA256SUMS\.txt/);
+  assert.doesNotMatch(code, /verify-release-assets\.sh/);
+  assert.doesNotMatch(code, /generate-sbom\.mjs/);
 });
 
 test('docs/VERIFY.md gives both checks for the release assets', () => {
@@ -259,59 +241,6 @@ test('standalone-release.yml publishes and attests each SBOM next to its build',
     assert.ok(create.includes(sbom), `expected the release to carry ${sbom}`);
   }
   assert.match(create, /SBOM/, 'the "Verify your download" notes must mention the SBOM');
-});
-
-test('release.yml generates, attests and attaches an SBOM for every per-package build', () => {
-  const upload = job(releaseYml, 'upload-standalone');
-  const prepare = step(upload, /Prepare versioned builds/);
-  for (const line of [
-    'node scripts/generate-sbom.mjs --build "uploads/ESCAPECRAFT-${VERSION}.html" --package @escapesuite/craft --output "sboms/ESCAPECRAFT-${VERSION}.spdx.json"',
-    'node scripts/generate-sbom.mjs --build "uploads/ESCAPEARTIST-${VERSION}.html" --package @escapesuite/artist --output "sboms/ESCAPEARTIST-${VERSION}.spdx.json"',
-    'node scripts/generate-sbom.mjs --build "uploads/escapesuite-headless-artist-${VERSION}.tgz" --package @escapesuite/headless-artist --package @escapesuite/artist --output "sboms/escapesuite-headless-artist-${VERSION}.spdx.json"',
-  ]) {
-    assert.ok(prepare.includes(line), `expected the prepare step to run: ${line}`);
-  }
-  // Each release's SHA256SUMS.txt lists its build and that build's SBOM.
-  assert.match(prepare, /cd sboms && sha256sum -- "\$sbom"/);
-
-  // The provenance attestation covers the SBOM files too.
-  const provenance = step(upload, /Attest build provenance/);
-  assert.match(provenance, /sboms\/\*/);
-
-  const attests = sbomAttestSteps(upload);
-  assert.equal(attests.length, 3, 'expected one SHA-pinned actions/attest-sbom step per build');
-  for (const [flag, build, sbom] of [
-    [
-      'craft_released',
-      'uploads/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.html',
-      'sboms/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.spdx.json',
-    ],
-    [
-      'artist_released',
-      'uploads/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.html',
-      'sboms/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.spdx.json',
-    ],
-    [
-      'headless_released',
-      'uploads/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.tgz',
-      'sboms/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.spdx.json',
-    ],
-  ]) {
-    const attest = attests.find((text) => text.includes(`subject-path: ${build}`));
-    assert.ok(attest, `expected an SBOM attestation with subject ${build}`);
-    assert.ok(attest.includes(`sbom-path: ${sbom}`), `expected ${build} attested with ${sbom}`);
-    assert.ok(attest.includes(`steps.check-apps.outputs.${flag} == 'true'`), `expected ${build} gated on ${flag}`);
-  }
-  assert.ok(
-    upload.search(ATTEST_SBOM_ACTION) < upload.search(/- name: Attach builds to GitHub Release/),
-    'SBOM attestations must exist before the builds are attached'
-  );
-
-  const attach = step(upload, /Attach builds to GitHub Release/);
-  assert.match(attach, /\.spdx\.json/);
-  assert.match(attach, /sboms\/\$\{sbomName\}/);
-  assert.match(attach, /'application\/json'/);
-  assert.match(attach, /SBOM/, 'the "Verify your download" notes must mention the SBOM');
 });
 
 test('the shared verify script checks every build for an SBOM attestation', () => {

@@ -37,9 +37,12 @@ If the check fails, a release may have landed between the two downloads: downloa
 A `-latest.html` file is byte-for-byte the same as the versioned file on the same release,
 so you can also keep the versioned name once you have checked it.
 
-The per-package releases (`@escapesuite/craft@<version>`, `@escapesuite/artist@<version>`,
-`@escapesuite/headless-artist@<version>`) carry one build each and their own `SHA256SUMS.txt`.
-They are built by a different workflow from the `v<version>` release, so the same file name
+Download the builds from a `v<version>` release. The per-package releases
+(`@escapesuite/craft@<version>`, `@escapesuite/artist@<version>`,
+`@escapesuite/headless-artist@<version>`) carry only their release notes: GitHub's immutable
+releases take no files after a release is published, so newer ones have no build attached.
+Older per-package releases may still carry one build each and their own `SHA256SUMS.txt`.
+Those were built by a different workflow from the `v<version>` release, so the same file name
 on the two can have a different checksum. Check each against its own release's sums.
 
 ## 2. Check the checksum
@@ -96,7 +99,7 @@ To also require the exact workflow that published the file, add `--signer-workfl
 
 - `v<version>` releases:
   `--signer-workflow Bonham-Technologies/ESCAPESUITE/.github/workflows/standalone-release.yml`
-- per-package `@escapesuite/...` releases:
+- older per-package `@escapesuite/...` releases that carry a build:
   `--signer-workflow Bonham-Technologies/ESCAPESUITE/.github/workflows/release.yml`
 
 ### On a machine with no internet
@@ -269,8 +272,8 @@ internet. Do it on a connected machine.
 - **The headless render kit, `escapesuite-headless-artist-<version>.tgz`, is not
   reproducible**, or at least nothing checks that it is. Rely on its checksum and attestation
   (steps 2 and 3). The same goes for the `.spdx.json` SBOMs and `SHA256SUMS.txt` itself.
-- **Per-package `@escapesuite/...` releases** are built by another workflow, and only the
-  `v<version>` releases are rebuilt and compared after publishing. Rebuild against a
+- **Older per-package `@escapesuite/...` releases** that carry a build were built by another
+  workflow, and only the `v<version>` releases are rebuilt and compared after publishing. Rebuild against a
   `v<version>` release's `SHA256SUMS.txt`.
 
 ## What this does not cover
@@ -283,17 +286,18 @@ internet. Do it on a connected machine.
 
 ## For maintainers: if a release's verify job fails
 
-Both release workflows check what they have just published:
-`standalone-release.yml` (job **Verify Published Release**) and `release.yml` (the last step of
-**Attach Standalone Builds**) run `scripts/verify-release-assets.sh`, which downloads the
+`standalone-release.yml` checks what it has just published: its job **Verify Published
+Release** runs `scripts/verify-release-assets.sh`, which downloads the
 release and runs both checks above on every asset, then checks that every build has its
-`.spdx.json` and an SBOM attestation (step 4). The standalone job then rebuilds both offline
+`.spdx.json` and an SBOM attestation (step 4). The job then rebuilds both offline
 files from the new tag and compares them with the release's `SHA256SUMS.txt`, as step 6 does.
 A red result means users cannot verify that release. Read the job log: it names the file and the check that failed. A transient
 failure (GitHub not serving the new release or attestation yet) passes on a re-run of the
 failed job. If the rebuild comparison fails, the published files do not rebuild from their
 tag. Rebuild the tag locally with step 6's commands, then build a second checkout of it in
 another directory and run `node scripts/compare-builds.mjs <checkout-a> <checkout-b>`. It
-prints the first differing byte, which points at the input that varies. Fix the cause, delete the release, and re-run the workflow:
-`standalone-release.yml` only publishes a `v<version>` release that does not exist yet, and
-only from the run for `main`'s head commit.
+prints the first differing byte, which points at the input that varies. Fix the cause and publish a new patch version.
+Re-running the workflow is not enough: `standalone-release.yml` only publishes a `v<version>`
+release that does not exist yet, and only from the run for `main`'s head commit. Deleting the
+release does not free its version either: with GitHub's immutable releases on, a published
+release's tag likely cannot be reused, so expect the next version to be the fix.
