@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { pinnedUses, readActionsLock } from './actions-lock.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..');
@@ -65,7 +66,9 @@ test('the reproducible-build workflow builds twice in separate directories and c
   }
   assert.ok(triggers.includes('pull_request:'), `expected a pull_request trigger, got ${triggers}`);
   assert.match(yml, /^permissions:\s*\n\s+contents: read\s*$/m);
-  const checkouts = [...yml.matchAll(/uses:\s*actions\/checkout@[0-9a-f]{40}[^\n]*\n(?:\s+with:\s*\n)?((?:\s{10}.*\n)+)/g)];
+  // Each checkout pinned by a commit SHA, or locked in actions.lock (BORG-198).
+  const checkout = pinnedUses(readActionsLock(repoRoot), 'reproducible-build.yml', 'actions/checkout').source;
+  const checkouts = [...yml.matchAll(new RegExp(`${checkout}[^\\n]*\\n(?:\\s+with:\\s*\\n)?((?:\\s{10}.*\\n)+)`, 'g'))];
   const paths = checkouts.map((match) => match[1].match(/path:\s*(\S+)/)?.[1]);
   assert.equal(paths.length, 2, 'expected two checkouts');
   assert.ok(paths[0] && paths[1] && paths[0] !== paths[1], `expected two different paths, got ${paths}`);
