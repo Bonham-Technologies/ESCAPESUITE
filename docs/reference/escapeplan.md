@@ -46,7 +46,7 @@
   text, and hydrating each one logs nothing and keeps the same nodes),
   `src/components/Layout/CopyrightYear.test.tsx`, `src/main.test.tsx` (both paths), and
   `apps/e2e/tests/production/prerender.spec.ts` (the raw HTML of `/`, `/limitations`,
-  `/privacy` and `/terms` has its H1 and a body sentence in a `#root` that names that page; in the browser, with the app's script held
+  `/privacy`, `/terms` and the `/docs` pages has its H1 and a body sentence in a `#root` that names that page; in the browser, with the app's script held
   back and then released, each hydrates with no console error or warning, keeps the served `<h1>`
   node and does not move it).
 - Structured data (ESCSUITE-465): `index.html`'s JSON-LD block ships on every route. Its
@@ -76,6 +76,35 @@
   built `sitemap.xml` carries one. The tools never get one: their sources are other packages',
   which the hub's Turbo-cached build would not notice change. `robots.txt`
   (still in `public/`) names `https://escapesuite.tech/sitemap.xml`.
+- User docs (ESCSUITE-558): every Markdown file in the repo's `docs/user/` is a hub page,
+  `README.md` at `/docs` and `<name>.md` at `/docs/<name>` (lower case, digits and hyphens), and
+  the same files are what GitHub shows. The Vite plugin in `src/lib/userDocs.ts` (wired up for both
+  `vite.config.ts` and `vitest.config.ts` by `vite.user-docs.ts`, which reads the files from disk)
+  renders each one at build time with `renderUserDoc` (`src/lib/markdown.ts`, on `marked`) and
+  serves the result as the module `virtual:user-docs` (`{ file, path, title, html, repoLinks }`).
+  It runs in the client build and in the pre-render build, so the pre-rendered page and the
+  hydrated one are the same HTML. `markdown.ts` is imported only by the plugin and by tests, so
+  `marked` never ships to the browser (`apps/e2e/tests/production/docs.spec.ts` checks every chunk
+  the page loads). The renderer: the file's one `#` heading is the page's H1 and is left out of the
+  body (none, or two, fails the build); raw HTML, block or inline, is shown escaped; a link whose
+  URL is not `http(s):`, `mailto:`, `#…` or a path renders as its text alone; images fail the build
+  (none are served yet); headings get GitHub's anchors (the heading "The shared `file://` origin" is
+  `#the-shared-file-origin`, repeats numbered `-1`, `-2`); tables go in a `div.doc-table` that
+  scrolls sideways on a narrow screen. Relative links are resolved from the file as GitHub does:
+  one to another user doc goes to its `/docs` page, one to any other repo file to that file on
+  GitHub (`REPO_BLOB_URL`, `main`), and the plugin fails the build, naming the file, when a
+  relative link points at no file. `pages/Docs/DocPage.tsx` shows a doc in the Legal pages' layout
+  (`Legal.module.css`, plus `DocPage.module.css`) with `dangerouslySetInnerHTML`. Adding a page
+  takes a file in `docs/user/`, its `PAGES` entry in `src/routes.ts`, its `ROUTE_META` entry, its
+  `sitemap-lastmod.json` entry (sources: the `.md` file, `markdown.ts` and `DocPage.tsx`) and its
+  `vercel.json` rewrite and trailing-slash redirect; `src/routes.test.ts` fails while a doc and
+  the routes disagree. `turbo.json` lists `../../docs/user/**` as an input of the hub's `build`,
+  `test:run` and `test:coverage`, which would otherwise hit the cache after a docs-only edit. The
+  header links to `/docs` before GitHub. `docs/AIR-GAPPED.md` is now a pointer to
+  `docs/user/offline.md`. Tests: `src/lib/markdown.test.ts`, `src/lib/userDocs.test.ts`,
+  `src/pages/Docs/DocPage.test.tsx`, `src/entry-server.test.tsx`, and
+  `apps/e2e/tests/production/docs.spec.ts` (each page with no JavaScript, the trailing-slash
+  redirects, the sitemap).
 
 ## Design (ESCSUITE-493)
 

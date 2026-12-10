@@ -82,7 +82,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
      `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
   3. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
-     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/AIR-GAPPED.md`) under
+     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/user/offline.md`) under
      `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped` so it
      does not empty the e2e step's `test-results/`, and `PULSE_SERVER` pointed nowhere so Chromium
      stays off the audio sink. `playwright.config.ts` ignores `tests/standalone/`, hence the

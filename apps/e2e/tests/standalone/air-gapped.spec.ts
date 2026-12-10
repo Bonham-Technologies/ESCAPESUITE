@@ -12,7 +12,7 @@ import { installTranslatorStub, translateButton, translatorRecord } from '../../
 
 /**
  * ESCSUITE-531: the offline files on a machine with no network at all
- * (docs/AIR-GAPPED.md).
+ * (docs/user/offline.md).
  *
  * Every test takes the browser context offline (`context.setOffline(true)`)
  * before it opens anything, then opens the two standalone files from disk
@@ -32,7 +32,7 @@ import { installTranslatorStub, translateButton, translatorRecord } from '../../
  * `utils/translatorStub.ts` with `offline: true`: Playwright's Chromium has
  * neither API (see those files), so what is pinned is the app's half. Whether
  * a real Chrome can be given its models without a network is the browser's
- * business; docs/AIR-GAPPED.md says what is and is not documented.
+ * business; docs/user/offline.md says what is and is not documented.
  *
  * Chromium only: the standalone config runs Chromium alone in CI, and
  * Playwright's WebKit cannot store a recorded Blob in IndexedDB (ESCSUITE-258).

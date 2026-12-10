@@ -1,6 +1,14 @@
-import type { ComponentType } from 'react'
+import { createElement, type ComponentType } from 'react'
 import { Privacy, Terms } from './pages/Legal'
 import Limitations from './pages/Limitations/Limitations'
+import DocPage, { type DocPath } from './pages/Docs/DocPage'
+
+/** The page of one user doc (`docs/user/*.md`, ESCSUITE-558). */
+const doc = (path: DocPath): ComponentType => {
+  const UserDoc = () => createElement(DocPage, { path })
+  UserDoc.displayName = `DocPage(${path})`
+  return UserDoc
+}
 
 /**
  * The hub's pages besides Home (which is the index route), in the order
@@ -13,6 +21,9 @@ export const PAGES: ReadonlyArray<{ path: string; Page: ComponentType }> = [
   { path: 'privacy', Page: Privacy },
   { path: 'terms', Page: Terms },
   { path: 'limitations', Page: Limitations },
+  { path: 'docs', Page: doc('/docs') },
+  { path: 'docs/getting-started', Page: doc('/docs/getting-started') },
+  { path: 'docs/offline', Page: doc('/docs/offline') },
 ]
 
 /** Every path the hub serves, as `vercel.json` lists them. */

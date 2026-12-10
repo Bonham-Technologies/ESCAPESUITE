@@ -42,6 +42,22 @@ const PAGES = [
     h1: 'Terms of Service',
     text: 'Agreement to Terms',
   },
+  // ESCSUITE-558: the user docs, rendered from docs/user/*.md.
+  {
+    path: '/docs',
+    h1: 'ESCAPE Suite documentation',
+    text: 'How to use ESCAPECRAFT, the recorder, and ESCAPEARTIST, the editor.',
+  },
+  {
+    path: '/docs/getting-started',
+    h1: 'Getting started',
+    text: 'Press Export video and choose WebM, MP4 or GIF.',
+  },
+  {
+    path: '/docs/offline',
+    h1: 'Air-gapped deployment',
+    text: 'How to run ESCAPECRAFT and ESCAPEARTIST on a machine or network with no internet connection',
+  },
 ] as const
 
 test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {

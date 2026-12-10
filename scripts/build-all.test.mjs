@@ -166,6 +166,9 @@ test('verifyDistLayout: the real vercel.json names only files a full build produ
   assert.deepEqual(destinations, [
     '/artist/index.html',
     '/craft/index.html',
+    '/docs/getting-started/index.html',
+    '/docs/index.html',
+    '/docs/offline/index.html',
     '/index.html',
     '/limitations/index.html',
     '/privacy/index.html',

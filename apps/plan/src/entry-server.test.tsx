@@ -51,6 +51,21 @@ const PAGES = [
     text: 'Here is what it cannot do yet, and what the hosted site does send.',
   },
   {
+    url: '/docs',
+    h1: 'ESCAPE Suite documentation',
+    text: 'How to use ESCAPECRAFT, the recorder, and ESCAPEARTIST, the editor.',
+  },
+  {
+    url: '/docs/getting-started',
+    h1: 'Getting started',
+    text: 'Press Export video and choose WebM, MP4 or GIF.',
+  },
+  {
+    url: '/docs/offline',
+    h1: 'Air-gapped deployment',
+    text: 'How to run ESCAPECRAFT and ESCAPEARTIST on a machine or network with no internet connection',
+  },
+  {
     url: '/404',
     h1: 'Page not found',
     text: 'There is no page at this address.',
@@ -70,6 +85,15 @@ describe('render (ESCSUITE-555)', () => {
       expect(page.querySelector('footer a[href="/limitations"]')).not.toBeNull()
     })
   }
+
+  // ESCSUITE-558: the docs are Markdown rendered at build time; the markup the
+  // build writes into the page must hold no script of any kind.
+  it.each(['/docs', '/docs/getting-started', '/docs/offline'])('renders %s with no script in it', (url) => {
+    const markup = render(url)
+    expect(markup).not.toMatch(/<script/i)
+    expect(markup).not.toMatch(/javascript:/i)
+    expect(parse(markup).querySelector('main#main a[href="/docs/offline"], main#main a[href^="https://"]')).not.toBeNull()
+  })
 
   it('renders the copyright year the client renders first', () => {
     expect(parse(render('/')).querySelector('footer')?.textContent).toContain(`© ${__BUILD_YEAR__} `)
