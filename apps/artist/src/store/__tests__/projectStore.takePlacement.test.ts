@@ -539,4 +539,37 @@ describe('undoing and redoing a take placed with marks', () => {
     const { past } = store().history
     expect(past[past.length - 1].addedMarkers).toBeUndefined()
   })
+
+  it('undoes and redoes two takes in turn, each with its own markers, a moved one where it was moved', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    store().placeTakeOnTimeline([screenPart], [1, 2]) // appends at 6
+    const moved = store().markers.find((m) => m.time === 7)!
+    store().updateMarker(moved.id, { time: 9.5 })
+
+    store().undo() // the second take
+    expect(placedClips()).toHaveLength(1)
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+    ])
+
+    store().undo() // the first take
+    expect(placedClips()).toHaveLength(0)
+    expect(store().markers).toEqual([])
+
+    store().redo()
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+    ])
+
+    store().redo()
+    expect(placedClips()).toHaveLength(2)
+    expect(labels()).toEqual([
+      [1, 'Mark 1'],
+      [2, 'Mark 2'],
+      [8, 'Mark 2'],
+      [9.5, 'Mark 1'],
+    ])
+  })
 })
