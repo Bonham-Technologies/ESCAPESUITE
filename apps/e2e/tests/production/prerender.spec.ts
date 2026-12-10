@@ -86,6 +86,9 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
     test(`${path}: hydrates with no console error, the same nodes and no layout shift`, async ({ page }) => {
       const problems: string[] = []
       page.on('console', (message) => {
+        // Chromium warns about Permissions-Policy features it doesn't know
+        // (vercel.json lists `browsing-topics`): a header warning, not this page's.
+        if (/^Error with Permissions-Policy header: Unrecognized feature/.test(message.text())) return
         if (message.type() === 'error' || message.type() === 'warning') {
           problems.push(`${message.type()}: ${message.text()}`)
         }

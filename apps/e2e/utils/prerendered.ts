@@ -34,9 +34,15 @@ export function withoutPrerendered(html: string): string {
 
 /** Visible text of an HTML fragment: tags dropped, entities decoded, whitespace collapsed. */
 export function textOf(fragment: string): string {
-  return fragment
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
+  // Strip tags until none is left, so a tag split by another (`<scr<b>ipt>`)
+  // can't survive one pass.
+  let text = fragment.replace(/<br\s*\/?>/gi, ' ')
+  let previous: string
+  do {
+    previous = text
+    text = text.replace(/<[^>]*>/g, '')
+  } while (text !== previous)
+  return text
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
