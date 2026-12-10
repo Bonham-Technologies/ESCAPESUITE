@@ -45,6 +45,13 @@ also written there as ordinary files. The library works exactly as before: the f
   row's Download WebM uses, so a separate-tracks take writes `recording_<stamp>.webm`,
   `…_webcam.webm`, `…_microphone.webm`, `…_system_audio.webm`. A recovered take (ESCSUITE-466)
   goes through the same save and is copied too. A save that fails writes nothing.
+- **Marks beside the take** (ESCSUITE-577). A take with marks (ESCSUITE-567) also gets a text
+  file after its media, named after the primary with `_marks.txt` (`recording_<stamp>_marks.txt`),
+  one `m:ss Mark N` line per mark (`marksFileText`: seconds floored, minutes past 59 rather than
+  hours, the form a chapter list takes), so the marks outlive the library as the take does and can
+  be read beside the offline editor. `useRecordingSave` passes the same `marks` it stores on the
+  primary. A take without marks gets no extra file. The marks file is one more file of the take:
+  it is counted in `folderCopyFailed`'s "N of its M files" and fails on its own like any other.
 - **Not awaited.** Writing a long take to disk can take a while and the library already has it,
   so the save returns (and the controller goes back to idle) without waiting for the copy.
 - **It never asks.** The copy only reads the permission: at save time there is no click to ask

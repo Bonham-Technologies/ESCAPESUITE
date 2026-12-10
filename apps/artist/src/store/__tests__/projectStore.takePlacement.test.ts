@@ -453,3 +453,31 @@ describe('placeTakeOnTimeline with the take’s marks', () => {
     expect(store().markers).toEqual([])
   })
 })
+
+// ESCSUITE-577: a take added again from the library, not only on the first
+// hand-off, brings its marks as markers, measured from where the clip lands.
+describe('addClipToTimeline with the take’s marks', () => {
+  const clip = { id: 'again', sourceVideoId: video.id, name: 'again', startTime: 0, endTime: 4, duration: 4 }
+
+  it('adds one marker per mark at the clip’s position plus its time, named in order', () => {
+    store().addMarker(3, 'Mine')
+    store().addClipToTimeline(clip, undefined, 2, [0.5, 1.75])
+
+    expect(store().markers.map((m) => [m.time, m.label])).toEqual([
+      [2.5, 'Mark 1'],
+      [3, 'Mine'],
+      [3.75, 'Mark 2'],
+    ])
+  })
+
+  it('adds no marker without marks, or when the clip is refused', () => {
+    store().addClipToTimeline(clip, undefined, 0)
+    store().addClipToTimeline({ ...clip, id: 'again-2' }, undefined, 0, [])
+    expect(store().markers).toEqual([])
+
+    const track = store().project.timeline.tracks[0]
+    store().updateTrack(track.id, { locked: true })
+    store().addClipToTimeline({ ...clip, id: 'again-3' }, track.id, 0, [1])
+    expect(store().markers).toEqual([])
+  })
+})

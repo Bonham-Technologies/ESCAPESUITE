@@ -24,6 +24,8 @@ Since ESCSUITE-567 a take's **primary** may also carry `marks`: the moments the 
 marked while recording (ESCAPECRAFT's M key or flag button), in seconds from the take's start
 on its recorded clock, so pauses are not counted, ascending. It is written only when the take
 has at least one mark, and ESCAPEARTIST turns each into a timeline marker (`Mark 1`, `Mark 2`,
-…) when the take is handed over (`apps/artist/docs/reference/integration-api.md`, "A handed-over
-take is several files"). Like every other field here it is optional: a recording without it
+…) when the take is handed over, and again whenever it is added from ARTIST's library
+(ESCSUITE-577; `apps/artist/docs/reference/integration-api.md`, "A handed-over take is several
+files"). A take saved to a folder (ESCSUITE-530) also gets a `<name>_marks.txt` there with one
+`m:ss Mark N` line per mark. Like every other field here it is optional: a recording without it
 loads as before.

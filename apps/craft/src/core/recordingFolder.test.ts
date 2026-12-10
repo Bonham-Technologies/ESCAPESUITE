@@ -30,6 +30,7 @@ import {
   folderPermission,
   forgetFolder,
   loadFolder,
+  marksFileText,
   subscribeFolder,
 } from './recordingFolder'
 import { getSetting } from './storage'
@@ -196,6 +197,54 @@ describe('copyTakeToFolder', () => {
     )
   })
 
+  // ESCSUITE-577: the marks travel with the take, as a text file beside it.
+  it('writes the take\'s marks beside it, one "m:ss Mark N" line each', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    const outcome = await copyTakeToFolder(
+      take('recording_2026-12-06_10-00-00.webm', 'recording_2026-12-06_10-00-00_webcam.webm'),
+      [1.25, 65.9, 3600.4],
+    )
+    expect(outcome).toEqual({ kind: 'copied', folderName: 'Takes', count: 3 })
+    expect(folder.committedNames()).toEqual([
+      'recording_2026-12-06_10-00-00.webm',
+      'recording_2026-12-06_10-00-00_marks.txt',
+      'recording_2026-12-06_10-00-00_webcam.webm',
+    ])
+    expect(await folder.text('recording_2026-12-06_10-00-00_marks.txt')).toBe(
+      '0:01 Mark 1\n1:05 Mark 2\n60:00 Mark 3\n',
+    )
+  })
+
+  it('writes no marks file for a take without marks', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'), [])).toEqual({
+      kind: 'copied',
+      folderName: 'Takes',
+      count: 1,
+    })
+    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'))).toEqual({
+      kind: 'copied',
+      folderName: 'Takes',
+      count: 1,
+    })
+    expect(folder.committedNames()).toEqual(['recording_2026-12-06_10-00-00.webm'])
+  })
+
+  it('counts a marks file that fails like any other file of the take', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    // The marks file is written last, after the take's media.
+    folder.writeErrorAt = 2
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'), [2])).toEqual({
+      kind: 'failed',
+      folderName: 'Takes',
+      reason: 'the disk is full',
+      failedCount: 1,
+      count: 2,
+    })
+    expect(folder.committedNames()).toEqual(['recording_2026-12-06_10-00-00.webm'])
+  })
+
   it('writes nothing, and says permission lapsed, when the folder is no longer writable', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     folder.permission = 'prompt'
@@ -308,6 +357,12 @@ describe('copyTakeToFolder', () => {
     expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ reason: 'Something odd happened.' })
     folder.createWritableError = 'odd' as unknown as DOMException
     expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ reason: 'odd' })
+  })
+})
+
+describe('marksFileText', () => {
+  it('numbers the marks in order and floors each time to the second', () => {
+    expect(marksFileText([0, 9.999, 59.5, 61])).toBe('0:00 Mark 1\n0:09 Mark 2\n0:59 Mark 3\n1:01 Mark 4\n')
   })
 })
 

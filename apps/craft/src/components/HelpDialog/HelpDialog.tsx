@@ -91,8 +91,10 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
               <li>
                 <strong>Mark the moments you will want to find</strong> - Press <kbd>M</kbd>
                 (or the flag button) while recording to mark a mistake or the start of a
-                section. Open the recording in the Editor and each mark is a marker on its
-                timeline.
+                section. Open the recording in the Editor, or add it to the timeline again from
+                the Editor's library, and each mark is a marker on its timeline. If you save
+                recordings to a folder, a recording with marks also gets a text file there
+                listing each mark's time (its name ending in _marks.txt).
               </li>
               {/* Only where the Float controls button is drawn (ESCSUITE-446). */}
               {canFloatControls() && (

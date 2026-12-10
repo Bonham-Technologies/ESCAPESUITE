@@ -35,7 +35,7 @@
 import { getAllVideoMetadata, getThumbnail, getVideo, storeVideo } from '../core/storage';
 import { resolveStoredDuration } from '../core/videoProcessor';
 import { withSeekIndex } from '../core/webmSeekIndex';
-import { isPlaceableRole, orderTakeParts } from '../utils/takeParts';
+import { isPlaceableRole, orderTakeParts, takeMarks } from '../utils/takeParts';
 import { extractWaveformData, type WaveformExtraction } from '../utils/waveform';
 import type { SourceVideo, TakeClipPart } from '../store/types';
 
@@ -58,23 +58,6 @@ export interface ImportedTake {
    * whenever nothing was imported.
    */
   marks: number[];
-}
-
-/**
- * The take's marks as stored on its primary; IndexedDB is not type-checked.
- * A mark past `duration` (when that is a usable length) is placed at the
- * take's last moment rather than dropped: ESCAPECRAFT keeps a mark made in the
- * last moment before Stop even when the probed length came out a frame short,
- * and a marker past the take would point at nothing of it.
- */
-function takeMarks(primary: SourceVideo, duration: number): number[] {
-  const stored: unknown = primary.marks;
-  if (!Array.isArray(stored)) return [];
-  const bounded = Number.isFinite(duration) && duration > 0;
-  return stored
-    .filter((time): time is number => typeof time === 'number' && Number.isFinite(time) && time >= 0)
-    .map((time) => (bounded ? Math.min(time, duration) : time))
-    .sort((a, b) => a - b);
 }
 
 /**

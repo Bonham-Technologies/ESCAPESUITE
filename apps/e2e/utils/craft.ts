@@ -16,7 +16,7 @@ import { Page, expect } from '@playwright/test'
  * enabled before clicking Start — a take started before that finishes
  * acquires no stream.
  */
-async function startAndWaitForRecording(page: Page): Promise<void> {
+export async function startAndWaitForRecording(page: Page): Promise<void> {
   const screenSource = page
     .locator('[class*="sourceToggle"]')
     .filter({ hasText: 'Screen' })

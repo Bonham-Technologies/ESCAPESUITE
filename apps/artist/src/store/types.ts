@@ -782,7 +782,13 @@ export interface EditorState {
   reorderTracks: (trackIds: string[]) => void;
 
   // Actions - Clips
-  addClipToTimeline: (clip: Omit<Clip, 'trackId' | 'timelinePosition' | 'blendMode' | 'transform' | 'effects' | 'transition'>, trackId?: string, position?: number) => void;
+  /**
+   * `marks` (ESCSUITE-577) are a take's marks when it is added from the
+   * library: each becomes a "Mark N" marker at `position` plus that time, in
+   * the same `set`, exactly as `placeTakeOnTimeline` places them. A refused
+   * clip (a locked track) adds no marker either.
+   */
+  addClipToTimeline: (clip: Omit<Clip, 'trackId' | 'timelinePosition' | 'blendMode' | 'transform' | 'effects' | 'transition'>, trackId?: string, position?: number, marks?: readonly number[]) => void;
   /**
    * Place every part of a handed-over take, in one undo step.
    *

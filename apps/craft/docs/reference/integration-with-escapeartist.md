@@ -13,5 +13,8 @@
   primary's stored record as `SourceVideo.marks` (seconds from the take's start, pauses left
   out), written by `useRecordingSave` from the store's `takeMarks` (or, for a recovered take,
   from its marks file) and only when there is at least one. ESCAPEARTIST places one timeline
-  marker per mark when it places the take; see the root `docs/reference/data-flow.md`
+  marker per mark when it places the take, and again each time the primary is added from its
+  library with Add to timeline (ESCSUITE-577); see the root `docs/reference/data-flow.md`.
+  A take saved to a folder also gets `recording_<stamp>_marks.txt` there
+  (`saving-to-a-folder.md`)
 - Same-origin deployment (Vercel) enables seamless data sharing

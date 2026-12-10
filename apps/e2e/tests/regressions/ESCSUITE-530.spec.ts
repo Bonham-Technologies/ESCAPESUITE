@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import { recordATake } from '../../utils/craft'
+import { recordATake, startAndWaitForRecording } from '../../utils/craft'
 import { mockSyntheticMedia, grantMediaPermissions } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
 
@@ -146,6 +146,38 @@ test.describe('ESCSUITE-530: saving takes to a chosen folder', () => {
       await waitForAppReady(page, 'craft')
       await expect(page.getByRole('checkbox', { name: SETTING })).toBeChecked()
       await expect(page.getByText(`Saving each recording to “${FOLDER}”.`)).toBeVisible()
+    })
+
+    // ESCSUITE-577: a take's marks reach the folder too, as a text file
+    // beside it; the case above holds that a take without marks gets none.
+    test('writes a take\'s marks beside it as a text file', async ({ page }) => {
+      test.setTimeout(90_000)
+      await openCraft(page)
+      await chooseTheFolder(page)
+
+      await startAndWaitForRecording(page)
+      // The take's length before the mark, not a settle.
+      await page.waitForTimeout(1200)
+      await page.getByRole('button', { name: 'Mark this moment' }).click()
+      await expect(page.getByRole('button', { name: 'Mark this moment' })).toContainText('1')
+      await page.waitForTimeout(800)
+      await page.getByRole('button', { name: 'Stop recording' }).click()
+      await expect(page.getByRole('button', { name: /^Play / })).toBeVisible({ timeout: 30_000 })
+
+      const [media] = Object.keys(await downloadEveryRow(page))
+      const marksName = media.replace(/\.webm$/, '_marks.txt')
+      await expect.poll(async () => Object.keys(await folderFiles(page)).sort(), { timeout: 15_000 }).toEqual(
+        [media, marksName].sort(),
+      )
+      const text = await page.evaluate(
+        async ({ folderName, name }) => {
+          const root = await navigator.storage.getDirectory()
+          const dir = await root.getDirectoryHandle(folderName)
+          return (await (await dir.getFileHandle(name)).getFile()).text()
+        },
+        { folderName: FOLDER, name: marksName },
+      )
+      expect(text).toMatch(/^0:0[1-9] Mark 1\n$/)
     })
 
     test('writes every part of a separate-tracks take', async ({ page }) => {

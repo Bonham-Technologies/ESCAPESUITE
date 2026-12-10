@@ -446,7 +446,7 @@ export function useRecordingSave({
     // not replace the news that the library itself lost a track, so then its
     // failure goes to the console only.
     folderFiles.unshift(folderFile(sourceVideo.name, blob));
-    void copyTakeToFolder(folderFiles).then((outcome) => {
+    void copyTakeToFolder(folderFiles, marks).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));
