@@ -25,6 +25,7 @@ import { getLastCanvasContext, resetCanvasContextDouble } from '../test/doubles/
 import type { Recording, RecordingState } from '../store/types'
 import { SEPARATE_TRACK_NOT_SAVED } from '../utils/notices'
 import { FOLDER_SETTING_KEY } from '../core/recordingFolder'
+import { folderCopyStatus } from '../core/folderCopyStatus'
 import { downloadFileStem } from '../utils/recordingFormat'
 import { PickedFolderDouble } from '../test/doubles/pickedFolder'
 
@@ -1105,6 +1106,24 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     await expect(result.current(RAW, 3, null, captured())).rejects.toThrow('quota')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(folder.committedNames()).toEqual([])
+  })
+
+  // ESCSUITE-579: the save does not wait for the copy, so the copy reports
+  // where it stands for the folder setting to show.
+  it('counts the copy as running until it lands, then names the folder', async () => {
+    let release!: () => void
+    folder.writeGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { result } = mountSave()
+    await result.current(RAW, 3, null, captured())
+
+    await vi.waitFor(() => expect(folderCopyStatus()).toEqual({ inFlight: 1, savedTo: null }))
+    expect(folder.committedNames()).toEqual([])
+
+    release()
+    await vi.waitFor(() => expect(folderCopyStatus()).toEqual({ inFlight: 0, savedTo: 'Takes' }))
+    expect(folder.committedNames()).toEqual(downloadNames())
   })
 
   it('does nothing, and says nothing, when no folder was chosen', async () => {
