@@ -1,12 +1,15 @@
 import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { ErrorBoundary } from '@escapesuite/shared/components'
 import App from './App'
 import { GatedAnalytics } from './components/GatedAnalytics'
+import { shouldHydrate } from './lib/prerender'
 import './index.css'
 
-createRoot(document.getElementById('root')!).render(
+const container = document.getElementById('root')!
+
+const app = (
   <StrictMode>
     <BrowserRouter>
       {/*
@@ -24,8 +27,18 @@ createRoot(document.getElementById('root')!).render(
       `GatedAnalytics` carries the same `isSaaSMode()` gate `bootstrapApp()` applies for
       ESCAPECRAFT and ESCAPEARTIST — mounted directly here (rather than via `bootstrapApp()`
       itself) only because that helper has no hook for the `<BrowserRouter>` wrapper above.
-      See `apps/plan/src/components/GatedAnalytics.tsx`.
+      See `apps/plan/src/components/GatedAnalytics.tsx`. It renders no element, so the
+      pre-rendered markup (`entry-server.tsx`, which leaves it out) still matches this tree.
     */}
     <GatedAnalytics />
   </StrictMode>
 )
+
+// ESCSUITE-555: the build pre-renders each page into #root. Hydrate it where it is the page
+// the router renders here; otherwise (the dev server's empty #root, a page's own
+// `/privacy/index.html` file) render afresh.
+if (shouldHydrate(container, window.location.pathname)) {
+  hydrateRoot(container, app)
+} else {
+  createRoot(container).render(app)
+}

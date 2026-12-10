@@ -24,6 +24,8 @@ import { buildSitemapXml, sitemapEntries } from './src/lib/sitemap.ts'
 function routeHeads(): Plugin {
   return {
     name: 'escapeplan-route-heads',
+    // Not in the pre-render bundle (`vite build --ssr`, ESCSUITE-555), which emits no HTML.
+    apply: (_config, env) => !env.isSsrBuild,
     transformIndexHtml(html, ctx) {
       return applyRouteHead(html, hubPathFor(ctx.originalUrl))
     },
@@ -55,7 +57,7 @@ function routeHeads(): Plugin {
 function sitemap(): Plugin {
   return {
     name: 'escapeplan-sitemap',
-    apply: 'build',
+    apply: (_config, env) => env.command === 'build' && !env.isSsrBuild,
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemapXml(sitemapEntries()) })
     },
@@ -64,6 +66,10 @@ function sitemap(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The year the footer's pre-rendered copyright line names (ESCSUITE-555):
+  // the client bundle and the pre-render bundle are built together, so both
+  // render the same year, and `CopyrightYear` moves it on in the browser.
+  define: { __BUILD_YEAR__: JSON.stringify(new Date().getFullYear()) },
   plugins: [
     react(),
     routeHeads(),

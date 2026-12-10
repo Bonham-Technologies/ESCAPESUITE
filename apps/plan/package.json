@@ -9,7 +9,7 @@
   "homepage": "https://escapesuite.tech",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node tools/prerender.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",

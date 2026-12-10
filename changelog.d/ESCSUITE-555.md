@@ -1,0 +1,1 @@
+- Changed: each page of the hub (escapesuite.tech) is now pre-rendered at build time, so its headings and text are in the HTML itself and search engines and link previews see them without running JavaScript; the page then takes over in the browser with no flash or shift (ESCSUITE-555).
