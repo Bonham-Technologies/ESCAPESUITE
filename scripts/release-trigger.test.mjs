@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { pinnedUses, readActionsLock } from './actions-lock.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const releaseYml = readFileSync(join(here, '..', '.github/workflows/release.yml'), 'utf8');
@@ -93,7 +94,8 @@ test('a push runs the untagged check, moving leftover changesets outside the che
 
 test('on a push, changesets/action runs only for the release PR merge; on a refresh it always runs', () => {
   const action = step(job('release'), /Create Release Pull Request or Tag/).text;
-  assert.match(action, /uses:\s*changesets\/action@[0-9a-f]{40}/);
+  // Pinned by a commit SHA, or locked in actions.lock (BORG-198).
+  assert.match(action, pinnedUses(readActionsLock(join(here, '..')), 'release.yml', 'changesets/action'));
   assert.equal(
     stepCondition(action).replace(/\s+/g, ' ').trim(),
     "if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'"

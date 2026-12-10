@@ -4,9 +4,11 @@
  *
  * - GA-2: ci.yml and standalone-release.yml declare workflow-level
  *   permissions, read-only; a job that needs more widens its own block.
- * - GA-4: every action from outside this repository is pinned to a full
- *   commit SHA, with its version in a trailing comment, and each action is
- *   pinned to the same SHA in every workflow.
+ * - GA-4: every action from outside this repository is pinned: to a full
+ *   commit SHA with its version in a trailing comment, or to a ref that
+ *   .github/workflows/actions.lock locks for that workflow (BORG-198; the
+ *   rule is scripts/actions-lock.mjs). Each action is pinned the same way
+ *   in every workflow.
  * - GA-5: in ci.yml, a job that reads a secret on a pull request does so
  *   behind an Environment and never for a fork.
  * - GA-8: no run: script or github-script in ci.yml or standalone-release.yml
@@ -26,6 +28,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { isPinned, readActionsLock } from './actions-lock.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..');
@@ -117,16 +120,23 @@ test('ci.yml and standalone-release.yml declare read-only workflow-level permiss
   }
 });
 
-test('every external action is pinned to a full commit SHA with its version in a comment (GA-4)', () => {
+test('every external action is pinned to a commit SHA with its version, or locked in actions.lock (GA-4)', () => {
+  const lock = readActionsLock(repoRoot);
   const shaByAction = new Map();
   for (const { name, text } of workflows) {
     for (const match of text.matchAll(/^\s*(?:- )?uses:\s*(\S+)(.*)$/gm)) {
       const [, ref, rest] = match;
       if (ref.startsWith('./') || ref.startsWith('docker://')) continue;
       const [action, version] = ref.split('@');
-      assert.match(version ?? '', /^[0-9a-f]{40}$/, `${name}: ${ref} is not pinned to a commit SHA`);
-      assert.match(rest, /^\s+#\s*v\d+\.\d+\.\d+\s*$/, `${name}: ${ref} needs a "# vX.Y.Z" comment`);
-      const pin = `${version}${rest.trim()}`;
+      assert.ok(
+        isPinned(lock, name, ref),
+        `${name}: ${ref} is neither pinned to a commit SHA nor locked in actions.lock`
+      );
+      const locked = !/^[0-9a-f]{40}$/.test(version);
+      if (!locked) {
+        assert.match(rest, /^\s+#\s*v\d+\.\d+\.\d+\s*$/, `${name}: ${ref} needs a "# vX.Y.Z" comment`);
+      }
+      const pin = locked ? `${version} (actions.lock)` : `${version}${rest.trim()}`;
       const seen = shaByAction.get(action);
       assert.ok(
         !seen || seen.pin === pin,

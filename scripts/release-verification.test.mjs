@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { pinnedUses, readActionsLock } from './actions-lock.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..');
@@ -26,9 +27,11 @@ const read = (path) => readFileSync(join(repoRoot, path), 'utf8');
 const standaloneReleaseYml = read('.github/workflows/standalone-release.yml');
 const releaseYml = read('.github/workflows/release.yml');
 
-// The attestation action, pinned to a full commit SHA: it signs with the
-// job's OIDC token, so a moved tag must never change what runs.
-const ATTEST_ACTION = /uses:\s*actions\/attest-build-provenance@[0-9a-f]{40}\b/;
+// The attestation action, pinned to a full commit SHA or locked in
+// actions.lock (BORG-198): it signs with the job's OIDC token, so a moved tag
+// must never change what runs.
+const lock = readActionsLock(repoRoot);
+const attestAction = (workflow) => pinnedUses(lock, workflow, 'actions/attest-build-provenance');
 const VERIFY_DOC = 'https://github.com/${REPO}/blob/main/docs/VERIFY.md';
 
 /** The text of one top-level job, from its key to the next job's key. */
@@ -80,8 +83,8 @@ test('standalone-release.yml attests every staged asset before creating the rele
   assert.match(perms, /id-token:\s*write/);
   assert.match(perms, /attestations:\s*write/);
 
-  const attestIndex = release.search(ATTEST_ACTION);
-  assert.notEqual(attestIndex, -1, 'expected a SHA-pinned actions/attest-build-provenance step');
+  const attestIndex = release.search(attestAction('standalone-release.yml'));
+  assert.notEqual(attestIndex, -1, 'expected a pinned actions/attest-build-provenance step');
   assert.match(release.slice(attestIndex), /subject-path:\s*release-assets\/\*/);
 
   const createIndex = release.search(/gh release create "v\$\{VERSION\}"/);
@@ -127,7 +130,7 @@ test('release.yml attests, attaches and verifies nothing: the umbrella release c
     .split('\n')
     .filter((line) => !/^\s*(#|\/\/)/.test(line))
     .join('\n');
-  assert.doesNotMatch(code, ATTEST_ACTION);
+  assert.doesNotMatch(code, /actions\/attest-build-provenance@/);
   assert.doesNotMatch(code, /actions\/attest-sbom@/);
   assert.doesNotMatch(code, /SHA256SUMS\.txt/);
   assert.doesNotMatch(code, /verify-release-assets\.sh/);
@@ -152,13 +155,16 @@ test('the README "Use it now" section links to the verification steps', () => {
 
 // ESCSUITE-430: every build also ships an SPDX SBOM of its production
 // dependency tree, attested against the build's own digest.
-const ATTEST_SBOM_ACTION = /uses:\s*actions\/attest-sbom@[0-9a-f]{40}\b/g;
+const attestSbomAction = (workflow) => pinnedUses(lock, workflow, 'actions/attest-sbom', 'g');
 const PUSH_TO_MAIN_ONLY =
   /if:\s*steps\.check\.outputs\.is_pr == 'false' && github\.event\.workflow_run\.head_branch == 'main'/;
 
-/** Every step in `jobText` that uses a SHA-pinned actions/attest-sbom, as text. */
-function sbomAttestSteps(jobText) {
-  return [...jobText.matchAll(ATTEST_SBOM_ACTION)].map((match) => {
+/**
+ * Every step in `jobText` (a job of `workflow`) that uses a pinned
+ * actions/attest-sbom (a commit SHA, or locked in actions.lock), as text.
+ */
+function sbomAttestSteps(jobText, workflow) {
+  return [...jobText.matchAll(attestSbomAction(workflow))].map((match) => {
     const before = jobText.slice(0, match.index);
     const start = before.lastIndexOf('- name:');
     const rest = jobText.slice(match.index);
@@ -204,8 +210,8 @@ test('standalone-release.yml publishes and attests each SBOM next to its build',
     assert.ok(stage.includes(sbom), `expected the staging step to stage ${sbom}`);
   }
 
-  const attests = sbomAttestSteps(release);
-  assert.equal(attests.length, 3, 'expected one SHA-pinned actions/attest-sbom step per build');
+  const attests = sbomAttestSteps(release, 'standalone-release.yml');
+  assert.equal(attests.length, 3, 'expected one pinned actions/attest-sbom step per build');
   for (const [build, sbom] of [
     [
       'release-assets/ESCAPECRAFT-${{ needs.prepare.outputs.craft_version }}.html',
@@ -228,7 +234,7 @@ test('standalone-release.yml publishes and attests each SBOM next to its build',
 
   const createIndex = release.search(/gh release create "v\$\{VERSION\}"/);
   assert.ok(
-    release.search(ATTEST_SBOM_ACTION) < createIndex,
+    release.search(attestSbomAction('standalone-release.yml')) < createIndex,
     'SBOM attestations must exist before the release is published'
   );
 

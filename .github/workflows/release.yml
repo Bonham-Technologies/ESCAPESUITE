@@ -32,7 +32,7 @@ jobs:
       hasChangesets: ${{ steps.changesets.outputs.has-changesets }}
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -60,11 +60,11 @@ jobs:
 
       - name: Setup pnpm
         if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
         if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -82,7 +82,7 @@ jobs:
         # v2 line — compatible with @changesets/cli v3 (`changeset git-tag` NDJSON events).
         # Creates one GitHub Release per tag, named `<pkg>@<version>`, with that
         # version's CHANGELOG.md entry as the body.
-        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action@v2.1.2
         with:
           pr-title: 'chore: version packages'
           commit-message: 'chore: version packages'
@@ -121,7 +121,7 @@ jobs:
       contents: write
     steps:
       - name: Set make_latest=false on every release this run published
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             // The release the changesets step just created is not always

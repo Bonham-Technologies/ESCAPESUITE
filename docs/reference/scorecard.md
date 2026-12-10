@@ -13,8 +13,8 @@ the tag ruleset, CodeQL, SBOMs and build-provenance attestations (ESCSUITE-514).
 
 ## The workflow
 
-`.github/workflows/scorecard.yml` runs `ossf/scorecard-action` (pinned to a commit SHA, like
-every action here) every Monday at 06:27 UTC, so time-based checks such as Maintained stay
+`.github/workflows/scorecard.yml` runs `ossf/scorecard-action` (locked to a commit in
+`actions.lock`, like every action here) every Monday at 06:27 UTC, so time-based checks such as Maintained stay
 current, and on every push to `main`. It publishes the results to `api.scorecard.dev`, which
 is what updates the badge and the viewer, and keeps the SARIF file as a run artifact for five
 days. It is not part of `ci-status` and never gates a merge.
