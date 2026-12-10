@@ -419,7 +419,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   stale-commit and already-exists guards and outputs `publish`; only when it is `true` does the
   job stage every asset in `release-assets/`, write `SHA256SUMS.txt` over all of them (the
   `-latest.html` aliases included), attest them all with
-  `actions/attest-build-provenance` (pinned by commit SHA; `subject-path: release-assets/*`, so
+  `actions/attest-build-provenance` (locked to a commit in `actions.lock`; `subject-path: release-assets/*`, so
   `SHA256SUMS.txt` is attested too), then `gh release create` with those files and a notes line
   pointing at `docs/VERIFY.md`. Only that job has `id-token: write` and `attestations: write`,
   and it never runs for a pull request. The `verify-release` job (needs `release`, runs only when
@@ -448,7 +448,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   generates them (pnpm setup and `pnpm install --frozen-lockfile --ignore-scripts`, only for a
   push to `main`, so no pull request's code runs there) into the `standalone-release` artifact;
   the `release` job stages them in `release-assets/` (so `SHA256SUMS.txt` and the provenance
-  attestation cover them), attests each with `actions/attest-sbom` (pinned by commit SHA;
+  attestation cover them), attests each with `actions/attest-sbom` (locked to a commit in `actions.lock`;
   `subject-path` the versioned build, `sbom-path` its SBOM) and attaches them. `release.yml`'s
   `upload-standalone` job writes them to `sboms/` after each build, lists build and SBOM in that
   release's `SHA256SUMS.txt`, attests the same way and uploads the SBOM with the build. Both
@@ -468,8 +468,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   WebKit in `e2e-cross-browser` (ESCSUITE-478), since a new Playwright brings new builds of both.
 - Weekly updates for all apps
 - Grouped PRs: React, testing, linting
-- GitHub Actions version updates: every action is pinned by commit SHA with its version in a
-  trailing comment, which Dependabot keeps up to date
+- GitHub Actions version updates: every action is locked to a commit in
+  `.github/workflows/actions.lock`, written by `gh actions-lock` (BORG-198), and named by its
+  version tag in the workflow; Dependabot's bump regenerates the matching lockfile entry in the
+  same PR. A full commit SHA in `uses:` still counts as pinned. `scripts/actions-lock.mjs` is the
+  rule the workflow tests apply
 
 **Workflow hardening** (ESCSUITE-476, the open-source checklist's GA items):
 - **Permissions.** `ci.yml`, `standalone-release.yml`, `dco.yml`, `nightly.yml`, `perf.yml` and

@@ -32,7 +32,7 @@ jobs:
       hasChangesets: ${{ steps.changesets.outputs.has-changesets }}
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -60,11 +60,11 @@ jobs:
 
       - name: Setup pnpm
         if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
         if: github.event_name != 'push' || steps.untagged.outputs.untagged == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -82,7 +82,7 @@ jobs:
         # v2 line — compatible with @changesets/cli v3 (`changeset git-tag` NDJSON events).
         # Creates one GitHub Release per tag, named `<pkg>@<version>`, with that
         # version's CHANGELOG.md entry as the body.
-        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action@v2.1.2
         with:
           pr-title: 'chore: version packages'
           commit-message: 'chore: version packages'
@@ -113,7 +113,7 @@ jobs:
       contents: write
     steps:
       - name: Set make_latest=false on every release this run published
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             // Same eventual-consistency concern as the attach job below: the
@@ -262,15 +262,15 @@ jobs:
 
       - name: Checkout
         if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
 
       - name: Setup pnpm
         if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
         if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -344,7 +344,7 @@ jobs:
 
       - name: Attest build provenance for every build, its SBOM and its SHA256SUMS.txt
         if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: |
             uploads/*
@@ -354,21 +354,21 @@ jobs:
       # One SBOM attestation per build, over the build's own digest (ESCSUITE-430).
       - name: Attest the ESCAPECRAFT SBOM
         if: steps.check-apps.outputs.craft_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        uses: actions/attest-sbom@v4.1.0
         with:
           subject-path: uploads/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.html
           sbom-path: sboms/ESCAPECRAFT-${{ steps.check-apps.outputs.craft_version }}.spdx.json
 
       - name: Attest the ESCAPEARTIST SBOM
         if: steps.check-apps.outputs.artist_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        uses: actions/attest-sbom@v4.1.0
         with:
           subject-path: uploads/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.html
           sbom-path: sboms/ESCAPEARTIST-${{ steps.check-apps.outputs.artist_version }}.spdx.json
 
       - name: Attest the headless render kit SBOM
         if: steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        uses: actions/attest-sbom@v4.1.0
         with:
           subject-path: uploads/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.tgz
           sbom-path: sboms/escapesuite-headless-artist-${{ steps.check-apps.outputs.headless_version }}.spdx.json
@@ -376,7 +376,7 @@ jobs:
       - name: Attach builds to GitHub Release
         id: attach
         if: steps.check-apps.outputs.craft_released == 'true' || steps.check-apps.outputs.artist_released == 'true' || steps.check-apps.outputs.headless_released == 'true'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const fs = require('fs');
