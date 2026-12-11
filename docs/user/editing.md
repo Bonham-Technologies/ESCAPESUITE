@@ -12,8 +12,9 @@ More on the editor:
 
 - From ESCAPECRAFT, press **Open in Editor** on a recording
   ([Recording with ESCAPECRAFT](recording.md)). Its marks arrive as markers on the timeline.
-- Or drop video, image, audio and caption (`.srt`, `.vtt`) files on the editor. They appear in
-  the **Media Library**, and you can drag them onto the timeline.
+- Or drop video, image and audio files on the **Media Library**'s drop zone, or click it to
+  browse. They appear in the Media Library, and you can drag them onto the timeline. Caption files
+  (`.srt`, `.vtt`) go onto the Captions track instead ([Captions](captions.md)).
 
 ## The timeline
 
@@ -26,7 +27,7 @@ The toolbar has three tools:
 - **Razor** (**C**): click a clip to split it there.
 - **Ripple Edit** (**B**): trim a clip and move the clips after it to close or open the gap.
 
-It also has Undo and Redo, **Snapping** (**S**), **Loop Playback** (**L**), **Add Marker at
+It also has Undo and Redo, **Snapping** (**S**), **Loop Playback**, **Add Marker at
 Playhead** (**M**) and in and out points (**I** and **O**), which mark a section to play or export.
 
 ## Text, shapes and redaction

@@ -7,8 +7,8 @@ already have.
 
 ## Import a caption file
 
-Drop an `.srt` or `.vtt` file on the editor, or pick one when you import media. Its captions land
-on the Captions track. Positioning, styling and speaker names in the file are not imported, and
+Drop an `.srt` or `.vtt` file on the **Media Library**'s drop zone, or click the drop zone to pick
+one. Its captions land on the Captions track. Positioning, styling and speaker names in the file are not imported, and
 the editor says so when it leaves something out.
 
 ## Transcribe to captions
