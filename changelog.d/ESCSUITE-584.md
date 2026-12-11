@@ -1,0 +1,1 @@
+- Fixed: in ESCAPECRAFT with "Save recordings to a folder" on, a copy that failed (a full disk, for example) could leave an empty file named like the recording in the folder; the empty file is now removed once the browser lets go of it, and the recording stays in the library with a notice saying why (ESCSUITE-584).

@@ -1,0 +1,1 @@
+- Fixed: in ESCAPEARTIST on phone-width screens (360 to 480 px), the bar under the preview ran a long clip name into the timecode, reading like "00:01.0001 clip • corners…"; the name now keeps a gap from the timecode and is shortened with an ellipsis (ESCSUITE-580).
