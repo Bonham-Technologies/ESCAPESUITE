@@ -145,10 +145,20 @@
   gap: var(--spacing-sm);
 }
 
+/* ESCSUITE-581: the name has the top row to itself (beside the actions) so it
+   can use the card's width and wrap to two lines: every ESCAPECRAFT take is
+   called "Recording <date>", and squeezed between the thumbnail and the
+   actions the name showed only "Record…". The thumbnail and the facts about
+   the file share the row below. */
 .videoItem {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name name actions'
+    'thumb meta meta';
   align-items: center;
-  gap: var(--spacing-md);
+  column-gap: var(--spacing-sm);
+  row-gap: var(--spacing-xs);
   padding: var(--spacing-sm);
   border-radius: var(--radius-sm);
   transition: background var(--transition-fast);
@@ -159,6 +169,7 @@
 }
 
 .thumbnail {
+  grid-area: thumb;
   width: 64px;
   height: 36px;
   background: var(--bg-tertiary);
@@ -181,27 +192,57 @@
 }
 
 .videoInfo {
-  flex: 1;
-  min-width: 0;
+  /* Its name and meta are placed on the card's grid directly. */
+  display: contents;
 }
 
 .videoName {
+  grid-area: name;
   /* Type scale (ESCSUITE-4): the filename, the scale's largest size. */
   font-size: 13px;
   font-weight: 500;
-  white-space: nowrap;
+  /* Up to two lines, then an ellipsis; the full name is the title tooltip. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
+/* The facts wrap whole, one per item. Each item's "·" sits in the gap before
+   it; the list is shifted left by one gap and clipped back, so the "·" of an
+   item that starts a line falls outside and never shows (ESCSUITE-581). */
 .videoMeta {
+  --meta-gap: 1.2em;
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--meta-gap));
+  clip-path: inset(0 0 0 var(--meta-gap));
   /* Type scale (ESCSUITE-4): badge and meta read at 11px. */
   font-size: 11px;
   color: var(--text-muted);
-  margin-top: 2px;
+}
+
+.metaItem {
+  position: relative;
+  margin-left: var(--meta-gap);
+  white-space: nowrap;
+}
+
+.metaItem::before {
+  content: '·';
+  /* Decorative: screen readers hear the facts apart through the spaces. */
+  content: '·' / '';
+  position: absolute;
+  left: calc(-1 * var(--meta-gap));
+  width: var(--meta-gap);
+  text-align: center;
 }
 
 .videoActions {
+  grid-area: actions;
   display: flex;
   gap: var(--spacing-xs);
   opacity: 0;

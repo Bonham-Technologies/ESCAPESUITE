@@ -2,7 +2,9 @@
 // with the parts of `FileSystemDirectoryHandle` the folder copy uses: the
 // permission calls and `getFileHandle(name, { create: true })`, whose
 // writable commits on `close()` the way Chromium's does (writes land in a
-// swap copy, and `abort()` leaves the file as it was).
+// swap copy, and `abort()` leaves the file as it was). An aborted writable's
+// lock can outlive `abort()` for a moment, as Chromium's does (ESCSUITE-584):
+// see `lockedAfterAbort`.
 
 export class PickedFileDouble {
   readonly kind = 'file'
@@ -36,6 +38,7 @@ export class PickedFileDouble {
         open = false
         pending = []
         folder.aborts += 1
+        folder.lockedRemoves = folder.lockedAfterAbort
         if (folder.abortError) throw folder.abortError
       },
     }
@@ -63,6 +66,17 @@ export class PickedFolderDouble {
   /** What `abort()` throws after discarding the write, if anything. */
   abortError: DOMException | null = null
   getFileHandleError: DOMException | null = null
+  /**
+   * How many `removeEntry` calls after an abort still find the writable's
+   * lock and fail with NoModificationAllowedError, as Chromium's do for a
+   * moment after `abort()` resolves (ESCSUITE-584). `Infinity` is a lock that
+   * never lets go (another program holding the file).
+   */
+  lockedAfterAbort = 0
+  /** Calls left that find the lock (set from `lockedAfterAbort` by an abort). */
+  lockedRemoves = 0
+  /** Every `removeEntry` call, the locked ones included. */
+  removeAttempts = 0
 
   readonly name: string
   constructor(name = 'Recordings') {
@@ -93,6 +107,11 @@ export class PickedFolderDouble {
   }
 
   async removeEntry(name: string): Promise<void> {
+    this.removeAttempts += 1
+    if (this.lockedRemoves > 0) {
+      this.lockedRemoves -= 1
+      throw new DOMException('An attempt was made to modify an object where modifications are not allowed.', 'NoModificationAllowedError')
+    }
     if (!this.files.delete(name)) throw new DOMException(`${name} not found`, 'NotFoundError')
     this.removed.push(name)
   }

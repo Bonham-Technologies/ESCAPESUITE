@@ -81,6 +81,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* Keeps a long clip label off the timecode on a narrow preview
+     (ESCSUITE-580); with room to spare, space-between alone decides. */
+  gap: var(--spacing-sm);
   padding: var(--spacing-xs) var(--spacing-sm);
   background: var(--bg-secondary);
   border-top: 1px solid var(--border-color);
@@ -91,9 +94,11 @@
   font-family: 'SF Mono', 'Consolas', monospace;
   font-size: 13px;
   color: var(--text-primary);
+  flex-shrink: 0;
 }
 
 .clipInfo {
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;

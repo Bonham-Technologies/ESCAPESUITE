@@ -5,25 +5,34 @@ changes often. Nothing here is a promise of a date.
 
 ## Now
 
-- The last places that still name escapesuite.io (the hub's domain file and the deployment notes) move to escapesuite.tech.
-- ESCAPEARTIST on a phone or a narrow window: File, Save and Export stay on screen and reachable, and the "← ESCAPE Suite" link fits on one line.
-- ESCAPEARTIST: importing a video no longer leaves a hidden player retrying a released file, so DevTools shows no stream of failed requests.
+- ESCAPECRAFT: the Recordings list stays visible on short laptop screens.
+- ESCAPECRAFT: record only a region of the screen, and be told if a region take would come out black.
+- ESCAPEARTIST: a Redact box that covers what it hides for good, with a plain note that blur is not redaction.
+- ESCAPEARTIST: export an offline player page that carries the video with its captions, chapters and transcript.
 
 ## Next
 
-- A browser test that the Speed section's "Not changed" message reaches screen readers.
-- Faster checks on every change: the browser tests split across parallel jobs, aiming at about 15 minutes instead of about 30.
-- The root CHANGELOG gets a heading per release, so you can see what is in the version you downloaded.
-- The hosted apps' Content-Security-Policy drops 'unsafe-inline' for scripts and lists each inline script by hash, as the offline downloads already do.
+- ESCAPECRAFT: test the microphone before you press Start.
+- ESCAPECRAFT: marks made while recording travel with a take saved to a folder.
+- ESCAPEARTIST: record a voice-over straight onto the timeline.
+- ESCAPEARTIST: portrait and square canvas presets.
+- A take opened from ESCAPECRAFT fits the canvas in ESCAPEARTIST, as an imported clip already does.
+- ESCAPEARTIST: a check that flags captions too fast, too long or too brief to read.
+- The hub: pages that search engines can read without running scripts, documentation pages, and fuller product details.
 
 ## Recently shipped
 
-- Version 2.21.0 of the offline downloads (2026-11-25), with checksums and an SBOM for each file.
-- The offline single-file downloads carry a Content-Security-Policy that blocks every network request, which you can check with view-source.
-- ESCAPEARTIST: "Export Section" stops at the end of the timeline instead of exporting black after a speed-up, and won't offer a section shorter than one frame.
-- ESCAPEARTIST: changing a clip's speed says which captions, overlays and markers it left where they were, and screen readers hear when a speed is refused.
-- ESCAPEARTIST in Firefox: picture-in-picture recordings made in Chrome show their true colours; MP4 exports of slowed clips imported in Firefox or Safari no longer repeat frames.
-- ESCAPEARTIST: the inspector's headings are in order for screen readers.
-- The Privacy Policy says exactly when the offline build fetches anything (only a video address you give it) and how long analytics data is kept.
-- The release notes name one address, escapesuite.tech.
-- New browser tests edit a sped-up clip the way a user does: split, trim, undo, save and reopen.
+- Version 2.21.2 of the offline downloads (2026-12-04), with checksums, a build attestation and an SBOM for each file; the offline files can now be rebuilt byte for byte.
+- ESCAPEARTIST: File > Export Frame and Copy Frame save or copy the current frame as a full-resolution PNG.
+- ESCAPECRAFT: press M while recording to mark a moment; each mark becomes a marker on the ESCAPEARTIST timeline.
+- ESCAPECRAFT: choose the microphone and camera, and switch voice processing off for music.
+- ESCAPECRAFT: save every finished take into a folder you choose.
+- ESCAPECRAFT: speaker notes that stay on your device and show in the Float controls window.
+- ESCAPECRAFT and ESCAPEARTIST: a live readout of the network requests the page has made, so you can see nothing leaves.
+- The hosted apps refuse every outside connection (Connection-Allowlist), and their Content-Security-Policy lists each inline script by hash instead of allowing 'unsafe-inline'.
+- ESCAPEARTIST: a clip is fitted to the canvas when it is added to the timeline.
+- ESCAPEARTIST: captions from the on-device recogniser come with punctuation.
+- ESCAPEARTIST on a phone or a narrow window: File, Save and Export stay on screen.
+- ESCAPEARTIST: no more failed requests for released files after an import, and a clip deleted and restored mid-load keeps playing.
+- An air-gapped deployment guide, a published threat model, and weekly OpenSSF Scorecard results.
+- The root CHANGELOG has a heading per release; the browser tests run as four parallel jobs.
