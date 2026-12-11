@@ -13,7 +13,8 @@ ESCAPEARTIST makes the exported file in your browser, on this device. Nothing is
    to your downloads.
 
 A progress bar shows how far the export has got, and you can cancel it. While it runs the editor
-asks the browser to keep the screen on.
+asks the browser to keep the screen on. A WebM or GIF export needs the editor's tab to stay
+visible.
 
 ## Formats
 
@@ -34,7 +35,7 @@ differences between browsers.
 - **Resolution** of the exported video.
 - **Audio loudness**: Off, or a target for streaming, podcasts or broadcast. Every export's loudness
   is measured either way.
-- For a GIF, its frame rate. A GIF export needs the editor's tab to stay visible.
+- For a GIF, its frame rate.
 
 ## Export a section
 
