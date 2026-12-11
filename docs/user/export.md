@@ -13,8 +13,9 @@ ESCAPEARTIST makes the exported file in your browser, on this device. Nothing is
    to your downloads.
 
 A progress bar shows how far the export has got, and you can cancel it. While it runs the editor
-asks the browser to keep the screen on. A WebM or GIF export needs the editor's tab to stay
-visible.
+asks the browser to keep the screen on. Keep the editor's tab in front until it finishes: a WebM
+or GIF export needs the tab visible, and an MP4 export can slow down while it is hidden
+([Known limitations](https://escapesuite.tech/limitations#safari-export-decoding)).
 
 ## Formats
 
