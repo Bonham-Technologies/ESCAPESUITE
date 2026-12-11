@@ -7,11 +7,11 @@
     "sha256": "351937f5eb0a35e6cc136876680bd0e3ae131ca8a5b4bc59fffff216d8108b86"
   },
   "/privacy": {
-    "lastmod": "2026-11-24",
+    "lastmod": "2026-12-11",
     "sources": [
       "src/pages/Legal/Privacy.tsx"
     ],
-    "sha256": "e03b7121eb969027eb4b9a01b5e2a2c1cfdd9d3a433c96073e554d24a8ed3197"
+    "sha256": "2c3f7bacebec0a9f465edaeedcd31ddf9ff3926a0a8507301d10df7426f3eb97"
   },
   "/terms": {
     "lastmod": "2026-11-24",
