@@ -260,3 +260,38 @@ test.describe('ESCAPEARTIST Landscape Mode', () => {
     await expect(page.locator('[class*="videoWrapper"]').first()).toBeVisible()
   })
 })
+
+// ESCSUITE-580: at a phone width the preview bar under the canvas read
+// "00:01.0001 clip • corners…": `.info` spreads the timecode and the clip label
+// with `space-between` and no gap, so a long clip name ran the label right up
+// against the timecode. A text clip is named after its text, so a long text
+// gives the long name. The label may be hidden or cut short with an ellipsis,
+// but it never touches the timecode: at least 8px between them.
+test.describe('ESCAPEARTIST Preview bar at phone widths', () => {
+  for (const width of [360, 375, 480]) {
+    test(`timecode and clip label keep apart at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 667 })
+      await page.goto('http://localhost:5175')
+      await waitForAppReady(page, 'artist')
+
+      await seedTextClip(page)
+      await inspector(page).getByRole('textbox', { name: 'Text', exact: true }).fill('corners and edges of the frame')
+
+      const label = page.getByText(/^1 clip • corners and edges/)
+      await expect(label).toBeAttached()
+      const layout = await label.evaluate((el) => {
+        const timecode = el.previousElementSibling!.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        return {
+          hidden: style.display === 'none' || style.visibility === 'hidden' || box.width === 0,
+          gap: box.left - timecode.right,
+          withinBar: box.right <= el.parentElement!.getBoundingClientRect().right + 0.5,
+        }
+      })
+      if (layout.hidden) return
+      expect(layout.gap).toBeGreaterThanOrEqual(8)
+      expect(layout.withinBar).toBe(true)
+    })
+  }
+})
