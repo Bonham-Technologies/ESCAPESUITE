@@ -91,6 +91,16 @@ const PAGES = [
     text: 'finds the pauses in a clip',
   },
   {
+    url: '/docs/faq',
+    h1: 'Frequently asked questions',
+    text: 'No. ESCAPE Suite is free at escapesuite.tech, with no account and no sign-up.',
+  },
+  {
+    url: '/docs/privacy',
+    h1: 'What stays on your device',
+    text: 'Embedded ESCAPEARTIST sends that page each export when it finishes',
+  },
+  {
     url: '/404',
     h1: 'Page not found',
     text: 'There is no page at this address.',
@@ -113,7 +123,7 @@ describe('render (ESCSUITE-555)', () => {
 
   // ESCSUITE-558: the docs are Markdown rendered at build time; the markup the
   // build writes into the page must hold no script of any kind.
-  it.each(['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences'])('renders %s with no script in it', (url) => {
+  it.each(['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/faq', '/docs/getting-started', '/docs/offline', '/docs/privacy', '/docs/recording', '/docs/remove-silences'])('renders %s with no script in it', (url) => {
     const markup = render(url)
     expect(markup).not.toMatch(/<script/i)
     expect(markup).not.toMatch(/javascript:/i)

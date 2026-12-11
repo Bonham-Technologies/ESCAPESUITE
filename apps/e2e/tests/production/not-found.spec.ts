@@ -43,7 +43,7 @@ test.describe('production: unknown paths are real 404s (ESCSUITE-455)', () => {
   // Each route's HTML is the hub's page with that route's own head
   // (ESCSUITE-458), so everything but those head values is the same, the
   // script and stylesheet tags in <head> included.
-  for (const path of ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
+  for (const path of ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/faq', '/docs/getting-started', '/docs/offline', '/docs/privacy', '/docs/recording', '/docs/remove-silences']) {
     test(`hub route ${path} answers 200 with the hub`, async ({ request }) => {
       const response = await request.get(`${BASE}${path}`)
       expect(response.status()).toBe(200)
@@ -54,7 +54,7 @@ test.describe('production: unknown paths are real 404s (ESCSUITE-455)', () => {
 
   // The old catch-all also served each page with a trailing slash. Those links
   // keep working through a permanent redirect to the canonical path.
-  for (const path of ['/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
+  for (const path of ['/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/faq', '/docs/getting-started', '/docs/offline', '/docs/privacy', '/docs/recording', '/docs/remove-silences']) {
     test(`${path}/ redirects permanently to ${path}`, async ({ request }) => {
       const response = await request.get(`${BASE}${path}/?x=1`, { maxRedirects: 0 })
       expect(response.status()).toBe(308)

@@ -72,8 +72,10 @@
     { "source": "/docs/captions/", "destination": "/docs/captions", "permanent": true },
     { "source": "/docs/editing/", "destination": "/docs/editing", "permanent": true },
     { "source": "/docs/export/", "destination": "/docs/export", "permanent": true },
+    { "source": "/docs/faq/", "destination": "/docs/faq", "permanent": true },
     { "source": "/docs/getting-started/", "destination": "/docs/getting-started", "permanent": true },
     { "source": "/docs/offline/", "destination": "/docs/offline", "permanent": true },
+    { "source": "/docs/privacy/", "destination": "/docs/privacy", "permanent": true },
     { "source": "/docs/recording/", "destination": "/docs/recording", "permanent": true },
     { "source": "/docs/remove-silences/", "destination": "/docs/remove-silences", "permanent": true }
   ],
@@ -94,8 +96,10 @@
     { "source": "/docs/captions", "destination": "/docs/captions/index.html" },
     { "source": "/docs/editing", "destination": "/docs/editing/index.html" },
     { "source": "/docs/export", "destination": "/docs/export/index.html" },
+    { "source": "/docs/faq", "destination": "/docs/faq/index.html" },
     { "source": "/docs/getting-started", "destination": "/docs/getting-started/index.html" },
     { "source": "/docs/offline", "destination": "/docs/offline/index.html" },
+    { "source": "/docs/privacy", "destination": "/docs/privacy/index.html" },
     { "source": "/docs/recording", "destination": "/docs/recording/index.html" },
     { "source": "/docs/remove-silences", "destination": "/docs/remove-silences/index.html" }
   ]

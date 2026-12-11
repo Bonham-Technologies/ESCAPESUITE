@@ -130,7 +130,7 @@ test.describe('ESCAPEPLAN Known limitations Accessibility', () => {
 // ESCSUITE-558: the user docs, Markdown rendered in the Legal pages' layout:
 // running text full of links, code, and on /docs/offline two wide tables.
 test.describe('ESCAPEPLAN docs Accessibility', () => {
-  for (const path of ['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
+  for (const path of ['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/faq', '/docs/getting-started', '/docs/offline', '/docs/privacy', '/docs/recording', '/docs/remove-silences']) {
     for (const theme of ['dark', 'light'] as const) {
       test(`${path} passes axe-core audit (${theme} theme)`, async ({ page }) => {
         await page.goto(`http://localhost:5173${path}?theme=${theme}`)

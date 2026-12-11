@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test'
  */
 const BASE = 'http://localhost:5190'
 const ORIGIN = 'https://escapesuite.tech'
-const HUB_PAGES = ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']
+const HUB_PAGES = ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/faq', '/docs/getting-started', '/docs/offline', '/docs/privacy', '/docs/recording', '/docs/remove-silences']
 
 /** W3C Datetime as sitemaps.org accepts it: a date, or a date and time with a zone. */
 const W3C_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/
