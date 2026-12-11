@@ -399,3 +399,25 @@ describe('KeyboardShortcuts names the platform\'s modifier', () => {
     })
   })
 })
+
+// ESCSUITE-586: the sheet stays a list of keys; the full guide is the hub's docs.
+describe('KeyboardShortcuts full guide link', () => {
+  it('links to the editing guide on the hub, in a new tab', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+
+    const link = screen.getByRole('link', { name: 'Full guide: Editing with ESCAPEARTIST' })
+    expect(link).toHaveAttribute('href', '/docs/editing')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('sits after the shortcut list and before the network readout', () => {
+    const { container } = render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+
+    const link = screen.getByRole('link', { name: 'Full guide: Editing with ESCAPEARTIST' })
+    const list = container.querySelector(`.${styles.content}`) as HTMLElement
+    expect(list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const readout = screen.getByRole('link', { name: 'What it can’t see' })
+    expect(link.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

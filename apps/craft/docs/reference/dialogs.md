@@ -96,6 +96,14 @@ theme only, and a single-theme or single-browser axe run can miss it either way.
 browser: open Help from the keyboard, Tab six times without leaving it, Escape, focus back on
 the Help button.
 
+## Recording Tips' full-guide link (ESCSUITE-586)
+
+The tips end with "Full guide: Recording with ESCAPECRAFT", a link to the hub's `/docs/recording`
+in a new tab (`docsUrl('recording')`, which names `https://escapesuite.tech` in the offline file,
+as the network readout's links do). It sits at the end of the scrolling body, before the readout,
+so the readout's "Check for yourself" is still the last stop in the focus trap. The tips keep their
+short text; the docs page is the full guide.
+
 ## The delete confirmation (ESCSUITE-483)
 
 The library's Delete button used to delete at once — a take and every companion file of it, with

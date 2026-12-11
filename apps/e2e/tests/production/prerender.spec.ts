@@ -58,6 +58,17 @@ const PAGES = [
     h1: 'Air-gapped deployment',
     text: 'How to run ESCAPECRAFT and ESCAPEARTIST on a machine or network with no internet connection',
   },
+  // ESCSUITE-586: the CRAFT and ARTIST guides.
+  {
+    path: '/docs/recording',
+    h1: 'Recording with ESCAPECRAFT',
+    text: 'A three-second countdown runs, then recording starts.',
+  },
+  {
+    path: '/docs/editing',
+    h1: 'Editing with ESCAPEARTIST',
+    text: 'Clips sit on tracks, played from left to right;',
+  },
 ] as const
 
 test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {

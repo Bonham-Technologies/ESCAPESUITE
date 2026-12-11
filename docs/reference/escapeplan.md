@@ -107,6 +107,14 @@
   `src/pages/Docs/DocPage.test.tsx`, `src/entry-server.test.tsx`, and
   `apps/e2e/tests/production/docs.spec.ts` (each page with no JavaScript, the trailing-slash
   redirects, the sitemap).
+- The app guides (ESCSUITE-586): `recording.md` (ESCAPECRAFT), and `editing.md`, `captions.md`,
+  `remove-silences.md` and `export.md` (ESCAPEARTIST), listed in `docs/user/README.md`. CRAFT's
+  Recording Tips link to `/docs/recording` and ARTIST's shortcut sheet to `/docs/editing`, which
+  links to the other three ARTIST pages; the apps keep their short help text. Besides the steps
+  above, a new page goes into the exact path lists of `routes.test.ts`, `lib/sitemap.test.ts`,
+  `lib/routeMeta.test.tsx`, `lib/userDocs.test.ts`, `entry-server.test.tsx`,
+  `scripts/build-all.test.mjs`, and the production e2e specs (`docs`, `prerender`, `not-found`,
+  `route-heads`, `sitemap-lastmod`, `offline`) and `accessibility/core.spec.ts`.
 
 ## Design (ESCSUITE-493)
 

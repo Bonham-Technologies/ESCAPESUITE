@@ -78,11 +78,16 @@ describe('userDocsPlugin', () => {
 })
 
 describe('virtual:user-docs, from the repo’s docs/user/', () => {
-  it('publishes the index, getting started and offline pages', () => {
+  it('publishes the index and every guide, in file order', () => {
     expect(docs.map(({ file, path, title }) => ({ file, path, title }))).toEqual([
       { file: 'docs/user/README.md', path: '/docs', title: 'ESCAPE Suite documentation' },
+      { file: 'docs/user/captions.md', path: '/docs/captions', title: 'Captions' },
+      { file: 'docs/user/editing.md', path: '/docs/editing', title: 'Editing with ESCAPEARTIST' },
+      { file: 'docs/user/export.md', path: '/docs/export', title: 'Exporting your video' },
       { file: 'docs/user/getting-started.md', path: '/docs/getting-started', title: 'Getting started' },
       { file: 'docs/user/offline.md', path: '/docs/offline', title: 'Air-gapped deployment' },
+      { file: 'docs/user/recording.md', path: '/docs/recording', title: 'Recording with ESCAPECRAFT' },
+      { file: 'docs/user/remove-silences.md', path: '/docs/remove-silences', title: 'Remove silences' },
     ])
   })
 

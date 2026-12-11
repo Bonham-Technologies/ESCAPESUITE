@@ -1,0 +1,51 @@
+# Captions
+
+Captions in ESCAPEARTIST are text clips on a **Captions** track at the top of the timeline. You can
+move, trim, edit, restyle or delete each one like any other text clip. There are three ways to
+get them: import a caption file, transcribe the timeline's sound, or translate captions you
+already have.
+
+## Import a caption file
+
+Drop an `.srt` or `.vtt` file on the **Media Library**'s drop zone, or click the drop zone to pick
+one. Its captions land on the Captions track. Positioning, styling and speaker names in the file are not imported, and
+the editor says so when it leaves something out.
+
+## Transcribe to captions
+
+**Transcribe to captions** turns the timeline's sound into captions with your browser's own
+on-device speech recognition. The button appears only where your browser has that; see
+[Known limitations](https://escapesuite.tech/limitations#transcribe-captions).
+
+1. Pick the language spoken in the recording, in the list beside the button. It starts with your
+   browser's own language.
+2. Press **Transcribe to captions**. If the timeline already has captions, choose whether to
+   replace them or add to them.
+3. The first time for a language, your browser may need to download a speech language pack. The
+   editor asks first, and the browser downloads the pack from its maker. Your audio never leaves
+   this device.
+4. The editor listens to the timeline in real time, so a 10-minute timeline takes about 10
+   minutes. You can stop at any point and keep the captions made so far.
+
+With no network, transcription works only if the language pack is already installed in that
+browser.
+
+## Translate captions
+
+**Translate captions** makes a second caption track in another language, with the same timing,
+using your browser's own on-device translation. The button appears only where your browser has
+that; see [Known limitations](https://escapesuite.tech/limitations#translate-captions).
+
+The first time for a pair of languages, your browser may need to download a translation model.
+The editor asks first, and **Cancel** downloads nothing. Your captions never leave this device.
+With no network, translation works only if that model is already installed in that browser.
+
+## Captions in your export
+
+- **In the picture.** Captions on a visible track are drawn into the exported video, like any
+  text. Hide the Captions track to keep them out of the picture.
+- **As a file.** When the timeline has captions, the **Export Video** dialog has a **Captions**
+  row: **Download .srt** and **Download .vtt** save each caption track as a file of its own, hidden
+  or not.
+- **Player page.** The export's **Player page** option writes an HTML page beside the video that
+  plays it with switchable captions. See [Exporting your video](export.md).

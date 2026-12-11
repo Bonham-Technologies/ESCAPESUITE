@@ -66,6 +66,31 @@ const PAGES = [
     text: 'How to run ESCAPECRAFT and ESCAPEARTIST on a machine or network with no internet connection',
   },
   {
+    url: '/docs/captions',
+    h1: 'Captions',
+    text: 'Captions in ESCAPEARTIST are text clips on a Captions track',
+  },
+  {
+    url: '/docs/editing',
+    h1: 'Editing with ESCAPEARTIST',
+    text: 'ESCAPEARTIST edits video in your browser.',
+  },
+  {
+    url: '/docs/export',
+    h1: 'Exporting your video',
+    text: 'ESCAPEARTIST makes the exported file in your browser, on this device.',
+  },
+  {
+    url: '/docs/recording',
+    h1: 'Recording with ESCAPECRAFT',
+    text: 'ESCAPECRAFT records your screen, webcam and microphone in your browser.',
+  },
+  {
+    url: '/docs/remove-silences',
+    h1: 'Remove silences',
+    text: 'finds the pauses in a clip',
+  },
+  {
     url: '/404',
     h1: 'Page not found',
     text: 'There is no page at this address.',
@@ -88,11 +113,11 @@ describe('render (ESCSUITE-555)', () => {
 
   // ESCSUITE-558: the docs are Markdown rendered at build time; the markup the
   // build writes into the page must hold no script of any kind.
-  it.each(['/docs', '/docs/getting-started', '/docs/offline'])('renders %s with no script in it', (url) => {
+  it.each(['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences'])('renders %s with no script in it', (url) => {
     const markup = render(url)
     expect(markup).not.toMatch(/<script/i)
     expect(markup).not.toMatch(/javascript:/i)
-    expect(parse(markup).querySelector('main#main a[href="/docs/offline"], main#main a[href^="https://"]')).not.toBeNull()
+    expect(parse(markup).querySelector('main#main a[href^="/docs/"], main#main a[href^="https://"]')).not.toBeNull()
   })
 
   it('renders the copyright year the client renders first', () => {

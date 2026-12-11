@@ -33,6 +33,19 @@ const DOCS = [
     h1: 'Air-gapped deployment',
     text: 'Opened from disk in Chromium, every local HTML file has the same origin for storage',
   },
+  // ESCSUITE-586: the CRAFT and ARTIST guides, which the apps' help links to.
+  {
+    path: '/docs/recording',
+    title: 'Recording with ESCAPECRAFT — ESCAPE Suite',
+    h1: 'Recording with ESCAPECRAFT',
+    text: 'The button appears only where your browser can open such a window (Document Picture-in-Picture)',
+  },
+  {
+    path: '/docs/export',
+    title: 'Exporting your video — ESCAPE Suite',
+    h1: 'Exporting your video',
+    text: 'Firefox has no AAC encoder, so an MP4 made there has no sound; WebM keeps it.',
+  },
 ] as const
 
 /** A string `marked` carries in its lexer, which no other code in the hub has. */
@@ -77,6 +90,18 @@ test.describe('production: the docs pages (ESCSUITE-558)', () => {
     expect(html).toContain(
       '<a href="https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/docs/VERIFY.md">Verify your download</a>'
     )
+    // ESCSUITE-586: the index lists the CRAFT and ARTIST guides, and the
+    // editing guide (where ARTIST's help sheet links) reaches every ARTIST page.
+    expect(html).toContain('<a href="/docs/recording">Recording with ESCAPECRAFT</a>')
+    expect(html).toContain('<a href="/docs/editing">Editing with ESCAPEARTIST</a>')
+    const editing = await (await request.get(`${BASE}/docs/editing`)).text()
+    for (const [path, name] of [
+      ['/docs/captions', 'Captions'],
+      ['/docs/remove-silences', 'Remove silences'],
+      ['/docs/export', 'Exporting your video'],
+    ]) {
+      expect(editing).toContain(`<a href="${path}">${name}</a>`)
+    }
     // The header links to the docs on every page.
     const home = await (await request.get(`${BASE}/`)).text()
     expect(home).toMatch(/<nav[^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<a href="\/docs"[^>]*>Docs<\/a>/)

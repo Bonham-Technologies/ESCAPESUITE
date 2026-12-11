@@ -271,8 +271,13 @@ test.describe('A new deploy replaces the old offline copy (ESCSUITE-469)', () =>
         'terms/index.html',
         'limitations/index.html',
         'docs/index.html',
+        'docs/captions/index.html',
+        'docs/editing/index.html',
+        'docs/export/index.html',
         'docs/getting-started/index.html',
         'docs/offline/index.html',
+        'docs/recording/index.html',
+        'docs/remove-silences/index.html',
       ]) {
         const file = join(copy, html)
         writeFileSync(file, readFileSync(file, 'utf8').replaceAll(`/assets/${oldScript}`, `/assets/${newScript}`))

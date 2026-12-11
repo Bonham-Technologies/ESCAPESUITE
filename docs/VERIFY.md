@@ -193,9 +193,10 @@ no longer matches.
 itself loads and sends. It does not cover:
 
 - **Going to another page.** The policy does not stop the tab, or a new window, from going to
-  another address, such as a link you click. The offline apps' only links to another site are the
-  network readout's two links to the hosted Known limitations page; that is how they are built,
-  not something the policy enforces. Once the tab is on another page, that page's own rules apply.
+  another address, such as a link you click. The offline apps' only links to another site are in
+  their help sheets: the network readout's two links to the hosted Known limitations page, and one
+  link per app to its guide in the hosted docs (`/docs/recording` in ESCAPECRAFT, `/docs/editing`
+  in ESCAPEARTIST). That is how they are built, not something the policy enforces. Once the tab is on another page, that page's own rules apply.
 - **Your browser's own traffic.** The browser can still go online for its own reasons:
   updates, safe-browsing checks, sync, crash reports, and, the first time you transcribe in
   ESCAPEARTIST, downloading a speech language pack for the language you picked. The browser

@@ -1,0 +1,1 @@
+- Added: guides on the hub to recording in ESCAPECRAFT (`/docs/recording`) and to editing, captions, Remove silences and exporting in ESCAPEARTIST (`/docs/editing`, `/docs/captions`, `/docs/remove-silences`, `/docs/export`); ESCAPECRAFT's Recording Tips and ESCAPEARTIST's shortcut sheet link to them (ESCSUITE-586).

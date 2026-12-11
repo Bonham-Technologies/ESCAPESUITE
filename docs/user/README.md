@@ -4,6 +4,13 @@ How to use ESCAPECRAFT, the recorder, and ESCAPEARTIST, the editor. These pages 
 at [escapesuite.tech/docs](https://escapesuite.tech/docs).
 
 - [Getting started](getting-started.md): record your screen, edit the take and export it.
+- [Recording with ESCAPECRAFT](recording.md): sources, recording, marks, the webcam overlay, Float
+  controls, speaker notes and downloads.
+- [Editing with ESCAPEARTIST](editing.md): the timeline, its tools, text and shapes, and saving
+  a project.
+- [Captions](captions.md): import, transcribe or translate captions, and export them.
+- [Remove silences](remove-silences.md): find the pauses in a recording and cut them in one step.
+- [Exporting your video](export.md): WebM, MP4 or GIF, a section or the whole timeline.
 - [Air-gapped deployment](offline.md): run both tools on a computer or network with no internet
   connection, and what needs a download first.
 

@@ -54,8 +54,13 @@ describe('vercel.json rewrites and the hub routes (ESCSUITE-455)', () => {
       '/terms',
       '/limitations',
       '/docs',
+      '/docs/captions',
+      '/docs/editing',
+      '/docs/export',
       '/docs/getting-started',
       '/docs/offline',
+      '/docs/recording',
+      '/docs/remove-silences',
     ])
   })
 })
@@ -69,10 +74,10 @@ describe('the user docs and the hub routes (ESCSUITE-558)', () => {
   })
 
   it('rewrites each docs page to its own HTML file and redirects it with a trailing slash', () => {
-    for (const path of ['/docs', '/docs/getting-started', '/docs/offline']) {
+    for (const path of ['/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
       expect(rewrites).toContainEqual({ source: path, destination: `${path}/index.html` })
       expect(vercelConfig.redirects).toContainEqual({ source: `${path}/`, destination: path, permanent: true })
     }
-    expect(rewrites).toHaveLength(9)
+    expect(rewrites).toHaveLength(14)
   })
 })

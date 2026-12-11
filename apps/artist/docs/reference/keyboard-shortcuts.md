@@ -83,3 +83,12 @@ Between the shortcut groups and the footer, the sheet shows the shared `NetworkR
 page's own count of its network requests and blocked attempts (root
 `docs/reference/shared-infrastructure.md`). Its `<summary>` and two links are the last stops in
 the sheet's Tab order, after the scrolling body.
+
+## The full-guide link (ESCSUITE-586)
+
+Between the scrolling body and the readout, "Full guide: Editing with ESCAPEARTIST" links to the
+hub's `/docs/editing` in a new tab (`docsUrl('editing')`, which names `https://escapesuite.tech`
+in the offline file, as the readout's links do). That page links on to captions, Remove silences
+and export. With the readout's two, it is one of the offline file's three links to another site.
+In a framed ARTIST the root-relative link resolves on the app's own origin, as the readout's do;
+only a self-hosted build that is not the offline file and serves no hub would send it nowhere.
