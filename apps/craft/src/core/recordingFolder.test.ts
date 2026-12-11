@@ -273,6 +273,51 @@ describe('copyTakeToFolder', () => {
     expect([...folder.files.keys()]).toEqual(['b.webm'])
   })
 
+  // ESCSUITE-584: Chromium lets go of an aborted writable's lock a moment
+  // after abort() resolves, and a removeEntry in that moment fails. The file
+  // the write made must still go, not stay behind empty.
+  it('removes the file a failed write made even while the aborted stream still holds it', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    folder.lockedAfterAbort = 2
+    const outcome = await copyTakeToFolder(take('a.webm'))
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'the disk is full' })
+    expect(folder.removed).toEqual(['a.webm'])
+    expect([...folder.files.keys()]).toEqual([])
+    expect(folder.removeAttempts).toBe(3)
+  })
+
+  it('gives up on a file that stays locked, after a bounded wait, and still says why', async () => {
+    vi.useFakeTimers()
+    try {
+      settings.set(FOLDER_SETTING_KEY, folder)
+      folder.writeErrorAt = 1
+      folder.writeError = new DOMException('full', 'QuotaExceededError')
+      folder.lockedAfterAbort = Infinity
+      const copying = copyTakeToFolder(take('a.webm'))
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await copying).toMatchObject({ kind: 'failed', reason: 'the disk is full' })
+      expect(folder.removed).toEqual([])
+      expect(folder.removeAttempts).toBeGreaterThan(1)
+      expect(folder.removeAttempts).toBeLessThan(10)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tries a removal only once when it fails for a reason other than the lock', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    folder.removeEntry = async () => {
+      folder.removeAttempts += 1
+      throw new DOMException('gone', 'NotFoundError')
+    }
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed', reason: 'the disk is full' })
+    expect(folder.removeAttempts).toBe(1)
+  })
+
   it('reports the first failure when several files fail, and an abort that throws changes nothing', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     folder.writeErrorAt = 1
