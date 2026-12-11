@@ -1810,6 +1810,14 @@ describe('VideoUploader', () => {
 
 })
 
+// The facts a library card shows under the name, one per element
+// (ESCSUITE-581): the "·" between them is drawn by CSS, so none of them may
+// carry one in its own text.
+function cardFacts(name: string): string[] {
+  const card = screen.getByTitle(name, { exact: true }).closest(`.${styles.videoItem}`)!
+  return [...card.querySelectorAll(`.${styles.metaItem}`)].map((el) => el.textContent ?? '')
+}
+
 describe('VideoLibrary', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -1847,7 +1855,7 @@ describe('VideoLibrary', () => {
     render(<VideoLibrary clearSession={clearSession} />)
 
     expect(screen.getByText('My Test Video.mp4')).toBeInTheDocument()
-    expect(screen.getByText('1:05 · 1920x1080 · 976.6 KB')).toBeInTheDocument()
+    expect(cardFacts('My Test Video.mp4')).toEqual(['1:05', '1920x1080', '976.6 KB'])
   })
 
   it('describes an image without a duration', () => {
@@ -1855,7 +1863,7 @@ describe('VideoLibrary', () => {
 
     render(<VideoLibrary clearSession={clearSession} />)
 
-    expect(screen.getByText('Image · 800x600 · 976.6 KB')).toBeInTheDocument()
+    expect(cardFacts('test.png')).toEqual(['Image', '800x600', '976.6 KB'])
     expect(screen.getByText('IMG')).toBeInTheDocument()
   })
 
@@ -1864,8 +1872,37 @@ describe('VideoLibrary', () => {
 
     render(<VideoLibrary clearSession={clearSession} />)
 
-    expect(screen.getByText('2:00 · 976.6 KB')).toBeInTheDocument()
+    expect(cardFacts('test.mp3')).toEqual(['2:00', '976.6 KB'])
     expect(screen.getByText('AUD')).toBeInTheDocument()
+  })
+
+  // ESCSUITE-581: every ESCAPECRAFT take is called "Recording <date>", and the
+  // card cut the name to "Record…" and broke the facts under it into lines
+  // that began or ended with a dangling "·".
+  describe('a card for a take named by its date', () => {
+    const take = { ...videoMeta, name: 'Recording 12/11/2026, 2:03:22 PM', duration: 6, size: 710_000 }
+
+    it('gives the whole name as text, for screen readers, and as its tooltip', () => {
+      store().addSourceVideo(take)
+      render(<VideoLibrary clearSession={clearSession} />)
+
+      const name = screen.getByTitle(take.name, { exact: true })
+      expect(name).toHaveTextContent(take.name, { normalizeWhitespace: false })
+      expect(name).toHaveClass(styles.videoName)
+    })
+
+    it('lists each fact as its own element, with no "·" in any of them', () => {
+      store().addSourceVideo(take)
+      render(<VideoLibrary clearSession={clearSession} />)
+
+      const facts = cardFacts(take.name)
+      expect(facts).toEqual(['6.0s', '1920x1080', '693.4 KB'])
+      for (const fact of facts) expect(fact).not.toMatch(/·/)
+      // Read as a whole, the facts stay apart: a space between each, no glyph.
+      const meta = screen.getByText('6.0s').parentElement!
+      expect(meta).toHaveClass(styles.videoMeta)
+      expect(meta.textContent).toBe('6.0s 1920x1080 693.4 KB')
+    })
   })
 
   it('shows the thumbnail when one was generated', () => {

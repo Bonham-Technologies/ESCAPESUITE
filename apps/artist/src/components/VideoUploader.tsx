@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { Fragment, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useEditorStore } from '../store/projectStore';
 import { requestStoragePersistence, storagePersistenceMessage } from '@escapesuite/shared/storage';
 import { useStoragePersisted } from '@escapesuite/shared/hooks';
@@ -990,8 +990,20 @@ export function VideoLibrary({ showNotification, clearSession }: VideoLibraryPro
                 <div className={styles.videoName} title={media.name}>
                   {media.name}
                 </div>
+                {/* One element per fact, separated by CSS: a wrap never leaves a
+                    "·" dangling at either end of a line (ESCSUITE-581). The spaces
+                    between them keep the facts apart for screen readers. */}
                 <div className={styles.videoMeta}>
-                  {isImage ? 'Image' : formatDuration(media.duration)}{isAudio ? '' : ` · ${media.width}x${media.height}`} · {formatFileSize(media.size)}
+                  {[
+                    isImage ? 'Image' : formatDuration(media.duration),
+                    ...(isAudio ? [] : [`${media.width}x${media.height}`]),
+                    formatFileSize(media.size),
+                  ].map((fact, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && ' '}
+                      <span className={styles.metaItem}>{fact}</span>
+                    </Fragment>
+                  ))}
                 </div>
               </div>
               <div className={styles.videoActions}>
