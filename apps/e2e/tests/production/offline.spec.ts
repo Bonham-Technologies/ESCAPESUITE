@@ -274,8 +274,10 @@ test.describe('A new deploy replaces the old offline copy (ESCSUITE-469)', () =>
         'docs/captions/index.html',
         'docs/editing/index.html',
         'docs/export/index.html',
+        'docs/faq/index.html',
         'docs/getting-started/index.html',
         'docs/offline/index.html',
+        'docs/privacy/index.html',
         'docs/recording/index.html',
         'docs/remove-silences/index.html',
       ]) {

@@ -83,6 +83,11 @@ export const ROUTE_META = {
     description:
       'Export from ESCAPEARTIST as WebM, MP4 or GIF, made in your browser: formats, quality, sections, caption files, chapters and a player page.',
   },
+  '/docs/faq': {
+    title: 'Frequently asked questions — ESCAPE Suite',
+    description:
+      'Answers about ESCAPE Suite: cost and licence, whether recordings are uploaded, what the site records, browsers, phones, and working offline.',
+  },
   '/docs/getting-started': {
     title: 'Getting started — ESCAPE Suite',
     description:
@@ -92,6 +97,11 @@ export const ROUTE_META = {
     title: 'Air-gapped deployment — ESCAPE Suite',
     description:
       'Run ESCAPECRAFT and ESCAPEARTIST with no internet: which build to use, how to check it, what works in each browser, and what needs a download first.',
+  },
+  '/docs/privacy': {
+    title: 'What stays on your device — ESCAPE Suite',
+    description:
+      "What 'nothing leaves your machine' covers in ESCAPE Suite, where it stops (embedding pages, browser model downloads, analytics) and how to check.",
   },
   '/docs/recording': {
     title: 'Recording with ESCAPECRAFT — ESCAPE Suite',

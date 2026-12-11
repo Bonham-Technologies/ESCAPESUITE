@@ -11,6 +11,9 @@ at [escapesuite.tech/docs](https://escapesuite.tech/docs).
 - [Captions](captions.md): import, transcribe or translate captions, and export them.
 - [Remove silences](remove-silences.md): find the pauses in a recording and cut them in one step.
 - [Exporting your video](export.md): WebM, MP4 or GIF, a section or the whole timeline.
+- [What stays on your device](privacy.md): what "nothing leaves your machine" covers, where it
+  stops, and how to check.
+- [Frequently asked questions](faq.md): cost, uploads, browsers, phones and working offline.
 - [Air-gapped deployment](offline.md): run both tools on a computer or network with no internet
   connection, and what needs a download first.
 

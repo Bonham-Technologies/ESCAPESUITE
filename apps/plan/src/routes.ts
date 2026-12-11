@@ -25,8 +25,10 @@ export const PAGES: ReadonlyArray<{ path: string; Page: ComponentType }> = [
   { path: 'docs/captions', Page: doc('/docs/captions') },
   { path: 'docs/editing', Page: doc('/docs/editing') },
   { path: 'docs/export', Page: doc('/docs/export') },
+  { path: 'docs/faq', Page: doc('/docs/faq') },
   { path: 'docs/getting-started', Page: doc('/docs/getting-started') },
   { path: 'docs/offline', Page: doc('/docs/offline') },
+  { path: 'docs/privacy', Page: doc('/docs/privacy') },
   { path: 'docs/recording', Page: doc('/docs/recording') },
   { path: 'docs/remove-silences', Page: doc('/docs/remove-silences') },
 ]

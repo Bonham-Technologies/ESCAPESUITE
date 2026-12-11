@@ -115,6 +115,12 @@
   `lib/routeMeta.test.tsx`, `lib/userDocs.test.ts`, `entry-server.test.tsx`,
   `scripts/build-all.test.mjs`, and the production e2e specs (`docs`, `prerender`, `not-found`,
   `route-heads`, `sitemap-lastmod`, `offline`) and `accessibility/core.spec.ts`.
+- The privacy page and FAQ (ESCSUITE-587): `privacy.md` (`/docs/privacy`, "What stays on your
+  device") says in plain words what "nothing leaves your machine" covers and where it stops, and
+  links `docs/THREAT-MODEL.md` and `/privacy` rather than restating them; `faq.md` (`/docs/faq`)
+  answers the common questions, each from the README, Known limitations or the privacy notice.
+  Both are privacy wording: a change to either is owner-merge, and keeps to what the code, the
+  threat model and the privacy notice say.
 
 ## Design (ESCSUITE-493)
 

@@ -46,6 +46,19 @@ const DOCS = [
     h1: 'Exporting your video',
     text: 'Firefox has no AAC encoder, so an MP4 made there has no sound; WebM keeps it.',
   },
+  // ESCSUITE-587: what "nothing leaves your machine" covers, and the FAQ.
+  {
+    path: '/docs/privacy',
+    title: 'What stays on your device — ESCAPE Suite',
+    h1: 'What stays on your device',
+    text: 'Embedded ESCAPEARTIST sends that page each export when it finishes',
+  },
+  {
+    path: '/docs/faq',
+    title: 'Frequently asked questions — ESCAPE Suite',
+    h1: 'Frequently asked questions',
+    text: 'Firefox has no AAC audio encoder, so an MP4 made in Firefox is silent',
+  },
 ] as const
 
 /** A string `marked` carries in its lexer, which no other code in the hub has. */
@@ -105,6 +118,19 @@ test.describe('production: the docs pages (ESCSUITE-558)', () => {
     // The header links to the docs on every page.
     const home = await (await request.get(`${BASE}/`)).text()
     expect(home).toMatch(/<nav[^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<a href="\/docs"[^>]*>Docs<\/a>/)
+  })
+
+  // ESCSUITE-587: the privacy page points at the threat model and the
+  // privacy notice rather than restating them.
+  test('the privacy page links the threat model and the privacy notice', async ({ request }) => {
+    const html = await (await request.get(`${BASE}/docs/privacy`)).text()
+    expect(html).toContain(
+      '<a href="https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/docs/THREAT-MODEL.md">threat model</a>'
+    )
+    expect(html).toContain('<a href="https://escapesuite.tech/privacy">Privacy Policy</a>')
+    const index = await (await request.get(`${BASE}/docs`)).text()
+    expect(index).toContain('<a href="/docs/privacy">What stays on your device</a>')
+    expect(index).toContain('<a href="/docs/faq">Frequently asked questions</a>')
   })
 
   test('sitemap.xml lists every docs page', async ({ request }) => {

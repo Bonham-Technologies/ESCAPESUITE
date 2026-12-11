@@ -84,8 +84,10 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
       { file: 'docs/user/captions.md', path: '/docs/captions', title: 'Captions' },
       { file: 'docs/user/editing.md', path: '/docs/editing', title: 'Editing with ESCAPEARTIST' },
       { file: 'docs/user/export.md', path: '/docs/export', title: 'Exporting your video' },
+      { file: 'docs/user/faq.md', path: '/docs/faq', title: 'Frequently asked questions' },
       { file: 'docs/user/getting-started.md', path: '/docs/getting-started', title: 'Getting started' },
       { file: 'docs/user/offline.md', path: '/docs/offline', title: 'Air-gapped deployment' },
+      { file: 'docs/user/privacy.md', path: '/docs/privacy', title: 'What stays on your device' },
       { file: 'docs/user/recording.md', path: '/docs/recording', title: 'Recording with ESCAPECRAFT' },
       { file: 'docs/user/remove-silences.md', path: '/docs/remove-silences', title: 'Remove silences' },
     ])
