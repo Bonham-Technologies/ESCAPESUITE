@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve as resolvePath } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import {
   seedTextClip,
@@ -258,5 +261,50 @@ test.describe('ESCAPEARTIST Landscape Mode', () => {
     // The preview's own wrapper, present whether it is showing the "Add
     // clips to the timeline to preview" placeholder or the canvas.
     await expect(page.locator('[class*="videoWrapper"]').first()).toBeVisible()
+  })
+})
+
+// ESCSUITE-581: at 1366x768 a media library card showed "Record…" over a
+// metadata line broken into "6.0s ·" / "1920x1080" / "· 693.6 KB". Every
+// ESCAPECRAFT take is named "Recording <date>", so the cut name made the takes
+// impossible to tell apart. The name now uses the card's width and wraps to
+// two lines; this checks the date part is drawn inside the name's box, not
+// cut off by an ellipsis or a line clamp.
+test.describe('ESCAPEARTIST Media library card on a laptop', () => {
+  const TAKE_NAME = 'Recording 12/11/2026, 2:03:22 PM'
+  const WEBM = resolvePath(dirname(fileURLToPath(import.meta.url)), '../../fixtures/frame-rate/testsrc-30fps.webm')
+
+  test('a take\'s name shows its date at 1366x768', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.goto('http://localhost:5175')
+    await waitForAppReady(page, 'artist')
+
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles({ name: TAKE_NAME, mimeType: 'video/webm', buffer: readFileSync(WEBM) })
+    const name = page.getByTitle(TAKE_NAME, { exact: true })
+    await expect(name).toBeVisible({ timeout: 30_000 })
+    await expect(name).toHaveText(TAKE_NAME)
+
+    // Where the date's characters are drawn, against the box that shows them.
+    const drawn = await name.evaluate((el, date) => {
+      const text = el.firstChild as Text
+      const start = text.data.indexOf(date)
+      const range = document.createRange()
+      range.setStart(text, start)
+      range.setEnd(text, start + date.length)
+      const box = el.getBoundingClientRect()
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0)
+      return {
+        rects: rects.length,
+        inside: rects.every(
+          (r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5
+        ),
+        clipped: el.scrollWidth > el.clientWidth + 1,
+      }
+    }, '12/11/2026')
+    expect(drawn.rects).toBeGreaterThan(0)
+    expect(drawn.inside).toBe(true)
+    expect(drawn.clipped).toBe(false)
   })
 })
