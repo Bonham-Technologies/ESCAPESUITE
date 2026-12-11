@@ -3,8 +3,9 @@
 // The mirror of ESCAPECRAFT's `utils/takeOrder.ts`, which groups its library
 // rows by the same rule: a take is named by its primary, so the primary's
 // `takeId` is its own id and "belongs to this take" is one equality. Kept pure
-// over the metadata list — `app/takeImport.ts` is the only caller, and the
-// grouping is the half of it worth testing without storage.
+// over the metadata list — `app/takeImport.ts` is the grouping's only caller,
+// and the grouping is the half of it worth testing without storage. The take's
+// marks are read here too, for the hand-off and the library's Add to timeline.
 import type { SourceVideo } from '../store/types';
 
 /**
@@ -51,4 +52,23 @@ export function orderTakeParts(primary: SourceVideo, all: SourceVideo[]): Source
     });
 
   return [primary, ...companions];
+}
+
+/**
+ * The take's marks as stored on its primary; IndexedDB is not type-checked.
+ * Also what the library's Add to timeline places (ESCSUITE-577), so a take
+ * added again brings the same markers the first hand-off did.
+ * A mark past `duration` (when that is a usable length) is placed at the
+ * take's last moment rather than dropped: ESCAPECRAFT keeps a mark made in the
+ * last moment before Stop even when the probed length came out a frame short,
+ * and a marker past the take would point at nothing of it.
+ */
+export function takeMarks(primary: SourceVideo, duration: number): number[] {
+  const stored: unknown = primary.marks;
+  if (!Array.isArray(stored)) return [];
+  const bounded = Number.isFinite(duration) && duration > 0;
+  return stored
+    .filter((time): time is number => typeof time === 'number' && Number.isFinite(time) && time >= 0)
+    .map((time) => (bounded ? Math.min(time, duration) : time))
+    .sort((a, b) => a - b);
 }

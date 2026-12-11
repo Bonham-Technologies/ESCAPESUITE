@@ -62,6 +62,22 @@ export const ROUTE_META = {
     description:
       'What ESCAPE Suite cannot do yet, browser by browser, what the hosted site sends, and how to check for yourself that your recordings never leave your device.',
   },
+  // The user docs (ESCSUITE-558): `docs/user/*.md`, rendered by `pages/Docs`.
+  '/docs': {
+    title: 'Docs — ESCAPE Suite',
+    description:
+      'How to use ESCAPE Suite: record your screen, edit the take and export it, and run the recorder and editor on a computer with no internet connection.',
+  },
+  '/docs/getting-started': {
+    title: 'Getting started — ESCAPE Suite',
+    description:
+      'Record your screen in ESCAPECRAFT, edit the take in ESCAPEARTIST and export it, all in your browser, with no account and nothing uploaded.',
+  },
+  '/docs/offline': {
+    title: 'Air-gapped deployment — ESCAPE Suite',
+    description:
+      'Run ESCAPECRAFT and ESCAPEARTIST with no internet: which build to use, how to check it, what works in each browser, and what needs a download first.',
+  },
 } as const satisfies Record<string, RouteMeta>
 
 export type HubPath = keyof typeof ROUTE_META

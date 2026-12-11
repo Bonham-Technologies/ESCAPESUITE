@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Navigate, createRoutesFromChildren, type RouteObject } from 'react-router-dom'
+import userDocs from 'virtual:user-docs'
 import App from '../App'
 import { ROUTE_PATHS, SITE_URL } from './routeMeta'
 import { toolUrl } from './launch'
@@ -41,7 +42,15 @@ const sorted = (paths: readonly string[]) => [...paths].sort()
 
 describe('SITEMAP_PATHS and the router (ESCSUITE-457)', () => {
   it('reads real pages from the router, not the catch-all or the index.html aliases', () => {
-    expect(sorted(hubRouterPaths())).toEqual(['/', '/limitations', '/privacy', '/terms'])
+    expect(sorted(hubRouterPaths())).toEqual([
+      '/',
+      '/docs',
+      '/docs/getting-started',
+      '/docs/offline',
+      '/limitations',
+      '/privacy',
+      '/terms',
+    ])
   })
 
   it('lists every page the router serves, and no page it does not, besides the two tools', () => {
@@ -80,11 +89,20 @@ describe('PAGE_LASTMOD (ESCSUITE-490)', () => {
     expect(sorted(Object.keys(PAGE_LASTMOD))).toEqual(sorted(ROUTE_PATHS))
   })
 
+  // A docs page's own file is in the repo's docs/user/ (ESCSUITE-558), which
+  // `virtual:user-docs` lists; anything else is a file under src/.
+  const userDocFiles = userDocs.map(({ file }) => `../../${file}`)
+
   it.each(Object.entries(PAGE_LASTMOD))('%s names source files that exist', (_path, { sources }) => {
     expect(sources.length).toBeGreaterThan(0)
     for (const source of sources) {
-      expect(sourceFiles, source).toContain(`/${source}`)
+      if (source.startsWith('../../docs/user/')) expect(userDocFiles, source).toContain(source)
+      else expect(sourceFiles, source).toContain(`/${source}`)
     }
+  })
+
+  it.each(userDocs.map(({ path, file }) => [path, file]))('%s is dated from its file %s', (path, file) => {
+    expect(PAGE_LASTMOD[path as keyof typeof PAGE_LASTMOD].sources).toContain(`../../${file}`)
   })
 
   it.each(Object.entries(PAGE_LASTMOD))('%s has a real calendar day, not in the future', (path, { lastmod }) => {
@@ -144,6 +162,9 @@ describe('sitemapEntries and buildSitemapXml (ESCSUITE-457, ESCSUITE-490)', () =
       'https://escapesuite.tech/privacy',
       'https://escapesuite.tech/terms',
       'https://escapesuite.tech/limitations',
+      'https://escapesuite.tech/docs',
+      'https://escapesuite.tech/docs/getting-started',
+      'https://escapesuite.tech/docs/offline',
       'https://escapesuite.tech/craft/',
       'https://escapesuite.tech/artist/',
     ])

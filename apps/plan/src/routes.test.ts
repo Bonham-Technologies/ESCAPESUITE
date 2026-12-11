@@ -1,4 +1,5 @@
 import vercelConfig from '../../../vercel.json'
+import userDocs from 'virtual:user-docs'
 import { HUB_PATHS } from './routes'
 import { ROUTE_PATHS, routeHtmlFile, type HubPath } from './lib/routeMeta'
 
@@ -47,6 +48,31 @@ describe('vercel.json rewrites and the hub routes (ESCSUITE-455)', () => {
   })
 
   it('lists the hub routes as plain paths', () => {
-    expect(HUB_PATHS).toEqual(['/', '/privacy', '/terms', '/limitations'])
+    expect(HUB_PATHS).toEqual([
+      '/',
+      '/privacy',
+      '/terms',
+      '/limitations',
+      '/docs',
+      '/docs/getting-started',
+      '/docs/offline',
+    ])
+  })
+})
+
+// ESCSUITE-558: each file in docs/user/ is a page at /docs/<name>.
+describe('the user docs and the hub routes (ESCSUITE-558)', () => {
+  it('has a route for every file in docs/user/, and no docs route without one', () => {
+    expect(HUB_PATHS.filter((path) => path === '/docs' || path.startsWith('/docs/'))).toEqual(
+      userDocs.map(({ path }) => path)
+    )
+  })
+
+  it('rewrites each docs page to its own HTML file and redirects it with a trailing slash', () => {
+    for (const path of ['/docs', '/docs/getting-started', '/docs/offline']) {
+      expect(rewrites).toContainEqual({ source: path, destination: `${path}/index.html` })
+      expect(vercelConfig.redirects).toContainEqual({ source: `${path}/`, destination: path, permanent: true })
+    }
+    expect(rewrites).toHaveLength(9)
   })
 })

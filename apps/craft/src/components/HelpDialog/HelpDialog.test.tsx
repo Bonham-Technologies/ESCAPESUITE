@@ -85,6 +85,20 @@ describe('HelpDialog framing', () => {
   })
 })
 
+// ESCSUITE-577: where a take's marks go, besides the first hand-off.
+describe('HelpDialog on marks', () => {
+  it('says the marks come with the recording from the library, and to a chosen folder', () => {
+    const { container } = renderDialog()
+
+    expect(container).toHaveTextContent(
+      'Open the recording in the Editor, or add it to the timeline again from the Editor\'s library, and each mark is a marker on its timeline.',
+    )
+    expect(container).toHaveTextContent(
+      'If you save recordings to a folder, a recording with marks also gets a text file there listing each mark\'s time (its name ending in _marks.txt).',
+    )
+  })
+})
+
 describe('HelpDialog dismissal', () => {
   it('closes when the backdrop is clicked', async () => {
     const user = userEvent.setup()

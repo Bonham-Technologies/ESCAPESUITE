@@ -29,6 +29,25 @@
       ],
       "outputs": ["dist/**"]
     },
+    // The hub renders the repo's docs/user/*.md into its /docs pages at build
+    // time, and its tests read them too (ESCSUITE-558); those files sit outside
+    // the package, so they are declared as inputs here or an edit to one would
+    // hit the cache and ship the old page.
+    "@escapesuite/plan#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
+      "outputs": ["dist/**"]
+    },
+    "@escapesuite/plan#test:run": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
+      "outputs": []
+    },
+    "@escapesuite/plan#test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
+      "outputs": ["coverage/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

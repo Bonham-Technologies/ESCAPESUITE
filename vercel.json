@@ -67,7 +67,10 @@
     { "source": "/artist/((?!.*\\.[A-Za-z0-9]+$).+)", "destination": "/artist/", "permanent": false },
     { "source": "/privacy/", "destination": "/privacy", "permanent": true },
     { "source": "/terms/", "destination": "/terms", "permanent": true },
-    { "source": "/limitations/", "destination": "/limitations", "permanent": true }
+    { "source": "/limitations/", "destination": "/limitations", "permanent": true },
+    { "source": "/docs/", "destination": "/docs", "permanent": true },
+    { "source": "/docs/getting-started/", "destination": "/docs/getting-started", "permanent": true },
+    { "source": "/docs/offline/", "destination": "/docs/offline", "permanent": true }
   ],
   "rewrites": [
     {
@@ -81,6 +84,9 @@
     { "source": "/", "destination": "/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
     { "source": "/terms", "destination": "/terms/index.html" },
-    { "source": "/limitations", "destination": "/limitations/index.html" }
+    { "source": "/limitations", "destination": "/limitations/index.html" },
+    { "source": "/docs", "destination": "/docs/index.html" },
+    { "source": "/docs/getting-started", "destination": "/docs/getting-started/index.html" },
+    { "source": "/docs/offline", "destination": "/docs/offline/index.html" }
   ]
 }

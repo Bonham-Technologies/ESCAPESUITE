@@ -1,0 +1,1 @@
+- CI: the step that installs the browsers' system packages now retries for about 10 minutes, with growing waits and a fresh package index on each try, so a slow or briefly down Ubuntu mirror no longer turns end-to-end test jobs red; if every try fails, the job summary says it is a CI infrastructure failure, not a test failure (ESCSUITE-583).

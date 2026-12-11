@@ -449,7 +449,7 @@ export function useRecordingSave({
     folderFiles.unshift(folderFile(sourceVideo.name, blob));
     // ESCSUITE-579: the folder setting shows the copy running and landing off
     // `trackFolderCopy`, and asks before the tab closes on one still running.
-    void trackFolderCopy(copyTakeToFolder(folderFiles)).then((outcome) => {
+    void trackFolderCopy(copyTakeToFolder(folderFiles, marks)).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));

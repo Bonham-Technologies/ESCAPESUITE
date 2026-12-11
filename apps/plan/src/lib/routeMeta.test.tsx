@@ -243,6 +243,9 @@ describe('routeHtmlFile', () => {
       'privacy/index.html',
       'terms/index.html',
       'limitations/index.html',
+      'docs/index.html',
+      'docs/getting-started/index.html',
+      'docs/offline/index.html',
     ])
   })
 })

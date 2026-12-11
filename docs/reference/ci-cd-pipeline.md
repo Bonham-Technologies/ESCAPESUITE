@@ -82,7 +82,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
      `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
   3. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
-     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/AIR-GAPPED.md`) under
+     (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/user/offline.md`) under
      `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped` so it
      does not empty the e2e step's `test-results/`, and `PULSE_SERVER` pointed nowhere so Chromium
      stays off the audio sink. `playwright.config.ts` ignores `tests/standalone/`, hence the
@@ -205,18 +205,46 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   version (1.65.2) as `apps/e2e`, so its Chromium tests share that cache
 - Playwright browser download and apt system-deps are separate steps, each with
   a plain-bash retry, so an apt stall fails fast instead of hanging the job.
-  The browser download step has `timeout-minutes: 8`. The system-deps step
-  (`playwright install-deps`, in `ci.yml`, `nightly.yml` and `perf.yml`) bounds
-  each of its 3 attempts on its own with `timeout -k 30s 4m`, then kills what
-  is left of a failed attempt's process group (`timeout` returns as soon as
-  pnpm dies, so an `apt-get` or `dpkg` under `sudo` that outlived its SIGTERM
-  would otherwise keep apt's lock into the retry), runs
-  `dpkg --configure -a` before a retry, and has `timeout-minutes: 15`, room for
-  all 3 attempts and the 20 s sleeps between them (ESCSUITE-552). Before, one
-  attempt that hung on a slow mirror used up the whole 8-minute step and the
-  retry never ran (two red `main` runs on 2026-12-03).
-  `scripts/playwright-install-deps-retry.test.mjs` fails if a step loses its
-  per-attempt bound or its cleanup, or its attempts no longer fit in its timeout
+  The browser download step has `timeout-minutes: 8`. Every system-deps step
+  (in `ci.yml`'s `standalone`, `e2e` and `e2e-cross-browser` jobs, `nightly.yml`
+  and `perf.yml`) runs `bash scripts/playwright-install-deps.sh <browsers>`
+  (never under `sudo`: the script calls `sudo` itself for apt) with
+  `timeout-minutes: 29`. The script:
+  - makes up to 4 attempts. Each runs `sudo apt-get update` (a fresh package
+    index, in case the mirror moved on) and then `playwright install-deps`,
+    both bounded together with `timeout -k 30s 4m` (ESCSUITE-552);
+  - after a failed attempt, kills what is left of that attempt's process group
+    (`timeout` returns as soon as its child dies, so an `apt-get` or `dpkg`
+    under `sudo` that outlived its SIGTERM would otherwise keep apt's lock into
+    the retry), runs `dpkg --configure -a` (bounded to 60 s with
+    `timeout -k 10s 50s`), then waits 60, 120 and 240 s before attempts 2, 3
+    and 4: about 10 minutes of retrying, to ride out a short apt mirror outage
+    (ESCSUITE-583);
+  - when every attempt fails, prints an `::error` annotation titled
+    "CI infrastructure (not a test failure)" and adds a "CI infrastructure
+    failure (not a test failure)" block to the job summary, saying no test ran
+    and to re-run the job once the mirror recovers, then exits 1.
+
+  Worst case: 4 x (4 min + 30 s) + 7 min of waits + 3 x 60 s of `dpkg` =
+  28 min, so the step's 29-minute cap never cuts off the last attempt. The job
+  timeouts were raised to fit both install steps at their caps: `standalone`,
+  `e2e` (each shard) and `perf` 45 min (from 30), `e2e-cross-browser` 55 (from
+  40); the nightly keeps 120. History: before ESCSUITE-552 one attempt that hung
+  on a slow mirror used up the whole 8-minute step and the retry never ran (two
+  red `main` runs on 2026-12-03); before ESCSUITE-583 three attempts 20 s apart
+  all failed during a mirror outage and turned PR e2e shards red.
+
+  Limits: only a failure of all 4 attempts is labelled as infrastructure. An
+  attempt that succeeds late, after earlier ones hung to their 4-minute bound,
+  can leave an `e2e` shard little of its 45 minutes for tests (a shard's tests
+  take up to about 12 minutes); if the job then hits its timeout, it shows as an
+  ordinary job timeout, not as a CI infrastructure failure, though the step's
+  `::warning` lines (one per failed attempt) show what happened.
+  `scripts/playwright-install-deps-script.test.mjs` runs the script against
+  fake `sudo`, `pnpm` and `sleep` (attempt order, waits, the hung-attempt bound,
+  the failure annotation and summary); `scripts/playwright-install-deps-retry.test.mjs`
+  reads the script's constants and fails if any install-deps step stops running
+  the script, or a step or its job no longer has room for the worst case
 
 **E2E retries and flaky tests** (ESCSUITE-352):
 - In CI, `apps/e2e/playwright.config.ts` retries a failing test twice. A test that fails and then

@@ -21,11 +21,38 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-08",
+    "lastmod": "2026-12-10",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "4482bebfad6da53766087ef81ccc046f89a0cde2c1f882677760a55bcc42a2dd"
+    "sha256": "cad9c8a17c3e3667618739adb3a0293fb7ff3c1568b03d2ea0aaa17ad763d7ab"
+  },
+  "/docs": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/README.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "1ace29fe6f35ccb93e17f31f6a7963b494ced42df5e192e31164d48b406ea938"
+  },
+  "/docs/getting-started": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/getting-started.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "4d33ff5f1a46b1c2ebbff09e1680c9e6cba266441e1021c544284ee1f555ef48"
+  },
+  "/docs/offline": {
+    "lastmod": "2026-12-10",
+    "sources": [
+      "../../docs/user/offline.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "774ca786a6d2ebc33e40b773d1ba9848c6d49e10c7b5cc228ce2eb9749c0b554"
   }
 }
