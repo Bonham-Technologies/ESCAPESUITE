@@ -182,6 +182,31 @@ function folderWriteReason(error: unknown): string {
   }
 }
 
+/**
+ * How long to wait before each further try at removing a file a failed write
+ * made: about 1.3 s in all, after which the file is left (another program may
+ * be holding it).
+ */
+const REMOVE_RETRY_DELAYS_MS = [20, 40, 80, 160, 320, 640]
+
+/**
+ * Remove `name`, waiting out the lock of a stream just aborted on it.
+ * Chromium lets go of a writable's lock a moment after `abort()` resolves, and
+ * a `removeEntry` in that moment fails with NoModificationAllowedError, which
+ * left the empty file behind (ESCSUITE-584). Any other failure is not retried.
+ */
+async function removeMadeFile(folder: FileSystemDirectoryHandle, name: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await folder.removeEntry(name)
+      return
+    } catch (error) {
+      if (errorName(error) !== 'NoModificationAllowedError' || attempt >= REMOVE_RETRY_DELAYS_MS.length) return
+      await new Promise((resolve) => setTimeout(resolve, REMOVE_RETRY_DELAYS_MS[attempt]))
+    }
+  }
+}
+
 /** Write one file whole, or (on a failure) leave what was there. */
 async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Promise<void> {
   // Whether this write makes the file: only then is it removed on a failure,
@@ -195,7 +220,7 @@ async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Pro
     made = errorName(error) === 'NotFoundError'
   }
   const removeIfMade = async () => {
-    if (made) await folder.removeEntry(file.name).catch(() => {})
+    if (made) await removeMadeFile(folder, file.name)
   }
   let stream: FileSystemWritableFileStream
   try {
