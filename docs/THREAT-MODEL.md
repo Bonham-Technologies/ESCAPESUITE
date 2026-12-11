@@ -88,8 +88,10 @@ Outside what the app can defend, with what answers each, if anything does.
   download is the browser's own request, outside any page policy. With no network, those features
   work only if the model is already installed.
 - **Leaving the page.** A CSP does not stop the tab going to another address. The offline apps'
-  only links to another site are the network readout's two links to the hosted Known limitations
-  page; that is how they are built, not something the policy enforces.
+  only links to another site are in their help sheets: the network readout's two links to the
+  hosted Known limitations page, and one link per app to its guide in the hosted docs
+  (`/docs/recording` in ESCAPECRAFT, `/docs/editing` in ESCAPEARTIST). That is how they are built,
+  not something the policy enforces.
   Code running inside the page could use a navigation to carry data out.
 - **A compromised dependency or build.** A reproducible build proves a file matches the public
   source and lockfile, not that the source is harmless. Pinned versions, the SBOMs, review and the

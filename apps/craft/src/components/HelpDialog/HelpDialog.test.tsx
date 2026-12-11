@@ -243,3 +243,24 @@ describe('HelpDialog Float controls line (ESCSUITE-446)', () => {
     }
   })
 })
+
+// ESCSUITE-586: the tips stay short; the full guide is the hub's docs page.
+describe('HelpDialog full guide link', () => {
+  it('links to the recording guide on the hub, in a new tab', () => {
+    renderDialog()
+
+    const link = screen.getByRole('link', { name: 'Full guide: Recording with ESCAPECRAFT' })
+    expect(link).toHaveAttribute('href', '/docs/recording')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('ends the tips, before the network readout', () => {
+    const { container } = renderDialog()
+
+    const link = screen.getByRole('link', { name: 'Full guide: Recording with ESCAPECRAFT' })
+    expect(container.querySelector(`.${styles.helpBody}`)).toContainElement(link)
+    const readout = screen.getByRole('link', { name: 'What it can’t see' })
+    expect(link.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

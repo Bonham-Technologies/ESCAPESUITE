@@ -1291,6 +1291,19 @@
   margin-bottom: 1.5rem;
 }
 
+.helpGuide {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+/* As the network readout's links: the text's own colour, underlined. */
+.helpGuide a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .helpSection:last-child {
   margin-bottom: 0;
 }

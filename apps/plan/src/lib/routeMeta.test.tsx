@@ -244,8 +244,13 @@ describe('routeHtmlFile', () => {
       'terms/index.html',
       'limitations/index.html',
       'docs/index.html',
+      'docs/captions/index.html',
+      'docs/editing/index.html',
+      'docs/export/index.html',
       'docs/getting-started/index.html',
       'docs/offline/index.html',
+      'docs/recording/index.html',
+      'docs/remove-silences/index.html',
     ])
   })
 })

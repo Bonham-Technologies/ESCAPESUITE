@@ -28,6 +28,10 @@ edit stays on your device; nothing is uploaded.
 To come back to an edit later, use **File > Save Project**, which saves the project as a file on
 your computer.
 
+More on each step: [Recording with ESCAPECRAFT](recording.md), [Editing with ESCAPEARTIST](editing.md),
+[Captions](captions.md), [Remove silences](remove-silences.md) and
+[Exporting your video](export.md).
+
 ## Browsers
 
 ESCAPE Suite is made for desktop browsers; phones and tablets are not supported. Recording works in

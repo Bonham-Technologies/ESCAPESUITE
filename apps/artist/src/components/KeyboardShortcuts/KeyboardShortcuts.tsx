@@ -15,7 +15,7 @@
 // `document` and `stopPropagation()`s it, which the sheet's own listener never
 // did (it did not need to: the cascades below were already gated).
 import { useEffect, useRef } from 'react';
-import { appVersionLabel } from '@escapesuite/shared/config';
+import { appVersionLabel, docsUrl } from '@escapesuite/shared/config';
 import { NetworkReadout } from '@escapesuite/shared/components';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import {
@@ -227,6 +227,15 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
             </div>
           ))}
         </div>
+
+        {/* The sheet lists keys; the hub's docs page is the full guide (ESCSUITE-586).
+            In a new tab, so the edit is not navigated away from; before the
+            readout, whose last link ends the focus trap. */}
+        <p className={styles.guide}>
+          <a href={docsUrl('editing')} target="_blank" rel="noopener noreferrer">
+            Full guide: Editing with ESCAPEARTIST
+          </a>
+        </p>
 
         {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}
         <div className={styles.network}>

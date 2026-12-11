@@ -1,4 +1,4 @@
-import { appVersionLabel } from '@escapesuite/shared/config';
+import { appVersionLabel, docsUrl } from '@escapesuite/shared/config';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import { NetworkReadout } from '@escapesuite/shared/components';
 import { CloseIcon } from '../icons';
@@ -11,7 +11,9 @@ interface HelpDialogProps {
 
 /**
  * The Recording Tips modal — static copy about what to capture, how to get a
- * clean take, the six recording modes, and the two download formats.
+ * clean take, the six recording modes, and the two download formats, ending
+ * with a link to the full guide on the hub's docs (`/docs/recording`,
+ * ESCSUITE-586), in a new tab so a take is not navigated away from.
  *
  * Like the playback dialog, the backdrop closes it and the panel swallows the
  * click, and it is named through `aria-labelledby="help-title"`. Whether it is
@@ -135,6 +137,13 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
               </li>
             </ul>
           </section>
+
+          {/* The tips stay short; the hub's docs page is the full guide (ESCSUITE-586). */}
+          <p className={styles.helpGuide}>
+            <a href={docsUrl('recording')} target="_blank" rel="noopener noreferrer">
+              Full guide: Recording with ESCAPECRAFT
+            </a>
+          </p>
         </div>
 
         {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}

@@ -5,6 +5,7 @@ import {
   BUILD_MODE,
   appVersionLabel,
   limitationsUrl,
+  docsUrl,
   HOSTED_SITE_URL,
   isSaaSMode,
   isStandaloneMode,
@@ -74,6 +75,25 @@ describe('limitationsUrl (ESCSUITE-529)', () => {
 
     expect(HOSTED_SITE_URL).toBe('https://escapesuite.tech')
     expect(config.limitationsUrl('network-readout')).toBe('https://escapesuite.tech/limitations#network-readout')
+  })
+})
+
+describe('docsUrl (ESCSUITE-586)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('points at the docs page on this site in the hosted build', () => {
+    expect(docsUrl('recording')).toBe('/docs/recording')
+  })
+
+  it('points at the hosted site from the offline file, where /docs would be a file path', async () => {
+    vi.stubEnv('VITE_BUILD_MODE', 'standalone')
+    vi.resetModules()
+    const config = await import('./index')
+
+    expect(config.docsUrl('editing')).toBe('https://escapesuite.tech/docs/editing')
   })
 })
 

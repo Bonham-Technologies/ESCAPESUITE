@@ -29,22 +29,49 @@
     "sha256": "cad9c8a17c3e3667618739adb3a0293fb7ff3c1568b03d2ea0aaa17ad763d7ab"
   },
   "/docs": {
-    "lastmod": "2026-12-10",
+    "lastmod": "2026-12-11",
     "sources": [
       "../../docs/user/README.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "1ace29fe6f35ccb93e17f31f6a7963b494ced42df5e192e31164d48b406ea938"
+    "sha256": "ef91b0c5f7643084c6150457549a633c6fe311059d345b3b1b72df7dfab2feb1"
+  },
+  "/docs/captions": {
+    "lastmod": "2026-12-11",
+    "sources": [
+      "../../docs/user/captions.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "b438743c186b9d4fa2091e2444ccccc3b2330fed473311364f078f150546d3e2"
+  },
+  "/docs/editing": {
+    "lastmod": "2026-12-11",
+    "sources": [
+      "../../docs/user/editing.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "34622687a50f7b8c46775e6ec65f3bdd481c42663a0890df2907ad3b73ae0012"
+  },
+  "/docs/export": {
+    "lastmod": "2026-12-11",
+    "sources": [
+      "../../docs/user/export.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "b8ac1e860b2db2c814443a0cc7e5a2de0d85023f0f39a519f0ca5a2f1b25b7c8"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-10",
+    "lastmod": "2026-12-11",
     "sources": [
       "../../docs/user/getting-started.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "4d33ff5f1a46b1c2ebbff09e1680c9e6cba266441e1021c544284ee1f555ef48"
+    "sha256": "d7e930db85d003bbd0c3a6b4318ab099f5acd1aa6f5c37fc0c3c15f52f4a5b8a"
   },
   "/docs/offline": {
     "lastmod": "2026-12-10",
@@ -54,5 +81,23 @@
       "src/pages/Docs/DocPage.tsx"
     ],
     "sha256": "774ca786a6d2ebc33e40b773d1ba9848c6d49e10c7b5cc228ce2eb9749c0b554"
+  },
+  "/docs/recording": {
+    "lastmod": "2026-12-11",
+    "sources": [
+      "../../docs/user/recording.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "c324a87f7656129aa2b0a3328ccf927a80ae03cf9ef844f37756e39e264ca671"
+  },
+  "/docs/remove-silences": {
+    "lastmod": "2026-12-11",
+    "sources": [
+      "../../docs/user/remove-silences.md",
+      "src/lib/markdown.ts",
+      "src/pages/Docs/DocPage.tsx"
+    ],
+    "sha256": "a82a55f1e15c3b7b1ba5cca0d8a3a151b8985574d4aa03bed000f35918efa28e"
   }
 }

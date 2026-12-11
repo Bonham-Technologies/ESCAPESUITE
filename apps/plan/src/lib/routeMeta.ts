@@ -68,6 +68,21 @@ export const ROUTE_META = {
     description:
       'How to use ESCAPE Suite: record your screen, edit the take and export it, and run the recorder and editor on a computer with no internet connection.',
   },
+  '/docs/captions': {
+    title: 'Captions — ESCAPE Suite',
+    description:
+      "Add captions in ESCAPEARTIST: import an SRT or VTT file, transcribe the timeline's sound on your device, translate them, and export them.",
+  },
+  '/docs/editing': {
+    title: 'Editing with ESCAPEARTIST — ESCAPE Suite',
+    description:
+      'Edit video in your browser with ESCAPEARTIST: the timeline and its tools, text, shapes and redaction, keyframes, and saving a project.',
+  },
+  '/docs/export': {
+    title: 'Exporting your video — ESCAPE Suite',
+    description:
+      'Export from ESCAPEARTIST as WebM, MP4 or GIF, made in your browser: formats, quality, sections, caption files, chapters and a player page.',
+  },
   '/docs/getting-started': {
     title: 'Getting started — ESCAPE Suite',
     description:
@@ -77,6 +92,16 @@ export const ROUTE_META = {
     title: 'Air-gapped deployment — ESCAPE Suite',
     description:
       'Run ESCAPECRAFT and ESCAPEARTIST with no internet: which build to use, how to check it, what works in each browser, and what needs a download first.',
+  },
+  '/docs/recording': {
+    title: 'Recording with ESCAPECRAFT — ESCAPE Suite',
+    description:
+      'Record your screen, webcam and microphone with ESCAPECRAFT: sources, marks, the webcam overlay, Float controls, speaker notes and downloads.',
+  },
+  '/docs/remove-silences': {
+    title: 'Remove silences — ESCAPE Suite',
+    description:
+      "Find the pauses in a recording's sound in ESCAPEARTIST, check each one, and cut them all in one step you can undo. Works offline.",
   },
 } as const satisfies Record<string, RouteMeta>
 

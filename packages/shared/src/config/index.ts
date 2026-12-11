@@ -19,8 +19,10 @@ export const isStandaloneMode = (): boolean => BUILD_MODE === 'standalone'
 export const appVersionLabel = (app: string, version: string): string =>
   `${app} v${version}${isStandaloneMode() ? ' · offline file' : ''}`
 
-// The hosted site, for a link out of the offline file (ESCSUITE-529). Only
-// ever a link the user clicks: nothing fetches it.
+// The hosted site, for a link out of the offline file. Only ever a link the
+// user clicks: nothing fetches it. The offline file links to it three times:
+// the network readout's two links to Known limitations (ESCSUITE-529) and the
+// help sheet's one link to that app's docs page (ESCSUITE-586).
 export const HOSTED_SITE_URL = 'https://escapesuite.tech'
 
 // The hub's Known limitations page, at a section's anchor. Hosted, CRAFT and
@@ -29,6 +31,12 @@ export const HOSTED_SITE_URL = 'https://escapesuite.tech'
 // file path, so it names the hosted site.
 export const limitationsUrl = (anchor: string): string =>
   `${isStandaloneMode() ? HOSTED_SITE_URL : ''}/limitations#${anchor}`
+
+// A page of the hub's user docs (`docs/user/<slug>.md`, ESCSUITE-586), for the
+// help sheets' "full guide" link: root-relative when hosted, the hosted site
+// from the offline file, exactly as `limitationsUrl`.
+export const docsUrl = (slug: string): string =>
+  `${isStandaloneMode() ? HOSTED_SITE_URL : ''}/docs/${slug}`
 
 // True when the current document is running inside a frame (e.g. ESCAPEARTIST
 // embedded in a host page). Safe to call during SSR / in workers where

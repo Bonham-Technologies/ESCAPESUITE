@@ -22,8 +22,13 @@ export const PAGES: ReadonlyArray<{ path: string; Page: ComponentType }> = [
   { path: 'terms', Page: Terms },
   { path: 'limitations', Page: Limitations },
   { path: 'docs', Page: doc('/docs') },
+  { path: 'docs/captions', Page: doc('/docs/captions') },
+  { path: 'docs/editing', Page: doc('/docs/editing') },
+  { path: 'docs/export', Page: doc('/docs/export') },
   { path: 'docs/getting-started', Page: doc('/docs/getting-started') },
   { path: 'docs/offline', Page: doc('/docs/offline') },
+  { path: 'docs/recording', Page: doc('/docs/recording') },
+  { path: 'docs/remove-silences', Page: doc('/docs/remove-silences') },
 ]
 
 /** Every path the hub serves, as `vercel.json` lists them. */

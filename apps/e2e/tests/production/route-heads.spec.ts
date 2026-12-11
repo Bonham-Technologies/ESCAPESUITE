@@ -61,7 +61,7 @@ interface ServedHead {
 test.describe('production: every sitemap route serves its own head (ESCSUITE-458)', () => {
   test('the sitemap lists the hub pages and both tools', async ({ request }) => {
     const paths = (await sitemapUrls(request)).map((url) => url.slice(ORIGIN.length))
-    for (const path of ['/', '/craft/', '/artist/', '/privacy', '/terms', '/limitations', '/docs', '/docs/getting-started', '/docs/offline']) {
+    for (const path of ['/', '/craft/', '/artist/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
       expect(paths).toContain(path)
     }
   })
@@ -114,7 +114,7 @@ test.describe('production: every sitemap route serves its own head (ESCSUITE-458
 
   // seo.ts sets the head again once the page runs (for in-app navigation); it
   // must land on exactly what was served, so the canonical never changes.
-  for (const path of ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/getting-started', '/docs/offline']) {
+  for (const path of ['/', '/privacy', '/terms', '/limitations', '/docs', '/docs/captions', '/docs/editing', '/docs/export', '/docs/getting-started', '/docs/offline', '/docs/recording', '/docs/remove-silences']) {
     test(`${path}: the head the page sets matches the head it was served`, async ({ page, request }) => {
       const head = served(await (await request.get(`${BASE}${path}`)).text())
 
