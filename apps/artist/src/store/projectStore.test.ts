@@ -1071,6 +1071,40 @@ describe('projectStore integration', () => {
       })
     })
   })
+  describe('setProjectResolution with refitFittedClips (ESCSUITE-535)', () => {
+    // A library holding the 1920x1080 fixture source, so the clips have a picture to fit.
+    beforeEach(() => resetStoreForTest())
+
+    it('refits fitted clips and leaves hand-placed ones, in one undo step', () => {
+      const full = addClip('full', 0)
+      const pip = addClip('pip', 2)
+      store().updateClipTransform(pip.id, { x: 0.8, y: 0.8, scaleX: 0.3, scaleY: 0.3 })
+      const before = store().history.past.length
+
+      store().setProjectResolution(1080, 1920, { refitFittedClips: true })
+
+      const byId = (id: string) => store().project.timeline.clips.find((c) => c.id === id)!
+      expect(store().project.resolution).toEqual({ width: 1080, height: 1920 })
+      expect(byId(full.id).transform.scaleX).toBe(0.5625)
+      expect(byId(full.id).transform.scaleY).toBe(0.5625)
+      expect(byId(pip.id).transform).toMatchObject({ x: 0.8, y: 0.8, scaleX: 0.3, scaleY: 0.3 })
+      expect(store().history.past).toHaveLength(before + 1)
+
+      store().undo()
+
+      expect(store().project.resolution).toEqual({ width: 1920, height: 1080 })
+      expect(byId(full.id).transform.scaleX).toBe(1)
+    })
+
+    it('changes only the resolution without the option, as before', () => {
+      const full = addClip('full', 0)
+
+      store().setProjectResolution(1080, 1080)
+
+      expect(store().project.resolution).toEqual({ width: 1080, height: 1080 })
+      expect(store().project.timeline.clips.find((c) => c.id === full.id)!.transform.scaleX).toBe(1)
+    })
+  })
 })
 
 // Test helper functions

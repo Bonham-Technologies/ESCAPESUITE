@@ -19,13 +19,35 @@ export type { MediaType, MediaSource, WaveformPeak, SourceVideo, RecordingRole, 
 // Default duration for images when added to timeline (seconds)
 export const DEFAULT_IMAGE_DURATION = 5;
 
-// Resolution presets for project canvas dimensions
+// Resolution presets for project canvas dimensions. The key is what the
+// picker's <select> stores as an option value (and what e2e specs select by).
+// Each entry is a bare size, the shape `project.resolution` has, and a project
+// file stores only that size, so a saved project picks its preset back up by
+// size alone and a size no preset has shows as "Custom". Portrait and square
+// (ESCSUITE-535) are 1080 wide, the size the short-form and feed formats they
+// are named for are usually posted at.
 export const RESOLUTION_PRESETS = {
   '720p': { width: 1280, height: 720 },
   '1080p': { width: 1920, height: 1080 },
   '1440p': { width: 2560, height: 1440 },
   '4K': { width: 3840, height: 2160 },
+  'portrait-9x16': { width: 1080, height: 1920 },
+  'square-1x1': { width: 1080, height: 1080 },
+  'portrait-4x5': { width: 1080, height: 1350 },
 } as const;
+
+export type ResolutionPresetKey = keyof typeof RESOLUTION_PRESETS;
+
+/** What the resolution picker calls each preset, before its size in brackets. */
+export const RESOLUTION_PRESET_LABELS: Record<ResolutionPresetKey, string> = {
+  '720p': '720p',
+  '1080p': '1080p',
+  '1440p': '1440p',
+  '4K': '4K',
+  'portrait-9x16': 'Portrait 9:16 — Shorts, Reels',
+  'square-1x1': 'Square 1:1',
+  'portrait-4x5': 'Portrait 4:5',
+};
 
 // Blend modes for video compositing
 export type BlendMode =
@@ -737,7 +759,14 @@ export interface EditorState {
   // Actions - Project
   setProject: (project: Project) => void;
   resetProject: () => void;
-  setProjectResolution: (width: number, height: number) => void;
+  /**
+   * Change the project canvas, as one undo step. With `refitFittedClips`
+   * (what the resolution picker passes, ESCSUITE-535) every media clip whose
+   * scale is its Fit to Canvas scale on the old canvas gets the Fit to Canvas
+   * scale of the new one, so it stays wholly in the frame; anything else
+   * keeps its transform (see `refitClipsToResolution`).
+   */
+  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean }) => void;
 
   // Actions - Source videos
   addSourceVideo: (video: SourceVideo) => void;
