@@ -31,6 +31,7 @@ import {
   MICROPHONE_BLOCKED_EMBEDDED,
   MICROPHONE_UNSUPPORTED,
   NOTHING_RECORDED,
+  VOICE_OVER_PROJECT_CHANGED,
   VOICE_OVER_COUNTDOWN_SECONDS,
   VOICE_OVER_NOT_SAVED,
   microphoneLevel,
@@ -84,6 +85,12 @@ interface Session {
   startedAt: number;
   /** The store's `loopSuspended` before recording, put back after. */
   loopWasSuspended: boolean;
+  /** The project the recording is for: its clip goes on no other. */
+  projectId: string;
+  /** Set once the preview has its sound and loop back, so that happens once. */
+  restored: boolean;
+  /** Ends the watch on the project while recording. */
+  unwatch: (() => void) | null;
 }
 
 /** Why the control cannot be used at all on this page, or null. */
@@ -146,6 +153,8 @@ export function useVoiceOver(): VoiceOver {
     clearTimeout(session.timer);
     session.frame = null;
     session.timer = undefined;
+    session.unwatch?.();
+    session.unwatch = null;
     session.stream.getTracks().forEach((track) => track.stop());
     void session.context?.close().catch(() => {});
     session.context = null;
@@ -153,8 +162,14 @@ export function useVoiceOver(): VoiceOver {
     setLevel(0);
   }, []);
 
-  /** Give the preview its sound and its loop back, and stop it if it still plays. */
+  /**
+   * Give the preview its sound and its loop back, and stop it if it still
+   * plays. Once per recording, whichever way it ends: Stop, leaving, or the
+   * recorder stopping on its own (the microphone unplugged).
+   */
   const restorePlayback = useCallback((session: Session) => {
+    if (session.restored) return;
+    session.restored = true;
     const store = useEditorStore.getState();
     if (store.isPlaying) store.setIsPlaying(false);
     store.setPreviewMuted(false);
@@ -163,6 +178,7 @@ export function useVoiceOver(): VoiceOver {
 
   const finish = useCallback(
     async (session: Session) => {
+      restorePlayback(session);
       release(session);
       const type = session.mimeType.split(';')[0];
       const blob = new Blob(session.chunks, { type });
@@ -176,6 +192,15 @@ export function useVoiceOver(): VoiceOver {
         const metadata = await processMediaFile(new File([blob], name, { type }));
         const store = useEditorStore.getState();
         store.addSourceVideo(metadata);
+        void requestStoragePersistence();
+        if (store.project.id !== session.projectId) {
+          // Another project was opened or started while recording: the
+          // recording is kept in the library, but its position meant the
+          // other project's timeline.
+          setReason(VOICE_OVER_PROJECT_CHANGED);
+          setPhase('idle');
+          return;
+        }
         store.addClipToTimeline(
           {
             id: uuidv4(),
@@ -188,14 +213,27 @@ export function useVoiceOver(): VoiceOver {
           undefined,
           session.startPosition
         );
-        void requestStoragePersistence();
       } catch (error) {
         logStorageFailure('Failed to save the voice-over:', error);
         setReason(saveFailure(error));
       }
       setPhase('idle');
     },
-    [release, setPhase]
+    [release, restorePlayback, setPhase]
+  );
+
+  /** Stop a running recording and keep it. */
+  const stopRecording = useCallback(
+    (session: Session) => {
+      setPhase('saving');
+      clearTimeout(session.timer);
+      session.timer = undefined;
+      session.unwatch?.();
+      session.unwatch = null;
+      restorePlayback(session);
+      session.recorder!.stop();
+    },
+    [restorePlayback, setPhase]
   );
 
   const begin = useCallback(
@@ -218,21 +256,37 @@ export function useVoiceOver(): VoiceOver {
       session.mimeType = recorder.mimeType || asked || 'audio/webm';
       session.startPosition = store.currentTime;
       session.loopWasSuspended = store.loopSuspended;
+      session.projectId = store.project.id;
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) session.chunks.push(event.data);
       };
       recorder.onstop = () => void finish(session);
+      try {
+        recorder.start(1000);
+      } catch (error) {
+        // The microphone went away during the countdown, for one.
+        recorder.onstop = null;
+        release(session);
+        setReason(voiceOverRefusal(error, isEmbedded()));
+        setPhase('idle');
+        return;
+      }
 
       // Silence first, then play: the preview gives each element its sound
       // when playback starts, reading this flag.
       if (muteRef.current) store.setPreviewMuted(true);
       store.setLoopSuspended(true);
-      recorder.start(1000);
       session.startedAt = performance.now();
       setElapsed(0);
       setPhase('recording');
       const { clips, duration } = store.project.timeline;
       if (clips.length > 0 && store.currentTime < duration) store.setIsPlaying(true);
+      // A project opened or started mid-recording ends the recording there.
+      session.unwatch = useEditorStore.subscribe((state) => {
+        if (state.project.id !== session.projectId && phaseRef.current === 'recording') {
+          stopRecording(session);
+        }
+      });
 
       const tick = () => {
         setElapsed(Math.floor((performance.now() - session.startedAt) / 1000));
@@ -240,7 +294,7 @@ export function useVoiceOver(): VoiceOver {
       };
       session.timer = setTimeout(tick, 250);
     },
-    [finish, release, setPhase]
+    [finish, release, setPhase, stopRecording]
   );
 
   const runCountdown = useCallback(
@@ -293,6 +347,9 @@ export function useVoiceOver(): VoiceOver {
       startPosition: 0,
       startedAt: 0,
       loopWasSuspended: false,
+      projectId: '',
+      restored: false,
+      unwatch: null,
     };
     sessionRef.current = session;
 
@@ -325,19 +382,18 @@ export function useVoiceOver(): VoiceOver {
   // session is always open here; while the microphone is still opening, only
   // leaving the page cancels (the unmount below).
   const stop = useCallback(() => {
-    const session = sessionRef.current!;
+    const session = sessionRef.current;
+    // A second press that lands before the button re-renders does nothing.
+    if (!session) return;
     if (phaseRef.current === 'recording') {
-      setPhase('saving');
-      clearTimeout(session.timer);
-      session.timer = undefined;
-      restorePlayback(session);
-      session.recorder!.stop();
+      stopRecording(session);
       return;
     }
+    if (phaseRef.current !== 'countdown') return;
     attemptRef.current++;
     release(session);
     setPhase('idle');
-  }, [release, restorePlayback, setPhase]);
+  }, [release, setPhase, stopRecording]);
 
   // Leaving mid-recording discards it: nothing half-made reaches the library.
   useEffect(

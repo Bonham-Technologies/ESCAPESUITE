@@ -32,6 +32,8 @@ export const MICROPHONE_BUSY =
   'The microphone could not be opened. Another app may be using it.';
 export const NOTHING_RECORDED = 'Nothing was recorded, so no clip was added.';
 export const VOICE_OVER_NOT_SAVED = 'The voice-over could not be saved.';
+export const VOICE_OVER_PROJECT_CHANGED =
+  'The project changed while recording, so the voice-over was added to the media library but not to the timeline.';
 
 /** The visible reason a microphone request failed. */
 export function voiceOverRefusal(error: unknown, embedded: boolean): string {

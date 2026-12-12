@@ -11,6 +11,7 @@ import { processMediaFile } from '../../core/videoProcessor'
 import {
   MICROPHONE_BLOCKED_BY_PAGE,
   MICROPHONE_BLOCKED_EMBEDDED,
+  MICROPHONE_BUSY,
   MICROPHONE_REFUSED,
   MICROPHONE_REFUSED_EMBEDDED,
   MICROPHONE_UNSUPPORTED,
@@ -18,6 +19,7 @@ import {
   NO_MICROPHONE,
   VOICE_OVER_DEVICE_KEY,
   VOICE_OVER_NOT_SAVED,
+  VOICE_OVER_PROJECT_CHANGED,
 } from '../../core/voiceOver'
 import { STORAGE_QUOTA_MESSAGE } from '../../core/storageErrors'
 import type { SourceVideo } from '../../store/types'
@@ -362,6 +364,59 @@ describe('VoiceOverControl: cancelling and leaving', () => {
     expect(store().isPlaying).toBe(false)
   })
 
+  it('gives the preview its sound back and keeps the recording when the recorder stops on its own', async () => {
+    addClip('clip1', 0, 10)
+    store().setCurrentTime(1)
+    await renderControl()
+    await press()
+    await countDown()
+    expect(store().previewMuted).toBe(true)
+    // The microphone is unplugged: the browser stops the recorder itself.
+    await act(async () => {
+      RecorderDouble.made[0].stop()
+    })
+    await act(async () => {})
+    expect(store().previewMuted).toBe(false)
+    expect(store().loopSuspended).toBe(false)
+    expect(store().isPlaying).toBe(false)
+    expect(track.stop).toHaveBeenCalled()
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(1)
+    expect(recordButton()).toBeEnabled()
+  })
+
+  it('stops at another project and keeps the recording in the library only', async () => {
+    addClip('clip1', 0, 10)
+    await renderControl()
+    await press()
+    await countDown()
+    const [recorder] = RecorderDouble.made
+    await act(async () => {
+      store().resetProject()
+    })
+    await act(async () => {})
+    expect(recorder.stop).toHaveBeenCalled()
+    expect(store().previewMuted).toBe(false)
+    expect(store().sourceVideos.some((v) => v.id === 'vo-1')).toBe(true)
+    expect(store().project.timeline.clips).toHaveLength(0)
+    expect(screen.getByRole('alert')).toHaveTextContent(VOICE_OVER_PROJECT_CHANGED)
+    expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('does nothing for a second Stop that lands before the button changes', async () => {
+    await renderControl()
+    await press()
+    await countDown()
+    const stopButton = screen.getByRole('button', { name: 'Stop voice-over' })
+    await act(async () => {
+      fireEvent.click(stopButton)
+      fireEvent.click(stopButton)
+    })
+    await act(async () => {})
+    expect(RecorderDouble.made[0].stop).toHaveBeenCalledTimes(1)
+    expect(processMediaFile).toHaveBeenCalledTimes(1)
+  })
+
   it('closes the microphone when left during the countdown', async () => {
     await renderControl()
     await press()
@@ -408,6 +463,25 @@ describe('VoiceOverControl: visible reasons (AC5)', () => {
     await countDown()
     expect(screen.getByRole('alert')).toHaveTextContent(MICROPHONE_UNSUPPORTED)
     expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('closes the microphone and keeps the preview audible when the recorder cannot start', async () => {
+    addClip('clip1', 0, 10)
+    class FailingStart extends RecorderDouble {
+      start = vi.fn(() => {
+        throw new DOMException('the stream is gone', 'InvalidStateError')
+      })
+    }
+    vi.stubGlobal('MediaRecorder', FailingStart)
+    await renderControl()
+    await press()
+    await countDown()
+    expect(screen.getByRole('alert')).toHaveTextContent(MICROPHONE_BUSY)
+    expect(track.stop).toHaveBeenCalled()
+    expect(store().previewMuted).toBe(false)
+    expect(store().loopSuspended).toBe(false)
+    expect(store().isPlaying).toBe(false)
+    expect(recordButton()).toBeEnabled()
   })
 
   it('disables the control up front when an embedding page does not allow the microphone', async () => {

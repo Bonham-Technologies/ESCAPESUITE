@@ -25,7 +25,12 @@ microphone will record the timeline too."
    the recording, and the preview's own stop at the end of the timeline does not stop the
    recording. An empty timeline records without playing.
 4. **Stop** stops the recorder and playback, gives the preview its sound and its loop back, closes
-   the microphone, and imports the recording.
+   the microphone, and imports the recording. A recorder that stops on its own (the microphone
+   unplugged mid-recording) ends the same way, keeping what it recorded. Opening or starting
+   another project mid-recording stops it too: the recording goes into the media library but not
+   onto the timeline (its position meant the other project), and the row says so.
+   Pausing the preview mid-recording does not stop the recording: what is said after the pause is
+   still placed as recorded, after the start position.
 
 The microphone picker and the checkbox are frozen from the press until the recording is saved.
 The status span exists only while it has something to say: the app's notice is the page's one
@@ -48,8 +53,8 @@ itself stays in the media library, as every import does: adding media records no
 
 The preview's silence is the store's `previewMuted` (ui slice, view state only): the render loop
 ORs it into every element's `muted` where it gives one its sound (`usePreviewRenderLoop.ts`),
-so it holds from the first frame. It is set before playback starts and cleared at Stop, on
-leaving the page mid-recording, and never saved.
+so it holds from the first frame. It is set before playback starts and cleared once whichever way the recording ends (Stop, the
+recorder stopping on its own, another project, leaving the page mid-recording), and never saved.
 
 ## Choosing the microphone
 
@@ -74,6 +79,7 @@ Each shows in a `role="alert"` paragraph under the row (`core/voiceOver.ts`):
 | Anything else opening it (`NotReadableError`) | "The microphone could not be opened. Another app may be using it." |
 | No `getUserMedia` or `MediaRecorder` (an insecure context, an old browser) | "This browser cannot record from a microphone here. …" |
 | An empty recording | "Nothing was recorded, so no clip was added." |
+| Another project opened or started mid-recording | "The project changed while recording, so the voice-over was added to the media library but not to the timeline." |
 | The import failed | Storage blocked, quota, or "The voice-over could not be saved." |
 
 The policy is read with `document.permissionsPolicy` / `document.featurePolicy` (Chromium);
