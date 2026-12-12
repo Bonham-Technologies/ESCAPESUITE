@@ -63,3 +63,9 @@ pass by rendering zero times.
 at most 13 emissions per 60 animation frames in *both* files, so the two monitors cannot drift
 apart again. `Recorder`'s per-sample analyser buffer is pinned there as a finding, with the
 assertion to flip when it is hoisted.
+
+**"Test microphone" has a meter of its own (ESCSUITE-554).** Before a take, the Sources panel's
+opt-in microphone test draws `AudioLevelMeters` (Mic only) from its own analyser, at the same
+80 ms gate, with the level held in `useMicrophoneTest`'s state rather than the store — so a test
+re-renders the Sources panel and nothing else, and never leaves a level in `audioLevels` for a
+take to open on. See "Testing the microphone" in [`recording-modes.md`](recording-modes.md).

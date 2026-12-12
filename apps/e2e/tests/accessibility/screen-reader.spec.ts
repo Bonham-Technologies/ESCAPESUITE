@@ -19,8 +19,10 @@ test.describe('ARIA Live Regions', () => {
 
     // `AppHeader.tsx`'s one status region: `aria-live="polite"
     // aria-atomic="true"`, always present even idle (the "Recording"/
-    // "Paused"/"Saving..." text is what comes and goes inside it).
-    const liveRegion = page.locator('[aria-live="polite"]')
+    // "Paused"/"Saving..." text is what comes and goes inside it). Scoped to
+    // the header: the Sources panel's "Test microphone" has a polite region of
+    // its own for the test's state (ESCSUITE-554).
+    const liveRegion = page.locator('header [aria-live="polite"]')
     await expect(liveRegion).toHaveCount(1)
     await expect(liveRegion).toHaveAttribute('aria-atomic', 'true')
   })
