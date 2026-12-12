@@ -3,7 +3,7 @@
 
 GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and PR:
 
-Ten jobs (`e2e` a matrix of four shards), with `ci-status` as the single required check. The benchmarks live in a separate workflow, `perf.yml`, which is informational and was never one of its dependencies:
+Eleven jobs (`e2e` a matrix of four shards), with `ci-status` as the single required check. The benchmarks live in a separate workflow, `perf.yml`, which is informational and was never one of its dependencies:
 
 | Job | Purpose | Runs On |
 |-----|---------|---------|
@@ -16,6 +16,7 @@ Ten jobs (`e2e` a matrix of four shards), with `ci-status` as the single require
 | `e2e-report` | Merges the e2e shards' flaky lists into the `e2e-flaky` artifact; a report, not a `ci-status` need | Whenever `e2e` ran |
 | `e2e-cross-browser` | The e2e specs a PR adds or changes, in Firefox and WebKit (plus the accessibility suite on a Playwright bump); a no-op success when there are none (see below, ESCSUITE-478) | PRs (no-op on pushes) |
 | `deploy` | Vercel deployment (`vercel build`, then `scripts/verify-vercel-output.mjs` refuses an output without the hashed CSP, then `vercel deploy --prebuilt`; CLI pinned, ESCSUITE-543; then `scripts/verify-live-csp.mjs` checks the headers the deployment actually serves: the CSP, ESCSUITE-550, and CRAFT's and ARTIST's `Connection-Allowlist`, ESCSUITE-512) | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
+| `secret-scan` | gitleaks over the commits a PR adds or a push brings, redacted; report-only, not a `ci-status` need (see **Secret scan** below, ESCSUITE-592) | PRs and pushes |
 | `ci-status` | Summary/gate job; `if: always()`, so it is never skipped | PRs and pushes |
 
 **The release PR runs on `pull_request`** (ESCSUITE-547). `ci.yml` triggers on `push` and
@@ -68,6 +69,51 @@ The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, 
 The reproducible-build check (`.github/workflows/reproducible-build.yml`, ESCSUITE-509) is a fifth workflow, also outside `ci-status`. On every push to `main`/`dev` and every PR, its one job checks the commit out twice (`first/` and `second/elsewhere/escapesuite/`), runs `pnpm install --frozen-lockfile` and `pnpm build:standalone` in each, the second with another `TZ`, locale and `umask 077`, and then runs `node scripts/compare-builds.mjs first second/elsewhere/escapesuite`, which fails on any byte difference in `apps/{craft,artist}/dist/index.html` and prints the first differing offset. It is informational until the owner adds it to `main`'s ruleset (or folds it into `ci-status`). What is and is not reproducible, and the user's rebuild steps: `docs/VERIFY.md`, step 6. Tests: `scripts/compare-builds.test.mjs` (the script) and `scripts/reproducible-build.test.mjs` (the wiring, `.gitattributes` and the `NODE_ENV` pin).
 
 The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a sixth workflow, also outside `ci-status`. Every Monday and on every push to `main`, its one job runs OpenSSF Scorecard (`ossf/scorecard-action`) on the default branch and publishes the results to `api.scorecard.dev`, which feeds the README badge. It holds `id-token: write` to sign them, with `permissions: {}` at workflow level, and keeps to the Scorecard API's workflow restrictions (no `run:` steps, approved actions only). The restrictions, the scores and what a low score means: `docs/reference/scorecard.md`. Test: `scripts/oss-workflow-hardening.test.mjs`.
+
+**Secret scan** (`secret-scan`, ESCSUITE-592):
+- **What it scans.** gitleaks in `gitleaks git` mode, over the new commits only:
+  - **Pull request:** the checkout is GitHub's merge commit for the PR; the job checks it has
+    two parents and scans `HEAD^1..HEAD^2`, which is the base branch's tip to the PR's head. It
+    does not use the payload's `base.sha`, which goes stale once the branch merges `main`.
+  - **Push** (`main`, `dev`): `before..sha`. When `before` is all zeros (a new branch) or not in
+    the history (a force push), it scans the pushed commit alone (`-1 <sha>`) and logs a notice.
+  - `git log -p` shows no diff for a merge commit, so a merge commit's own changes (conflict
+    resolutions) are not scanned. The commits it brings in are. `main` takes squash merges, so a
+    push there is one ordinary commit.
+- **Fails closed on a bad range.** gitleaks exits 0 with an empty report when `git log` can't read
+  the range, so the job first checks both ends with `git cat-file -e`, then fails the step on any
+  `ERR` line in gitleaks' log, with "Scan incomplete" in the summary.
+- **Output.** `--redact`, never `-v` (verbose prints each finding), and the JSON report is never
+  printed. `scripts/gitleaks-summary.mjs` reads only each finding's rule, file, line and commit.
+  It writes one `::warning` annotation per finding, on its file and line, and a
+  table in the job summary, each with the finding's `.gitleaksignore` line. File names are escaped for workflow commands and Markdown. The summary
+  and annotations are written before the step fails. Tests: `scripts/gitleaks-summary.test.mjs`
+  and `scripts/secret-scan-workflow.test.mjs`.
+- **Allowed findings.** A new entry in `.gitleaksignore` for a checked fixture uses the commit-less
+  form `<file>:<rule>:<line>`, as the summary prints it. The full fingerprint
+  (`<commit>:<file>:<rule>:<line>`, the form of the older entries there) does not work for a PR:
+  the PR's scan reports the PR branch's commit, but the squash merge lands the change on `main` as
+  a new commit, so the push scan flags it again. The commit-less form matches the file, rule and
+  line in any commit (so it also allows that rule on that line if the file changes later).
+  gitleaks reads `.gitleaksignore`, and any `.gitleaks.toml`, from the scanned checkout, so **a PR can silence its own finding** by adding a
+  line there, as it can by editing the workflow. Review changes to those files before relying on
+  the job as a gate.
+- **Pinned release.** The job downloads `gitleaks_<version>_linux_x64.tar.gz` and the release's
+  checksums file. It checks the tarball against both that file and the `GITLEAKS_SHA256` written
+  in `ci.yml`, then unpacks it. To bump: set `GITLEAKS_VERSION`, then take the new sha256 from
+  `https://github.com/gitleaks/gitleaks/releases/download/v<version>/gitleaks_<version>_checksums.txt`
+  (the `linux_x64.tar.gz` line), check it, and set `GITLEAKS_SHA256`. The job needs no token or
+  secret (`permissions: contents: read`, `persist-credentials: false`), so it runs for forks and
+  Dependabot too.
+- **Report-only for now.** `secret-scan` is not one of `ci-status`'s needs, and it has
+  `continue-on-error: true`, so a finding marks the job but fails neither the CI run nor
+  `ci-status`. That matters because `standalone-release.yml` starts only after a successful CI
+  run. **To make it blocking** (the owner's call), drop `continue-on-error`, add `secret-scan` to
+  `ci-status`'s `needs:` and add a `needs.secret-scan.result` check to its script. Settle these
+  first: review of `.gitleaksignore` changes (a PR can silence its own finding, above), and the
+  ignore form, so that every entry added for a PR is commit-less, or the push to `main` after its
+  squash merge fails. `scripts/secret-scan-workflow.test.mjs` accepts either
+  state but not a mix.
 
 **Nightly** (ESCSUITE-353):
 - **What it runs**, one job, in order:
