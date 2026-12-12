@@ -409,7 +409,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   - **A refresh that would strand a version fails.** If a scheduled or manual run finds an untagged version and leftover changesets together (the push run that should have published failed or was replaced in the concurrency queue), the check step fails with an error annotation instead of versioning past a version that would then never be tagged. Re-run the failed Release run for the last push to `main` (or merge anything to `main`); that push run publishes, and the next refresh goes ahead. Without leftovers, the action publishes there itself.
   - **Releasing on demand** (within a day of deciding to): Actions → Release → Run workflow (branch `main`). The run refreshes the PR at once; approve the waiting CI run on `changeset-release/main` ("Approve and run", or `gh api -X POST repos/Bonham-Technologies/ESCAPESUITE/actions/runs/<run-id>/approve`), and once `ci-status` is green, merge the PR. If `main` moved on and the PR needs "Update branch" (the ruleset's `ci-status` is strict), approve that push's run too if GitHub holds it, or run the workflow again to rebuild the PR from `main`. The merge's push run publishes. Without a manual run, the nightly refresh has the PR ready to approve each morning.
   - Tests: `scripts/release-untagged.test.mjs` (the script, including the `changeset git-tag` filter and that the ignored e2e package never counts) and `scripts/release-trigger.test.mjs` (the triggers, the `main` guard and the action's `if:`), both in `pnpm test:scripts`.
-- **Root `CHANGELOG.md` roll-up** (ESCSUITE-542). The action's version script is `pnpm changeset:version` = `changeset version && node scripts/changelog-rollup.mjs`, so the Version Packages PR also moves every line under `## Unreleased` and every `changelog.d/<KEY>.md` fragment's line (ticket-number order) under a new `## <version> - <YYYY-MM-DD>` heading, leaves `## Unreleased` empty and deletes those fragments. The version is the umbrella release's (the higher of the craft and artist versions, as `standalone-release.yml` uses); the date is the run's, in UTC. It does nothing when there is nothing to roll, or when that version already has a heading (a release that bumps neither ESCAPECRAFT nor ESCAPEARTIST, such as a plan-, shared- or kit-only one, keeps the umbrella version, so the entries wait for the next app release). A PR's only path to the root changelog is its own `changelog.d/<KEY>.md` (`CONTRIBUTING.md`); tests in `scripts/changelog-rollup.test.mjs`.
+- **Root `CHANGELOG.md` roll-up** (ESCSUITE-542). The action's version script is `pnpm changeset:version` = `node scripts/release-umbrella-bump.mjs && changeset version && node scripts/changelog-rollup.mjs` (the first step is **Every release cuts an umbrella release** below), so the Version Packages PR also moves every line under `## Unreleased` and every `changelog.d/<KEY>.md` fragment's line (ticket-number order) under a new `## <version> - <YYYY-MM-DD>` heading, leaves `## Unreleased` empty and deletes those fragments. The version is the umbrella release's (the higher of the craft and artist versions, as `standalone-release.yml` uses); the date is the run's, in UTC. It does nothing when there is nothing to roll, or when that version already has a heading. Since ESCSUITE-595 every release moves the umbrella version, so the second case is only a guard. A PR's only path to the root changelog is its own `changelog.d/<KEY>.md` (`CONTRIBUTING.md`); tests in `scripts/changelog-rollup.test.mjs`.
 - `changeset:publish` must stay `changeset git-tag`: the action discovers what to release solely from the `CHANGESETS_OUTPUT` NDJSON events that command writes, so swapping in a different publish script would leave the job green while creating no tags and no releases.
 - `standalone-release.yml` additionally creates an umbrella `v<highest app version>` release — the
   higher of the `apps/craft` and `apps/artist` package versions — carrying the same standalone HTML
@@ -419,20 +419,39 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   (`ESCAPECRAFT-<craft version>.html`, `ESCAPEARTIST-<artist version>.html`, matching the
   per-package tags `release.yml` publishes); the kit tarball carries the umbrella version.
   It is the only release with files: the per-package releases carry notes only (**Immutable
-  releases** above), so a release that bumps only the kit puts no kit tarball on any release
-  until the next app bump cuts a new umbrella release.
+  releases** above).
+- **Every release cuts an umbrella release** (ESCSUITE-595). Because the umbrella release is named
+  after the higher app version and skipped when that version already has one, a release that
+  moved neither app (a kit- or plan-only one) used to put the kit tarball on no release until the
+  next app release. `scripts/release-umbrella-bump.mjs`, the first step of `pnpm
+  changeset:version`, now reads the pending release plan (`changeset status --output`, so linked
+  versions and dependents count exactly as `changeset version` applies them). When something is
+  released but the higher of the craft and artist versions would not rise, it writes
+  `.changeset/umbrella-release.md`: a `patch` for `@escapesuite/artist` whose changelog line reads
+  "No changes to ESCAPEARTIST; re-released alongside the headless render kit." (or ESCAPEPLAN).
+  `changeset version` consumes it in the same run, so it is never committed. ESCAPEARTIST's
+  version, and its per-package release, therefore move without a change to ESCAPEARTIST itself;
+  the kit's and every other package's versions are unchanged. A shared-only release needs
+  nothing added, as changesets already releases plan, craft and artist, which depend on shared.
+  Nothing changes in `standalone-release.yml`: the new `v<version>` is cut, verified (checksums,
+  attestations, rebuild from the tag) and marked latest as for any app release. The script does
+  nothing with no changesets or in pre mode, and fails the version step if the added changeset
+  still would not move the umbrella version. It needs git and a local `main` (as `changeset
+  status` compares against the base branch), which the release job's checkout provides. Tests:
+  `scripts/release-umbrella-bump.test.mjs` (the decision, and the script plus the real
+  `changeset version` on fixture repositories).
 - **GitHub's `/releases/latest` is reserved for the umbrella release** (ESCSUITE-195). Before this
   ticket, both this workflow's `gh release create` and `changesets/action`'s per-package ones let
-  GitHub pick "latest" by creation time, so a kit-, shared- or plan-only publish (which cuts no
-  umbrella release — see below) could leave `/releases/latest` pointing at a release with no
+  GitHub pick "latest" by creation time, so a kit-, shared- or plan-only publish (which cut no
+  umbrella release before ESCSUITE-595) could leave `/releases/latest` pointing at a release with no
   offline build attached at all, for as long as it took the next craft/artist bump to land. Fixed
   two ways: a `mark-per-package-releases-not-latest` job in `release.yml` runs right after
   `changesets/action` and sets `make_latest: false` on every release that publish just created
   (craft, artist, shared, plan, headless-artist — whichever changesets bumped), via
   `updateRelease` rather than an option on the action itself, since `create-github-releases` has
   none; and this workflow's `gh release create` always passes `--latest`, with the skip path (the
-  umbrella tag already exists because neither app bumped) now running
-  `gh release edit "v${VERSION}" --latest` before exiting, so a kit-only release re-asserts the
+  umbrella tag already exists, such as a re-run or an ordinary merge after the release) now running
+  `gh release edit "v${VERSION}" --latest` before exiting, so it re-asserts the
   umbrella as latest rather than leaving it be. `make_latest: false` only moves the pointer off a
   release that is *becoming* not-latest, so it does nothing when the release it is marking is
   already GitHub's "latest" (observed 2026-10-04: `/releases/latest` named a shared-only release
