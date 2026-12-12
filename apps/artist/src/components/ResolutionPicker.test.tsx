@@ -106,6 +106,10 @@ describe('ResolutionPicker', () => {
       expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
         /clips you scaled or placed yourself keep their size and position/i
       )
+      // Honest about what a hand-placed clip can do on a narrower canvas.
+      expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
+        /part of one may fall outside a narrower frame/
+      )
     })
   })
 

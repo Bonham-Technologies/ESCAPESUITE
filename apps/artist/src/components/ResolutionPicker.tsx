@@ -149,8 +149,8 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
             <div className={styles.confirmBody}>
               <p className={styles.confirmMessage}>
                 Clips that fit the canvas are refitted to the new size, so they stay in view. Clips you
-                scaled or placed yourself keep their size and position, and overlays may move. Undo puts
-                it all back.
+                scaled or placed yourself keep their size and position, so part of one may fall outside a
+                narrower frame, and overlays may move. Undo puts it all back.
               </p>
               <div className={styles.confirmInfo}>
                 {resolution.width}x{resolution.height} → {pendingResolution.width}x{pendingResolution.height}

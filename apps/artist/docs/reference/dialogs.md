@@ -79,9 +79,15 @@ one (and on 720p or 4K too). Left exactly as they were: a clip scaled by hand (a
 picture-in-picture corner, a stretched picture, an ESCAPECRAFT take's webcam), a clip whose scale
 is keyframed (a zoom to region, an animation), text and shape overlays (placed in fractions of the
 frame already) and a clip whose source is not in the library. Position, crop, rotation and opacity
-are never touched, and one Undo puts back the resolution and every refitted scale. The confirm
-says so: fitted clips are refitted, hand-placed ones keep their size and position, overlays may
-move, Undo puts it all back. `setProjectResolution` without the option still changes the
+are never touched, and one Undo puts back the resolution and every refitted scale. Because a
+hand-placed clip keeps its size in pixels and its position as a fraction of the frame, its centre
+stays in the frame but part of it can fall outside a narrower one (a picture-in-picture corner
+near the edge of a 16:9 frame, after a switch to portrait); a clip whose scale is keyframed keeps
+its keyframes, so a zoom made on a 16:9 canvas is not re-planned for the new shape. The refit
+applies to every confirmed change, so moving between the 16:9 presets (1080p to 4K, say) now also
+keeps a fitted clip filling the frame instead of leaving it at its old pixel size. The confirm
+says so: fitted clips are refitted, hand-placed ones keep their size and position and part of one
+may fall outside a narrower frame, overlays may move, Undo puts it all back. `setProjectResolution` without the option still changes the
 resolution alone.
 
 What already handled these sizes needed nothing new: captions take their font from the frame's
