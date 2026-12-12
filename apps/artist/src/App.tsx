@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useEditorStore } from './store/projectStore';
 import { PreviewPlayer } from './components/Preview/PreviewPlayer';
 import { PlaybackControls } from './components/Preview/PlaybackControls';
+import { VoiceOverControl } from './components/Preview/VoiceOverControl';
 import { ExportDialog } from './components/Export/ExportDialog';
 import { KeyframePanel } from './components/KeyframePanel';
 import { Toolbar } from './components/Toolbar';
@@ -311,6 +312,7 @@ function App() {
         <section className={styles.previewSection}>
           <PreviewPlayer />
           <PlaybackControls modalOpen={modalOpen} />
+          <VoiceOverControl />
         </section>
 
         {/* Right sidebar - Clip Inspector */}

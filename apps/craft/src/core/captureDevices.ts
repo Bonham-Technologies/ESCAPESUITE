@@ -15,7 +15,19 @@
 // so, which is the problem this was built to fix. When the exact device is
 // gone the request fails, and `useMediaStreams` asks again for the default
 // (`isMissingDeviceError` below) and the take says so.
+//
+// The parts ESCAPEARTIST's voice-over chooses a microphone with too
+// (ESCSUITE-515) live in `@escapesuite/shared/media`: listing the named
+// devices, the microphone constraints and the missing-device test.
+import {
+  isMissingDeviceError,
+  microphoneConstraints,
+  namedCaptureDevices,
+  type CaptureDevice,
+} from '@escapesuite/shared/media';
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
+
+export { isMissingDeviceError, microphoneConstraints, type CaptureDevice };
 
 /** The `localStorage` keys the choices are remembered under. */
 export const MICROPHONE_DEVICE_KEY = 'escapecraft-microphone-device';
@@ -39,12 +51,6 @@ export const defaultDevicePreferences: DevicePreferences = {
   voiceProcessing: true,
 };
 
-/** One entry in a picker. */
-export interface CaptureDevice {
-  id: string;
-  label: string;
-}
-
 /** The pickers' options, apart from "Default", which is always first. */
 export interface CaptureDeviceLists {
   microphones: CaptureDevice[];
@@ -52,19 +58,6 @@ export interface CaptureDeviceLists {
 }
 
 export const emptyDeviceLists: CaptureDeviceLists = { microphones: [], cameras: [] };
-
-/** The microphone constraints for a choice. With no device chosen, no `deviceId` at all. */
-export function microphoneConstraints(
-  deviceId: string | null,
-  voiceProcessing: boolean
-): MediaTrackConstraints {
-  return {
-    ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-    echoCancellation: voiceProcessing,
-    noiseSuppression: voiceProcessing,
-    autoGainControl: voiceProcessing,
-  };
-}
 
 /** The camera constraints for a choice: the size and rate it always asked for, plus the device. */
 export function webcamConstraints(deviceId: string | null): MediaTrackConstraints {
@@ -120,18 +113,10 @@ export function storeDevicePreferences(preferences: DevicePreferences): void {
  * picker's own "Default" entry already means.
  */
 export function listCaptureDevices(devices: readonly MediaDeviceInfo[]): CaptureDeviceLists {
-  const named = (kind: MediaDeviceKind) =>
-    devices
-      .filter(
-        (d) =>
-          d.kind === kind &&
-          d.deviceId !== '' &&
-          d.label !== '' &&
-          d.deviceId !== 'default' &&
-          d.deviceId !== 'communications'
-      )
-      .map((d) => ({ id: d.deviceId, label: d.label }));
-  return { microphones: named('audioinput'), cameras: named('videoinput') };
+  return {
+    microphones: namedCaptureDevices(devices, 'audioinput'),
+    cameras: namedCaptureDevices(devices, 'videoinput'),
+  };
 }
 
 /**
@@ -149,17 +134,4 @@ export function missingDevices(
   if (gone(preferences.cameraId, lists.cameras)) missing.push('webcam');
   if (gone(preferences.microphoneId, lists.microphones)) missing.push('microphone');
   return missing;
-}
-
-/**
- * Whether a capture request failed because the exact device it asked for is
- * not there: `OverconstrainedError` (the device id matched nothing) or
- * `NotFoundError`. Reads through a `CaptureRequestError` to the browser's own
- * error, the way `failureName` does.
- */
-export function isMissingDeviceError(error: unknown): boolean {
-  const err = error as { name?: unknown; cause?: unknown } | null | undefined;
-  if (typeof err !== 'object' || err === null) return false;
-  const name = ((err.cause ?? err) as { name?: unknown } | null)?.name;
-  return name === 'OverconstrainedError' || name === 'NotFoundError';
 }

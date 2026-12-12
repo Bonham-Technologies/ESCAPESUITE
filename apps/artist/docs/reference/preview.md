@@ -6,6 +6,7 @@ inline lives in one module each, all of them pure or hook-shaped; the pure modul
 
 | Module | Owns |
 |--------|------|
+| `VoiceOverControl.tsx`, `useVoiceOver.ts` | "Record voice-over" under the transport (ESCSUITE-515): see `voice-over.md`. The render loop honours the store's `previewMuted` wherever it gives an element its sound |
 | `drawFrame.ts` | Compositing one frame: track order, transitions, overlay clips and the blur scratch canvas. It knows nothing about the legacy overlay arrays — they are overlay clips by the time any project reaches the preview |
 | `previewGeometry.ts` | Where a clip is on the canvas (`getOverlayBounds`), which clips can be manipulated, the one object-fit: contain mapping between the canvas' pixels and its element's (`contentBox`, `getCanvasPosition`), and the inverse rotation every box test shares (`toLocalPoint`) |
 | `hitTest.ts` | What is under the pointer: which clip, which handle, which drag it would start. One cascade (`hitHandlesOnClip`) serves both passes — keyframe mode asks it for the selected clip alone, body included; outside it the same cascade runs handles-only before the z-order body pass |

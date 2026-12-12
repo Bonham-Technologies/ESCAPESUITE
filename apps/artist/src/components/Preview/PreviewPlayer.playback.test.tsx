@@ -538,3 +538,42 @@ describe('PreviewPlayer scrubbing', () => {
     expect(preview.frame().methods).toEqual(['setTransform', 'fillRect'])
   })
 })
+
+describe('PreviewPlayer with the preview muted (ESCSUITE-515)', () => {
+  it('starts every video and audio clip silent while a voice-over records', async () => {
+    store().addSourceVideo(audioSource)
+    addClip('clip1', 0, 10, trackId())
+    store().addClipToTimeline(
+      { id: 'song', sourceVideoId: audioSource.id, name: 'song', startTime: 0, endTime: 5, duration: 5 },
+      store().addTrack('Audio').id,
+      0
+    )
+    store().setPreviewMuted(true)
+
+    await renderPreview()
+    await play()
+
+    expect(doubles.media.videos[0].muted).toBe(true)
+    expect(doubles.media.audios[0].muted).toBe(true)
+    expect(doubles.media.audios[0].play).toHaveBeenCalled()
+  })
+
+  it('keeps a clip that starts during playback silent too', async () => {
+    store().addSourceVideo(audioSource)
+    addClip('clip1', 0, 10, trackId())
+    addClip('clip2', 0.3, 5, store().addTrack('Upper').id)
+    store().addClipToTimeline(
+      { id: 'song', sourceVideoId: audioSource.id, name: 'song', startTime: 0, endTime: 5, duration: 5 },
+      store().addTrack('Audio').id,
+      0.3
+    )
+    store().setPreviewMuted(true)
+
+    await renderPreview()
+    await play(700)
+
+    expect(doubles.media.audios[0].play).toHaveBeenCalled()
+    expect(doubles.media.audios[0].muted).toBe(true)
+    for (const element of doubles.media.videos) expect(element.muted).toBe(true)
+  })
+})

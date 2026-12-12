@@ -70,6 +70,7 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | Keyframe Panel (`src/components/KeyframePanel/`) | [`keyframe-panel.md`](docs/reference/keyframe-panel.md) |
 | Zoom to region (`src/utils/zoomToRegion.ts`, `src/components/Preview/ZoomRegion.tsx`, ESCSUITE-475) | [`zoom-to-region.md`](docs/reference/zoom-to-region.md) |
 | Preview (`src/components/Preview/`) | [`preview.md`](docs/reference/preview.md) |
+| Record voice-over (`src/core/voiceOver.ts`, `src/components/Preview/useVoiceOver.ts`, ESCSUITE-515) | [`voice-over.md`](docs/reference/voice-over.md) |
 | Timeline (`src/components/Timeline/`) | [`timeline.md`](docs/reference/timeline.md) |
 | ClipEditor (`src/components/ClipEditor/`) | [`clipeditor.md`](docs/reference/clipeditor.md) |
 | App (`src/App.tsx`) | [`app.md`](docs/reference/app.md) |
