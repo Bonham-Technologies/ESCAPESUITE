@@ -1,0 +1,1 @@
+- Added: ESCAPECRAFT has a "Test microphone" button under the microphone picker: it opens only the chosen microphone for about 10 seconds, shows its level, and closes it again (sooner on a second click, a new microphone choice or the start of a take); the first test also fills both device pickers with your devices' names (ESCSUITE-554).

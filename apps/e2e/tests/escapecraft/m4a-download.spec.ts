@@ -41,7 +41,7 @@ async function record(page: Page, options: { microphone: boolean }): Promise<voi
     .last()
   await expect(screenSource.getByRole('button')).toBeEnabled({ timeout: 30_000 })
 
-  const microphone = page.getByRole('button', { name: 'Microphone' })
+  const microphone = page.getByRole('button', { name: 'Microphone', exact: true })
   await expect(microphone).toBeEnabled({ timeout: 30_000 })
   // The microphone is on by default, so only the silent take touches it.
   if (!options.microphone) await microphone.click()
