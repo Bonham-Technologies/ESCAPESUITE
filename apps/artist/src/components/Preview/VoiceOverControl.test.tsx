@@ -23,7 +23,15 @@ import {
 } from '../../core/voiceOver'
 import { STORAGE_QUOTA_MESSAGE } from '../../core/storageErrors'
 import type { SourceVideo } from '../../store/types'
+import { useEditorStore } from '../../store/projectStore'
 import { VoiceOverControl } from './VoiceOverControl'
+
+/** Call `onChange` with each change of `isPlaying`; returns the unsubscribe. */
+function watchPlaying(onChange: (playing: boolean) => void): () => void {
+  return useEditorStore.subscribe((state, previous) => {
+    if (state.isPlaying !== previous.isPlaying) onChange(state.isPlaying)
+  })
+}
 
 vi.mock('../../core/videoProcessor', () => ({ processMediaFile: vi.fn() }))
 vi.mock('@escapesuite/shared/config', async (original) => ({
@@ -213,6 +221,66 @@ describe('VoiceOverControl: a recording', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it('pauses a playing preview at the press, then starts a fresh, silent run at the playhead', async () => {
+    addClip('clip1', 0, 10)
+    store().setCurrentTime(3)
+    store().setIsPlaying(true)
+    await renderControl()
+    const runs: boolean[] = []
+    const stopWatching = watchPlaying((playing) => runs.push(playing))
+
+    await press()
+    expect(store().isPlaying).toBe(false)
+    await countDown()
+    stopWatching()
+    // Paused at the press and played again at the start: the render loop
+    // starts a new run, which reads the mute as it gives each clip its sound.
+    expect(runs).toEqual([false, true])
+    expect(store().isPlaying).toBe(true)
+    expect(store().previewMuted).toBe(true)
+
+    await stopRecording()
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(3)
+  })
+
+  it('keeps the preview paused when Space plays it during the countdown', async () => {
+    addClip('clip1', 0, 10)
+    store().setCurrentTime(2)
+    await renderControl()
+    await press()
+    await act(async () => {
+      store().setIsPlaying(true)
+    })
+    expect(store().isPlaying).toBe(false)
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    await act(async () => {
+      store().setIsPlaying(true)
+    })
+    expect(store().isPlaying).toBe(false)
+    await act(async () => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(store().isPlaying).toBe(true)
+    expect(store().previewMuted).toBe(true)
+    await stopRecording()
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(2)
+  })
+
+  it('lets the preview play again once a countdown is cancelled', async () => {
+    addClip('clip1', 0, 10)
+    await renderControl()
+    await press()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel voice-over' }))
+    })
+    store().setIsPlaying(true)
+    expect(store().isPlaying).toBe(true)
+  })
+
   it('is taken off the timeline by one undo, keeping the recording in the library', async () => {
     addClip('clip1', 0, 10)
     await renderControl()
@@ -382,6 +450,21 @@ describe('VoiceOverControl: cancelling and leaving', () => {
     expect(track.stop).toHaveBeenCalled()
     const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
     expect(clip.timelinePosition).toBe(1)
+    expect(recordButton()).toBeEnabled()
+  })
+
+  it('reads "Saving" while a recording the recorder stopped itself is imported', async () => {
+    let imported: (value: SourceVideo) => void = () => {}
+    vi.mocked(processMediaFile).mockImplementationOnce(() => new Promise<SourceVideo>((resolve) => { imported = resolve }))
+    await renderControl()
+    await press()
+    await countDown()
+    await act(async () => {
+      RecorderDouble.made[0].stop()
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Saving voice-over…')
+    expect(screen.getByRole('button', { name: 'Stop voice-over' })).toBeDisabled()
+    await act(async () => imported({ ...recorded }))
     expect(recordButton()).toBeEnabled()
   })
 

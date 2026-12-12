@@ -20,11 +20,35 @@ import { NO_LOCAL_FILE_PICKERS } from '../../utils/filePickers'
  * control idle and recording, and an embedded editor's visible reason.
  */
 
+// Chromium only (the describe's skip says why). The fake microphone's flags
+// and the `microphone` permission are given to Chromium alone: Firefox refuses
+// that permission name when the context is made, before any skip could help.
+// Chromium keeps the launch options its project already sets (the file-picker
+// flag, and the nightly's audio environment), with the fake devices added.
 test.use({
-  launchOptions: {
-    args: [NO_LOCAL_FILE_PICKERS, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  launchOptions: [
+    async ({ launchOptions, browserName }, use) => {
+      await use(
+        browserName === 'chromium'
+          ? {
+              ...launchOptions,
+              args: [
+                ...new Set([
+                  ...(launchOptions.args ?? []),
+                  NO_LOCAL_FILE_PICKERS,
+                  '--use-fake-device-for-media-stream',
+                  '--use-fake-ui-for-media-stream',
+                ]),
+              ],
+            }
+          : launchOptions
+      )
+    },
+    { scope: 'worker' },
+  ],
+  permissions: async ({ permissions, browserName }, use) => {
+    await use(browserName === 'chromium' ? [...(permissions ?? []), 'microphone'] : permissions)
   },
-  permissions: ['microphone'],
 })
 
 const TONE_SECONDS = 8
@@ -85,6 +109,11 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 test.describe('Record voice-over (ESCSUITE-515)', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    "Only Chromium has a fake microphone for a test, and only Chromium reads a frame's microphone policy before asking (document.featurePolicy)"
+  )
+
   test('records at the playhead while the preview plays, places the clip there for its length, undoes in one step and survives a reload', async ({
     page,
     context,

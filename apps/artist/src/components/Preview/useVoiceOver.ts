@@ -89,8 +89,17 @@ interface Session {
   projectId: string;
   /** Set once the preview has its sound and loop back, so that happens once. */
   restored: boolean;
-  /** Ends the watch on the project while recording. */
+  /**
+   * Ends the store watch: during the countdown it keeps the preview paused,
+   * while recording it watches for another project.
+   */
   unwatch: (() => void) | null;
+}
+
+/** Pause the preview if it plays. */
+function pausePreview(): void {
+  const store = useEditorStore.getState();
+  if (store.isPlaying) store.setIsPlaying(false);
 }
 
 /** Why the control cannot be used at all on this page, or null. */
@@ -178,6 +187,8 @@ export function useVoiceOver(): VoiceOver {
 
   const finish = useCallback(
     async (session: Session) => {
+      // Also when the recorder stopped on its own: the row reads "Saving".
+      setPhase('saving');
       restorePlayback(session);
       release(session);
       const type = session.mimeType.split(';')[0];
@@ -239,6 +250,11 @@ export function useVoiceOver(): VoiceOver {
   const begin = useCallback(
     (session: Session) => {
       session.timer = undefined;
+      // The countdown's watch kept the preview paused; it is still paused
+      // here, so the play below starts a fresh run that reads the mute.
+      session.unwatch?.();
+      session.unwatch = null;
+      pausePreview();
       const store = useEditorStore.getState();
       const isTypeSupported = (type: string) =>
         typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(type);
@@ -320,6 +336,11 @@ export function useVoiceOver(): VoiceOver {
       return;
     }
     const attempt = ++attemptRef.current;
+    // Nothing plays from the press to the start of recording: the preview
+    // gives its media their sound only as a run starts, so a run already
+    // going would not be silenced, and the start position must be the
+    // playhead the countdown ends on.
+    pausePreview();
     setPhase('opening');
     let stream: MediaStream;
     try {
@@ -352,6 +373,12 @@ export function useVoiceOver(): VoiceOver {
       unwatch: null,
     };
     sessionRef.current = session;
+    // Play pressed (Space) while the microphone opened or during the
+    // countdown is undone at once.
+    pausePreview();
+    session.unwatch = useEditorStore.subscribe((state) => {
+      if (state.isPlaying) state.setIsPlaying(false);
+    });
 
     // The level meter, ESCAPECRAFT's reading. A meter that cannot be built
     // costs the meter, not the recording.

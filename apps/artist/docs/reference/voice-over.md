@@ -17,7 +17,11 @@ microphone will record the timeline too."
    runs from here, so the user can check their level during the countdown.
 2. A 3-2-1 countdown (`VOICE_OVER_COUNTDOWN_SECONDS`, ESCAPECRAFT's default) in a `role="status"`
    span: "Recording starts in 3". The button reads **Cancel voice-over**; cancelling closes the
-   microphone and records nothing. Nothing plays during the countdown.
+   microphone and records nothing. Nothing plays during the countdown: the press pauses a
+   playing preview, and a play (Space) while the microphone opens or during the countdown is
+   undone at once, so the recording's run starts fresh and is silenced from its first frame (the
+   render loop reads `previewMuted` as a run starts), and the start position is the playhead the
+   countdown ends on.
 3. At 0 the start position is the playhead (`currentTime`), a `MediaRecorder` starts, and the
    preview plays from the playhead, silent unless the user unticked the mute. The status reads
    "Recording voice-over 0:02"; the button **Stop voice-over**. The loop is suspended while
