@@ -1,5 +1,21 @@
 # @escapesuite/plan
 
+## 2.23.0
+
+### Minor Changes
+
+- d001aa5: The hub has a Docs section at escapesuite.tech/docs, linked from the top of every page: a getting started guide, and the guide to running ESCAPECRAFT and ESCAPEARTIST on a computer or network with no internet connection.
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- a6dcfac: The Docs section has two new pages: "What stays on your device", which explains in plain words what "nothing leaves your machine" covers and where it stops, and a page of frequently asked questions.
+
+### Patch Changes
+
+- 6685b80: The hub's pages now carry their headings and text in the page itself, so search engines and link previews see them without running JavaScript, and the page shows its content before the app has loaded.
+- 8fd63ef: Marks made while recording now travel further than the first "Open in Editor". A recording saved to a folder also gets a text file beside it listing each mark's time, and adding a recording to the timeline again from ESCAPEARTIST's library brings its marks back as markers, which Undo takes off again with the recording. ESCAPECRAFT's Help and the hub's limitations page say where marks go.
+- 0fa6573: The Privacy Policy now describes the offline build as it works today: it makes no network requests of its own, and a security policy inside each file has the browser refuse any request to a server, including a video address. It also names what that policy does not cover (a link you click, the browser's own traffic such as speech and translation model downloads, and extensions) and links to the Known limitations page. "Last updated" is December 11, 2026.
+- Updated dependencies [dc0e675]
+  - @escapesuite/shared@1.6.1
+
 ## 2.22.0
 
 ### Patch Changes

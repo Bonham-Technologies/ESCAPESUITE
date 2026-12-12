@@ -1,5 +1,11 @@
 # @escapesuite/shared
 
+## 1.6.1
+
+### Patch Changes
+
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+
 ## 1.6.0
 
 ### Minor Changes

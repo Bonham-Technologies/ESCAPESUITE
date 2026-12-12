@@ -6,6 +6,24 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 
 ## Unreleased
 
+## 2.23.0 - 2026-12-12
+
+- Changed: each page of the hub (escapesuite.tech) is now pre-rendered at build time, so its headings and text are in the HTML itself and search engines and link previews see them without running JavaScript; the page then takes over in the browser with no flash or shift (ESCSUITE-555).
+- Added: a Docs section on the hub (escapesuite.tech/docs), linked from the header, with a getting started guide and the air-gapped deployment guide; the pages come from the repo's `docs/user/` folder, so GitHub shows the same text, and `docs/AIR-GAPPED.md` now points to `docs/user/offline.md` (ESCSUITE-558).
+- Fixed: in ESCAPECRAFT on laptop-height windows such as 1366x768 and 1280x720, finished recordings were pushed below the window with no way to reach them; the sidebar now scrolls so every take and the folder setting stay reachable (ESCSUITE-574).
+- CI: the release pull request is now refreshed once a night and whenever the Release workflow is run by hand, instead of after every merge to `main`, so it needs one approved CI run rather than one per merge and can reach a green check; merging it still tags and publishes the release (ESCSUITE-575).
+- Fixed: marks made while recording in ESCAPECRAFT were lost for recordings saved to a folder or added to the timeline again from ESCAPEARTIST's library; a recording saved to a folder now also gets a `_marks.txt` file listing each mark as `m:ss Mark N`, and Add to timeline places its markers, which undoing the add takes off with it (ESCSUITE-577).
+- Fixed: in ESCAPEARTIST, undoing a take opened from ESCAPECRAFT left its "Mark 1", "Mark 2", … markers on the emptied timeline; undo now takes them off with the take, redo puts them back, and markers you added yourself stay (ESCSUITE-578).
+- Fixed: in ESCAPECRAFT, "Save recordings to a folder" said nothing when a recording's copy finished and nothing stopped the tab closing mid-copy; it now shows "Saving to folder…" then "Saved to" the folder (announced to screen readers), and asks before the tab closes while a copy is running (ESCSUITE-579).
+- Fixed: in ESCAPEARTIST on phone-width screens (360 to 480 px), the bar under the preview ran a long clip name into the timecode, reading like "00:01.0001 clip • corners…"; the name now keeps a gap from the timecode and is shortened with an ellipsis (ESCSUITE-580).
+- Fixed: in ESCAPEARTIST on laptop screens such as 1366x768, media library cards cut every ESCAPECRAFT take's name to "Record…" and broke the details under it into lines starting or ending with a stray "·"; the name now uses the card's width over two lines, so the take's date shows, and the details wrap cleanly (ESCSUITE-581).
+- CI: the step that installs the browsers' system packages now retries for about 10 minutes, with growing waits and a fresh package index on each try, so a slow or briefly down Ubuntu mirror no longer turns end-to-end test jobs red; if every try fails, the job summary says it is a CI infrastructure failure, not a test failure (ESCSUITE-583).
+- Fixed: in ESCAPECRAFT with "Save recordings to a folder" on, a copy that failed (a full disk, for example) could leave an empty file named like the recording in the folder; the empty file is now removed once the browser lets go of it, and the recording stays in the library with a notice saying why (ESCSUITE-584).
+- Fixed: release runs no longer fail trying to attach builds to the per-package releases, which GitHub's immutable releases keep closed once published; the offline builds, their SBOMs, `SHA256SUMS.txt` and attestations are on the `v<version>` release, which `/releases/latest` points to (ESCSUITE-585).
+- Added: guides on the hub to recording in ESCAPECRAFT (`/docs/recording`) and to editing, captions, Remove silences and exporting in ESCAPEARTIST (`/docs/editing`, `/docs/captions`, `/docs/remove-silences`, `/docs/export`); ESCAPECRAFT's Recording Tips and ESCAPEARTIST's shortcut sheet link to them (ESCSUITE-586).
+- Added: two pages in the hub's docs, "What stays on your device" (`/docs/privacy`), on what "nothing leaves your machine" covers and where it stops, linking the threat model and the privacy policy, and frequently asked questions (`/docs/faq`) (ESCSUITE-587).
+- Changed: the Privacy Policy no longer says the offline build fetches a video from an address you give ESCAPEARTIST; each offline file refuses every server address. The policy now names what that protection does not cover and links to Known limitations (ESCSUITE-598).
+
 ## 2.22.0 - 2026-12-08
 
 - Added: the offline ESCAPECRAFT and ESCAPEARTIST files are reproducible: rebuild a release from its tag and you get byte-for-byte the same files as the download, and CI checks this for every change and every release; docs/VERIFY.md has the steps (ESCSUITE-509).

@@ -1,1 +1,0 @@
-- Fixed: in ESCAPECRAFT, "Save recordings to a folder" said nothing when a recording's copy finished and nothing stopped the tab closing mid-copy; it now shows "Saving to folder…" then "Saved to" the folder (announced to screen readers), and asks before the tab closes while a copy is running (ESCSUITE-579).

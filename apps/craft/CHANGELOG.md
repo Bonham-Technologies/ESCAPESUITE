@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.23.0
+
+### Patch Changes
+
+- 02d15cc: Finished recordings are now reachable on laptop-height windows such as 1366x768 and 1280x720: the sidebar scrolls instead of hiding the library below the bottom of the window, and the "Save recordings to a folder" setting is no longer cut off.
+- 8fd63ef: Marks made while recording now travel further than the first "Open in Editor". A recording saved to a folder also gets a text file beside it listing each mark's time, and adding a recording to the timeline again from ESCAPEARTIST's library brings its marks back as markers, which Undo takes off again with the recording. ESCAPECRAFT's Help and the hub's limitations page say where marks go.
+- 00637e8: With "Save recordings to a folder" on, ESCAPECRAFT now says "Saving to folder…" while a recording is being copied there and "Saved to" the folder once it has landed, and screen readers hear both. Closing or reloading the tab while a copy is still running asks first, so a long recording is not left half-copied.
+- 0a89fc0: With "Save recordings to a folder" on, a recording that could not be copied there (a full disk, for example) no longer sometimes leaves an empty file with the recording's name in the folder. The recording stays in your library and the notice still says why the copy failed.
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- Updated dependencies [dc0e675]
+  - @escapesuite/shared@1.6.1
+
 ## 2.22.0
 
 ### Minor Changes

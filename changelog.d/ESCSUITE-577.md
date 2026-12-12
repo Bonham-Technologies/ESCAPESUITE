@@ -1,1 +1,0 @@
-- Fixed: marks made while recording in ESCAPECRAFT were lost for recordings saved to a folder or added to the timeline again from ESCAPEARTIST's library; a recording saved to a folder now also gets a `_marks.txt` file listing each mark as `m:ss Mark N`, and Add to timeline places its markers, which undoing the add takes off with it (ESCSUITE-577).
