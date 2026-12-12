@@ -47,7 +47,7 @@ test.describe('Camera Permission Denied', () => {
     // Other controls should still work — the camera denial must not take the
     // rest of the recorder down with it.
     await expect(page.getByRole('button', { name: 'Start recording' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Microphone' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Microphone', exact: true })).toBeVisible()
   })
 })
 
@@ -192,7 +192,7 @@ test.describe('Screen Share Permission Denied', () => {
     // other two sources).
     await expect(page.getByRole('button', { name: 'Screen' })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Webcam' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Microphone' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Microphone', exact: true })).toBeEnabled()
   })
 
   test('shows error UI when screen share denied', async ({ page }) => {
@@ -242,7 +242,7 @@ test.describe('All Media Permissions Denied', () => {
     // microphone" and disables the two toggles that need one, rather than
     // crashing the app.
     await expect(page.getByRole('button', { name: 'Webcam' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Microphone' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Microphone', exact: true })).toBeDisabled()
   })
 
   test('capability detection shows unavailable', async ({ page }) => {

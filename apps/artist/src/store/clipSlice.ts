@@ -179,9 +179,10 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // the same scale the inspector's Fit to Canvas writes. Scale 1 is still
     // native source pixels, so a clip the canvas's size (and an overlay or an
     // audio clip, which have nothing to fit) stays at exactly 1. The scale is
-    // stored on the clip; nothing refits it later, so a saved project reopens
-    // as it was saved. `placeTakeOnTimeline` deliberately does not fit: its
-    // webcam corner is measured against the primary drawn at native pixels.
+    // stored on the clip, so a saved project reopens as it was saved; only a
+    // resolution change confirmed in the picker refits it (ESCSUITE-535).
+    // `placeTakeOnTimeline` deliberately does not fit: its webcam corner is
+    // measured against the primary drawn at native pixels.
     const source = clipData.overlayType
       ? undefined
       : state.sourceVideos.find((v) => v.id === clipData.sourceVideoId);

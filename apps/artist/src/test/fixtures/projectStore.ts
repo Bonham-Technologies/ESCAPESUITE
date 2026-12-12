@@ -78,7 +78,7 @@ export function addClip(
  * resetProject() covers the project, playhead, selection, clipboard, in/out
  * points and markers, and nothing else: every other top-level field of the
  * store survives it and would otherwise leak from one test into the next.
- * Those are `zoom`, `snapEnabled`, `activeTool`, `loopPlayback`, `loopSuspended`, `cropClipId`,
+ * Those are `zoom`, `snapEnabled`, `activeTool`, `loopPlayback`, `loopSuspended`, `previewMuted`, `cropClipId`,
  * `zoomRegionClipId`, `silenceReview`,
  * `keyframePanelState` (the panel's own position and size included) and the
  * history resetProject itself pushes to — all reset here. `snapThreshold` is
@@ -93,6 +93,7 @@ export function resetStoreForTest(): void {
     activeTool: 'select',
     loopPlayback: false,
     loopSuspended: false,
+    previewMuted: false,
     cropClipId: null,
     zoomRegionClipId: null,
     silenceReview: null,

@@ -23,6 +23,7 @@ import {
   type CaptureDeviceLists,
   type DevicePreferences,
 } from '../../core/captureDevices'
+import type { MicrophoneTestStatus } from '../../hooks/useMicrophoneTest'
 
 function allCapabilities(): EnvironmentCapabilities {
   return {
@@ -65,11 +66,14 @@ interface Options {
   /** The pickers' options (ESCSUITE-511). Defaults to none: before permission. */
   devices?: CaptureDeviceLists
   devicePreferences?: Partial<DevicePreferences>
+  /** "Test microphone" (ESCSUITE-554). Defaults to off. */
+  microphoneTest?: { status: MicrophoneTestStatus; level: number; message: string }
 }
 
 function renderToggles(options: Options = {}) {
   const onToggleSource = vi.fn<(source: RecordingSource) => void>()
   const onChangeDevicePreferences = vi.fn<(preferences: Partial<DevicePreferences>) => void>()
+  const onToggleMicrophoneTest = vi.fn<() => void>()
   const { container } = render(
     <SourceToggles
       config={{ ...defaultConfig, ...options.config }}
@@ -84,9 +88,11 @@ function renderToggles(options: Options = {}) {
       devices={options.devices ?? emptyDeviceLists}
       devicePreferences={{ ...defaultDevicePreferences, ...options.devicePreferences }}
       onChangeDevicePreferences={onChangeDevicePreferences}
+      microphoneTest={options.microphoneTest ?? { status: 'off', level: 0, message: '' }}
+      onToggleMicrophoneTest={onToggleMicrophoneTest}
     />
   )
-  return { onToggleSource, onChangeDevicePreferences, container }
+  return { onToggleSource, onChangeDevicePreferences, onToggleMicrophoneTest, container }
 }
 
 function toggle(name: string): HTMLButtonElement {
@@ -227,6 +233,8 @@ describe('SourceToggles availability', () => {
       devices: emptyDeviceLists,
       devicePreferences: defaultDevicePreferences,
       onChangeDevicePreferences: vi.fn(),
+      microphoneTest: { status: 'off' as const, level: 0, message: '' },
+      onToggleMicrophoneTest: vi.fn(),
     }
     const { rerender } = render(
       <SourceToggles
@@ -512,6 +520,69 @@ describe('SourceToggles device pickers', () => {
 
   it('keeps the four source switches the only pressed buttons in the source rows', () => {
     const { container } = renderToggles({ devices })
+    expect(container.querySelectorAll('[class*="sourceToggle"] button[aria-pressed]')).toHaveLength(4)
+  })
+})
+
+// ESCSUITE-554: the opt-in "Test microphone" under the microphone picker.
+describe('SourceToggles "Test microphone"', () => {
+  const testButton = () => screen.queryByRole('button', { name: /^(Test microphone|Stop test)$/ })
+
+  it('is offered while the Microphone source is on, and reports a click', async () => {
+    const user = userEvent.setup()
+    const { onToggleMicrophoneTest } = renderToggles()
+    const button = screen.getByRole('button', { name: 'Test microphone' })
+    expect(button).toBeEnabled()
+    await user.click(button)
+    expect(onToggleMicrophoneTest).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not offered when the Microphone source is off', () => {
+    renderToggles({ config: { microphoneEnabled: false } })
+    expect(testButton()).toBeNull()
+  })
+
+  it('is not offered when the browser cannot capture a microphone', () => {
+    renderToggles({ capabilities: { microphone: false } })
+    expect(testButton()).toBeNull()
+  })
+
+  it('is offered before detection has answered, like the switch it sits under', () => {
+    renderToggles({ capabilities: { microphone: false }, capabilitiesReady: false })
+    expect(testButton()).toBeEnabled()
+  })
+
+  it('is frozen while a take is live', () => {
+    renderToggles({ disabled: true })
+    expect(screen.getByRole('button', { name: 'Test microphone' })).toBeDisabled()
+  })
+
+  it('offers to stop, shows the level and says so while listening', () => {
+    renderToggles({
+      microphoneTest: { status: 'listening', level: 0.5, message: 'Testing the microphone.' },
+    })
+    const button = screen.getByRole('button', { name: 'Stop test' })
+    expect(button).toHaveAccessibleDescription('Testing the microphone.')
+    // A polite live region, not role="status": that role is the app's one
+    // recording-state announcer.
+    const live = document.getElementById(button.getAttribute('aria-describedby')!)
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toHaveTextContent('Testing the microphone.')
+    const meter = screen.getByText('Mic').closest(`.${styles.audioMeter}`) as HTMLElement
+    expect(meter.querySelector(`.${styles.meterFill}`)).toHaveStyle({ width: '50%' })
+    expect(screen.queryByText('System')).toBeNull()
+  })
+
+  it('offers to stop while the browser is still opening it, with no meter yet', () => {
+    renderToggles({ microphoneTest: { status: 'opening', level: 0, message: 'Opening the microphone…' } })
+    expect(screen.getByRole('button', { name: 'Stop test' })).toBeEnabled()
+    expect(screen.queryByText('Mic')).toBeNull()
+  })
+
+  it('keeps the four source switches the only pressed buttons in the source rows', () => {
+    const { container } = renderToggles({
+      microphoneTest: { status: 'listening', level: 0.2, message: '' },
+    })
     expect(container.querySelectorAll('[class*="sourceToggle"] button[aria-pressed]')).toHaveLength(4)
   })
 })

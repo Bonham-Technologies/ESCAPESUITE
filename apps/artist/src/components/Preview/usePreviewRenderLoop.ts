@@ -43,6 +43,15 @@ function playAtClipSpeed(media: HTMLMediaElement, clip: Clip): boolean {
   return isAudibleSpeed(speed);
 }
 
+/**
+ * Whether the whole preview plays silent: "Record voice-over" sets it for its
+ * recording (ESCSUITE-515). Read from the store wherever an element is given
+ * its sound, so it holds from the first frame of the run it was set before.
+ */
+function previewMuted(): boolean {
+  return useEditorStore.getState().previewMuted;
+}
+
 /** Everything the render loop needs that does not come from the store. */
 export interface PreviewRenderLoopDeps {
   /** Paint one composited frame. */
@@ -547,7 +556,7 @@ export function usePreviewRenderLoop({
 
       // Set audio for ALL video clips (browser will mix them)
       // Apply both track volume and animated clip volume
-      video.muted = (track?.muted ?? false) || !playAtClipSpeed(video, clip);
+      video.muted = previewMuted() || (track?.muted ?? false) || !playAtClipSpeed(video, clip);
       const trackVolume = track?.volume ?? 1;
       const clipVolume = getAnimatedVolume(clipTime, clip.animation, 1);
       video.volume = trackVolume * clipVolume;
@@ -565,7 +574,7 @@ export function usePreviewRenderLoop({
 
       const sourceTime = sourceTimeAt(clipData.clip, clipData.clipTime);
       audio.currentTime = sourceTime;
-      audio.muted = !playAtClipSpeed(audio, clipData.clip);
+      audio.muted = previewMuted() || !playAtClipSpeed(audio, clipData.clip);
       // Apply both track volume and animated clip volume
       const trackVolume = clipData.track?.volume ?? 1;
       const clipVolume = getAnimatedVolume(clipData.clipTime, clipData.clip.animation, 1);
@@ -741,7 +750,7 @@ export function usePreviewRenderLoop({
 
           // Set audio for ALL video clips (browser will mix them)
           // Apply both track volume and animated clip volume
-          video.muted = (track?.muted ?? false) || !playAtClipSpeed(video, clip);
+          video.muted = previewMuted() || (track?.muted ?? false) || !playAtClipSpeed(video, clip);
           const trackVolume = track?.volume ?? 1;
           const clipVolume = getAnimatedVolume(clipTime, clip.animation, 1);
           video.volume = trackVolume * clipVolume;
@@ -767,7 +776,7 @@ export function usePreviewRenderLoop({
           if (Math.abs(audio.currentTime - sourceTime) > 0.1) {
             audio.currentTime = sourceTime;
           }
-          audio.muted = !playAtClipSpeed(audio, clipData.clip);
+          audio.muted = previewMuted() || !playAtClipSpeed(audio, clipData.clip);
 
           // Apply both track volume and animated clip volume
           const trackVolume = clipData.track?.volume ?? 1;
