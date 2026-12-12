@@ -5,8 +5,8 @@
  *
  *   node scripts/gitleaks-summary.mjs <report.json>
  *
- * Only a finding's rule, file, line, commit and fingerprint are read. The report's
- * Secret, Match, Line, author and message fields are never copied out, so no secret
+ * Only a finding's rule, file, line and commit are read. The report's Secret, Match,
+ * Line, Fingerprint, author and message fields are never copied out, so no secret
  * reaches the log or the summary even if a scan ran without `--redact`. File names come
  * from the scanned commits, so they are escaped for workflow commands and for Markdown.
  * Runs in ci.yml's `secret-scan` job; tests in scripts/gitleaks-summary.test.mjs.
@@ -37,7 +37,7 @@ export function markdownText(value) {
 /**
  * The findings in a gitleaks JSON report, reduced to the fields that carry no secret.
  * @param {string} text
- * @returns {{ rule: string, file: string, line: number, commit: string, fingerprint: string }[]}
+ * @returns {{ rule: string, file: string, line: number, commit: string }[]}
  */
 export function readFindings(text) {
   const report = JSON.parse(text);
@@ -47,24 +47,36 @@ export function readFindings(text) {
     file: String(finding.File ?? ''),
     line: Number.isInteger(finding.StartLine) ? finding.StartLine : 0,
     commit: String(finding.Commit ?? ''),
-    fingerprint: String(finding.Fingerprint ?? ''),
   }));
+}
+
+/**
+ * The `.gitleaksignore` line that allows a finding: `<file>:<rule>:<line>`, with no commit.
+ * gitleaks also accepts its fingerprint (`<commit>:<file>:<rule>:<line>`), but `main` takes
+ * squash merges, so the commit a PR's scan reports is not the one that lands on `main`, and
+ * the push scan there would flag the finding again. Empty when the report gives no line.
+ */
+export function ignoreLine({ rule, file, line }) {
+  return line > 0 ? `${file}:${rule}:${line}` : '';
 }
 
 /** One `::warning` workflow command per finding. */
 export function annotations(findings) {
-  return findings.map(({ rule, file, line, commit, fingerprint }) => {
+  return findings.map((finding) => {
+    const { rule, file, line, commit } = finding;
     const props = [`file=${escapeProperty(file)}`];
     if (line > 0) props.push(`line=${line}`);
     props.push(`title=${escapeProperty(`gitleaks ${rule}`)}`);
     const where = commit ? ` in commit ${commit.slice(0, 12)}` : '';
-    const message = `Possible secret (rule ${rule})${where}. Fingerprint: ${fingerprint}`;
+    const ignore = ignoreLine(finding);
+    const allow = ignore ? ` .gitleaksignore line, once checked as a fake fixture: ${ignore}` : '';
+    const message = `Possible secret (rule ${rule})${where}.${allow}`;
     return `::warning ${props.join(',')}::${escapeData(message)}`;
   });
 }
 
 /**
- * The job summary: a count, and a table of rule, file:line, commit and fingerprint.
+ * The job summary: a count, and a table of rule, file:line, commit and `.gitleaksignore` line.
  * `incomplete` (gitleaks logged an error) says so instead of claiming a clean scan.
  */
 export function summaryMarkdown(findings, range = '', { incomplete = false } = {}) {
@@ -82,19 +94,22 @@ export function summaryMarkdown(findings, range = '', { incomplete = false } = {
   lines.push(
     `**${findings.length} ${noun}** (values redacted).${scanned}`,
     '',
-    '| Rule | File:line | Commit | Fingerprint |',
+    '| Rule | File:line | Commit | .gitleaksignore line |',
     '| --- | --- | --- | --- |',
   );
-  for (const { rule, file, line, commit, fingerprint } of findings) {
+  for (const finding of findings) {
+    const { rule, file, line, commit } = finding;
     const at = line > 0 ? `${file}:${line}` : file;
     lines.push(
-      `| ${markdownText(rule)} | ${markdownText(at)} | ${markdownText(commit.slice(0, 12))} | ${markdownText(fingerprint)} |`,
+      `| ${markdownText(rule)} | ${markdownText(at)} | ${markdownText(commit.slice(0, 12))} | ${markdownText(ignoreLine(finding))} |`,
     );
   }
   lines.push(
     '',
-    'A test fixture that is not a real secret can be listed in `.gitleaksignore` by its fingerprint, ' +
-      'once someone has checked it by hand; a real secret must be revoked, not ignored.',
+    'A test fixture that is not a real secret can be allowed, once someone has checked it by hand, ' +
+      'by adding its `.gitleaksignore` line above (`<file>:<rule>:<line>`, with no commit, so it still ' +
+      'matches after the squash merge gives the change a new commit on `main`). ' +
+      'A real secret must be revoked, not ignored.',
     '',
   );
   return lines.join('\n');

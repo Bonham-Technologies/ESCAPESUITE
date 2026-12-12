@@ -84,14 +84,18 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   the range, so the job first checks both ends with `git cat-file -e`, then fails the step on any
   `ERR` line in gitleaks' log, with "Scan incomplete" in the summary.
 - **Output.** `--redact`, never `-v` (verbose prints each finding), and the JSON report is never
-  printed. `scripts/gitleaks-summary.mjs` reads only each finding's rule, file, line, commit and
-  fingerprint. It writes one `::warning` annotation per finding, on its file and line, and a
-  table in the job summary. File names are escaped for workflow commands and Markdown. The summary
+  printed. `scripts/gitleaks-summary.mjs` reads only each finding's rule, file, line and commit.
+  It writes one `::warning` annotation per finding, on its file and line, and a
+  table in the job summary, each with the finding's `.gitleaksignore` line. File names are escaped for workflow commands and Markdown. The summary
   and annotations are written before the step fails. Tests: `scripts/gitleaks-summary.test.mjs`
   and `scripts/secret-scan-workflow.test.mjs`.
-- **Allowed findings.** `.gitleaksignore` lists checked fixtures by fingerprint
-  (`<commit>:<file>:<rule>:<line>`, as the summary prints it). gitleaks reads it, and any
-  `.gitleaks.toml`, from the scanned checkout, so **a PR can silence its own finding** by adding a
+- **Allowed findings.** A new entry in `.gitleaksignore` for a checked fixture uses the commit-less
+  form `<file>:<rule>:<line>`, as the summary prints it. The full fingerprint
+  (`<commit>:<file>:<rule>:<line>`, the form of the older entries there) does not work for a PR:
+  the PR's scan reports the PR branch's commit, but the squash merge lands the change on `main` as
+  a new commit, so the push scan flags it again. The commit-less form matches the file, rule and
+  line in any commit (so it also allows that rule on that line if the file changes later).
+  gitleaks reads `.gitleaksignore`, and any `.gitleaks.toml`, from the scanned checkout, so **a PR can silence its own finding** by adding a
   line there, as it can by editing the workflow. Review changes to those files before relying on
   the job as a gate.
 - **Pinned release.** The job downloads `gitleaks_<version>_linux_x64.tar.gz` and the release's
@@ -105,8 +109,10 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `continue-on-error: true`, so a finding marks the job but fails neither the CI run nor
   `ci-status`. That matters because `standalone-release.yml` starts only after a successful CI
   run. **To make it blocking** (the owner's call), drop `continue-on-error`, add `secret-scan` to
-  `ci-status`'s `needs:` and add a `needs.secret-scan.result` check to its script. Settle the
-  `.gitleaksignore` point above first. `scripts/secret-scan-workflow.test.mjs` accepts either
+  `ci-status`'s `needs:` and add a `needs.secret-scan.result` check to its script. Settle these
+  first: review of `.gitleaksignore` changes (a PR can silence its own finding, above), and the
+  ignore form, so that every entry added for a PR is commit-less, or the push to `main` after its
+  squash merge fails. `scripts/secret-scan-workflow.test.mjs` accepts either
   state but not a mix.
 
 **Nightly** (ESCSUITE-353):

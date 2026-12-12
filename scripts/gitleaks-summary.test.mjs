@@ -13,6 +13,7 @@ import {
   annotations,
   escapeData,
   escapeProperty,
+  ignoreLine,
   markdownText,
   readFindings,
   summaryMarkdown,
@@ -41,15 +42,31 @@ const finding = (overrides = {}) => ({
   ...overrides,
 });
 
-test('readFindings keeps only the rule, file, line, commit and fingerprint', () => {
+test('readFindings keeps only the rule, file, line and commit', () => {
   const [kept] = readFindings(JSON.stringify([finding()]));
   assert.deepEqual(kept, {
     rule: 'aws-access-token',
     file: 'src/config.ts',
     line: 12,
     commit: '88f959de800d0392f5343eea79e64bd6dd6bd913',
-    fingerprint: '88f959de800d0392f5343eea79e64bd6dd6bd913:src/config.ts:aws-access-token:12',
   });
+});
+
+test('the suggested .gitleaksignore line is <file>:<rule>:<line>, with no commit', () => {
+  // A PR's commit is not the one its squash merge lands on main, so an entry naming it
+  // would let the PR pass and the push to main flag the same finding again.
+  const [kept] = readFindings(JSON.stringify([finding()]));
+  assert.equal(ignoreLine(kept), 'src/config.ts:aws-access-token:12');
+  assert.ok(!ignoreLine(kept).includes(kept.commit.slice(0, 7)));
+  assert.equal(ignoreLine({ rule: 'r', file: 'f', line: 0 }), '', 'no line, no ignore entry');
+
+  const md = summaryMarkdown([kept], 'abc..def');
+  assert.match(md, /\| src\/config\.ts:aws-access-token:12 \|$/m, 'the table offers the commit-less line');
+  assert.ok(!md.includes(`${kept.commit}:`), 'no commit-prefixed fingerprint is offered');
+  assert.match(md, /<file>:<rule>:<line>/);
+  const [note] = annotations([kept]);
+  assert.match(note, /\.gitleaksignore line, once checked as a fake fixture: src\/config\.ts:aws-access-token:12$/);
+  assert.ok(!note.includes(`${kept.commit}:`));
 });
 
 test('readFindings rejects a report that is not a JSON array', () => {
@@ -75,7 +92,7 @@ test('one warning annotation per finding, on its file and line', () => {
     lines[0],
     '::warning file=src/config.ts,line=12,title=gitleaks aws-access-token::' +
       'Possible secret (rule aws-access-token) in commit 88f959de800d. ' +
-      'Fingerprint: 88f959de800d0392f5343eea79e64bd6dd6bd913:src/config.ts:aws-access-token:12',
+      '.gitleaksignore line, once checked as a fake fixture: src/config.ts:aws-access-token:12',
   );
 });
 
@@ -97,12 +114,12 @@ test('markdownText turns every character outside a safe set into an HTML entity'
   assert.equal(markdownText('a|b`c<d>[e](f)*_\n'), 'a&#124;b&#96;c&#60;d&#62;&#91;e&#93;&#40;f&#41;&#42;&#95;&#10;');
 });
 
-test('the summary is a table of rule, file:line, commit and fingerprint, with every cell escaped', () => {
+test('the summary is a table of rule, file:line, commit and ignore line, with every cell escaped', () => {
   const evil = 'a|b<script>`x`.js';
   const md = summaryMarkdown(readFindings(JSON.stringify([finding({ File: evil, Fingerprint: `c:${evil}:r:1` })])), 'abc..def');
   assert.match(md, /^## Secret scan \(gitleaks\)$/m);
   assert.match(md, /1 possible secret/);
-  assert.match(md, /\| Rule \| File:line \| Commit \| Fingerprint \|/);
+  assert.match(md, /\| Rule \| File:line \| Commit \| \.gitleaksignore line \|/);
   assert.ok(!md.includes('<script>'), 'raw HTML in the summary');
   assert.ok(!md.includes('a|b'), 'a raw pipe breaks the table');
   // Every table row has exactly the header's five pipes.

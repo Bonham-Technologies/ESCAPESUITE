@@ -124,8 +124,9 @@ test('gitleaks runs redacted, writes a JSON report it never prints, and an ERR l
 });
 
 test('both run steps use strict shell mode', () => {
-  // ci.yml sets no default shell, so a run step is `bash -e` without pipefail: a failed
-  // `sed` piped into the ERR count would read as zero errors.
+  // ci.yml sets no default shell, so a run step is `bash -e`, without -u or pipefail.
+  // Defence in depth: an unset variable, or a failure early in a pipeline that has no
+  // `|| true`, then fails the step instead of passing unnoticed.
   for (const name of ['Install gitleaks', 'Scan the new commits']) {
     assert.match(step(scan, name), /run: \|\n\s+set -euo pipefail\n/, `${name} must start with set -euo pipefail`);
   }
