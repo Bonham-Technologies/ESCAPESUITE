@@ -29,6 +29,8 @@ import { createRecordingContext, destBox, sourceBox } from '../test/doubles/canv
 import { VideoFrameDouble } from '../test/doubles/webcodecs'
 import { makeAnimation, makeClip } from '../test/fixtures/clipFixtures'
 import type { Clip, ClipAnimation } from '../store/types'
+import { RESOLUTION_PRESETS } from '../store/types'
+import { fitOnAddScale } from './canvasFit'
 import type { DrawableMediaSource } from '../core/exportTypes'
 
 const PROJECT = { width: 1920, height: 1080 }
@@ -61,36 +63,43 @@ function valuesAt(clip: Clip, t: number) {
  * lands at clip time `t`: the drawn box's centre moves and its size scales, so
  * every point of the picture moves with them.
  */
-function mapped(before: Clip, after: Clip, start: number, t: number, p: { x: number; y: number }) {
+function mapped(
+  before: Clip,
+  after: Clip,
+  start: number,
+  t: number,
+  p: { x: number; y: number },
+  project: { width: number; height: number } = PROJECT
+) {
   const a = valuesAt(before, start)
   const b = valuesAt(after, t)
   return {
-    x: b.x * PROJECT.width + (p.x - a.x * PROJECT.width) * (b.scaleX / a.scaleX),
-    y: b.y * PROJECT.height + (p.y - a.y * PROJECT.height) * (b.scaleY / a.scaleY),
+    x: b.x * project.width + (p.x - a.x * project.width) * (b.scaleX / a.scaleX),
+    y: b.y * project.height + (p.y - a.y * project.height) * (b.scaleY / a.scaleY),
   }
 }
 
-function expectFillsFrame(before: Clip, plan: ZoomPlan) {
+function expectFillsFrame(before: Clip, plan: ZoomPlan, project: { width: number; height: number } = PROJECT) {
   if (!plan.ok) throw new Error(plan.reason)
   const after = applied(before, plan)
   const mid = (plan.start + plan.end) / 2
   const { region } = plan
-  const topLeft = mapped(before, after, plan.start, mid, region)
+  const topLeft = mapped(before, after, plan.start, mid, region, project)
   const bottomRight = mapped(before, after, plan.start, mid, {
     x: region.x + region.width,
     y: region.y + region.height,
-  })
+  }, project)
   expect(Math.abs(topLeft.x)).toBeLessThan(1)
   expect(Math.abs(topLeft.y)).toBeLessThan(1)
-  expect(Math.abs(bottomRight.x - PROJECT.width)).toBeLessThan(1)
-  expect(Math.abs(bottomRight.y - PROJECT.height)).toBeLessThan(1)
+  expect(Math.abs(bottomRight.x - project.width)).toBeLessThan(1)
+  expect(Math.abs(bottomRight.y - project.height)).toBeLessThan(1)
   // Centred: the region's own centre is the frame's.
   const centre = mapped(before, after, plan.start, mid, {
     x: region.x + region.width / 2,
     y: region.y + region.height / 2,
-  })
-  expect(centre.x).toBeCloseTo(PROJECT.width / 2, 6)
-  expect(centre.y).toBeCloseTo(PROJECT.height / 2, 6)
+  }, project)
+  expect(centre.x).toBeCloseTo(project.width / 2, 6)
+  expect(centre.y).toBeCloseTo(project.height / 2, 6)
 }
 
 describe('planZoomToRegion', () => {
@@ -332,6 +341,62 @@ describe('planZoomToRegion', () => {
       const clip = makeClip({ duration: 10, transform: { x: 0.5, y: 0.5, scaleX: 0.05, scaleY: 0.05, rotation: 0, opacity: 1 } })
       expect(reasonFor({ clip })).toBe('The clip covers too little of the frame to zoom into.')
     })
+  })
+})
+
+// ESCSUITE-535: the portrait and square presets. A 16:9 clip fitted to such a
+// canvas is letterboxed (black above and below), so the region must stay on
+// the picture, not the bars, keep the frame's own aspect, and still fill the
+// frame at the hold.
+describe('on a portrait or square project (ESCSUITE-535)', () => {
+  const PRESETS = [
+    ['portrait 9:16', RESOLUTION_PRESETS['portrait-9x16']],
+    ['square 1:1', RESOLUTION_PRESETS['square-1x1']],
+    ['portrait 4:5', RESOLUTION_PRESETS['portrait-4x5']],
+  ] as const
+
+  const fittedClip = (project: { width: number; height: number }) => {
+    const scale = fitOnAddScale(project, { ...SOURCE, mediaType: 'video' })
+    return makeClip({ duration: 10, transform: { x: 0.5, y: 0.5, scaleX: scale, scaleY: scale, rotation: 0, opacity: 1 } })
+  }
+
+  const expectInside = (inner: ZoomRect, outer: ZoomRect) => {
+    expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1e-9)
+    expect(inner.y).toBeGreaterThanOrEqual(outer.y - 1e-9)
+    expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1e-9)
+    expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1e-9)
+  }
+
+  it.each(PRESETS)('opens on a %s frame with a region on the picture, at the frame aspect, that fills it at the hold', (_label, project) => {
+    const clip = fittedClip(project)
+    const bounds = zoomBounds(clip, SOURCE, project, 2)!
+    // The whole 16:9 picture, as wide as the frame, letterboxed in its middle.
+    expect(bounds.x).toBe(0)
+    expect(bounds.width).toBe(project.width)
+    expect(bounds.height).toBeCloseTo((project.width * 9) / 16, 9)
+
+    const region = defaultZoomRegion(bounds, project)!
+    expect(region.width / region.height).toBeCloseTo(project.width / project.height, 9)
+    expectInside(region, bounds)
+    expectInside(region, { x: 0, y: 0, ...project })
+
+    const plan = planZoomToRegion(request({ clip, project, region }))
+    expect(plan.ok).toBe(true)
+    expectFillsFrame(clip, plan, project)
+  })
+
+  it.each(PRESETS)('moves a region drawn over the bars of a %s frame back onto the picture', (_label, project) => {
+    const clip = fittedClip(project)
+    const bounds = zoomBounds(clip, SOURCE, project, 2)!
+    // A box in the bottom bar, below the picture.
+    const asked = { x: 100, y: project.height - 120, width: 200, height: 100 }
+
+    const plan = planZoomToRegion(request({ clip, project, region: asked }))
+    if (!plan.ok) throw new Error(plan.reason)
+
+    expectInside(plan.region, bounds)
+    expect(plan.region.width / plan.region.height).toBeCloseTo(project.width / project.height, 9)
+    expectFillsFrame(clip, plan, project)
   })
 })
 
