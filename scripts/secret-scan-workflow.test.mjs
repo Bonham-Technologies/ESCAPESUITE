@@ -123,6 +123,14 @@ test('gitleaks runs redacted, writes a JSON report it never prints, and an ERR l
   assert.match(run, /ERR/, 'expected a check for ERR lines in gitleaks\' log');
 });
 
+test('both run steps use strict shell mode', () => {
+  // ci.yml sets no default shell, so a run step is `bash -e` without pipefail: a failed
+  // `sed` piped into the ERR count would read as zero errors.
+  for (const name of ['Install gitleaks', 'Scan the new commits']) {
+    assert.match(step(scan, name), /run: \|\n\s+set -euo pipefail\n/, `${name} must start with set -euo pipefail`);
+  }
+});
+
 test('the summary and annotations are written before the step fails', () => {
   const run = step(scan, 'Scan the new commits');
   const summary = run.indexOf('node scripts/gitleaks-summary.mjs "$REPORT"');

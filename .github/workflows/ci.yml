@@ -1020,6 +1020,7 @@ jobs:
 
       - name: Install gitleaks
         run: |
+          set -euo pipefail
           cd "$RUNNER_TEMP"
           T="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           SUMS="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
@@ -1036,6 +1037,7 @@ jobs:
         env:
           EVENT_BEFORE: ${{ github.event.before }}
         run: |
+          set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             # The checkout is GitHub's merge commit for the PR: parent 1 is the base
             # branch's tip, parent 2 the PR's head, so this is exactly the PR's commits
