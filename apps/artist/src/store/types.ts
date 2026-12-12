@@ -718,6 +718,14 @@ export interface EditorState {
    */
   loopSuspended: boolean;
   /**
+   * While true, the preview plays without sound: every timeline clip stays
+   * silent, whatever its track's mute and volume say (ESCSUITE-515). Set by
+   * "Record voice-over" for its recording only, unless the user chose to hear
+   * the timeline, so the microphone does not pick the timeline up. View state:
+   * not in the project, the undo history or a saved file.
+   */
+  previewMuted: boolean;
+  /**
    * The clip the preview's **crop mode** is open on (ESCSUITE-157), or null.
    *
    * A latch: every reader requires it to name the *selected* clip
@@ -1112,6 +1120,7 @@ export interface EditorState {
   setActiveTool: (tool: ToolType) => void;
   setLoopPlayback: (enabled: boolean) => void;
   setLoopSuspended: (suspended: boolean) => void;
+  setPreviewMuted: (muted: boolean) => void;
   setCropClipId: (clipId: string | null) => void;
   setZoomRegionClipId: (clipId: string | null) => void;
   /** Open the "Remove silences" review on a clip (no cuts listed yet), or close it with null. */
