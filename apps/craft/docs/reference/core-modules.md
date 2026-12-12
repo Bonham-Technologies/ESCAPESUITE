@@ -3,7 +3,9 @@
 - `storage.ts`: Shared IndexedDB layer (same database as ESCAPEARTIST: `video-editor-db`)
 - `captureDevices.ts`: the chosen microphone and camera and the "Voice processing" switch
   (ESCSUITE-511): the `getUserMedia` constraints a choice becomes, how it is remembered in
-  `localStorage`, and how `enumerateDevices()` becomes the pickers' options (see "Recording Modes")
+  `localStorage`, and how `enumerateDevices()` becomes the pickers' options (see "Recording Modes").
+  The device listing, the microphone constraints and `isMissingDeviceError` are
+  `@escapesuite/shared/media`'s, shared with ESCAPEARTIST's voice-over (ESCSUITE-515)
 - `recorder.ts`: MediaRecorder wrapper with audio mixing and level monitoring (see
   "Audio level meters" for the 80 ms gate both recorders apply)
 - `webcodecs-recorder.ts`: VideoEncoder/AudioEncoder + Mediabunny recorder for every take that
