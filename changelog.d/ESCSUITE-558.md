@@ -1,1 +1,0 @@
-- Added: a Docs section on the hub (escapesuite.tech/docs), linked from the header, with a getting started guide and the air-gapped deployment guide; the pages come from the repo's `docs/user/` folder, so GitHub shows the same text, and `docs/AIR-GAPPED.md` now points to `docs/user/offline.md` (ESCSUITE-558).

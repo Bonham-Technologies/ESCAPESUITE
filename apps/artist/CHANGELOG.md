@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.23.0
+
+### Patch Changes
+
+- 8fd63ef: Marks made while recording now travel further than the first "Open in Editor". A recording saved to a folder also gets a text file beside it listing each mark's time, and adding a recording to the timeline again from ESCAPEARTIST's library brings its marks back as markers, which Undo takes off again with the recording. ESCAPECRAFT's Help and the hub's limitations page say where marks go.
+- 4f7c9f9: Undoing a take opened from ESCAPECRAFT now takes its marks off the timeline along with its clips, and redo puts them back. Markers you added yourself are left where they are.
+- 8db3097: On a phone-width screen, the bar under the preview no longer runs the clip name straight into the timecode: a long clip name now stays at least a small gap away and is cut short with "…" instead.
+- 593038b: Media library cards now show more of each file's name: the name has the card's full width and wraps onto a second line, so ESCAPECRAFT takes, which are all named "Recording" plus the date and time, can be told apart. The full name still shows as a tooltip. The duration, size and dimensions under it no longer break into lines that start or end with a stray "·".
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- Updated dependencies [dc0e675]
+  - @escapesuite/shared@1.6.1
+
 ## 2.22.0
 
 ### Minor Changes
