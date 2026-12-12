@@ -1,0 +1,1 @@
+- Fixed: ESCAPECRAFT deleted an unfinished recording, media and all, when the file describing it was damaged (torn by the crash itself) or could not be read; such a recording is now kept on the device, and only a folder that holds no recorded bytes is cleaned up (ESCSUITE-591).

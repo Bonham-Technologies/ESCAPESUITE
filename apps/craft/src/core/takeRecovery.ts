@@ -4,9 +4,17 @@
  * records; this is the other end, run when CRAFT next opens.
  *
  * A take directory is "unfinished" when nobody holds its Web Lock (no tab is
- * recording it) and its journal and primary file are both there. One with no
- * readable journal or no primary bytes never got as far as a frame — the tab
- * died while it was being set up — and is deleted on sight, without asking.
+ * recording it) and its journal and primary file are both there. One whose
+ * journal is valid but whose primary holds no bytes never got as far as a
+ * frame — the tab died while it was being set up — and is deleted on sight,
+ * without asking. So is one whose journal parses but is no take's.
+ *
+ * A journal that is missing, cannot be read or does not parse says nothing
+ * about the media beside it (ESCSUITE-591). The journal is written and
+ * flushed before any media byte, so a part file with bytes in it means the
+ * take did record, and its journal was lost or torn afterwards. Such a take is
+ * kept and skipped, with a console warning naming it; only a directory where
+ * no part file holds a byte is deleted.
  *
  * Recovery repairs every part the same way a MediaRecorder take is repaired at
  * save: `trimToWholeBlocks()` cuts the torn tail and gives the file an
@@ -112,14 +120,43 @@ function isOtherVersion(value: unknown, takeId: string): boolean {
 
 /** Left alone: neither offered nor deleted. */
 const OTHER_VERSION = 'other-version'
+/** Its journal could not be read, but a part may hold media: kept, not offered. */
+const KEPT_UNREADABLE = 'kept-unreadable'
 
-async function readTake(dir: FileSystemDirectoryHandle): Promise<UnfinishedTake | typeof OTHER_VERSION | null> {
+/** Whether a failed read failed only because the file is not there. */
+function isAbsent(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'NotFoundError'
+}
+
+/**
+ * Whether any of the take's part files may hold media: one has bytes, or one
+ * could not be read for a reason other than its absence (an unreadable part
+ * might not be empty, so it counts).
+ */
+async function mayHoldMedia(dir: FileSystemDirectoryHandle): Promise<boolean> {
+  for (const part of TAKE_PARTS) {
+    try {
+      if ((await (await dir.getFileHandle(partFileName(part))).getFile()).size > 0) return true
+    } catch (error) {
+      if (!isAbsent(error)) return true
+    }
+  }
+  return false
+}
+
+async function readTake(
+  dir: FileSystemDirectoryHandle
+): Promise<UnfinishedTake | typeof OTHER_VERSION | typeof KEPT_UNREADABLE | null> {
   let journal: unknown
   try {
     const file = await (await dir.getFileHandle(JOURNAL_FILE)).getFile()
     journal = JSON.parse(await file.text())
-  } catch {
-    return null
+  } catch (error) {
+    // Missing, unreadable (a transient storage error) or torn by the very
+    // crash recovery exists for: never a reason to delete recorded media.
+    if (!(await mayHoldMedia(dir))) return null
+    console.warn(`The unfinished recording ${dir.name} was kept, but its details could not be read:`, error)
+    return KEPT_UNREADABLE
   }
   if (isOtherVersion(journal, dir.name)) return OTHER_VERSION
   if (!isJournal(journal, dir.name)) return null
@@ -130,8 +167,14 @@ async function readTake(dir: FileSystemDirectoryHandle): Promise<UnfinishedTake 
       const file = await (await dir.getFileHandle(partFileName(part))).getFile()
       files[part] = file
       size += file.size
-    } catch {
+    } catch (error) {
       // This take has no such part.
+      if (isAbsent(error)) continue
+      // It has one, but it cannot be read now: deleting the take, or offering
+      // it without that part (a save then discards the whole directory),
+      // would lose media a later visit may read.
+      console.warn(`The unfinished recording ${dir.name} was kept, but its ${part} file could not be read:`, error)
+      return KEPT_UNREADABLE
     }
   }
   if (!files.primary || files.primary.size === 0) return null
@@ -150,7 +193,7 @@ async function readMarks(dir: FileSystemDirectoryHandle): Promise<number[]> {
 /**
  * Every take left unfinished on this device, oldest first. Never rejects: a
  * browser without the storage this needs has none, and a directory that
- * cannot be read is skipped.
+ * cannot be read is skipped without holding up the others.
  */
 export async function findUnfinishedTakes(): Promise<UnfinishedTake[]> {
   const found: UnfinishedTake[] = []
@@ -158,11 +201,16 @@ export async function findUnfinishedTakes(): Promise<UnfinishedTake[]> {
     const takes = await takesDirectory()
     if (!takes) return found
     for await (const [name, handle] of (takes as unknown as DirectoryEntries).entries()) {
-      if (handle.kind !== 'directory' || !(await isAbandoned(name))) continue
-      const take = await readTake(handle as FileSystemDirectoryHandle)
-      if (take === OTHER_VERSION) continue
-      if (take) found.push(take)
-      else await removeTakeDirectory(name)
+      if (handle.kind !== 'directory') continue
+      try {
+        if (!(await isAbandoned(name))) continue
+        const take = await readTake(handle as FileSystemDirectoryHandle)
+        if (take === OTHER_VERSION || take === KEPT_UNREADABLE) continue
+        if (take) found.push(take)
+        else await removeTakeDirectory(name)
+      } catch (error) {
+        console.warn(`The unfinished recording ${name} could not be checked:`, error)
+      }
     }
   } catch (error) {
     console.warn('Unfinished recordings could not be listed:', error)
