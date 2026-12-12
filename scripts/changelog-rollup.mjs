@@ -14,9 +14,10 @@
  * `standalone-release.yml` names `v<version>`); the date is today in UTC.
  *
  * It changes nothing when there is nothing to roll, and when that version
- * already has a heading (a release that bumps neither app keeps the umbrella
- * version, which has already shipped): the entries then wait for the next
- * app release. Unit tests in `scripts/changelog-rollup.test.mjs`.
+ * already has a heading. Since ESCSUITE-595 every release moves the umbrella
+ * version (`release-umbrella-bump.mjs` runs before `changeset version`), so
+ * the second case is only a guard. Unit tests in
+ * `scripts/changelog-rollup.test.mjs`.
  */
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

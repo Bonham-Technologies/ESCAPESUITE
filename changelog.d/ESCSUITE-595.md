@@ -1,0 +1,1 @@
+- Changed: a release that changes only the headless render kit (or only ESCAPEPLAN) now publishes a new `vX.Y.Z` GitHub release, so the kit's tarball can always be downloaded and verified (checksums and attestation); ESCAPEARTIST's version moves with it, with a changelog line saying nothing in it changed (ESCSUITE-595).
