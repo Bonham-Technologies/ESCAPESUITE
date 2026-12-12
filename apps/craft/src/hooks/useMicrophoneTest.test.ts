@@ -9,6 +9,7 @@ import { useRecorderStore } from '../store/recorderStore'
 import { defaultConfig } from '../store/types'
 import { createStreamDouble, createTrackDouble, type TrackDouble } from '../test/doubles/mediastream'
 import {
+  AudioContextDoubleInstance,
   installAudioContextDouble,
   lastAudioContext,
   uninstallAudioContextDouble,
@@ -233,6 +234,40 @@ describe('useMicrophoneTest', () => {
     })
     act(() => again.result.current.toggle())
     expect(again.result.current.status).toBe('off')
+  })
+
+  it('leaves no unhandled rejection when it closes before the meter has started', async () => {
+    // A real browser rejects a resume() that a close() overtakes. A plain
+    // function rather than the double's spy: a spy observes the promise it
+    // returns, which would hide an unhandled rejection.
+    let refuse!: (reason: unknown) => void
+    const refused = new Promise<void>((_, reject) => {
+      refuse = reject
+    })
+    const g = globalThis as unknown as { AudioContext: typeof AudioContextDoubleInstance }
+    const Double = g.AudioContext
+    g.AudioContext = class extends Double {
+      constructor() {
+        super()
+        Object.defineProperty(this, 'resume', { value: () => refused })
+      }
+    }
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const { result } = await startTest()
+      await act(async () => result.current.toggle())
+      expect(result.current.status).toBe('off')
+      await act(async () => {
+        refuse(new DOMException('closed', 'InvalidStateError'))
+        await new Promise((resolve) => setImmediate(resolve))
+      })
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      g.AudioContext = Double
+    }
   })
 
   it('says why when the microphone cannot be opened', async () => {

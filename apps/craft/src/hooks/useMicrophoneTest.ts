@@ -144,7 +144,9 @@ export function useMicrophoneTest(): MicrophoneTest {
     let analyser: AnalyserNode | null = null;
     try {
       context = new AudioContext();
-      void context.resume();
+      // A test closed before the context has started (a second click, a take
+      // starting) closes it under this resume(), which then rejects.
+      void Promise.resolve(context.resume()).catch(() => {});
       analyser = context.createAnalyser();
       analyser.fftSize = 256;
       context.createMediaStreamSource(stream).connect(analyser);
