@@ -1,0 +1,1 @@
+- Changed: the Privacy Policy no longer says the offline build fetches a video from an address you give ESCAPEARTIST; each offline file refuses every server address. The policy now names what that protection does not cover and links to Known limitations (ESCSUITE-598).

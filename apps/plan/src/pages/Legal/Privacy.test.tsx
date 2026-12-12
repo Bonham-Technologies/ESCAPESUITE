@@ -55,20 +55,46 @@ describe('Privacy §2.1 usage analytics (ESCSUITE-407)', () => {
 
   it('bumps the last-updated date', () => {
     render(<Privacy />)
-    expect(screen.getByText(/^Last updated:/)).toHaveTextContent('Last updated: November 23, 2026')
+    expect(screen.getByText(/^Last updated:/)).toHaveTextContent('Last updated: December 11, 2026')
   })
 
-  // ESCSUITE-452: the offline build fetches a video when ESCAPEARTIST is given
-  // that video's address (?video= or LOAD_VIDEO), as the /limitations page says,
-  // so the policy can't say it makes no network requests at all.
-  it('says the offline build fetches only a video address you give ESCAPEARTIST', () => {
+  // ESCSUITE-598: since ESCSUITE-467 each offline file carries a CSP that
+  // admits no network scheme (scripts/offline-csp.mjs), so a video address on
+  // a server is refused. The policy must not say the build fetches one, and it
+  // names what a page policy does not cover, as the Limitations page does.
+  it('says the offline build refuses every server address, a video address included', () => {
     render(<Privacy />)
     const text = document.body.textContent ?? ''
     expect(text).not.toMatch(/no network requests at all/)
-    const sentence =
-      /makes no network requests of its own; it fetches a video only when you give ESCAPEARTIST that video.s address/
-    expect(screen.getByText(sentence, { selector: 'p' })).toBeInTheDocument()
-    expect(screen.getByText(sentence, { selector: 'li' })).toBeInTheDocument()
+    expect(text).not.toMatch(/fetches a video only when you give/)
+    expect(
+      screen.getByText(/makes no network requests of its own, and a security policy built into each file/, {
+        selector: 'p',
+      })
+    ).toHaveTextContent(/refuse any request the page tries to make to a server, including a video address/)
+    expect(
+      screen.getByText(/^The build makes no network requests of its own\. Each file carries a Content-Security-Policy/, {
+        selector: 'li',
+      })
+    ).toHaveTextContent(/works there only when the address carries the video itself; an address on a server is refused/)
+  })
+
+  it('gives telemetry its own bullet in the offline section', () => {
+    render(<Privacy />)
+    expect(screen.getByText('No telemetry of any kind', { selector: 'li' })).toBeInTheDocument()
+  })
+
+  it('names what the offline policy does not cover and links the Known limitations entry', () => {
+    render(<Privacy />)
+    const note = screen.getByText(/^That policy governs the page, not your browser\./, { selector: 'p' })
+    expect(note).toHaveTextContent(/a link you click/)
+    expect(note).toHaveTextContent(/speech or translation model/)
+    expect(note).toHaveTextContent(/browser extensions/)
+    expect(note).toHaveTextContent(/disconnect the computer/)
+    expect(screen.getByRole('link', { name: 'Known limitations' })).toHaveAttribute(
+      'href',
+      '/limitations#offline-lockdown'
+    )
   })
 
   // ESCSUITE-452: nothing backs a fixed 90 days; Vercel's reporting window

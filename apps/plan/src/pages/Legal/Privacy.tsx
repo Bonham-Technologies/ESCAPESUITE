@@ -8,7 +8,7 @@ export default function Privacy() {
     <div className={styles.legal}>
       <header className={styles.header}>
         <h1 className={styles.title}>Privacy Policy</h1>
-        <p className={styles.lastUpdated}>Last updated: November 23, 2026</p>
+        <p className={styles.lastUpdated}>Last updated: December 11, 2026</p>
       </header>
 
       <div className={styles.content}>
@@ -21,8 +21,9 @@ export default function Privacy() {
           <p>
             The hosted service at escapesuite.tech requires no account and no sign-in. The only data we
             collect is anonymous usage analytics via Vercel, described below. The downloadable offline
-            build makes no network requests of its own; it fetches a video only when you give
-            ESCAPEARTIST that video’s address. It transmits nothing to us.
+            build makes no network requests of its own, and a security policy built into each file has
+            your browser refuse any request the page tries to make to a server, including a video
+            address. It transmits nothing to us.
           </p>
         </div>
 
@@ -142,12 +143,24 @@ export default function Privacy() {
           <li>No account or sign-in is required</li>
           <li>No data is sent to our servers</li>
           <li>No analytics are collected</li>
+          <li>No telemetry of any kind</li>
           <li>
-            The build makes no network requests of its own; it fetches a video only when you give
-            ESCAPEARTIST that video’s address, and then only that address. No telemetry of any kind
+            The build makes no network requests of its own. Each file carries a Content-Security-Policy
+            that has your browser refuse anything the page tries to fetch from or send to a server. A
+            video address you give ESCAPEARTIST works there only when the address carries the video
+            itself; an address on a server is refused.
           </li>
           <li>The software works entirely offline</li>
         </ul>
+        <p>
+          That policy governs the page, not your browser. It does not cover a link you click (the only
+          links to another site are in the help sheets: two to our Known limitations page and one to
+          each app’s guide), your browser’s own traffic such as updates, safe-browsing checks and the
+          speech or translation model it may download the first time you use Transcribe or Translate
+          in ESCAPEARTIST, or browser extensions, which can read the page and make requests of their
+          own. For no network traffic at all, disconnect the computer. Details are on our{' '}
+          <a href="/limitations#offline-lockdown">Known limitations</a> page.
+        </p>
 
         <h2>7. Data Retention</h2>
         <ul>
