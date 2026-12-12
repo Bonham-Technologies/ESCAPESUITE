@@ -594,6 +594,8 @@ describe('captionWrapColumns (ESCSUITE-309)', () => {
     expect(columns(1080, 1080)).toBe(36)
     expect(columns(1080, 1920)).toBe(36)
     expect(columns(720, 1280)).toBe(37)
+    // The 4:5 preset (ESCSUITE-535): as wide as the other two, so the same 36.
+    expect(columns(1080, 1350)).toBe(36)
   })
 
   it('clamps up to 20 when the font leaves less room, and down to 42 on a very wide frame', () => {

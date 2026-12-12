@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useEditorStore } from './projectStore'
 import { parseProject, repairEditorBlock } from './projectMigration'
 import { convertLegacyOverlays } from './legacyOverlays'
-import { DEFAULT_ANIMATION } from './types'
+import { DEFAULT_ANIMATION, RESOLUTION_PRESETS } from './types'
 import type { Project } from './types'
 import { buildMaskedSceneProject } from '../test/fixtures/perfScene'
 import { listSessionStates, saveSessionState, type SessionState } from '../core/storage'
@@ -812,6 +812,20 @@ describe('parseProject (ESCSUITE-102)', () => {
       expect(result.ok).toBe(true)
       if (result.ok) {
         expect(result.project.resolution).toEqual({ width: 1921, height: 1081 })
+      }
+    })
+
+    // ESCSUITE-535: a project file stores only the size, so every preset the
+    // picker offers has to come back from a saved file unchanged.
+    it.each(Object.entries(RESOLUTION_PRESETS))('loads a project saved at the %s preset back at its own size', (_key, preset) => {
+      const saved = validProject()
+      saved.resolution = { width: preset.width, height: preset.height }
+
+      const result = parseProject(JSON.parse(JSON.stringify(saved)))
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.project.resolution).toEqual({ width: preset.width, height: preset.height })
       }
     })
 

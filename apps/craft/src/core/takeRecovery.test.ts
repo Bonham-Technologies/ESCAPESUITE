@@ -106,8 +106,6 @@ describe('findUnfinishedTakes', () => {
   })
 
   it('deletes a take that never got as far as a frame, or whose journal is not its own', async () => {
-    await leaveTake('no-journal', { 'primary.webm': webm(1) })
-    await leaveTake('bad-json', { [JOURNAL_FILE]: '{', 'primary.webm': webm(1) })
     await leaveTake('null-json', { [JOURNAL_FILE]: 'null', 'primary.webm': webm(1) })
     await leaveTake('wrong-id', { [JOURNAL_FILE]: journalText('someone-else'), 'primary.webm': webm(1) })
     await leaveTake('no-date', { [JOURNAL_FILE]: JSON.stringify({ ...journal('no-date'), startedAt: 'x' }), 'primary.webm': webm(1) })
@@ -127,6 +125,86 @@ describe('findUnfinishedTakes', () => {
     await leaveTake('other-id', { [JOURNAL_FILE]: JSON.stringify({ ...journal('x'), version: 2 }), 'primary.webm': webm(1) })
     expect(await findUnfinishedTakes()).toEqual([])
     expect([...env.opfs.root.dir(TAKES_DIRECTORY)!.children.keys()]).toEqual(['other-version'])
+  })
+
+  // ESCSUITE-591: a journal that cannot be read says nothing about the media
+  // beside it, so the take is kept (and skipped) rather than deleted.
+  const takeIds = () => [...env.opfs.root.dir(TAKES_DIRECTORY)!.children.keys()].sort()
+
+  it('keeps a take whose journal cannot be read, says which, and still offers the others', async () => {
+    await leaveTake('unreadable', { [JOURNAL_FILE]: journalText('unreadable'), 'primary.webm': webm(1) })
+    await leaveTake('good', { [JOURNAL_FILE]: journalText('good'), 'primary.webm': webm(1) })
+    const readError = new DOMException('The file could not be read', 'NotReadableError')
+    vi.spyOn(env.opfs.root.file(TAKES_DIRECTORY, 'unreadable', JOURNAL_FILE)!, 'getFile').mockRejectedValue(readError)
+    const found = await findUnfinishedTakes()
+    expect(found.map((t) => t.journal.takeId)).toEqual(['good'])
+    expect(takeIds()).toEqual(['good', 'unreadable'])
+    expect(env.opfs.root.file(TAKES_DIRECTORY, 'unreadable', 'primary.webm')!.bytes).toEqual(webm(1))
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('unreadable'), readError)
+  })
+
+  it('keeps a take whose journal does not parse, torn or empty, when a part holds bytes', async () => {
+    await leaveTake('torn', { [JOURNAL_FILE]: journalText('torn').slice(0, 20), 'primary.webm': webm(1) })
+    await leaveTake('empty-journal', { [JOURNAL_FILE]: '', 'mic.webm': new Uint8Array([1, 2, 3]) })
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(takeIds()).toEqual(['empty-journal', 'torn'])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('torn'), expect.any(SyntaxError))
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('empty-journal'), expect.any(SyntaxError))
+  })
+
+  it('keeps a take whose journal is missing when a part holds bytes', async () => {
+    await leaveTake('no-journal', { 'primary.webm': webm(1) })
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(takeIds()).toEqual(['no-journal'])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('no-journal'), expect.objectContaining({ name: 'NotFoundError' }))
+  })
+
+  it('keeps a take whose parts cannot be read either, since it cannot tell they are empty', async () => {
+    await leaveTake('io-error', { [JOURNAL_FILE]: journalText('io-error'), 'primary.webm': webm(1) })
+    env.opfs.getFileError = new DOMException('The file could not be read', 'NotReadableError')
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(takeIds()).toEqual(['io-error'])
+  })
+
+  it('keeps a take with a valid journal whose part cannot be read, rather than deleting it or offering it short', async () => {
+    await leaveTake('primary-io', { [JOURNAL_FILE]: journalText('primary-io'), 'primary.webm': webm(1) })
+    await leaveTake('mic-io', { [JOURNAL_FILE]: journalText('mic-io'), 'primary.webm': webm(1), 'mic.webm': new Uint8Array([1, 2, 3]) })
+    const readError = new DOMException('The file could not be read', 'NotReadableError')
+    vi.spyOn(env.opfs.root.file(TAKES_DIRECTORY, 'primary-io', 'primary.webm')!, 'getFile').mockRejectedValue(readError)
+    vi.spyOn(env.opfs.root.file(TAKES_DIRECTORY, 'mic-io', 'mic.webm')!, 'getFile').mockRejectedValue(readError)
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(takeIds()).toEqual(['mic-io', 'primary-io'])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('primary-io'), readError)
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('mic-io'), readError)
+  })
+
+  it('deletes a directory with an unreadable or missing journal when no part holds a byte', async () => {
+    await leaveTake('bare', {})
+    await leaveTake('journal-only', { [JOURNAL_FILE]: '{' })
+    await leaveTake('empty-parts', { [JOURNAL_FILE]: '', 'primary.webm': new Uint8Array(0), 'mic.webm': new Uint8Array(0) })
+    await leaveTake('marks-only', { [MARKS_FILE]: '1.5\n' })
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(env.opfs.root.dir(TAKES_DIRECTORY)!.children.size).toBe(0)
+  })
+
+  it('deletes a take whose journal parses but belongs to no take, part files and all', async () => {
+    await leaveTake('foreign', { [JOURNAL_FILE]: JSON.stringify({ hello: 'world' }), 'primary.webm': webm(1) })
+    await leaveTake('wrong-id', { [JOURNAL_FILE]: journalText('someone-else'), 'primary.webm': webm(1) })
+    await leaveTake('array', { [JOURNAL_FILE]: '[1, 2]', 'primary.webm': webm(1) })
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(env.opfs.root.dir(TAKES_DIRECTORY)!.children.size).toBe(0)
+  })
+
+  it('skips one take whose lock cannot be probed and goes on to the next', async () => {
+    await leaveTake('probe-fails', { [JOURNAL_FILE]: journalText('probe-fails'), 'primary.webm': webm(1) })
+    await leaveTake('next', { [JOURNAL_FILE]: journalText('next'), 'primary.webm': webm(1) })
+    const probe = env.locks.request.bind(env.locks)
+    const lockError = new Error('lock manager gone')
+    vi.spyOn(env.locks, 'request').mockImplementation(((name: string, ...rest: unknown[]) =>
+      name === takeLockName('probe-fails') ? Promise.reject(lockError) : (probe as (...args: unknown[]) => unknown)(name, ...rest)) as typeof env.locks.request)
+    expect((await findUnfinishedTakes()).map((t) => t.journal.takeId)).toEqual(['next'])
+    expect(takeIds()).toEqual(['next', 'probe-fails'])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('probe-fails'), lockError)
   })
 
   it('skips a stray file in the takes directory', async () => {

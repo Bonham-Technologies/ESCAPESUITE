@@ -95,11 +95,28 @@ go.
 
 ## Recovery
 
-`findUnfinishedTakes()` lists every take directory that no tab holds a lock on. It deletes,
-without asking, any directory whose journal is missing or invalid, or whose `primary.webm` is
-missing or empty: those takes died before their first frame. A journal with another `version`
-(written by a newer or older CRAFT) is left alone, neither offered nor deleted. It returns the
-rest oldest first.
+`findUnfinishedTakes()` lists every take directory that no tab holds a lock on, and sorts each
+one by what its journal says:
+
+| Journal | Part files | What happens |
+|---|---|---|
+| Valid, this take's | `primary.webm` has bytes, every other part readable or absent | offered |
+| Valid, this take's | a part exists but cannot be read | kept and skipped, with a console warning naming the take and part |
+| Valid, this take's | `primary.webm` missing or empty | deleted without asking: it died before its first frame |
+| Parses, but is no take's (wrong shape, someone else's id) | any | deleted without asking |
+| Another `version`, this take's id (a newer or older CRAFT) | any | left alone, neither offered nor deleted |
+| Missing, unreadable or does not parse | none holds a byte | deleted without asking |
+| Missing, unreadable or does not parse | any part has bytes, or a part cannot be read | kept and skipped, with a console warning naming the take (ESCSUITE-591) |
+
+The last row exists because the journal is written and flushed before any media byte. A part
+file with bytes means the take did record, and its journal was lost or torn afterwards (by the
+crash itself, or a storage error that may pass). The media is never deleted on that evidence.
+Such a take is not offered either, because the save path needs the journal's `CapturedTake`.
+It stays on the device until a later visit can read its journal, or until site data is cleared.
+A part that cannot be read for a reason other than being absent counts as holding bytes.
+
+A directory whose check throws (its lock cannot be probed, say) is skipped with a warning, and
+the search goes on to the others. The rest are returned oldest first.
 
 `repairUnfinishedTake()` runs every part through two steps:
 
@@ -186,3 +203,6 @@ its own Blob. The page never holds more than one chunk.
   - a normal Stop leaves nothing behind.
 
   It skips where workers get no sync access handle.
+- **E2E regression**: `apps/e2e/tests/regressions/ESCSUITE-591.spec.ts` seeds OPFS with a take
+  whose journal is torn beside a recorded `primary.webm`, reloads, and checks the files are
+  still there while a valid take beside it is offered.

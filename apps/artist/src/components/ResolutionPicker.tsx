@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import { useEditorStore } from '../store/projectStore';
-import { RESOLUTION_PRESETS } from '../store/types';
+import { RESOLUTION_PRESET_LABELS, RESOLUTION_PRESETS, type ResolutionPresetKey } from '../store/types';
 import styles from './ResolutionPicker.module.css';
 
 interface ResolutionPickerProps {
@@ -17,11 +17,11 @@ interface ResolutionPickerProps {
   onConfirmOpenChange?: (open: boolean) => void;
 }
 
-type PresetKey = keyof typeof RESOLUTION_PRESETS;
+type PresetKey = ResolutionPresetKey;
 
 function getPresetLabel(key: PresetKey): string {
   const preset = RESOLUTION_PRESETS[key];
-  return `${key} (${preset.width}x${preset.height})`;
+  return `${RESOLUTION_PRESET_LABELS[key]} (${preset.width}x${preset.height})`;
 }
 
 function getCurrentPresetKey(width: number, height: number): PresetKey | 'custom' {
@@ -52,7 +52,10 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
 
   const handleConfirm = useCallback(() => {
     if (pendingResolution) {
-      setProjectResolution(pendingResolution.width, pendingResolution.height);
+      // Refit what fits the old canvas (ESCSUITE-535): the same Fit to Canvas
+      // scale the inspector's button writes, so a 16:9 clip stays whole on a
+      // portrait or square canvas. Hand-placed clips are left as they are.
+      setProjectResolution(pendingResolution.width, pendingResolution.height, { refitFittedClips: true });
     }
     setShowConfirm(false);
     setPendingResolution(null);
@@ -145,7 +148,9 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
             </div>
             <div className={styles.confirmBody}>
               <p className={styles.confirmMessage}>
-                Changing resolution may affect overlay positions and scaling. This cannot be undone automatically.
+                Clips that fit the canvas are refitted to the new size, so they stay in view. Clips you
+                scaled or placed yourself keep their size and position, so part of one may fall outside a
+                narrower frame, and overlays may move. Undo puts it all back.
               </p>
               <div className={styles.confirmInfo}>
                 {resolution.width}x{resolution.height} → {pendingResolution.width}x{pendingResolution.height}

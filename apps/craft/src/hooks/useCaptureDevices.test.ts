@@ -83,6 +83,24 @@ describe('useCaptureDevices', () => {
     await waitFor(() => expect(result.current.microphones).toEqual([{ id: 'mic-usb', label: 'USB Microphone' }]))
   })
 
+  it('reads the list again when a microphone test is granted, so both pickers fill in (ESCSUITE-554)', async () => {
+    devices = [device('audioinput', '', ''), device('videoinput', '', '')]
+    const { result, rerender } = renderHook(({ grants }) => useCaptureDevices(grants), {
+      initialProps: { grants: 0 },
+    })
+    await waitFor(() => expect(enumerateDevices).toHaveBeenCalledTimes(1))
+    expect(result.current).toEqual({ microphones: [], cameras: [] })
+
+    devices = [USB, CAMERA]
+    rerender({ grants: 1 })
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        microphones: [{ id: 'mic-usb', label: 'USB Microphone' }],
+        cameras: [{ id: 'cam-hd', label: 'HD Webcam' }],
+      })
+    )
+  })
+
   it('stops listening when it goes away', async () => {
     const { unmount } = renderHook(() => useCaptureDevices())
     await waitFor(() => expect(enumerateDevices).toHaveBeenCalledTimes(1))
