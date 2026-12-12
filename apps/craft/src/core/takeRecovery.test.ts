@@ -166,6 +166,18 @@ describe('findUnfinishedTakes', () => {
     expect(takeIds()).toEqual(['io-error'])
   })
 
+  it('keeps a take with a valid journal whose part cannot be read, rather than deleting it or offering it short', async () => {
+    await leaveTake('primary-io', { [JOURNAL_FILE]: journalText('primary-io'), 'primary.webm': webm(1) })
+    await leaveTake('mic-io', { [JOURNAL_FILE]: journalText('mic-io'), 'primary.webm': webm(1), 'mic.webm': new Uint8Array([1, 2, 3]) })
+    const readError = new DOMException('The file could not be read', 'NotReadableError')
+    vi.spyOn(env.opfs.root.file(TAKES_DIRECTORY, 'primary-io', 'primary.webm')!, 'getFile').mockRejectedValue(readError)
+    vi.spyOn(env.opfs.root.file(TAKES_DIRECTORY, 'mic-io', 'mic.webm')!, 'getFile').mockRejectedValue(readError)
+    expect(await findUnfinishedTakes()).toEqual([])
+    expect(takeIds()).toEqual(['mic-io', 'primary-io'])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('primary-io'), readError)
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('mic-io'), readError)
+  })
+
   it('deletes a directory with an unreadable or missing journal when no part holds a byte', async () => {
     await leaveTake('bare', {})
     await leaveTake('journal-only', { [JOURNAL_FILE]: '{' })

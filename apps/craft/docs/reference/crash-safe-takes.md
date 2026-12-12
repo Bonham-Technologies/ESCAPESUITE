@@ -100,7 +100,8 @@ one by what its journal says:
 
 | Journal | Part files | What happens |
 |---|---|---|
-| Valid, this take's | `primary.webm` has bytes | offered |
+| Valid, this take's | `primary.webm` has bytes, every other part readable or absent | offered |
+| Valid, this take's | a part exists but cannot be read | kept and skipped, with a console warning naming the take and part |
 | Valid, this take's | `primary.webm` missing or empty | deleted without asking: it died before its first frame |
 | Parses, but is no take's (wrong shape, someone else's id) | any | deleted without asking |
 | Another `version`, this take's id (a newer or older CRAFT) | any | left alone, neither offered nor deleted |

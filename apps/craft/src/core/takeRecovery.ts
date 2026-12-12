@@ -123,6 +123,11 @@ const OTHER_VERSION = 'other-version'
 /** Its journal could not be read, but a part may hold media: kept, not offered. */
 const KEPT_UNREADABLE = 'kept-unreadable'
 
+/** Whether a failed read failed only because the file is not there. */
+function isAbsent(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'NotFoundError'
+}
+
 /**
  * Whether any of the take's part files may hold media: one has bytes, or one
  * could not be read for a reason other than its absence (an unreadable part
@@ -133,7 +138,7 @@ async function mayHoldMedia(dir: FileSystemDirectoryHandle): Promise<boolean> {
     try {
       if ((await (await dir.getFileHandle(partFileName(part))).getFile()).size > 0) return true
     } catch (error) {
-      if ((error as { name?: unknown } | null)?.name !== 'NotFoundError') return true
+      if (!isAbsent(error)) return true
     }
   }
   return false
@@ -162,8 +167,14 @@ async function readTake(
       const file = await (await dir.getFileHandle(partFileName(part))).getFile()
       files[part] = file
       size += file.size
-    } catch {
+    } catch (error) {
       // This take has no such part.
+      if (isAbsent(error)) continue
+      // It has one, but it cannot be read now: deleting the take, or offering
+      // it without that part (a save then discards the whole directory),
+      // would lose media a later visit may read.
+      console.warn(`The unfinished recording ${dir.name} was kept, but its ${part} file could not be read:`, error)
+      return KEPT_UNREADABLE
     }
   }
   if (!files.primary || files.primary.size === 0) return null
