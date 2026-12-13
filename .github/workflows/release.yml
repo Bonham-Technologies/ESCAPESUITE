@@ -15,9 +15,10 @@ on:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
+# Read-only at the workflow level; each job widens its own block
+# (ESCSUITE-562, Scorecard's Token-Permissions check).
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   release:
@@ -26,6 +27,11 @@ jobs:
     timeout-minutes: 30
     # A manual run can name any branch; only main's state is released.
     if: github.ref == 'refs/heads/main'
+    # The changesets step opens or refreshes the "Version Packages" PR
+    # (pull-requests) and pushes its branch and the release tags (contents).
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       publishedPackages: ${{ steps.changesets.outputs.published-packages }}
