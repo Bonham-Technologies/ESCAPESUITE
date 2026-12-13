@@ -131,7 +131,38 @@ describe('Layout', () => {
   it('renders footer', () => {
     const { container } = renderLayout()
     const inFooter = within(container.querySelector('footer') as HTMLElement)
-    expect(inFooter.getByText(/Bonham Technologies/)).toBeInTheDocument()
+    // By role and exact name: the "More from Bonham Technologies" row (ESCSUITE-557)
+    // also says "Bonham Technologies".
+    expect(inFooter.getByRole('link', { name: 'Bonham Technologies, LLC' })).toBeInTheDocument()
+  })
+
+  // ESCSUITE-557: the footer links the other Bonham Technologies products, so visitors
+  // (and search engines) can find them. Utah Neat is kept apart from the brand.
+  it('links the other Bonham Technologies products from the footer, and not Utah Neat', () => {
+    const { container } = renderLayout()
+    const footer = container.querySelector('footer') as HTMLElement
+    const row = within(footer).getByRole('navigation', { name: 'More from Bonham Technologies:' })
+    const inRow = within(row)
+
+    expect(inRow.getByText('More from Bonham Technologies:')).toBeInTheDocument()
+    const links = inRow.getAllByRole('link')
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Unvarnish', 'https://unvarnish.tech/'],
+      ['Corelata', 'https://corelata.tech/'],
+      ['Coglossa', 'https://coglossa.tech/'],
+      ['bonham.tech', 'https://bonham.tech/'],
+    ])
+    for (const link of links) {
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+
+    // Every footer link has its own name, so the copyright line's company link
+    // and the row's bonham.tech link aren't announced alike.
+    const names = within(footer).getAllByRole('link').map((link) => link.textContent)
+    expect(new Set(names).size).toBe(names.length)
+
+    expect(footer.innerHTML.toLowerCase()).not.toMatch(/utah ?neat/)
   })
 
   // The product lockup names the parent beside the home link, not inside it: the link's
