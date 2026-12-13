@@ -25,7 +25,7 @@ calls whatever it is handed, so the five answers are the five arguments:
 | `ExportDialog` | `handleCancel` | closes, aborting an export in flight exactly as the × and Cancel do (ESCSUITE-98: `handleExport`'s own promise chain checks a per-run identity — a fresh `AbortController` plus a `latestExportRef` that only ever advances to a *newer* run and is also cleared by `handleCancel` — before writing progress or error state, before its post-export download and `EXPORT_COMPLETE` host notification, and before clearing its own abort controller, so a run that has been cancelled or superseded can never clobber the export the user is actually looking at, nor resurrect its own download after the fact; the two-second auto-close after a finished export is a timer kept in a ref and cleared on unmount, on Cancel and when a new run starts, ESCSUITE-502) |
 | `KeyboardShortcuts` | `onClose` | the sheet holds no state and destroys nothing, so dismissing it is free |
 | `ProjectLoadDialog` | `onCancel` | the other two answers both replace the current timeline; cancelling is the only one that leaves the editor as the user left it |
-| `ResolutionPicker`'s confirm | `handleCancel` | confirming rewrites the project's resolution and refits the clips that fit the canvas (ESCSUITE-535, "Resolution presets" below); cancelling costs nothing, and the select is controlled by the store's resolution so it snaps back to the preset still in force |
+| `ResolutionPicker`'s confirm | `handleCancel` | confirming rewrites the project's resolution, refits the clips that fit the canvas (ESCSUITE-535) and resizes text and rewraps captions to the new frame (ESCSUITE-599; "Resolution presets" below); cancelling costs nothing, and the select is controlled by the store's resolution so it snaps back to the preset still in force |
 | `SilenceDialog` (ESCSUITE-403) | its Cancel | nothing is cut until "Remove all", so dismissing costs nothing; it is a sixth modal, opened from the inspector, whose open flag is the store's `silenceReview` (App reads `silenceReview !== null` into `modalOpen`), rendered only while open like `SessionRestorePrompt`. See [`remove-silences.md`](remove-silences.md) |
 | `TranscribeControl`'s "Replace or add" (ESCSUITE-442) | its Cancel | asked before a transcription when the Captions track already holds captions; nothing has been heard or changed yet, so dismissing costs nothing. Rendered only while open, and reported to `App`'s `modalOpen` through `onDialogOpenChange` → `TimelinePane`, the same derived-from-the-flag effect `ResolutionPicker` uses. See [`on-device-transcription.md`](on-device-transcription.md) |
 | `ConfirmDialog` (ESCSUITE-448) | Cancel (`answerConfirm(false)`) | it asks only before destroying something, so a dismissal is never a yes. See "The confirm dialog" below |
@@ -77,8 +77,8 @@ inspector's Fit to Canvas button writes) gets the Fit to Canvas scale of the new
 16:9 clip that showed whole on a 1080p canvas shows whole, letterboxed, on a portrait or square
 one (and on 720p or 4K too). Left exactly as they were: a clip scaled by hand (a
 picture-in-picture corner, a stretched picture, an ESCAPECRAFT take's webcam), a clip whose scale
-is keyframed (a zoom to region, an animation), text and shape overlays (placed in fractions of the
-frame already) and a clip whose source is not in the library. Position, crop, rotation and opacity
+is keyframed (a zoom to region, an animation), shape overlays (sized in fractions of the frame
+already), text overlays (refitted on their own, below) and a clip whose source is not in the library. Position, crop, rotation and opacity
 are never touched, and one Undo puts back the resolution and every refitted scale. Because a
 hand-placed clip keeps its size in pixels and its position as a fraction of the frame, its centre
 stays in the frame but part of it can fall outside a narrower one (a picture-in-picture corner
@@ -86,12 +86,29 @@ near the edge of a 16:9 frame, after a switch to portrait); a clip whose scale i
 its keyframes, so a zoom made on a 16:9 canvas is not re-planned for the new shape. The refit
 applies to every confirmed change, so moving between the 16:9 presets (1080p to 4K, say) now also
 keeps a fitted clip filling the frame instead of leaving it at its old pixel size. The confirm
-says so: fitted clips are refitted, hand-placed ones keep their size and position and part of one
-may fall outside a narrower frame, overlays may move, Undo puts it all back. `setProjectResolution` without the option still changes the
-resolution alone.
+says so: fitted clips are refitted, text is resized with the frame and captions are rewrapped to
+its width, hand-placed ones keep their size and position and part of one may fall outside a
+narrower frame, and so may a long line of title text, Undo puts it all back. `setProjectResolution`
+without the options still changes the resolution alone.
 
-What already handled these sizes needed nothing new: captions take their font from the frame's
-shorter side and wrap to its width (`captions.md`, ESCSUITE-309), Zoom to region fits its box to
+**Text and captions (ESCSUITE-599).** Confirming also passes `refitText: true`, which in the same
+undo step runs `refitTextClipsToResolution` (`utils/canvasFit.ts`). Before it, a text clip kept its
+pixel font size and its stored line breaks, so a full caption line from 4K (97 px, about 1900 px
+wide) or 1440p (65 px, about 1275 px) ran past any 1080-wide portrait or square frame, and from 4K
+to 720p as well. Now every text clip's font is scaled by the ratio of the frames' shorter sides,
+rounded, never under 1 px — the measure `captionStyleFor` sizes a caption by, so a caption comes
+out at the size an import on the new frame would give it (4K to portrait: 97 → 49) — and a text
+clip on a caption track is rewrapped with `rewrapCaptionText` (`captions.md`) to
+`captionWrapColumns(new frame, new font)`. A title's line breaks are its author's and are never
+touched, so a title line wider than a narrower frame can still run past its edges, as the confirm
+says. Position, colour, keyframes and the clip's transform are kept. Rounding means a round trip
+can drift by a pixel (1080p → 720p → 1080p takes a 49 px caption to 33 and then 50); Undo restores
+exactly. Pinned by `canvasFit.test.ts` (4K → portrait 9:16, 1080p and 1440p → square, 4K →
+portrait 4:5, the widest two-line caption), `projectStore.resolution.test.ts` (one undo step),
+`ResolutionPicker.test.tsx` and, end to end, `apps/e2e/tests/regressions/ESCSUITE-599.spec.ts`.
+
+What already handled these sizes needed nothing new: captions imported on the new frame take
+their font from its shorter side and wrap to its width (`captions.md`, ESCSUITE-309), Zoom to region fits its box to
 the frame's aspect and to the picture (`zoom-to-region.md`), and an export at "Project" encodes
 the project's own size. Pinned by `ResolutionPicker.test.tsx`, `canvasFit.test.ts`,
 `projectStore.test.ts`, `projectStore.resolution.test.ts`, `projectStore.migration.test.ts`

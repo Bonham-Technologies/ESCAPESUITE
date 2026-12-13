@@ -104,6 +104,16 @@ holds that a caption is drawn while its cue is up and not a frame before or afte
   before the fix, a 42-character Arial line was 1687 px on 1080×1920 (font 86), 1137 on 720×1280
   (58) and 1196 on 1080×1350 (61) against frames 1080, 720 and 1080 wide. Source line breaks kept,
   longer lines wrapped at word boundaries, a single over-long word left whole.
+- **After a resolution change** (ESCSUITE-599). Captions already on the timeline follow a confirmed
+  change: their font scales with the frame's shorter side and they are rewrapped to the new frame's
+  columns, in the same undo step (`refitTextClipsToResolution`, `utils/canvasFit.ts`; see
+  `dialogs.md`, "Resolution presets"). `rewrapCaptionText(text, fromColumns, toColumns)` first takes
+  out each line break the old wrap put in — one where the next line's first word would not have
+  fitted on the line before at `fromColumns` — then wraps at `toColumns`. Any other break (a
+  speaker's `- ` line, a short source line) and an empty line stay, so a caption made on a portrait
+  frame goes back to two lines on a landscape one. A source break between two long lines reads as
+  a wrap break and is joined; a caption whose font or text was changed by hand since import is
+  rewrapped from its current font.
 - **The import.** `components/VideoUploader.tsx` takes `.srt` / `.vtt` by extension, any case (a
   browser reports `.srt` with no MIME type); the picker's `accept` lists both. Captions and media
   may share a drop; a `.veditor` still wins and returns early. Each file is one notice: `Imported N

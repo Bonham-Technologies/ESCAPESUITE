@@ -55,7 +55,9 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
       // Refit what fits the old canvas (ESCSUITE-535): the same Fit to Canvas
       // scale the inspector's button writes, so a 16:9 clip stays whole on a
       // portrait or square canvas. Hand-placed clips are left as they are.
-      setProjectResolution(pendingResolution.width, pendingResolution.height, { refitFittedClips: true });
+      // Text scales with the frame and captions rewrap to it (ESCSUITE-599),
+      // so a caption made on a wider frame keeps inside a narrower one.
+      setProjectResolution(pendingResolution.width, pendingResolution.height, { refitFittedClips: true, refitText: true });
     }
     setShowConfirm(false);
     setPendingResolution(null);
@@ -148,9 +150,10 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
             </div>
             <div className={styles.confirmBody}>
               <p className={styles.confirmMessage}>
-                Clips that fit the canvas are refitted to the new size, so they stay in view. Clips you
-                scaled or placed yourself keep their size and position, so part of one may fall outside a
-                narrower frame, and overlays may move. Undo puts it all back.
+                Clips that fit the canvas are refitted to the new size, so they stay in view. Text is resized
+                with the frame, and captions are rewrapped to its width. Clips you scaled or placed yourself
+                keep their size and position, so part of one may fall outside a narrower frame, and so may a
+                long line of title text. Undo puts it all back.
               </p>
               <div className={styles.confirmInfo}>
                 {resolution.width}x{resolution.height} → {pendingResolution.width}x{pendingResolution.height}

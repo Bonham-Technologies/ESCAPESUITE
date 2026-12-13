@@ -335,6 +335,26 @@ export function wrapCaptionText(text: string, maxChars = 42): string {
     .join('\n');
 }
 
+/**
+ * A caption that was wrapped at `fromColumns`, wrapped again at `toColumns`
+ * (ESCSUITE-599: a resolution change). A line break the old wrap put in is
+ * taken out first: one where the next line's first word would not have fitted
+ * on the line before it. Any other break, and an empty line, is the caption's
+ * own and stays. Text that already fits the same columns comes back as it was.
+ */
+export function rewrapCaptionText(text: string, fromColumns: number, toColumns: number): string {
+  const lines = text.split('\n');
+  const joined = [lines[0]];
+  for (const line of lines.slice(1)) {
+    const previous = joined[joined.length - 1];
+    const firstWord = line.trim().split(' ')[0];
+    const wrapBreak = previous.trim() !== '' && firstWord !== '' && previous.trim().length + 1 + firstWord.length > fromColumns;
+    if (wrapBreak) joined[joined.length - 1] = `${previous} ${line}`;
+    else joined.push(line);
+  }
+  return wrapCaptionText(joined.join('\n'), toColumns);
+}
+
 /** The text-clip fields an imported caption is given; its text is the cue's own. */
 export type CaptionStyle = Omit<TextOverlayData, 'text' | 'rotation' | 'scale'>;
 
