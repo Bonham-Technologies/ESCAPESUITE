@@ -1,0 +1,1 @@
+- Added: escapesuite.tech's structured data now names the suite's current version, the latest release download and the GitHub repository (ESCSUITE-556).
