@@ -119,18 +119,39 @@ export interface PixelSize {
 }
 
 /**
+ * A picture's drawn size in canvas pixels, and how many canvas pixels each of
+ * its recorded pixels became.
+ *
+ * `scale` is 1 when the recording is drawn at native pixels, and the Fit to
+ * Canvas scale when it is fitted — which a handed-over take's screen recording
+ * is since ESCSUITE-559. It matters wherever craft's numbers are pixels of the
+ * *recording* rather than fractions of it: the corner inset and the border are
+ * flat at or below `COMPOSITOR_MAX_WIDTH`, so they are worked out on the
+ * recorded width (`width / scale`) and then drawn `scale` times as large, which
+ * keeps them where they sat in the picture the user recorded.
+ */
+export interface DrawnSize extends PixelSize {
+  /** Canvas pixels per recorded pixel. Absent means 1: drawn at native pixels. */
+  scale?: number;
+}
+
+/**
  * A rectangle in canvas pixels: the picture the overlay sat in a corner of.
  *
- * Not the canvas. ARTIST imports the take's screen recording at **native
- * pixels centred on the canvas** (scale 1 — `core/canvasRenderer.ts`), so the
- * picture the user recorded is only the whole canvas when the two happen to
- * match. Measuring the corner from the canvas instead would put the camera over
- * the middle of that picture on every take whose capture is not the project's
- * own size.
+ * Not the canvas. ARTIST fits a handed-over take's screen recording to the
+ * canvas, centred (`store/clipSlice.ts`'s `placeTakeOnTimeline`, ESCSUITE-559),
+ * so the picture the user recorded is only the whole canvas when the two have
+ * the same shape. Measuring the corner from the canvas instead would put the
+ * camera off the picture, over the letterbox, on every take of another shape.
  */
-export interface PixelFrame extends PixelSize {
+export interface PixelFrame extends DrawnSize {
   left: number;
   top: number;
+}
+
+/** Canvas pixels per recorded pixel for `frame`: its `scale`, or 1. */
+function frameScaleOf(frame: DrawnSize): number {
+  return frame.scale !== undefined && frame.scale > 0 ? frame.scale : 1;
 }
 
 /** The overlay's drawn size in frame pixels, and the scale that produces it. */
@@ -187,10 +208,12 @@ function overlayBoxFor(
  * `frame` is the rectangle the overlay sat in a corner **of** — the take's
  * screen recording as it is drawn, which is what the camera was actually
  * positioned against. It defaults to the whole canvas, which is what the frame
- * *is* whenever the capture and the project are the same size. Both the inset
- * and the overlay's width are fractions of `frame.width`, and the corners are
- * the frame's corners; `x`/`y` still come back as fractions of the canvas,
- * because that is the only thing a transform can be expressed in.
+ * *is* whenever the capture and the project are the same size. The overlay's
+ * width is a fraction of `frame.width`; the inset is the one the recording had,
+ * worked out on the recorded width and drawn at `frame.scale` (ESCSUITE-559,
+ * `DrawnSize`); and the corners are the frame's corners. `x`/`y` still come
+ * back as fractions of the canvas, because that is the only thing a transform
+ * can be expressed in.
  *
  * `placement.shape` is no longer ignored: `maskForPlacement` below turns it into
  * the clip's mask (ESCSUITE-65), named against `OVERLAY_CORNER_RADIUS_FRACTION`,
@@ -214,7 +237,11 @@ export function overlayPlacementToTransform(
   const box = overlayBoxFor(placement, frame.width, partSize);
   const overlayWidth = box.width;
   const overlayHeight = box.height;
-  const margin = overlayMarginFor(frame.width);
+  // The inset the recording had, in its own pixels, drawn at the frame's scale
+  // (ESCSUITE-559): a 640-wide share fitted 3x carries craft's flat 20 px as
+  // 60, not the 30 a recording 1920 wide would have had.
+  const frameScale = frameScaleOf(frame);
+  const margin = overlayMarginFor(frame.width / frameScale) * frameScale;
 
   const isLeft = placement.position === 'top-left' || placement.position === 'bottom-left';
   const isTop = placement.position === 'top-left' || placement.position === 'top-right';
@@ -296,23 +323,31 @@ export function maskForPlacement(
  * (`core/clipMask.ts`). So the conversion is in two steps, and the widths it
  * reads are different ones:
  *
- * 1. the border in **frame** pixels is craft's own `scaleToFrame` shape
- *    applied to 3 rather than 20 — `3 x frame.width / min(frame.width,
- *    COMPOSITOR_MAX_WIDTH)`, i.e. a flat 3 px at or below the cap and
- *    `OVERLAY_STROKE_WIDTH_FRACTION` of the frame above it. Written below as
- *    `OVERLAY_STROKE_WIDTH_FRACTION x max(frame.width, COMPOSITOR_MAX_WIDTH)`,
- *    which is the same two arms in one expression — the identity
- *    `overlayMarginFor` above could equally be written with;
- * 2. the stored fraction is that divided by `resolution.width`, since that is
- *    what the renderer will multiply it back by.
+ * 1. the border in **recorded** pixels is craft's own `scaleToFrame` shape
+ *    applied to 3 rather than 20 — `3 x w / min(w, COMPOSITOR_MAX_WIDTH)` for
+ *    a recording `w` wide (`frame.width / frame.scale`), i.e. a flat 3 px at or
+ *    below the cap and `OVERLAY_STROKE_WIDTH_FRACTION` of the recording above
+ *    it. Written below as `OVERLAY_STROKE_WIDTH_FRACTION x max(w,
+ *    COMPOSITOR_MAX_WIDTH)`, which is the same two arms in one expression — the
+ *    identity `overlayMarginFor` above could equally be written with;
+ * 2. that is drawn `frame.scale` times as large, because the picture is
+ *    (ESCSUITE-559: a handed-over take is fitted to the canvas), and the stored
+ *    fraction is the result divided by `resolution.width`, since that is what
+ *    the renderer will multiply it back by.
  *
  * The two widths coincide on the commonest take — a 1920-wide capture in a
  * 1920-wide project is 4.5 px, which is 3/1280 either way — which is exactly why
  * storing the flat fraction looked right. It is wrong the moment they differ: a
- * 1280-wide capture in a 1080p project drew 4.5 px where the recording had 3.
+ * 1280-wide capture drawn at native pixels in a 1080p project drew 4.5 px where
+ * the recording had 3. (Fitted, as a hand-off now places it, that capture is
+ * drawn at 1.5 and its 3 px border at 4.5.)
  */
-export function strokeForPlacement(frame: PixelSize, resolution: PixelSize): ClipStroke {
-  const widthInFramePixels =
-    OVERLAY_STROKE_WIDTH_FRACTION * Math.max(frame.width, COMPOSITOR_MAX_WIDTH);
-  return { color: OVERLAY_STROKE_COLOR, width: widthInFramePixels / resolution.width };
+export function strokeForPlacement(frame: DrawnSize, resolution: PixelSize): ClipStroke {
+  const frameScale = frameScaleOf(frame);
+  const widthInRecordedPixels =
+    OVERLAY_STROKE_WIDTH_FRACTION * Math.max(frame.width / frameScale, COMPOSITOR_MAX_WIDTH);
+  return {
+    color: OVERLAY_STROKE_COLOR,
+    width: (widthInRecordedPixels * frameScale) / resolution.width,
+  };
 }
