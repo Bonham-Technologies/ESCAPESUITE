@@ -5,16 +5,21 @@ import {
   ROUTE_META,
   ROUTE_PATHS,
   SITE_URL,
+  DOWNLOAD_URL,
+  REPOSITORY_URL,
   STRUCTURED_DATA_OPERATING_SYSTEM,
   SUPPORTED_BROWSERS,
   applyNotFoundHead,
   applyRouteHead,
   hubPathFor,
   routeHtmlFile,
+  suiteVersion,
 } from './routeMeta'
 import { useRouteSeo } from './seo'
 import indexHtml from '../../index.html?raw'
 import readme from '../../../../README.md?raw'
+import craftPackageJson from '../../../craft/package.json?raw'
+import artistPackageJson from '../../../artist/package.json?raw'
 
 /**
  * ESCSUITE-458: the hosting served every hub route the one `index.html`, whose
@@ -158,6 +163,41 @@ describe('structured data (ESCSUITE-465)', () => {
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     })
     expect(data.operatingSystem).toBe(operatingSystem)
+  })
+
+  it('links the GitHub repository and its latest release (ESCSUITE-556)', () => {
+    const [data] = jsonLdOf(indexHtml)
+    expect(REPOSITORY_URL).toBe('https://github.com/Bonham-Technologies/ESCAPESUITE')
+    expect(DOWNLOAD_URL).toBe(`${REPOSITORY_URL}/releases/latest`)
+    expect(data.downloadUrl).toBe(DOWNLOAD_URL)
+    expect(data.sameAs).toEqual([REPOSITORY_URL])
+  })
+
+  it.each(ROUTE_PATHS)('%s names the suite version it was built from (ESCSUITE-556)', (path) => {
+    const [data] = jsonLdOf(applyRouteHead(indexHtml, path, '9.8.7'))
+    expect(data.softwareVersion).toBe('9.8.7')
+    expect(data.downloadUrl).toBe(DOWNLOAD_URL)
+    expect(data.sameAs).toEqual([REPOSITORY_URL])
+  })
+
+  it('refuses a softwareVersion that is not a plain version (ESCSUITE-556)', () => {
+    expect(() => applyRouteHead(indexHtml, '/', '1.2.3"</script>')).toThrow(/not a plain version/)
+  })
+
+  it('needs a softwareVersion in index.html to set one (ESCSUITE-556)', () => {
+    const html = '<title>x</title><meta name="description" content="x" /><link rel="canonical" href="x" />'
+    const jsonLd = '<script type="application/ld+json">{ "operatingSystem": "old" }</script>'
+    expect(() => applyRouteHead(html + jsonLd, '/', '1.2.3')).toThrow(/softwareVersion/)
+  })
+
+  it('takes the umbrella release version: the higher of CRAFT and ARTIST, as standalone-release.yml names it', () => {
+    expect(suiteVersion('2.22.0', '2.21.4')).toBe('2.22.0')
+    expect(suiteVersion('2.9.0', '2.10.0')).toBe('2.10.0')
+    expect(suiteVersion('3.0.0', '2.99.99')).toBe('3.0.0')
+    expect(suiteVersion('1.4.2', '1.4.10')).toBe('1.4.10')
+    const craft = (JSON.parse(craftPackageJson) as { version: string }).version
+    const artist = (JSON.parse(artistPackageJson) as { version: string }).version
+    expect([craft, artist]).toContain(suiteVersion(craft, artist))
   })
 
   it('sets the value in a JSON-LD block written on one line', () => {
