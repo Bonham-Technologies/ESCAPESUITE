@@ -141,7 +141,7 @@ describe('Layout', () => {
   it('links the other Bonham Technologies products from the footer, and not Utah Neat', () => {
     const { container } = renderLayout()
     const footer = container.querySelector('footer') as HTMLElement
-    const row = within(footer).getByRole('navigation', { name: 'More from Bonham Technologies' })
+    const row = within(footer).getByRole('navigation', { name: 'More from Bonham Technologies:' })
     const inRow = within(row)
 
     expect(inRow.getByText('More from Bonham Technologies:')).toBeInTheDocument()

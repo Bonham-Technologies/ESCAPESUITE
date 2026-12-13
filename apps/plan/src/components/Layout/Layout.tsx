@@ -62,8 +62,9 @@ export default function Layout() {
           <span className={styles.footerDivider}>|</span>
           <a href="https://github.com/sponsors/Bonham-Technologies" target="_blank" rel="noopener noreferrer">Support &amp; sponsorship</a>
         </div>
-        <nav className={styles.footerLinks} aria-label="More from Bonham Technologies">
-          <span className={styles.footerLabel}>More from Bonham Technologies:</span>
+        {/* Named by its visible label, so screen readers don't hear it twice. */}
+        <nav className={styles.footerLinks} aria-labelledby="footer-more-from">
+          <span id="footer-more-from" className={styles.footerLabel}>More from Bonham Technologies:</span>
           {SIBLING_SITES.map(({ name, href }, index) => (
             <Fragment key={href}>
               {index > 0 && <span className={styles.footerDivider}>|</span>}
