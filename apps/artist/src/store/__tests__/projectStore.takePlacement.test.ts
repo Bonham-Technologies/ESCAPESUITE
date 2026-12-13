@@ -416,8 +416,6 @@ describe('placeTakeOnTimeline', () => {
   })
 })
 
-// ESCSUITE-567: the marks ESCAPECRAFT recorded become timeline markers, each
-// at its time from the take's start, measured from where the take lands.
 // ESCSUITE-559 (option A): a handed-over take is fitted to the canvas the way
 // "Add to timeline" fits a clip (ESCSUITE-540), and the webcam's corner is
 // measured from the fitted picture, so it stays in the same corner of what the
@@ -488,6 +486,21 @@ describe('placeTakeOnTimeline fits the take to the canvas (ESCSUITE-559)', () =>
     expect(from1440p.transform.scaleX).toBeCloseTo(0.3, 10)
   })
 
+  it('measures the corner from a fitted picture letterboxed top and bottom', () => {
+    // A 2560x1080 ultrawide fits across at 0.75: drawn 1920x810, (1080 - 810) / 2
+    // = 135 down. The recorded inset is 2560 x 20/1280 = 40, 30 once drawn, and the
+    // camera is 0.2 x 1920 = 384 by 216, so its centre is 1920 - 30 - 192 = 1698
+    // across and 135 + 810 - 30 - 108 = 807 down — inside the picture, not on the
+    // black band below it.
+    store().placeTakeOnTimeline([{ ...screenPart, width: 2560, height: 1080 }, webcamPart])
+
+    const [screen, webcam] = placedClips()
+    expect(screen.transform).toEqual({ ...DEFAULT_TRANSFORM, scaleX: 0.75, scaleY: 0.75 })
+    expect(webcam.transform.x).toBeCloseTo(1698 / 1920, 10)
+    expect(webcam.transform.y).toBeCloseTo(807 / 1080, 10)
+    expect(webcam.transform.scaleX).toBeCloseTo(384 / 1280, 10)
+  })
+
   it('keeps every corner of a smaller take’s webcam in the fitted picture', () => {
     // A 640x360 share fitted 3x: craft's flat 20px inset on 640 is 60 canvas px.
     const small: TakeClipPart = { ...screenPart, width: 640, height: 360 }
@@ -523,6 +536,8 @@ describe('placeTakeOnTimeline fits the take to the canvas (ESCSUITE-559)', () =>
   })
 })
 
+// ESCSUITE-567: the marks ESCAPECRAFT recorded become timeline markers, each
+// at its time from the take's start, measured from where the take lands.
 describe('placeTakeOnTimeline with the take’s marks', () => {
   it('adds one marker per mark at its time in the take, named in order', () => {
     store().placeTakeOnTimeline([screenPart, webcamPart], [1.5, 4.25])
