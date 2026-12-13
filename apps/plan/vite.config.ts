@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
@@ -8,6 +9,7 @@ import {
   applyRouteHead,
   hubPathFor,
   routeHtmlFile,
+  suiteVersion,
 } from './src/lib/routeMeta.ts'
 import { buildSitemapXml, sitemapEntries } from './src/lib/sitemap.ts'
 import { userDocs } from './vite.user-docs.ts'
@@ -17,18 +19,23 @@ import { userDocs } from './vite.user-docs.ts'
  * The dev server gets the requested route's head in the `index.html` it serves;
  * the build sets `/`'s head in `index.html` and writes one more copy per route
  * (`privacy/index.html`, ...) with that route's title, description, canonical
- * and social tags. `vercel.json` rewrites each route to its file. It also writes
+ * and social tags, and the JSON-LD's softwareVersion. `vercel.json` rewrites each route to its file. It also writes
  * `404.html`, the page the hosting serves with status 404, with the not-found
  * head: noindex and no canonical or og:url (ESCSUITE-489). The heads come from
  * `src/lib/routeMeta.ts`, which `seo.ts` reads too.
  */
 function routeHeads(): Plugin {
+  // The JSON-LD's softwareVersion (ESCSUITE-556): the umbrella release's version,
+  // from the same two package.json files standalone-release.yml names it from.
+  const versionOf = (app: string) =>
+    (JSON.parse(readFileSync(new URL(`../${app}/package.json`, import.meta.url), 'utf8')) as { version: string }).version
+  const version = suiteVersion(versionOf('craft'), versionOf('artist'))
   return {
     name: 'escapeplan-route-heads',
     // Not in the pre-render bundle (`vite build --ssr`, ESCSUITE-555), which emits no HTML.
     apply: (_config, env) => !env.isSsrBuild,
     transformIndexHtml(html, ctx) {
-      return applyRouteHead(html, hubPathFor(ctx.originalUrl))
+      return applyRouteHead(html, hubPathFor(ctx.originalUrl), version)
     },
     generateBundle: {
       // After Vite's own HTML plugin has emitted the finished index.html.
@@ -41,7 +48,7 @@ function routeHeads(): Plugin {
         const html = String(index.source)
         for (const path of ROUTE_PATHS) {
           if (path === '/') continue
-          this.emitFile({ type: 'asset', fileName: routeHtmlFile(path), source: applyRouteHead(html, path) })
+          this.emitFile({ type: 'asset', fileName: routeHtmlFile(path), source: applyRouteHead(html, path, version) })
         }
         this.emitFile({ type: 'asset', fileName: NOT_FOUND_HTML_FILE, source: applyNotFoundHead(html) })
       },
