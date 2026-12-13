@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
 
@@ -110,6 +111,31 @@ test.describe('production: every sitemap route serves its own head (ESCSUITE-458
     expect(new Set(heads.map((h) => h.description)).size, JSON.stringify(heads, null, 2)).toBe(
       heads.length
     )
+  })
+
+  // ESCSUITE-556: the hub's JSON-LD names the umbrella release's version (the
+  // higher of CRAFT's and ARTIST's), never index.html's 0.0.0 placeholder.
+  test('each hub page serves the suite version, download and repository in its JSON-LD', async ({ request }) => {
+    const versionOf = (app: string) =>
+      (JSON.parse(readFileSync(new URL(`../../../${app}/package.json`, import.meta.url), 'utf8')) as {
+        version: string
+      }).version
+    const versions = [versionOf('craft'), versionOf('artist')]
+    const hubPaths = (await sitemapUrls(request))
+      .map((url) => url.slice(ORIGIN.length))
+      .filter((path) => !path.startsWith('/craft/') && !path.startsWith('/artist/'))
+    expect(hubPaths.length).toBeGreaterThan(0)
+    for (const path of hubPaths) {
+      const html = await (await request.get(`${BASE}${path}`)).text()
+      const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
+        (m) => JSON.parse(m[1]) as Record<string, unknown>
+      )
+      expect(blocks, path).toHaveLength(1)
+      const [data] = blocks
+      expect(versions, `${path} softwareVersion`).toContain(data.softwareVersion)
+      expect(data.downloadUrl, path).toBe('https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest')
+      expect(data.sameAs, path).toEqual(['https://github.com/Bonham-Technologies/ESCAPESUITE'])
+    }
   })
 
   // seo.ts sets the head again once the page runs (for in-app navigation); it
