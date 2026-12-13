@@ -13,7 +13,7 @@ import { ensureTimelineHasTracks } from './projectMigration';
 import { pruneSelection } from './selectionPrune';
 import { seekFields } from './playbackSlice';
 import { revokeSourceThumbnails, revokeThumbnailUrl } from '../core/storage';
-import { refitClipsToResolution } from '../utils/canvasFit';
+import { refitClipsToResolution, refitTextClipsToResolution } from '../utils/canvasFit';
 
 export type ProjectSlice = Pick<EditorState, 'project' | 'sourceVideos' | 'setProject' | 'resetProject' | 'setProjectResolution' | 'addSourceVideo' | 'removeSourceVideosPermanently' | 'setSourceThumbnail'>;
 
@@ -72,13 +72,15 @@ export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice>
 
   // ESCSUITE-535: the picker asks for `refitFittedClips`, so a clip that fits
   // the old canvas fits the new one (a 16:9 clip stays whole on a portrait or
-  // square canvas). Same action, same undo step: one Undo puts back both the
-  // resolution and every scale it refitted.
-  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean }) => set((state) => {
+  // square canvas). ESCSUITE-599: and for `refitText`, so text keeps its share
+  // of the frame and a caption is rewrapped to the new width. Same action,
+  // same undo step: one Undo puts back the resolution and everything refitted.
+  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean; refitText?: boolean }) => set((state) => {
     const resolution = { width, height };
-    const clips = options?.refitFittedClips
-      ? refitClipsToResolution(state.project.timeline.clips, state.sourceVideos, state.project.resolution, resolution)
-      : state.project.timeline.clips;
+    const from = state.project.resolution;
+    let clips = state.project.timeline.clips;
+    if (options?.refitFittedClips) clips = refitClipsToResolution(clips, state.sourceVideos, from, resolution);
+    if (options?.refitText) clips = refitTextClipsToResolution(clips, state.project.timeline.tracks, from, resolution);
     return {
       project: {
         ...state.project,

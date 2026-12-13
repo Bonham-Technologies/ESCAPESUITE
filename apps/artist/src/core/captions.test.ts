@@ -12,6 +12,7 @@ import {
   captionWrapColumns,
   describeDroppedFeatures,
   parseCaptions,
+  rewrapCaptionText,
   serializeCaptions,
   wrapCaptionText,
   type CaptionCue,
@@ -545,6 +546,63 @@ describe('wrapCaptionText', () => {
 
   it('collapses runs of spaces and keeps an empty line empty', () => {
     expect(wrapCaptionText('a    b\n\nc')).toBe('a b\n\nc')
+  })
+})
+
+// ESCSUITE-599: a resolution change rewraps the captions already on the
+// timeline. A break the old wrap put in (the next word did not fit) is taken
+// out and the text wrapped again; a break the caption itself had is kept.
+describe('rewrapCaptionText (ESCSUITE-599)', () => {
+  // QC on ESCSUITE-599: a speaker line was only kept because "-" is one character,
+  // so a line above within a character of the limit ran the next speaker into it.
+  it('keeps a break before a "- " speaker line, even after a near-full line', () => {
+    const text = "- I really don't think that is a good one.\n- Why not?"
+    expect(text.split('\n')[0]).toHaveLength(42)
+    expect(rewrapCaptionText(text, 42, 42)).toBe(text)
+    for (const line of rewrapCaptionText(text, 42, 36).split('\n').slice(1)) {
+      expect(line.startsWith('- ') || !line.includes('Why not?')).toBe(true)
+    }
+    expect(rewrapCaptionText(text, 42, 36)).toMatch(/\n- Why not\?$/)
+  })
+
+  it('rewraps a caption wrapped at 42 columns to 36', () => {
+    const wrapped = wrapCaptionText('Every caption made before the change must, still fit inside the narrower frame after.', 42)
+    expect(wrapped.split('\n')).toEqual(['Every caption made before the change must,', 'still fit inside the narrower frame after.'])
+    const rewrapped = rewrapCaptionText(wrapped, 42, 36)
+    expect(rewrapped).toBe(wrapCaptionText('Every caption made before the change must, still fit inside the narrower frame after.', 36))
+    for (const line of rewrapped.split('\n')) expect(line.length).toBeLessThanOrEqual(36)
+  })
+
+  it('takes out the old wrap on the way back to a wider frame', () => {
+    const narrow = wrapCaptionText('Every caption made before the change must, still fit inside the narrower frame after.', 36)
+    expect(rewrapCaptionText(narrow, 36, 42)).toBe('Every caption made before the change must,\nstill fit inside the narrower frame after.')
+  })
+
+  it('keeps a line break the caption had: the next word would have fitted', () => {
+    expect(rewrapCaptionText('- Hello.\n- Hi there.', 42, 20)).toBe('- Hello.\n- Hi there.')
+    expect(rewrapCaptionText('one\ntwo three', 9, 20)).toBe('one\ntwo three')
+    // "three" did not fit after "one two" at 9 columns: that break was the wrap's.
+    expect(rewrapCaptionText('one two\nthree', 9, 20)).toBe('one two three')
+  })
+
+  it('keeps a short source line that follows a wrapped one', () => {
+    // Source: a long first line, then "Short." on its own. The 42-column wrap
+    // split the first line; "Short." would have fitted after "after." at 42,
+    // so its break is the caption's and stays.
+    const source = 'Every caption made before the change must, still fit after.\nShort.'
+    const wrapped = wrapCaptionText(source, 42)
+    expect(wrapped.split('\n')).toEqual(['Every caption made before the change must,', 'still fit after.', 'Short.'])
+    expect(rewrapCaptionText(wrapped, 42, 42)).toBe(wrapped)
+    expect(rewrapCaptionText(wrapped, 42, 36)).toBe(wrapCaptionText(source, 36))
+  })
+
+  it('keeps an empty line, and the breaks either side of it', () => {
+    expect(rewrapCaptionText('aaaa\nbbbb\n\ncccc', 4, 20)).toBe('aaaa bbbb\n\ncccc')
+  })
+
+  it('leaves text that already fits the same columns as it was', () => {
+    const wrapped = wrapCaptionText('The quick brown fox jumps over the lazy dog and keeps on running', 42)
+    expect(rewrapCaptionText(wrapped, 42, 42)).toBe(wrapped)
   })
 })
 
