@@ -101,6 +101,25 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
     expect(noscript).toContain('<a href="/artist/">ESCAPEARTIST</a>')
   })
 
+  // ESCSUITE-557: the footer's links to the other Bonham Technologies products are
+  // in the served HTML of every page, where a crawler that runs no JavaScript sees them.
+  for (const { path } of PAGES) {
+    test(`${path}: the served footer links the other Bonham Technologies products`, async ({ request }) => {
+      const root = rootElement(await (await request.get(`${BASE}${path}`)).text())
+      const footer = /<footer\b[^>]*>([\s\S]*?)<\/footer>/.exec(root?.inner ?? '')?.[1] ?? ''
+      expect(textOf(footer)).toContain('More from Bonham Technologies:')
+      for (const href of [
+        'https://unvarnish.tech/',
+        'https://corelata.tech/',
+        'https://coglossa.tech/',
+        'https://bonham.tech/',
+      ]) {
+        expect(footer, `${path}: footer links ${href}`).toContain(`href="${href}"`)
+      }
+      expect(footer.toLowerCase()).not.toMatch(/utah ?neat/)
+    })
+  }
+
   test('the not-found page is pre-rendered into 404.html', async ({ request }) => {
     const response = await request.get(`${BASE}/no-such-page-escsuite-555`)
     expect(response.status()).toBe(404)

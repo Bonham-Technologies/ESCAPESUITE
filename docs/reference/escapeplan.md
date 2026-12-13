@@ -9,6 +9,13 @@
   to `apps/e2e/tests/production/network-silence.spec.ts`. Linked from the footer and the README.
   Served in the combined deploy by its own `vercel.json` rewrite, like `/privacy`. Change an
   entry when its source changes; the analytics wording is the owner's to approve.
+- Footer (`src/components/Layout/Layout.tsx`): the legal pages, known limitations, GitHub and
+  sponsorship links; a "More from Bonham Technologies:" row (ESCSUITE-557) linking the other
+  product sites (unvarnish.tech, corelata.tech, coglossa.tech) and bonham.tech, listed in
+  `SIBLING_SITES`; and the copyright line. Never list Utah Neat: it is kept apart from the Bonham
+  Technologies brand. The row is in every page's pre-rendered HTML
+  (`apps/e2e/tests/production/prerender.spec.ts`). If a shared design-system footer lands (UNVAR-73,
+  CRL-122, CGL-104), move the row to it.
 - Not-found page (ESCSUITE-455): any path that isn't a hub route renders `pages/NotFound` inside
   the Layout ("Page not found", with links home, to CRAFT and to ARTIST) instead of redirecting to
   `/`. The hosted site serves those paths `dist/404.html` with status 404, which the build writes

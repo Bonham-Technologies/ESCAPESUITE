@@ -158,6 +158,12 @@
   color: var(--border);
 }
 
+/* "More from Bonham Technologies:" before the sibling-site links (ESCSUITE-557). */
+.footerLabel {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
 /* Mobile Responsive */
 @media (max-width: 768px) {
   .header {
