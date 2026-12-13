@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fitOnAddScale, fitToCanvasScale, refitClipsToResolution } from './canvasFit';
-import { makeAnimation, makeClip, makeSourceVideo } from '../test/fixtures/clipFixtures';
-import type { Clip } from '../store/types';
+import { fitOnAddScale, fitToCanvasScale, refitClipsToResolution, refitTextClipsToResolution } from './canvasFit';
+import { makeAnimation, makeClip, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures';
+import { captionStyleFor, captionWrapColumns, wrapCaptionText } from '../core/captions';
+import { DEFAULT_TEXT_OVERLAY_DATA, RESOLUTION_PRESETS, type Clip, type Track } from '../store/types';
 
 const HD = { width: 1920, height: 1080 };
 
@@ -112,5 +113,108 @@ describe('refitClipsToResolution (ESCSUITE-535)', () => {
 
     expect(clip.transform.scaleX).toBe(1);
     expect(clip.transform.scaleY).toBe(1);
+  });
+});
+
+// ESCSUITE-599: captions and text made before a resolution change used to keep
+// their pixel font size and their line breaks, so a full caption line from a
+// 4K or 1440p project (about 1900 or 1275 px wide) ran past any 1080-wide
+// portrait or square frame. A text clip's font now scales with the frame's
+// shorter side, as `captionStyleFor` sizes a caption, and a caption is
+// rewrapped to the new frame's columns.
+describe('refitTextClipsToResolution (ESCSUITE-599)', () => {
+  /** The widest two-line caption: two full 42-column lines once wrapped. */
+  const WIDEST = 'Every caption made before the change must, still fit inside the narrower frame after.';
+  const captionTrack: Track = makeTrack({ id: 'captions', name: 'Captions', kind: 'captions' });
+  const titleTrack: Track = makeTrack({ id: 'titles', name: 'Track 1' });
+  const tracks = [captionTrack, titleTrack];
+
+  /** A caption as the importer makes one on a `resolution` project. */
+  function importedCaption(resolution: { width: number; height: number }, id = 'cap'): Clip {
+    const style = captionStyleFor(resolution);
+    return makeClip({
+      id,
+      trackId: captionTrack.id,
+      sourceVideoId: '',
+      overlayType: 'text',
+      textData: { ...style, text: wrapCaptionText(WIDEST, captionWrapColumns(resolution, style.fontSize)), rotation: 0, scale: 1 },
+    });
+  }
+
+  /**
+   * Each line's drawn width by the captions module's own conservative glyph
+   * advance (0.55 em), plus the background's padding each side (0.3 em).
+   */
+  function widestBox(clip: Clip): number {
+    const { text, fontSize } = clip.textData!;
+    const longest = Math.max(...text.split('\n').map((line) => line.length));
+    return longest * fontSize * 0.55 + 2 * fontSize * 0.3;
+  }
+
+  it.each([
+    ['4K', 'portrait-9x16'],
+    ['1080p', 'square-1x1'],
+    ['1440p', 'square-1x1'],
+    ['4K', 'portrait-4x5'],
+  ] as const)('keeps the widest two-line caption inside the frame from %s to %s', (fromKey, toKey) => {
+    const from = RESOLUTION_PRESETS[fromKey];
+    const to = RESOLUTION_PRESETS[toKey];
+    const before = importedCaption(from);
+    // The precondition: two full lines at the old size, wider than the new frame's line.
+    expect(before.textData!.text.split('\n').map((line) => line.length)).toEqual([42, 42]);
+    expect(widestBox(before)).toBeGreaterThan(to.width * 0.92);
+
+    const [after] = refitTextClipsToResolution([before], tracks, from, to);
+
+    // The size a caption imported on the new frame would have.
+    expect(after.textData!.fontSize).toBe(captionStyleFor(to).fontSize);
+    // Wrapped to the new frame's columns, every word kept in order.
+    const columns = captionWrapColumns(to, after.textData!.fontSize);
+    for (const line of after.textData!.text.split('\n')) expect(line.length).toBeLessThanOrEqual(columns);
+    expect(after.textData!.text.split(/\s+/)).toEqual(WIDEST.split(' '));
+    expect(widestBox(after)).toBeLessThanOrEqual(to.width);
+    // Position and the rest of the style are the clip's own.
+    expect(after.textData).toMatchObject({ x: 0.5, y: 0.88, color: '#ffffff', backgroundColor: '#000000b3' });
+  });
+
+  it('wraps a caption made on a portrait frame back to two lines on a landscape one', () => {
+    const portrait = RESOLUTION_PRESETS['portrait-9x16'];
+    const [after] = refitTextClipsToResolution([importedCaption(portrait)], tracks, portrait, RESOLUTION_PRESETS['1080p']);
+    expect(after.textData!.text).toBe(importedCaption(RESOLUTION_PRESETS['1080p']).textData!.text);
+  });
+
+  it('scales a title with the frame but leaves its line breaks, which are the author\'s', () => {
+    const title = makeClip({
+      id: 'title',
+      trackId: titleTrack.id,
+      sourceVideoId: '',
+      overlayType: 'text',
+      textData: { ...DEFAULT_TEXT_OVERLAY_DATA, text: 'A long title that the author typed on one line', fontSize: 120 },
+    });
+    const [after] = refitTextClipsToResolution([title], tracks, RESOLUTION_PRESETS['4K'], RESOLUTION_PRESETS['portrait-9x16']);
+    expect(after.textData!.fontSize).toBe(60);
+    expect(after.textData!.text).toBe(title.textData!.text);
+  });
+
+  it('returns the same array, and the same clips, when nothing changes', () => {
+    const hd = RESOLUTION_PRESETS['1080p'];
+    const clips = [importedCaption(hd), makeClip({ id: 'media' })];
+    // 1080p to 4K and back is a font change; 1080p to 1080p is none.
+    expect(refitTextClipsToResolution(clips, tracks, hd, hd)).toBe(clips);
+    const scaled = refitTextClipsToResolution(clips, tracks, hd, RESOLUTION_PRESETS['4K']);
+    expect(scaled).not.toBe(clips);
+    expect(scaled[1]).toBe(clips[1]);
+  });
+
+  it('leaves everything alone when a frame has no size', () => {
+    const clips = [importedCaption(RESOLUTION_PRESETS['1080p'])];
+    expect(refitTextClipsToResolution(clips, tracks, { width: 0, height: 0 }, RESOLUTION_PRESETS['1080p'])).toBe(clips);
+    expect(refitTextClipsToResolution(clips, tracks, RESOLUTION_PRESETS['1080p'], { width: 0, height: 1080 })).toBe(clips);
+  });
+
+  it('never gives a font size under 1 px', () => {
+    const tiny = makeClip({ id: 'tiny', trackId: titleTrack.id, sourceVideoId: '', overlayType: 'text', textData: { ...DEFAULT_TEXT_OVERLAY_DATA, fontSize: 1 } });
+    const [after] = refitTextClipsToResolution([tiny], tracks, RESOLUTION_PRESETS['4K'], RESOLUTION_PRESETS['720p']);
+    expect(after.textData!.fontSize).toBe(1);
   });
 });

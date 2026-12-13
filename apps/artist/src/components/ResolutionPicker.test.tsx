@@ -110,6 +110,26 @@ describe('ResolutionPicker', () => {
       expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
         /part of one may fall outside a narrower frame/
       )
+      // ESCSUITE-599: and plain about what happens to text and captions.
+      expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
+        /Text is resized with the frame, and captions are rewrapped to its width/
+      )
+    })
+
+    it('refits captions made on the old frame when confirmed (ESCSUITE-599)', async () => {
+      const user = userEvent.setup()
+      store().addCaptionCues(
+        [{ start: 0, end: 2, text: 'Every caption made before the change must,\nstill fit inside the narrower frame after.' }],
+        { x: 0.5, y: 0.88, textAlign: 'center', fontSize: 49, fontFamily: 'Arial', color: '#ffffff', backgroundColor: '#000000b3', fontWeight: 'normal', fontStyle: 'normal' }
+      )
+      render(<ResolutionPicker />)
+
+      await user.selectOptions(select(), 'square-1x1')
+      await user.click(screen.getByRole('button', { name: 'Change Resolution' }))
+
+      const lines = store().project.timeline.clips[0].textData!.text.split('\n')
+      expect(lines.length).toBeGreaterThan(2)
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(36)
     })
   })
 

@@ -1,0 +1,1 @@
+- Fixed: in ESCAPEARTIST, captions made before a resolution change could run past a narrower frame (for example 4K to portrait); after a confirmed change, text now scales with the frame and captions are rewrapped to its width, in the same undo step (ESCSUITE-599).

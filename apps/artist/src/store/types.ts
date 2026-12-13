@@ -772,9 +772,12 @@ export interface EditorState {
    * (what the resolution picker passes, ESCSUITE-535) every media clip whose
    * scale is its Fit to Canvas scale on the old canvas gets the Fit to Canvas
    * scale of the new one, so it stays wholly in the frame; anything else
-   * keeps its transform (see `refitClipsToResolution`).
+   * keeps its transform (see `refitClipsToResolution`). With `refitText`
+   * (ESCSUITE-599, also the picker's) every text clip's font scales with the
+   * frame's shorter side and every caption is rewrapped to the new width
+   * (see `refitTextClipsToResolution`).
    */
-  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean }) => void;
+  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean; refitText?: boolean }) => void;
 
   // Actions - Source videos
   addSourceVideo: (video: SourceVideo) => void;
