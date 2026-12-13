@@ -6,7 +6,8 @@
 // importing from a component directory would run the dependency the wrong way.
 
 import { croppedSourceRect } from '../core/clipCrop';
-import type { Clip, ClipCrop, SourceVideo } from '../store/types';
+import { captionWrapColumns, rewrapCaptionText } from '../core/captions';
+import type { Clip, ClipCrop, SourceVideo, Track } from '../store/types';
 
 /**
  * The uniform scale that fits the picture a clip actually draws inside the
@@ -73,8 +74,9 @@ function sameScale(a: number, b: number): boolean {
  * choice: a clip scaled by hand (a picture-in-picture corner, a stretched
  * picture, an ESCAPECRAFT webcam), a clip whose scale is keyframed (a zoom to
  * region, an animation) since the keyframes, not the base scale, decide what is
- * drawn, text and shape overlays, which are placed in fractions of the frame
- * already, and a clip whose source is not in the library. Position, crop,
+ * drawn, text and shape overlays (shapes are sized in fractions of the frame
+ * already; text is `refitTextClipsToResolution`'s), and a clip whose source is
+ * not in the library. Position, crop,
  * opacity and rotation are never touched: the position is a fraction of the
  * frame, so a centred clip stays centred.
  *
@@ -102,6 +104,47 @@ export function refitClipsToResolution(
     if (sameScale(newFit, scaleX) && sameScale(newFit, scaleY)) return clip;
     changed = true;
     return { ...clip, transform: { ...clip.transform, scaleX: newFit, scaleY: newFit } };
+  });
+  return changed ? result : clips;
+}
+
+/**
+ * The clips after the project canvas changes from `from` to `to`
+ * (ESCSUITE-599): every text clip's font is scaled by the ratio of the two
+ * frames' shorter sides, the measure `captionStyleFor` sizes a caption by, so
+ * text keeps its share of the frame (a 97 px caption from 4K is 49 px on a
+ * 1080-wide portrait frame, as an import there would make it). A text clip on
+ * a caption track is also rewrapped to the columns the new frame and font
+ * give (`captionWrapColumns`), the line breaks the old wrap put in taken out
+ * first (`rewrapCaptionText`), so a full caption line keeps inside a narrower
+ * frame. A title's line breaks are its author's and are never touched.
+ *
+ * Position (a fraction of the frame), colour, keyframes and every other field
+ * are kept. Returns `clips` itself when nothing changes, and keeps every
+ * unchanged clip's object; a frame with no size changes nothing.
+ */
+export function refitTextClipsToResolution(
+  clips: Clip[],
+  tracks: Pick<Track, 'id' | 'kind'>[],
+  from: { width: number; height: number },
+  to: { width: number; height: number }
+): Clip[] {
+  const fromSide = Math.min(from.width, from.height);
+  const toSide = Math.min(to.width, to.height);
+  if (!(fromSide > 0) || !(toSide > 0)) return clips;
+  const ratio = toSide / fromSide;
+  const captionTracks = new Set(tracks.filter((t) => t.kind === 'captions').map((t) => t.id));
+  let changed = false;
+  const result = clips.map((clip) => {
+    const textData = clip.overlayType === 'text' ? clip.textData : undefined;
+    if (!textData) return clip;
+    const fontSize = Math.max(1, Math.round(textData.fontSize * ratio));
+    const text = captionTracks.has(clip.trackId)
+      ? rewrapCaptionText(textData.text, captionWrapColumns(from, textData.fontSize), captionWrapColumns(to, fontSize))
+      : textData.text;
+    if (fontSize === textData.fontSize && text === textData.text) return clip;
+    changed = true;
+    return { ...clip, textData: { ...textData, fontSize, text } };
   });
   return changed ? result : clips;
 }

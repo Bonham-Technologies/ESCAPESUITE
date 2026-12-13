@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useEditorStore } from '../projectStore';
 import { RESOLUTION_PRESET_LABELS, RESOLUTION_PRESETS } from '../types';
+import { captionStyleFor, captionWrapColumns, wrapCaptionText } from '../../core/captions';
 
 describe('Project Resolution', () => {
   beforeEach(() => {
@@ -121,6 +122,59 @@ describe('Project Resolution', () => {
 
       useEditorStore.getState().undo();
       expect(useEditorStore.getState().project.resolution).toEqual({ width: 1920, height: 1080 });
+    });
+  });
+
+  // ESCSUITE-599: captions made before the change keep inside the new frame,
+  // and one Undo puts back the resolution and every caption together.
+  describe('setProjectResolution with refitText (ESCSUITE-599)', () => {
+    const WIDEST = 'Every caption made before the change must, still fit inside the narrower frame after.';
+
+    function importCaptionAt(resolution: { width: number; height: number }) {
+      const style = captionStyleFor(resolution);
+      const text = wrapCaptionText(WIDEST, captionWrapColumns(resolution, style.fontSize));
+      useEditorStore.getState().addCaptionCues([{ start: 0, end: 2, text }], style);
+    }
+    const caption = () => useEditorStore.getState().project.timeline.clips[0].textData!;
+
+    it('refits a 4K caption to a portrait frame in the same undo step as the resolution', () => {
+      useEditorStore.getState().setProjectResolution(3840, 2160);
+      importCaptionAt(RESOLUTION_PRESETS['4K']);
+      const before = { ...caption() };
+      expect(before.fontSize).toBe(97);
+      const steps = useEditorStore.getState().history.past.length;
+
+      useEditorStore.getState().setProjectResolution(1080, 1920, { refitFittedClips: true, refitText: true });
+
+      expect(useEditorStore.getState().history.past).toHaveLength(steps + 1);
+      expect(caption().fontSize).toBe(49);
+      for (const line of caption().text.split('\n')) expect(line.length).toBeLessThanOrEqual(captionWrapColumns(RESOLUTION_PRESETS['portrait-9x16'], 49));
+
+      useEditorStore.getState().undo();
+
+      expect(useEditorStore.getState().project.resolution).toEqual({ width: 3840, height: 2160 });
+      expect(caption()).toEqual(before);
+
+      useEditorStore.getState().redo();
+      expect(caption().fontSize).toBe(49);
+    });
+
+    it('rewraps a 1080p caption for a square frame', () => {
+      importCaptionAt(RESOLUTION_PRESETS['1080p']);
+
+      useEditorStore.getState().setProjectResolution(1080, 1080, { refitText: true });
+
+      expect(caption().fontSize).toBe(49);
+      expect(caption().text.split('\n').every((line) => line.length <= 36)).toBe(true);
+    });
+
+    it('leaves text as it was without the option', () => {
+      importCaptionAt(RESOLUTION_PRESETS['1080p']);
+      const before = caption();
+
+      useEditorStore.getState().setProjectResolution(1080, 1080);
+
+      expect(caption()).toBe(before);
     });
   });
 
