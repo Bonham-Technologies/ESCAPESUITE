@@ -573,6 +573,17 @@ describe('rewrapCaptionText (ESCSUITE-599)', () => {
     expect(rewrapCaptionText('one two\nthree', 9, 20)).toBe('one two three')
   })
 
+  it('keeps a short source line that follows a wrapped one', () => {
+    // Source: a long first line, then "Short." on its own. The 42-column wrap
+    // split the first line; "Short." would have fitted after "after." at 42,
+    // so its break is the caption's and stays.
+    const source = 'Every caption made before the change must, still fit after.\nShort.'
+    const wrapped = wrapCaptionText(source, 42)
+    expect(wrapped.split('\n')).toEqual(['Every caption made before the change must,', 'still fit after.', 'Short.'])
+    expect(rewrapCaptionText(wrapped, 42, 42)).toBe(wrapped)
+    expect(rewrapCaptionText(wrapped, 42, 36)).toBe(wrapCaptionText(source, 36))
+  })
+
   it('keeps an empty line, and the breaks either side of it', () => {
     expect(rewrapCaptionText('aaaa\nbbbb\n\ncccc', 4, 20)).toBe('aaaa bbbb\n\ncccc')
   })

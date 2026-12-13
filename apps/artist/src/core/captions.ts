@@ -341,15 +341,19 @@ export function wrapCaptionText(text: string, maxChars = 42): string {
  * taken out first: one where the next line's first word would not have fitted
  * on the line before it. Any other break, and an empty line, is the caption's
  * own and stays. Text that already fits the same columns comes back as it was.
+ * Each break is judged by the line drawn just above it, not by the source line
+ * the joins so far have rebuilt, so a short source line after a wrapped one
+ * keeps its own break.
  */
 export function rewrapCaptionText(text: string, fromColumns: number, toColumns: number): string {
   const lines = text.split('\n');
   const joined = [lines[0]];
-  for (const line of lines.slice(1)) {
-    const previous = joined[joined.length - 1];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    const above = lines[i - 1].trim();
     const firstWord = line.trim().split(' ')[0];
-    const wrapBreak = previous.trim() !== '' && firstWord !== '' && previous.trim().length + 1 + firstWord.length > fromColumns;
-    if (wrapBreak) joined[joined.length - 1] = `${previous} ${line}`;
+    const wrapBreak = above !== '' && firstWord !== '' && above.length + 1 + firstWord.length > fromColumns;
+    if (wrapBreak) joined[joined.length - 1] = `${joined[joined.length - 1]} ${line}`;
     else joined.push(line);
   }
   return wrapCaptionText(joined.join('\n'), toColumns);
