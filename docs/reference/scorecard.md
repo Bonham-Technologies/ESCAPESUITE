@@ -69,7 +69,7 @@ the current run, which will move as the follow-ups land.
 | Code-Review | 0 | by nature (see below) |
 | CII-Best-Practices | 0 | by nature (see below); no Best Practices badge yet |
 | Dangerous-Workflow | 0 | `standalone-release.yml` checked out the `workflow_run` head. Fixed by ESCSUITE-561; pending re-score after ESCSUITE-561 merges (expected 10) |
-| Token-Permissions | 0 | job-level `contents: write` in the release jobs: ESCSUITE-562 |
+| Token-Permissions | 0 | `release.yml` granted `contents: write` at the workflow level (the 2026-12-12 run's only top-level warning, `release.yml:19`). ESCSUITE-562 moved it onto the `release` job; pending re-score after it merges. Three jobs keep a job-level write that Scorecard warns on but does not score: `release.yml`'s `release` (the changesets step opens the Version Packages PR and pushes tags) and `mark-per-package-releases-not-latest` (sets `make_latest=false` on the releases it published), and `standalone-release.yml`'s `release` (creates the umbrella release with its attestations) |
 | Packaging | n/a | no published package Scorecard recognises |
 
 Each check that can be fixed and scores under 7 gets its own ticket rather than a change to

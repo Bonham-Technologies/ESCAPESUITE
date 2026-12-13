@@ -1,0 +1,1 @@
+- Security: the release workflow no longer grants write access to the whole workflow; only the job that opens the release PR and pushes tags gets it, as OpenSSF Scorecard's Token-Permissions check asks (ESCSUITE-562).

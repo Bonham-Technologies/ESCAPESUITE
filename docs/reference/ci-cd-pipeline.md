@@ -540,12 +540,13 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   rule the workflow tests apply
 
 **Workflow hardening** (ESCSUITE-476, the open-source checklist's GA items):
-- **Permissions.** `ci.yml`, `standalone-release.yml`, `dco.yml`, `nightly.yml`, `perf.yml` and
-  `reproducible-build.yml` declare workflow-level `permissions: contents: read`. A job that needs more widens its own
-  block: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), and
-  `standalone-release.yml`'s `prepare` (`actions: read`), `comment-pr` and `release`.
-  `release.yml` (push to `main`, a nightly schedule and manual runs, all on `main` only) keeps
-  its workflow-level `contents: write` and `pull-requests: write` for the changesets step.
+- **Permissions.** Every workflow declares read-only workflow-level permissions: `scorecard.yml` `{}`, every
+  other one `contents: read`. A job that needs more widens its own
+  block: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment),
+  `standalone-release.yml`'s `prepare` (`actions: read`), `comment-pr` and `release`, and, since
+  ESCSUITE-562, `release.yml`'s `release` (`contents: write` and `pull-requests: write` for the
+  changesets step) and `mark-per-package-releases-not-latest` (`contents: write`).
+  `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write.
 - **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
   `# vX.Y.Z` comment, and an action has the same pin in every workflow.
 - **Secrets on pull requests.** In `ci.yml` only `deploy` reads secrets (`VERCEL_TOKEN`, and the

@@ -2,8 +2,9 @@
  * Guards the open-source checklist items this public repository's workflows
  * and contributor files must keep passing (ESCSUITE-476):
  *
- * - GA-2: ci.yml and standalone-release.yml declare workflow-level
- *   permissions, read-only; a job that needs more widens its own block.
+ * - GA-2: every workflow declares workflow-level permissions, read-only; a
+ *   job that needs more widens its own block (release.yml's jobs since
+ *   ESCSUITE-562, for Scorecard's Token-Permissions check).
  * - GA-4: every action from outside this repository is pinned: to a full
  *   commit SHA with its version in a trailing comment, or to a ref that
  *   .github/workflows/actions.lock locks for that workflow (BORG-198; the
@@ -103,11 +104,9 @@ function blocks(text, key) {
   return found;
 }
 
-test('ci.yml and standalone-release.yml declare read-only workflow-level permissions (GA-2)', () => {
-  for (const [name, text] of [
-    ['ci.yml', ciYml],
-    ['standalone-release.yml', standaloneReleaseYml],
-  ]) {
+test('every workflow declares read-only workflow-level permissions (GA-2, ESCSUITE-562)', () => {
+  assert.ok(workflows.length > 0, 'no workflows found');
+  for (const { name, text } of workflows) {
     const perms = workflowPermissions(text);
     assert.ok(perms, `${name} has no workflow-level permissions block`);
     assert.ok(
@@ -117,6 +116,19 @@ test('ci.yml and standalone-release.yml declare read-only workflow-level permiss
     for (const line of perms) {
       assert.doesNotMatch(line, /write/, `${name}: workflow-level permissions must not grant ${line}`);
     }
+  }
+});
+
+test("release.yml's jobs each declare the writes they need (ESCSUITE-562)", () => {
+  const releaseYml = workflows.find(({ name }) => name === 'release.yml');
+  assert.ok(releaseYml, 'release.yml not found');
+  const byName = new Map(jobs(releaseYml.text).map((job) => [job.name, jobPermissions(job.text)]));
+  // The changesets step opens the "Version Packages" PR and pushes tags.
+  assert.deepEqual(byName.get('release'), ['contents: write', 'pull-requests: write']);
+  // Sets make_latest=false on the per-package releases the run published.
+  assert.deepEqual(byName.get('mark-per-package-releases-not-latest'), ['contents: write']);
+  for (const [job, perms] of byName) {
+    assert.ok(perms, `release.yml job ${job} must declare its own permissions`);
   }
 });
 
