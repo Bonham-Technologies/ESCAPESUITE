@@ -179,6 +179,66 @@ describe('overlayPlacementToTransform', () => {
     expect(rect.top).toBeCloseTo(360 - 72 - 20, 6)
   })
 
+  // ESCSUITE-559: a handed-over take's screen recording is fitted to the canvas
+  // (option A), so the frame the camera sat in a corner of is drawn at a scale
+  // other than 1. `frame.scale` is canvas pixels per recorded pixel: the inset
+  // is the one the *recording* had, scaled with the picture, so the camera
+  // keeps its place in it. Reading the inset off the drawn width instead would
+  // be right above the cap (where it is proportional anyway) and wrong below it.
+  it('scales the recorded inset with a frame drawn at another size (ESCSUITE-559)', () => {
+    // A 640x360 share fitted 3x into a 1080p canvas: craft drew its flat 20px
+    // inset on 640, so the drawn picture carries 60px of it, not the 30px
+    // `overlayMarginFor(1920)` would answer for a 1920-wide recording.
+    const project = { width: 1920, height: 1080 }
+    const camera = { width: 1280, height: 720 }
+    const frame = { left: 0, top: 0, width: 1920, height: 1080, scale: 3 }
+
+    const transform = overlayPlacementToTransform(placement('bottom-right'), project, camera, frame)
+
+    const rect = drawnRect(transform, project, camera)
+    // 0.2 of the *drawn* picture, so the same fraction of it the user chose.
+    expect(rect.width).toBeCloseTo(384, 6)
+    expect(rect.height).toBeCloseTo(216, 6)
+    expect(rect.left).toBeCloseTo(1920 - 60 - 384, 6)
+    expect(rect.top).toBeCloseTo(1080 - 60 - 216, 6)
+  })
+
+  it('places a fitted frame that does not fill the canvas in the corner of the picture (ESCSUITE-559)', () => {
+    // A 1000x800 window fitted to 1080 high: scale 1.35, drawn 1350x1080 and
+    // centred, so it starts (1920 - 1350) / 2 = 285 across. The recorded inset
+    // is the flat 20px (1000 is under the cap), 27px once drawn.
+    const project = { width: 1920, height: 1080 }
+    const camera = { width: 1280, height: 720 }
+    const frame = { left: 285, top: 0, width: 1350, height: 1080, scale: 1.35 }
+
+    const transform = overlayPlacementToTransform(placement('top-left'), project, camera, frame)
+
+    const rect = drawnRect(transform, project, camera)
+    expect(rect.width).toBeCloseTo(270, 6)
+    expect(rect.left).toBeCloseTo(285 + 27, 6)
+    expect(rect.top).toBeCloseTo(27, 6)
+  })
+
+  it('places a 2560x1440 recording fitted to 1080p exactly where a 1080p recording goes (ESCSUITE-559)', () => {
+    // Above the cap the inset is proportional, so the fitted picture's corner
+    // is the 1080p take's: 40 recorded px x 0.75 = 30, the 1920-wide inset.
+    const project = { width: 1920, height: 1080 }
+    const camera = { width: 1280, height: 720 }
+
+    const fitted = overlayPlacementToTransform(placement('bottom-right'), project, camera, {
+      left: 0,
+      top: 0,
+      width: 1920,
+      height: 1080,
+      scale: 0.75,
+    })
+
+    const native1080 = overlayPlacementToTransform(placement('bottom-right'), project, camera)
+    expect(fitted.x).toBeCloseTo(native1080.x, 12)
+    expect(fitted.y).toBeCloseTo(native1080.y, 12)
+    expect(fitted.scaleX).toBeCloseTo(native1080.scaleX, 12)
+  })
+
   // The same arithmetic ESCAPECRAFT's `overlayPaddingFor` does, at the widths
   // that separate the two arms of it: below and at the cap the preview was not
   // capped at all, so the inset is the 20px the user saw; above it the padding
@@ -344,6 +404,36 @@ describe('strokeForPlacement', () => {
     // `overlayPaddingFor` that keeps the inset at a flat 20 px. 3 px of the
     // 1280-wide project it is drawn into is 3/1280.
     expect(strokeForPlacement({ width: 640, height: 360 }, COMPOSITOR_FRAME).width).toBe(3 / 1280)
+  })
+
+  it('scales the recorded border with a frame drawn at another size (ESCSUITE-559)', () => {
+    // A 640-wide share fitted 3x into a 1080p canvas: craft drew a flat 3px on
+    // the 640-wide recording, which is 9px of the drawn picture.
+    expect(
+      strokeForPlacement({ width: 1920, height: 1080, scale: 3 }, { width: 1920, height: 1080 }).width
+    ).toBeCloseTo(9 / 1920, 15)
+    // A 2560-wide capture drawn at 0.75: 6 recorded px, 4.5 drawn — the 1080p
+    // take's own border.
+    expect(
+      strokeForPlacement({ width: 1920, height: 1080, scale: 0.75 }, { width: 1920, height: 1080 }).width
+    ).toBeCloseTo(3 / 1280, 15)
+  })
+
+  it('reads a missing or unusable frame scale as native pixels', () => {
+    // Nothing writes a scale of 0 or below (a fit of a picture with no size is
+    // 1), but a frame that said so must not divide by it.
+    const native = strokeForPlacement({ width: 1280, height: 720 }, { width: 1920, height: 1080 })
+    expect(strokeForPlacement({ width: 1280, height: 720, scale: 0 }, { width: 1920, height: 1080 })).toEqual(native)
+    expect(strokeForPlacement({ width: 1280, height: 720, scale: -2 }, { width: 1920, height: 1080 })).toEqual(native)
+    expect(
+      overlayPlacementToTransform(placement('top-left'), { width: 1920, height: 1080 }, SIXTEEN_BY_NINE_CAMERA, {
+        left: 0,
+        top: 0,
+        width: 1920,
+        height: 1080,
+        scale: 0,
+      })
+    ).toEqual(overlayPlacementToTransform(placement('top-left'), { width: 1920, height: 1080 }, SIXTEEN_BY_NINE_CAMERA))
   })
 
   it('depends on the two widths and nothing else', () => {

@@ -63,32 +63,33 @@ const TAKE_PARTS = [
   },
 ]
 
-/** The take whose screen half is smaller than ESCAPEARTIST's default project. */
+/** The take whose screen half is a window, not the shape of ESCAPEARTIST's default project. */
 const SMALL_TAKE_ID = 'e2e-small-primary'
 const SMALL_WEBCAM_ID = 'e2e-small-webcam'
 
 /**
- * A 1280x720 share with a 640x360 camera — a take recorded on a laptop screen,
- * handed to a 1920x1080 project.
+ * A 1000x800 window share with a 640x360 camera, handed to a 1920x1080
+ * project.
  *
- * Its point is the *frame*: every part imports at native pixels centred on the
- * canvas, so the picture the camera sat in a corner of is a 1280x720 rectangle
- * inside the canvas rather than the canvas itself.
+ * Its point is the *frame*: the screen part is fitted to the canvas, centred
+ * (ESCSUITE-559), and a window of another shape fills only the height, so the
+ * picture the camera sat in a corner of is a 1350x1080 rectangle inside the
+ * canvas rather than the canvas itself.
  */
 const SMALL_TAKE_PARTS = [
   {
     ...TAKE_PARTS[0],
     id: SMALL_TAKE_ID,
-    name: 'Laptop share',
-    width: 1280,
-    height: 720,
+    name: 'Window share',
+    width: 1000,
+    height: 800,
     recordedAt: 1_700_000_100_000,
     takeId: SMALL_TAKE_ID,
   },
   {
     ...TAKE_PARTS[1],
     id: SMALL_WEBCAM_ID,
-    name: 'Laptop share — webcam',
+    name: 'Window share — webcam',
     width: 640,
     height: 360,
     recordedAt: 1_700_000_100_001,
@@ -359,31 +360,29 @@ test.describe('ESCAPEARTIST imports a multi-part take', () => {
 
     // Every number below, and where it comes from. The project is
     // ESCAPEARTIST's default 1920x1080 (`createEmptyProject`) and this take's
-    // screen half is 1280x720, so the screen imports at native pixels centred
-    // on the canvas and the picture the camera sat in a corner of is the
-    // rectangle
+    // screen half is a 1000x800 window, so the screen is fitted to the canvas
+    // (ESCSUITE-559) at min(1920/1000, 1080/800) = 1.35, centred, and the
+    // picture the camera sat in a corner of is the rectangle
     //
-    //   left = (1920 - 1280) / 2 = 320, top = (1080 - 720) / 2 = 180, 1280x720
+    //   1350x1080, left = (1920 - 1350) / 2 = 285, top = 0
     //
     // `overlayPlacementToTransform` then reads every number off *that*:
     //
-    //   overlay width = 0.2 x 1280 = 256, and 16:9 so 144 high
-    //   inset         = 20 — the frame is 1280 wide, which is the compositor's
-    //                   cap rather than above it, so the flat padding (the
-    //                   fraction gives the same 20 here; the sub-1280 case
-    //                   where they differ is the unit test's)
-    //   centre x      = 320 + 1280 - 20 - 128 = 1452 -> 1452/1920 = 0.75625
-    //   centre y      = 180 +  720 - 20 -  72 =  808 ->  808/1080 = 0.748148
-    //   scale         = 256 / 640 = 0.4 (the camera's own pixels)
+    //   overlay width = 0.2 x 1350 = 270, and 16:9 so 151.875 high
+    //   inset         = 20 recorded px (1000 is under the compositor's cap, so
+    //                   the flat padding) drawn at 1.35 = 27
+    //   centre x      = 285 + 1350 - 27 - 135     = 1473     -> 0.767188
+    //   centre y      = 1080 - 27 - 75.9375       =  977.0625 -> 0.904688
+    //   scale         = 270 / 640 = 0.421875 (the camera's own pixels)
     //
     // and the inspector prints positions as `Math.round(value * 100)`% and the scale
-    // to two decimals (`TransformSection`), so 0.75625 -> 76, 0.748148 -> 75, 0.4 -> 0.40x. Measuring from the canvas
-    // instead would read 88% / 87% at 60% (1920 x 0.2 = 384 wide, inset 30),
-    // with the camera over the middle of the picture the user recorded — which
-    // is what this test fails with if the frame is ever dropped.
-    expect(await transformValue(page, 'Pos X')).toBe('76%')
-    expect(await transformValue(page, 'Pos Y')).toBe('75%')
-    expect(await transformValue(page, 'Scale')).toBe('0.40\u00d7')
+    // to two decimals (`TransformSection`), so 77%, 90% and 0.42x. Measuring from the
+    // canvas instead would read 88% / 87% at 0.60x (1920 x 0.2 = 384 wide, inset
+    // 30), with the camera over the letterbox right of the picture the user
+    // recorded — which is what this test fails with if the frame is ever dropped.
+    expect(await transformValue(page, 'Pos X')).toBe('77%')
+    expect(await transformValue(page, 'Pos Y')).toBe('90%')
+    expect(await transformValue(page, 'Scale')).toBe('0.42\u00d7')
   })
 
   test('the webcam clip arrives with the circle it was recorded in (ESCSUITE-65)', async ({
@@ -424,15 +423,15 @@ test.describe('ESCAPEARTIST imports a multi-part take', () => {
     // The same circle — the shape does not depend on the capture's size...
     await expect(maskKindSelect(page)).toHaveValue('circle')
 
-    // ...but the border's weight does. This take's screen half is 1280x720, at
-    // the compositor's cap, where craft's border is a flat 3 px. Stored as
-    // 3/1920 — the *project's* width is what the renderer multiplies back — and
-    // printed as 3px. A stroke stored as the flat 3/1280 fraction reads 4.5px
-    // here, which is the regression this pins: the two widths coincide on the
-    // commonest take (1920 in 1920) and differ the moment they do not, and this
-    // is where a user would have seen a border half again as heavy as the
-    // recording's.
-    expect(await transformValue(page, 'Stroke Width')).toBe('3px')
+    // ...but the border's weight does. This take's screen half is a 1000x800
+    // window, under the compositor's cap, where craft's border is a flat 3 px
+    // of the recording. The window is fitted to the canvas at 1.35
+    // (ESCSUITE-559), so the border is drawn as large as the picture: 4.05 px
+    // of the 1920-wide project, stored as 4.05/1920 and printed to one decimal
+    // as 4.1px. A stroke stored as the flat 3/1280 fraction reads 4.5px here,
+    // which is the regression this pins: the two widths coincide on the
+    // commonest take (1920 in 1920) and differ the moment they do not.
+    expect(await transformValue(page, 'Stroke Width')).toBe('4.1px')
   })
 
   test('appends the take after a restored session, and one undo takes it off again', async ({
