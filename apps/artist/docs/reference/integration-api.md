@@ -190,19 +190,35 @@ carrying craft's 3 px scaled the way `overlayPaddingFor` scales its padding: fla
 as well as in the frame: the webcam clip's thumbnail is clipped to the same circle (see the
 Timeline section). Its border is not — the thumbnail shows the shape only.
 
-**The corner is the screen recording's, not the canvas's.** `overlayPlacementToTransform`
-takes an optional fourth argument — the **frame**, a rectangle in canvas pixels — and both the
-inset and the overlay's width are fractions of `frame.width`. `placeTakeOnTimeline` computes it
-from the take's primary: every part of a handed-over take is placed at native pixels centred
-on the canvas, so a 1280x720 screen recording in a 1920x1080 project is drawn in a rectangle 320
-across and 180 down, and the camera sat in a corner of *that* while recording. This is the one
-exception to fit on add (ESCSUITE-540): a clip added with "Add to timeline" is fitted to the
-canvas (`dialogs.md`), but `placeTakeOnTimeline` does not fit, so a take's corner maths is
-unchanged; a take the canvas's size is at scale 1 either way, and Fit to Canvas fits any part
-afterwards. Measuring from the canvas
-instead would drop the camera over the middle of the picture on every take whose capture is not
-the project's own size. The frame defaults to the whole canvas — which is what it *is* when the
-two match, and what a primary with no stored dimensions falls back to.
+**The take is fitted to the canvas, and the corner is the screen recording's, not the
+canvas's** (ESCSUITE-559, the owner's option A). `placeTakeOnTimeline` fits the take's picture
+(its first part with a picture: the primary) exactly as "Add to timeline" fits a clip
+(ESCSUITE-540, `dialogs.md`): the same `fitOnAddScale`, so a screen take larger or smaller than
+the canvas is letterboxed, centred and fully visible, filling one axis, and a take the
+canvas's own size stays at scale 1, native pixels. The same file reaches the timeline the same
+way by either route. `overlayPlacementToTransform` takes an optional fourth argument, the
+**frame**: the rectangle the primary is drawn in, in canvas pixels, with the fit's `scale`
+(canvas pixels per recorded pixel). A 2560x1440 screen take in a 1920x1080 project is drawn at
+0.75 and fills the canvas; a 1000x800 window is drawn at 1.35 in a rectangle 1350x1080, 285
+across. The camera sat in a corner of *that* picture while recording, so the overlay's width
+is a fraction of `frame.width` (0.2 of the drawn picture, the size the user chose) and the inset
+is the recording's own (`overlayMarginFor` of the recorded width, `frame.width / scale`) drawn
+at the frame's scale: a 640-wide share fitted 3x carries craft's flat 20 px as 60. The border
+(`strokeForPlacement`) is scaled the same way; the mask's radius is a fraction of the clip's
+drawn box, so the fit drops out of it. So the webcam stays in the same visual corner of the
+picture at the same relative size as a 1080p take: a 2560x1440 take's camera lands exactly
+where a 1080p take's does (centre 1698, 942; 384 px wide), where at native pixels it was 512 px
+wide and centred off the canvas's right edge. A 1080p take on a 1080p canvas is placed exactly
+as before (scale 1 both ways). Measuring from the canvas instead would put the camera over the
+letterbox on every take of another shape. The frame defaults to the whole canvas at scale 1,
+which is what it *is* when the two match, and what a primary with no stored dimensions falls
+back to (that primary is not fitted either). The fitted primary's scale is its Fit to Canvas
+scale, so a resolution change confirmed in the picker refits it like any fitted clip; the
+webcam is hand-placed by the take and keeps its size and position there (`dialogs.md`). This
+is a placement change only: no message shape of the integration API changed. Pinned by
+`utils/overlayPlacement.test.ts`, `store/__tests__/projectStore.takePlacement.test.ts`,
+`apps/e2e/tests/escapeartist/take-import.spec.ts` and, sampling the preview's corners and the
+webcam, `apps/e2e/tests/regressions/ESCSUITE-559.spec.ts`.
 
 **An audio part carries no picture, and now says so.** A take's microphone and
 system-audio companions are stored as `mediaType: 'audio'` with no dimensions at all

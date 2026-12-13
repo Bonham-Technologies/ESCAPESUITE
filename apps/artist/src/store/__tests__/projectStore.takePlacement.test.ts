@@ -171,21 +171,19 @@ describe('placeTakeOnTimeline', () => {
 
   it('weighs the border against the screen recording, not the canvas', () => {
     // The same question the transform's frame settles, asked of the border.
-    // A 1280-wide capture was previewed *uncapped*, so craft drew a flat 3 px on
-    // it; ARTIST draws that picture at native size in a 1920-wide canvas, so the
-    // stored fraction has to be 3/1920. Handing `strokeForPlacement` the project
-    // resolution instead of the frame would store 3/1280 here and draw a 4.5 px
-    // border on a recording whose border was 3 px.
-    const smallScreen: TakeClipPart = { ...screenPart, width: 1280, height: 720 }
+    // A 1000-wide window was previewed *uncapped*, so craft drew a flat 3 px on
+    // it; ARTIST fits that picture to the 1080p canvas at 1080 / 800 = 1.35
+    // (ESCSUITE-559), so the border it carries is 3 x 1.35 = 4.05 canvas px,
+    // stored as 4.05/1920. Handing `strokeForPlacement` the project resolution
+    // instead of the frame would store 3/1280 (4.5 px) here.
+    const windowScreen: TakeClipPart = { ...screenPart, width: 1000, height: 800 }
 
-    store().placeTakeOnTimeline([smallScreen, webcamPart])
+    store().placeTakeOnTimeline([windowScreen, webcamPart])
 
-    expect(placedClips()[1].stroke).toEqual({
-      color: 'rgba(255, 255, 255, 0.8)',
-      width: 3 / 1920,
-    })
+    expect(placedClips()[1].stroke!.color).toBe('rgba(255, 255, 255, 0.8)')
+    expect(placedClips()[1].stroke!.width).toBeCloseTo(4.05 / 1920, 15)
     expect(placedClips()[1].stroke).toEqual(
-      strokeForPlacement({ width: 1280, height: 720 }, store().project.resolution)
+      strokeForPlacement({ width: 1350, height: 1080, scale: 1.35 }, store().project.resolution)
     )
   })
 
@@ -225,29 +223,29 @@ describe('placeTakeOnTimeline', () => {
   })
 
   it('measures the webcam corner from the primary drawn rectangle, not the canvas', () => {
-    // The primary is placed at native pixels centred on the canvas (scale 1 =
-    // native, `core/canvasRenderer.ts`), so a 1280x720 screen recording in a
-    // 1920x1080 project is drawn in a rectangle inset (1920-1280)/2 = 320
-    // across and (1080-720)/2 = 180 down. The camera sat in a corner of *that*
+    // The primary is fitted to the canvas (ESCSUITE-559), so a 1000x800 window
+    // in a 1920x1080 project is drawn at 1.35 in a rectangle 1350x1080, inset
+    // (1920-1350)/2 = 285 across. The camera sat in a corner of *that*
     // rectangle while recording, so that is the frame the placement converts
-    // against — measuring from the canvas would drop the camera over the middle
-    // of the picture the user actually recorded.
-    const smallScreen: TakeClipPart = { ...screenPart, width: 1280, height: 720 }
+    // against — measuring from the canvas would drop the camera off the edge of
+    // the picture the user actually recorded.
+    const windowScreen: TakeClipPart = { ...screenPart, width: 1000, height: 800 }
 
-    store().placeTakeOnTimeline([smallScreen, webcamPart])
+    store().placeTakeOnTimeline([windowScreen, webcamPart])
 
     const webcam = placedClips()[1]
-    // 1280 x 0.2 = 256 wide at the compositor's own 20px inset, centred at
-    // 320 + 1280 - 20 - 128 = 1452 across and 180 + 720 - 20 - 72 = 808 down.
-    expect(webcam.transform.x).toBeCloseTo(1452 / 1920, 10)
-    expect(webcam.transform.y).toBeCloseTo(808 / 1080, 10)
-    expect(webcam.transform.scaleX).toBeCloseTo(0.2, 10)
+    // 1350 x 0.2 = 270 wide (151.875 high) at craft's flat 20px inset drawn at
+    // 1.35 = 27px, centred at 285 + 1350 - 27 - 135 = 1473 across and
+    // 1080 - 27 - 75.9375 = 977.0625 down.
+    expect(webcam.transform.x).toBeCloseTo(1473 / 1920, 10)
+    expect(webcam.transform.y).toBeCloseTo(977.0625 / 1080, 10)
+    expect(webcam.transform.scaleX).toBeCloseTo(270 / 1280, 10)
     expect(webcam.transform).toEqual(
       overlayPlacementToTransform(
         webcamPart.overlayPlacement!,
         store().project.resolution,
         { width: webcamPart.width, height: webcamPart.height },
-        { left: 320, top: 180, width: 1280, height: 720 }
+        { left: 285, top: 0, width: 1350, height: 1080, scale: 1.35 }
       )
     )
   })
@@ -300,10 +298,10 @@ describe('placeTakeOnTimeline', () => {
     // load-bearing in a second place: a take whose parts arrived in any other
     // order would measure the camera's corner against a 0x0 audio part — which
     // silently means "the whole canvas" and puts the camera in the wrong place
-    // on every take whose capture is smaller than the project.
-    const smallScreen: TakeClipPart = { ...screenPart, width: 1280, height: 720 }
+    // on every take whose picture does not fill the project.
+    const windowScreen: TakeClipPart = { ...screenPart, width: 1000, height: 800 }
 
-    store().placeTakeOnTimeline([micPart, smallScreen, webcamPart])
+    store().placeTakeOnTimeline([micPart, windowScreen, webcamPart])
 
     const webcam = placedClips()[2]
     expect(webcam.transform).toEqual(
@@ -311,9 +309,12 @@ describe('placeTakeOnTimeline', () => {
         webcamPart.overlayPlacement!,
         store().project.resolution,
         { width: webcamPart.width, height: webcamPart.height },
-        { left: 320, top: 180, width: 1280, height: 720 }
+        { left: 285, top: 0, width: 1350, height: 1080, scale: 1.35 }
       )
     )
+    // And the picture that is fitted is the screen, not the microphone.
+    expect(placedClips()[1].transform.scaleX).toBeCloseTo(1.35, 12)
+    expect(placedClips()[0].transform).toEqual({ ...DEFAULT_TRANSFORM })
   })
 
   it('places a take with no picture in it at all', () => {
@@ -417,6 +418,111 @@ describe('placeTakeOnTimeline', () => {
 
 // ESCSUITE-567: the marks ESCAPECRAFT recorded become timeline markers, each
 // at its time from the take's start, measured from where the take lands.
+// ESCSUITE-559 (option A): a handed-over take is fitted to the canvas the way
+// "Add to timeline" fits a clip (ESCSUITE-540), and the webcam's corner is
+// measured from the fitted picture, so it stays in the same corner of what the
+// user recorded.
+describe('placeTakeOnTimeline fits the take to the canvas (ESCSUITE-559)', () => {
+  it('fits a screen take larger than the canvas: fully visible, filling one axis', () => {
+    store().placeTakeOnTimeline([{ ...screenPart, width: 2560, height: 1440 }, webcamPart])
+
+    const screen = placedClips()[0]
+    expect(screen.transform).toEqual({ ...DEFAULT_TRANSFORM, scaleX: 0.75, scaleY: 0.75 })
+  })
+
+  it('fits a screen take smaller than the canvas, and a window of another shape', () => {
+    store().placeTakeOnTimeline([{ ...screenPart, width: 1280, height: 720 }])
+    expect(placedClips()[0].transform.scaleX).toBeCloseTo(1.5, 12)
+
+    resetStoreForTest()
+    store().placeTakeOnTimeline([{ ...screenPart, width: 1000, height: 800 }])
+    // 1080 / 800 = 1.35 fills the height; 1000 x 1.35 = 1350 leaves room across.
+    expect(placedClips()[0].transform.scaleX).toBeCloseTo(1.35, 12)
+    expect(placedClips()[0].transform.scaleY).toBeCloseTo(1.35, 12)
+  })
+
+  it('places a single-part take not the canvas size exactly as Add to timeline would', () => {
+    const large = { ...video, id: 'large', width: 2560, height: 1440 }
+    store().addSourceVideo(large)
+    store().addClipToTimeline({
+      id: 'from-library',
+      sourceVideoId: large.id,
+      name: large.name,
+      startTime: 0,
+      endTime: 10,
+      duration: 10,
+    })
+    const dropped = placedClips()[0]
+
+    resetStoreForTest()
+    store().clearHistory()
+    store().addSourceVideo(large)
+    store().placeTakeOnTimeline([
+      { sourceVideoId: large.id, name: large.name, duration: 10, startOffset: 0, width: 2560, height: 1440 },
+    ])
+    const placed = placedClips()[0]
+
+    expect({ ...placed, id: dropped.id, trackId: dropped.trackId }).toEqual(dropped)
+  })
+
+  it('keeps the webcam in the fitted picture’s corner, at the size a 1080p take gives it', () => {
+    store().placeTakeOnTimeline([screenPart, webcamPart])
+    const from1080p = placedClips()[1]
+
+    resetStoreForTest()
+    store().placeTakeOnTimeline([{ ...screenPart, width: 2560, height: 1440 }, webcamPart])
+    const from1440p = placedClips()[1]
+
+    // 2560 x 0.75 = 1920: the fitted picture is the canvas, so the corner, the
+    // size, the shape and the border are the 1080p take's. At native pixels the
+    // camera was 512 px wide with its centre at 1944 — off the canvas's right edge.
+    expect(from1440p.transform.x).toBeCloseTo(from1080p.transform.x, 12)
+    expect(from1440p.transform.y).toBeCloseTo(from1080p.transform.y, 12)
+    expect(from1440p.transform.scaleX).toBeCloseTo(from1080p.transform.scaleX, 12)
+    expect(from1440p.transform.scaleY).toBeCloseTo(from1080p.transform.scaleY, 12)
+    expect(from1440p.mask).toEqual(from1080p.mask)
+    expect(from1440p.stroke!.width).toBeCloseTo(from1080p.stroke!.width, 15)
+    // 1698/1920 across and 942/1080 down, 384/1280 of the camera's pixels.
+    expect(from1440p.transform.x).toBeCloseTo(1698 / 1920, 10)
+    expect(from1440p.transform.y).toBeCloseTo(942 / 1080, 10)
+    expect(from1440p.transform.scaleX).toBeCloseTo(0.3, 10)
+  })
+
+  it('keeps every corner of a smaller take’s webcam in the fitted picture', () => {
+    // A 640x360 share fitted 3x: craft's flat 20px inset on 640 is 60 canvas px.
+    const small: TakeClipPart = { ...screenPart, width: 640, height: 360 }
+    for (const position of ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const) {
+      resetStoreForTest()
+      const camera = { ...webcamPart, overlayPlacement: { position, size: 0.2, shape: 'circle' as const } }
+      store().placeTakeOnTimeline([small, camera])
+      const { x, y, scaleX } = placedClips()[1].transform
+      const halfWidth = (1280 * scaleX) / 2
+      const halfHeight = (720 * scaleX) / 2
+      const left = x * 1920 - halfWidth
+      const top = y * 1080 - halfHeight
+      expect(1280 * scaleX).toBeCloseTo(384, 6)
+      expect(position.endsWith('left') ? left : 1920 - (left + 2 * halfWidth)).toBeCloseTo(60, 6)
+      expect(position.startsWith('top') ? top : 1080 - (top + 2 * halfHeight)).toBeCloseTo(60, 6)
+    }
+  })
+
+  it('places a 1080p take on a 1080p canvas exactly as before', () => {
+    store().placeTakeOnTimeline([screenPart, webcamPart, micPart])
+
+    const [screen, webcam, mic] = placedClips()
+    expect(screen.transform).toEqual({ ...DEFAULT_TRANSFORM })
+    expect(webcam.transform).toEqual({
+      ...DEFAULT_TRANSFORM,
+      x: 1698 / 1920,
+      y: 942 / 1080,
+      scaleX: 384 / 1280,
+      scaleY: 384 / 1280,
+    })
+    expect(webcam.stroke).toEqual({ color: 'rgba(255, 255, 255, 0.8)', width: 3 / 1280 })
+    expect(mic.transform).toEqual({ ...DEFAULT_TRANSFORM })
+  })
+})
+
 describe('placeTakeOnTimeline with the take’s marks', () => {
   it('adds one marker per mark at its time in the take, named in order', () => {
     store().placeTakeOnTimeline([screenPart, webcamPart], [1.5, 4.25])

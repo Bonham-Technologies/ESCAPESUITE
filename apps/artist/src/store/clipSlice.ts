@@ -181,8 +181,8 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // audio clip, which have nothing to fit) stays at exactly 1. The scale is
     // stored on the clip, so a saved project reopens as it was saved; only a
     // resolution change confirmed in the picker refits it (ESCSUITE-535).
-    // `placeTakeOnTimeline` deliberately does not fit: its webcam corner is
-    // measured against the primary drawn at native pixels.
+    // `placeTakeOnTimeline` fits a handed-over take's picture the same way
+    // (ESCSUITE-559).
     const source = clipData.overlayType
       ? undefined
       : state.sourceVideos.find((v) => v.id === clipData.sourceVideoId);
@@ -245,12 +245,16 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     const primaryTrack = findEmptyTrack(tracks, clips);
 
     // The rectangle the overlay sat in a corner of: the primary's own drawn
-    // rect, not the canvas. Every part imports at native pixels centred on the
-    // canvas (scale 1), so a capture smaller or larger than the project is
-    // drawn in a rectangle of its own — and the camera was in a corner of
-    // *that* while recording. A primary with no stored dimensions (nothing
-    // ESCAPECRAFT writes, but IndexedDB is not type-checked) leaves the whole
-    // canvas as the frame, which is `overlayPlacementToTransform`'s default.
+    // rect, not the canvas. The primary is fitted to the canvas, centred, the
+    // way "Add to timeline" fits a clip (ESCSUITE-540; for a hand-off since
+    // ESCSUITE-559) — so a capture of another size or shape is drawn in a
+    // rectangle of its own, and the camera was in a corner of *that* while
+    // recording. The rectangle carries the fit scale too, so the inset and the
+    // border craft recorded in the capture's pixels are drawn as large as the
+    // picture is. A primary with no stored dimensions (nothing ESCAPECRAFT
+    // writes, but IndexedDB is not type-checked) is not fitted and leaves the
+    // whole canvas as the frame, which is `overlayPlacementToTransform`'s
+    // default.
     // Which part that is, is asked of the parts rather than taken as `parts[0]`
     // (ESCSUITE-71). The primary *is* first, by `app/takeImport.ts`'s contract,
     // but a take's audio companions have no picture at all — they arrive 0x0 —
@@ -260,13 +264,15 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // writes is the primary.
     const resolution = state.project.resolution;
     const framePart = parts.find((part) => part.mediaType !== 'audio');
+    const frameScale = framePart ? fitOnAddScale(resolution, framePart) : 1;
     const overlayFrame =
       framePart !== undefined && framePart.width > 0 && framePart.height > 0
         ? {
-            left: (resolution.width - framePart.width) / 2,
-            top: (resolution.height - framePart.height) / 2,
-            width: framePart.width,
-            height: framePart.height,
+            left: (resolution.width - framePart.width * frameScale) / 2,
+            top: (resolution.height - framePart.height * frameScale) / 2,
+            width: framePart.width * frameScale,
+            height: framePart.height * frameScale,
+            scale: frameScale,
           }
         : undefined;
 
@@ -304,8 +310,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
         timelinePosition: takeStart + part.startOffset,
         blendMode: 'normal',
         // The part that carries the overlay placement is the one the camera was
-        // drawn into; everything else imports at native size, centred, like any
-        // other clip.
+        // drawn into. The take's picture (`framePart`, the primary) is fitted
+        // to the canvas, centred, as "Add to timeline" fits a clip
+        // (ESCSUITE-559); everything else imports at native size, centred.
         //
         // **An audio part takes the default transform, always** (ESCSUITE-71).
         // It is never drawn — `previewGeometry.getOverlayBounds` answers no
@@ -317,7 +324,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
         // (ESCSUITE-65).
         transform: placement
           ? overlayPlacementToTransform(placement, resolution, part, overlayFrame)
-          : { ...DEFAULT_TRANSFORM },
+          : part === framePart
+            ? { ...DEFAULT_TRANSFORM, scaleX: frameScale, scaleY: frameScale }
+            : { ...DEFAULT_TRANSFORM },
         // ESCSUITE-65: the shape and the border the camera was recorded with,
         // mapped beside the corner and the size rather than bolted on after.
         // Spread conditionally so a part that is not the camera produces the
