@@ -54,7 +54,12 @@
   `applyRouteHead` writes into each route's HTML (the build fails if the block or the field is
   missing). `src/lib/routeMeta.test.tsx` reads the browser list from the README's "Browser
   support" sentence ("…requires the WebCodecs API, which … all provide") and fails when the two
-  disagree, so change the README and the constant together.
+  disagree, so change the README and the constant together. Its `softwareVersion` (ESCSUITE-556)
+  is the umbrella release's version, the higher of `apps/craft` and `apps/artist`'s package
+  versions (`suiteVersion`, the rule `standalone-release.yml` names the release by), which
+  `vite.config.ts` reads at build time and `applyRouteHead` writes in place of `index.html`'s
+  `0.0.0` placeholder. `downloadUrl` (the latest release) and `sameAs` (the GitHub repository)
+  are fixed in `index.html` and must equal `DOWNLOAD_URL` and `REPOSITORY_URL`.
 - Sitemap (ESCSUITE-457): the build writes `dist/sitemap.xml` (the `escapeplan-sitemap` plugin in
   `vite.config.ts`) from `SITEMAP_PATHS` in `src/lib/sitemap.ts`: the hub routes from
   `routeMeta.ts` plus `TOOL_PATHS` (`/craft/`, `/artist/`, which `launch.ts` links to). There is
