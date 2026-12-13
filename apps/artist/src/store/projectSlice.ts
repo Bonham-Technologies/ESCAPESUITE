@@ -13,6 +13,7 @@ import { ensureTimelineHasTracks } from './projectMigration';
 import { pruneSelection } from './selectionPrune';
 import { seekFields } from './playbackSlice';
 import { revokeSourceThumbnails, revokeThumbnailUrl } from '../core/storage';
+import { refitClipsToResolution } from '../utils/canvasFit';
 
 export type ProjectSlice = Pick<EditorState, 'project' | 'sourceVideos' | 'setProject' | 'resetProject' | 'setProjectResolution' | 'addSourceVideo' | 'removeSourceVideosPermanently' | 'setSourceThumbnail'>;
 
@@ -69,14 +70,25 @@ export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice>
     };
   }),
 
-  setProjectResolution: (width: number, height: number) => set((state) => ({
-    project: {
-      ...state.project,
-      modified: Date.now(),
-      resolution: { width, height },
-    },
-    history: pushToHistory(state),
-  })),
+  // ESCSUITE-535: the picker asks for `refitFittedClips`, so a clip that fits
+  // the old canvas fits the new one (a 16:9 clip stays whole on a portrait or
+  // square canvas). Same action, same undo step: one Undo puts back both the
+  // resolution and every scale it refitted.
+  setProjectResolution: (width: number, height: number, options?: { refitFittedClips?: boolean }) => set((state) => {
+    const resolution = { width, height };
+    const clips = options?.refitFittedClips
+      ? refitClipsToResolution(state.project.timeline.clips, state.sourceVideos, state.project.resolution, resolution)
+      : state.project.timeline.clips;
+    return {
+      project: {
+        ...state.project,
+        modified: Date.now(),
+        resolution,
+        timeline: clips === state.project.timeline.clips ? state.project.timeline : { ...state.project.timeline, clips },
+      },
+      history: pushToHistory(state),
+    };
+  }),
 
   // Source video actions
   // Idempotent by id. Source videos are keyed by id everywhere downstream — the media

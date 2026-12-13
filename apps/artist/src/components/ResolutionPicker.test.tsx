@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ResolutionPicker } from './ResolutionPicker'
-import { resetStoreForTest, store } from '../test/fixtures/projectStore'
+import { addClip, resetStoreForTest, store, video } from '../test/fixtures/projectStore'
+import { createEmptyProject } from '../store/projectFactory'
 import { pretendElementsAreVisible } from '../test/doubles/layout'
 
 const select = () => screen.getByLabelText('Resolution') as HTMLSelectElement
@@ -38,7 +39,78 @@ describe('ResolutionPicker', () => {
       '1080p (1920x1080)',
       '1440p (2560x1440)',
       '4K (3840x2160)',
+      'Portrait 9:16 — Shorts, Reels (1080x1920)',
+      'Square 1:1 (1080x1080)',
+      'Portrait 4:5 (1080x1350)',
     ])
+  })
+
+  describe('portrait and square presets (ESCSUITE-535)', () => {
+    it.each([
+      ['portrait-9x16', 1080, 1920],
+      ['square-1x1', 1080, 1080],
+      ['portrait-4x5', 1080, 1350],
+    ])('changes the project to %s (%ix%i) after the same confirm', async (key, width, height) => {
+      const user = userEvent.setup()
+      render(<ResolutionPicker />)
+
+      await user.selectOptions(select(), key)
+      expect(screen.getByText(`1920x1080 → ${width}x${height}`)).toBeInTheDocument()
+      expect(store().project.resolution).toEqual({ width: 1920, height: 1080 })
+
+      await user.click(screen.getByRole('button', { name: 'Change Resolution' }))
+
+      expect(store().project.resolution).toEqual({ width, height })
+      expect(select().value).toBe(key)
+      expect(screen.queryByRole('option', { name: /^Custom/ })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['portrait-9x16', 1080, 1920],
+      ['square-1x1', 1080, 1080],
+      ['portrait-4x5', 1080, 1350],
+    ])('selects %s for a loaded project saved at %ix%i', (key, width, height) => {
+      store().setProject({ ...createEmptyProject(), resolution: { width, height } })
+
+      render(<ResolutionPicker />)
+
+      expect(select().value).toBe(key)
+    })
+
+    it('refits a fitted clip on confirm, so the whole picture stays in the portrait frame', async () => {
+      const user = userEvent.setup()
+      // Added at 1080p, a 1920x1080 source fits at exactly 1.
+      const clip = addClip('a', 0)
+      expect(clip.transform.scaleX).toBe(1)
+      render(<ResolutionPicker />)
+
+      await user.selectOptions(select(), 'portrait-9x16')
+      // Nothing moves until the user says yes.
+      expect(store().project.timeline.clips[0].transform.scaleX).toBe(1)
+      await user.click(screen.getByRole('button', { name: 'Change Resolution' }))
+
+      const { scaleX, scaleY } = store().project.timeline.clips[0].transform
+      expect(scaleX).toBe(1080 / video.width)
+      expect(scaleY).toBe(1080 / video.width)
+    })
+
+    it('says before the change what happens to fitted and hand-placed clips', async () => {
+      const user = userEvent.setup()
+      render(<ResolutionPicker />)
+
+      await user.selectOptions(select(), 'square-1x1')
+
+      expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
+        /Clips that fit the canvas are refitted to the new size/
+      )
+      expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
+        /clips you scaled or placed yourself keep their size and position/i
+      )
+      // Honest about what a hand-placed clip can do on a narrower canvas.
+      expect(screen.getByTestId('resolution-change-confirm')).toHaveTextContent(
+        /part of one may fall outside a narrower frame/
+      )
+    })
   })
 
   it('asks for confirmation before changing the project resolution', async () => {

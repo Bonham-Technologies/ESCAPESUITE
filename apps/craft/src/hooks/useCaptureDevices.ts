@@ -4,7 +4,9 @@
 // plugged in or unplugged) and after every recorder state change: before the
 // site has permission the browser hides names and ids, and it is a take's
 // first request that grants it, so the list is read again once a take is
-// under way. None of this touches a running take — the take holds the streams
+// under way. It is read again, too, each time a "Test microphone" is granted
+// (`grants`, ESCSUITE-554), the other way permission arrives before a take.
+// None of this touches a running take — the take holds the streams
 // it opened at Start, and the pickers are frozen until it is over.
 //
 // It also says, through the one notice channel, when a remembered device is
@@ -28,7 +30,11 @@ function sameDevices(a: CaptureDeviceLists, b: CaptureDeviceLists): boolean {
   return same(a.microphones, b.microphones) && same(a.cameras, b.cameras);
 }
 
-export function useCaptureDevices(): CaptureDeviceLists {
+/**
+ * @param grants How many microphone tests have been granted
+ *   (`useMicrophoneTest`); each new one reads the list again.
+ */
+export function useCaptureDevices(grants = 0): CaptureDeviceLists {
   const [lists, setLists] = useState<CaptureDeviceLists>(emptyDeviceLists);
   const state = useRecorderStore((s) => s.state);
   // Which missing devices have been said already, so a device that stays
@@ -63,7 +69,7 @@ export function useCaptureDevices(): CaptureDeviceLists {
 
   useEffect(() => {
     void refresh();
-  }, [refresh, state]);
+  }, [refresh, state, grants]);
 
   useEffect(() => {
     const mediaDevices = navigator.mediaDevices as MediaDevices | undefined;

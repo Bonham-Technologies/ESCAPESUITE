@@ -1,0 +1,1 @@
+- Added: ESCAPEARTIST projects can be portrait 9:16 (1080x1920, for Shorts and Reels), square 1:1 (1080x1080) or portrait 4:5 (1080x1350); changing to any size still asks first, then refits the clips that fit the old canvas so they stay whole, and leaves clips you placed yourself as they were (ESCSUITE-535).

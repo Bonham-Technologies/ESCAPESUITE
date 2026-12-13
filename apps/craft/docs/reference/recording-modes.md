@@ -62,7 +62,8 @@ The Webcam and Microphone rows in the Sources panel each carry a device picker
 (`components/SourceToggles/DevicePicker.tsx`), and a **Voice processing** switch sits under the
 four rows. Before the site has camera or microphone permission the browser hides device names
 and ids, so each picker offers only "Default camera" / "Default microphone"; once a take's
-request has granted permission the pickers list every device by name. A remembered device the
+request — or a **Test microphone** (below) — has granted permission the pickers list every device by
+name. A remembered device the
 browser does not name yet shows as "Last chosen …". The pickers and the switch are frozen while
 a take is live, like the source toggles, and disabled for a source the browser cannot capture.
 
@@ -96,13 +97,51 @@ a take is live, like the source toggles, and disabled for a source the browser c
   the streams it opened at Start, nothing is requested again, and the missing-device notice
   waits until the take is over.
 - **The level meter follows the chosen microphone.** The meter reads the recorder's analyser of
-  the stream the take opened, so from the countdown on it shows the chosen microphone.
+  the stream the take opened, so from the countdown on it shows the chosen microphone. Before a
+  take, only **Test microphone** (below) shows it.
 - **Layout and locators.** The pickers and the switch carry no `sourceToggle` class, and the switch
   sits outside the rows' container: e2e specs address a source row as `[class*="sourceToggle"]`
   filtered by text and count its four `button[aria-pressed]` switches. The Float controls window
   and embedded mode are unchanged.
 
 `apps/e2e/tests/regressions/ESCSUITE-511.spec.ts` drives all of this with stubbed devices.
+
+## Testing the microphone (ESCSUITE-554)
+
+CRAFT opens no camera or microphone before Start (owner decision B2, "Errors and notices"). The
+opt-in exception, owner option A, is a **Test microphone** button under the microphone picker
+(`hooks/useMicrophoneTest.ts`, drawn by `SourceToggles`):
+
+- **Only where a take would open a microphone.** It is shown while the Microphone source is on
+  and the browser can capture one (the same `microphoneOn` the take and the meter use), hidden
+  when the source is off or unavailable, and disabled with the pickers while a take is live.
+- **Only the chosen microphone, only on a click.** A click asks `requestMicrophone` for exactly
+  what a take would: the picker's device as `deviceId: { exact }` (no device id for "Default")
+  and the "Voice processing" constraints. No camera is asked for.
+- **A level meter while it listens.** The panel's own `AudioLevelMeters` (Mic only) reads an
+  analyser on the test's stream every 80 ms, like the recorders. The level stays in the hook,
+  never in the store, so the take's meters are untouched.
+- **Closed again, all tracks stopped** (so the browser's recording indicator goes off): after
+  `MICROPHONE_TEST_MS` (10 s), on a second click ("Stop test"), when the microphone picker or the
+  "Voice processing" switch changes, when the Microphone source is switched off, when a take
+  starts, when the device ends the track, and when the panel unmounts. These are a store
+  subscription, so the test closes synchronously with the state change, before the take asks for
+  its own microphone. A request still waiting on the browser when the test is called off is
+  closed the moment it lands.
+- **The pickers fill in.** A granted test is permission arriving before any take, so
+  `useCaptureDevices(grants)` reads `enumerateDevices()` again on each one and both pickers, the
+  camera's too, list the devices by name.
+- **Accessibility.** The button's words say what a click does ("Test microphone" / "Stop test"),
+  and the state ("Testing the microphone…", "Microphone test over…", or why it could not open:
+  refused, the chosen microphone not connected, or in use) is in a polite live region the button
+  is described by. It is deliberately not an `aria-pressed` toggle and not `role="status"`: e2e
+  specs count the four source switches as the pressed buttons in the rows' container, and the
+  header's status region is the app's one `role`-less polite region that specs look for in the
+  header.
+
+`apps/e2e/tests/escapecraft/microphone-test.spec.ts` drives it with Chromium's fake devices (real
+tracks, `readyState === 'ended'` after each close) and with the ESCSUITE-511 stubbed devices
+(names hidden until granted; only one microphone audible, so the meter shows which one it hears).
 
 
 ## Recording a region of the screen (ESCSUITE-566)

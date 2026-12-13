@@ -15,6 +15,7 @@
     "./hooks": "./src/hooks/index.ts",
     "./components": "./src/components/index.ts",
     "./network": "./src/network/index.ts",
+    "./media": "./src/media/index.ts",
     "./bootstrap": "./src/bootstrap/index.tsx",
     "./test/setup": "./src/test/setup.ts"
   },

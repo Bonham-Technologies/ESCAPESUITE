@@ -298,7 +298,7 @@ test.describe('Audio Controls', () => {
   })
 
   test('microphone toggle works', async ({ page }) => {
-    const micToggle = page.getByRole('button', { name: 'Microphone' })
+    const micToggle = page.getByRole('button', { name: 'Microphone', exact: true })
     await expect(micToggle).toBeVisible()
     const initialState = await micToggle.getAttribute('aria-pressed')
     expect(initialState).not.toBeNull()

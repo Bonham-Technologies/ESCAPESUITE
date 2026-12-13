@@ -32,7 +32,7 @@
     "perf": "node apps/e2e/scripts/perf.mjs",
     "clean": "turbo clean && rm -rf node_modules && rm -rf dist",
     "changeset": "changeset",
-    "changeset:version": "changeset version && node scripts/changelog-rollup.mjs",
+    "changeset:version": "node scripts/release-umbrella-bump.mjs && changeset version && node scripts/changelog-rollup.mjs",
     "changeset:publish": "changeset git-tag",
     "release": "pnpm changeset:version && changeset git-tag"
   },

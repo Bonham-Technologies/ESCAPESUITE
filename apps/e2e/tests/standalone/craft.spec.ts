@@ -89,7 +89,7 @@ test.describe('ESCAPECRAFT Standalone - Recording Interface', () => {
   })
 
   test('has microphone toggle', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Microphone' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Microphone', exact: true })).toBeVisible()
   })
 })
 

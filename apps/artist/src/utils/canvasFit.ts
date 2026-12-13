@@ -6,7 +6,7 @@
 // importing from a component directory would run the dependency the wrong way.
 
 import { croppedSourceRect } from '../core/clipCrop';
-import type { ClipCrop, SourceVideo } from '../store/types';
+import type { Clip, ClipCrop, SourceVideo } from '../store/types';
 
 /**
  * The uniform scale that fits the picture a clip actually draws inside the
@@ -51,4 +51,57 @@ export function fitOnAddScale(
   if (!(source.width > 0) || !(source.height > 0)) return 1;
   const { sw, sh } = croppedSourceRect(source.width, source.height, crop);
   return fitToCanvasScale(resolution, { width: sw, height: sh });
+}
+
+/** Two scales this close are the same fit: both come out of the same division. */
+const SAME_SCALE_TOLERANCE = 1e-9;
+
+function sameScale(a: number, b: number): boolean {
+  return Math.abs(a - b) <= SAME_SCALE_TOLERANCE * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+/**
+ * The clips after the project canvas changes from `from` to `to`
+ * (ESCSUITE-535): a media clip whose uniform scale is its Fit to Canvas scale
+ * on the old canvas is given the Fit to Canvas scale of the new one, so a clip
+ * that showed whole still shows whole, letterboxed, on a canvas of another
+ * shape. That covers every clip "Add to timeline" placed (ESCSUITE-540) and
+ * every clip the Fit to Canvas button was pressed on, unless the user has
+ * scaled it since.
+ *
+ * Everything else is left exactly as it was, because its size was somebody's
+ * choice: a clip scaled by hand (a picture-in-picture corner, a stretched
+ * picture, an ESCAPECRAFT webcam), a clip whose scale is keyframed (a zoom to
+ * region, an animation) since the keyframes, not the base scale, decide what is
+ * drawn, text and shape overlays, which are placed in fractions of the frame
+ * already, and a clip whose source is not in the library. Position, crop,
+ * opacity and rotation are never touched: the position is a fraction of the
+ * frame, so a centred clip stays centred.
+ *
+ * Returns `clips` itself when nothing changes, and keeps every unchanged
+ * clip's object, so a caller can tell a no-op by identity.
+ */
+export function refitClipsToResolution(
+  clips: Clip[],
+  sourceVideos: Pick<SourceVideo, 'id' | 'width' | 'height' | 'mediaType'>[],
+  from: { width: number; height: number },
+  to: { width: number; height: number }
+): Clip[] {
+  let changed = false;
+  const result = clips.map((clip) => {
+    if (clip.overlayType) return clip;
+    const keyframes = clip.animation?.keyframes;
+    if (keyframes?.scaleX?.length || keyframes?.scaleY?.length) return clip;
+    const source = sourceVideos.find((v) => v.id === clip.sourceVideoId);
+    if (!source || source.mediaType === 'audio') return clip;
+    if (!(source.width > 0) || !(source.height > 0)) return clip;
+    const { scaleX, scaleY } = clip.transform;
+    const oldFit = fitOnAddScale(from, source, clip.crop);
+    if (!sameScale(scaleX, oldFit) || !sameScale(scaleY, oldFit)) return clip;
+    const newFit = fitOnAddScale(to, source, clip.crop);
+    if (sameScale(newFit, scaleX) && sameScale(newFit, scaleY)) return clip;
+    changed = true;
+    return { ...clip, transform: { ...clip.transform, scaleX: newFit, scaleY: newFit } };
+  });
+  return changed ? result : clips;
 }

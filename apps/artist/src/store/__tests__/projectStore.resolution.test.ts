@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useEditorStore } from '../projectStore';
-import { RESOLUTION_PRESETS } from '../types';
+import { RESOLUTION_PRESET_LABELS, RESOLUTION_PRESETS } from '../types';
 
 describe('Project Resolution', () => {
   beforeEach(() => {
@@ -36,6 +36,27 @@ describe('Project Resolution', () => {
 
     it('should have 4K preset', () => {
       expect(RESOLUTION_PRESETS['4K']).toEqual({ width: 3840, height: 2160 });
+    });
+
+    // ESCSUITE-535: portrait and square, 1080 wide.
+    it('has the portrait 9:16, square 1:1 and portrait 4:5 presets', () => {
+      expect(RESOLUTION_PRESETS['portrait-9x16']).toEqual({ width: 1080, height: 1920 });
+      expect(RESOLUTION_PRESETS['square-1x1']).toEqual({ width: 1080, height: 1080 });
+      expect(RESOLUTION_PRESETS['portrait-4x5']).toEqual({ width: 1080, height: 1350 });
+    });
+
+    it('gives every preset a label and a size no other preset has', () => {
+      const sizes = Object.values(RESOLUTION_PRESETS).map(({ width, height }) => `${width}x${height}`);
+      expect(new Set(sizes).size).toBe(sizes.length);
+      expect(Object.keys(RESOLUTION_PRESET_LABELS)).toEqual(Object.keys(RESOLUTION_PRESETS));
+      for (const label of Object.values(RESOLUTION_PRESET_LABELS)) expect(label).not.toBe('');
+    });
+
+    it('keeps every preset an even size, which H.264 and VP9 encode without rounding', () => {
+      for (const { width, height } of Object.values(RESOLUTION_PRESETS)) {
+        expect(width % 2).toBe(0);
+        expect(height % 2).toBe(0);
+      }
     });
   });
 

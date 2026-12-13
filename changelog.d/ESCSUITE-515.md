@@ -1,0 +1,1 @@
+- Added: ESCAPEARTIST records a voice-over from your microphone while the preview plays, with a 3-2-1 countdown and a level meter, and places it on its own track at the playhead in one undoable step; the timeline is muted while recording unless you choose otherwise (ESCSUITE-515).

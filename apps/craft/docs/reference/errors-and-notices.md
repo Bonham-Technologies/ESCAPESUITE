@@ -109,7 +109,11 @@ Two related rules follow from it:
   `NO_SYSTEM_AUDIO`; when the microphone was lost too, `CAMERA_AND_MIC_UNAVAILABLE` names both in
   one sentence. A webcam-only take still fails with `captureFailed('webcam', …)`. There is no
   toggle-time probe for the camera or the microphone (owner decision B2): both are found out, and
-  reported, at Start.
+  reported, at Start. The one exception is opt-in and needs a click: **Test microphone**
+  (ESCSUITE-554, owner option A) opens the chosen microphone for at most ten seconds to show its
+  level, then closes it (see "Testing the microphone" in [`recording-modes.md`](recording-modes.md)).
+  It raises no notice: a test that cannot open the microphone says why in its own line under the
+  button, and the take still finds out, and reports, at Start.
 
 - **`chosenDeviceMissing(kinds)`** is the fifth (ESCSUITE-511): a camera or microphone chosen in
   the Sources panel is not connected, so the browser's default is used instead (see "Choosing the

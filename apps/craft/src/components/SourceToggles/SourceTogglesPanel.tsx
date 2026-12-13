@@ -1,6 +1,7 @@
 import { useRecorderStore } from '../../store/recorderStore';
 import { SourceToggles, type RecordingSource } from './SourceToggles';
 import { useCaptureDevices } from '../../hooks/useCaptureDevices';
+import { useMicrophoneTest } from '../../hooks/useMicrophoneTest';
 
 interface SourceTogglesPanelProps {
   /**
@@ -54,7 +55,10 @@ export function SourceTogglesPanel({ disabled, showMeters, onToggleSource }: Sou
   // them at Start.
   const devicePreferences = useRecorderStore((s) => s.devicePreferences);
   const setDevicePreferences = useRecorderStore((s) => s.setDevicePreferences);
-  const devices = useCaptureDevices();
+  // "Test microphone" (ESCSUITE-554). A granted test is permission arriving
+  // before any take, so the device list is read again on each one.
+  const microphoneTest = useMicrophoneTest();
+  const devices = useCaptureDevices(microphoneTest.grants);
 
   return (
     <SourceToggles
@@ -70,6 +74,8 @@ export function SourceTogglesPanel({ disabled, showMeters, onToggleSource }: Sou
       devices={devices}
       devicePreferences={devicePreferences}
       onChangeDevicePreferences={setDevicePreferences}
+      microphoneTest={microphoneTest}
+      onToggleMicrophoneTest={microphoneTest.toggle}
     />
   );
 }

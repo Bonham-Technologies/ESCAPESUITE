@@ -15,6 +15,8 @@ import {
   type RecordingCanvasRenderingContext2D,
 } from '../test/doubles/canvas'
 import { makeAnimated, makeShapeData, makeTextData } from '../test/fixtures/clipFixtures'
+import { captionStyleFor, captionWrapColumns, wrapCaptionText } from './captions'
+import { RESOLUTION_PRESETS } from '../store/types'
 
 const W = 1920
 const H = 1080
@@ -537,5 +539,44 @@ describe('drawShapeOverlayToCanvasAnimated with a blur region', () => {
         [source, 0, 0],
       ])
     })
+  })
+})
+
+// ESCSUITE-535: captions on every project preset, the portrait and square ones
+// included. A caption is a text overlay styled by `captionStyleFor` and
+// wrapped at `captionWrapColumns` (import, transcription and translation all
+// do both), so this draws the widest caption that wrapping allows, two full
+// lines, through the same text renderer the preview and every export use, and
+// checks its background box and every line lie inside the frame.
+describe('a caption on every project preset (ESCSUITE-535)', () => {
+  /** The average glyph advance, in ems, that `captionWrapColumns` budgets a line for. */
+  const BUDGETED_EM = 0.55
+
+  it.each(Object.entries(RESOLUTION_PRESETS))('stays inside the %s frame', (_key, { width, height }) => {
+    const style = captionStyleFor({ width, height })
+    const columns = captionWrapColumns({ width, height }, style.fontSize)
+    const word = 'x'.repeat(Math.floor(columns / 2) - 1)
+    const text = wrapCaptionText(Array.from({ length: 4 }, () => word).join(' '), columns)
+    expect(text.split('\n')).toHaveLength(2)
+    ctx.measuredTextWidth = columns * style.fontSize * BUDGETED_EM
+
+    drawTextOverlayToCanvasAnimated(
+      ctx as unknown as CanvasRenderingContext2D,
+      { ...style, text },
+      width,
+      height,
+      makeAnimated({ x: style.x, y: style.y })
+    )
+
+    const [bx, by, bw, bh] = ctx.argsFor('fillRect')[0] as number[]
+    expect(bx).toBeGreaterThanOrEqual(0)
+    expect(by).toBeGreaterThanOrEqual(0)
+    expect(bx + bw).toBeLessThanOrEqual(width)
+    expect(by + bh).toBeLessThanOrEqual(height)
+    for (const [, x, y] of ctx.argsFor('fillText') as [string, number, number][]) {
+      expect(x).toBe(width / 2)
+      expect(y).toBeGreaterThan(0)
+      expect(y).toBeLessThan(height)
+    }
   })
 })

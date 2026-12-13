@@ -77,6 +77,14 @@
   recording. Out of scope: OS sleep on lid close. The Known limitations page says the lock only
   holds while the ESCAPECRAFT tab is visible. e2e stubs it on `WakeLock.prototype.request` where
   that exists (WebKit rejects an instance stub), else defines `navigator.wakeLock`.
+- **Choosing a microphone** (`packages/shared/src/media/`, `@escapesuite/shared/media`,
+  ESCSUITE-515): `namedCaptureDevices(devices, kind)` (the browser's named devices of one kind as
+  picker options, without Chromium's `default`/`communications` stand-ins), `microphoneConstraints(
+  deviceId, voiceProcessing)` (the exact device, or none, with echo cancellation, noise suppression
+  and automatic gain together) and `isMissingDeviceError` (a gone device, read through `cause`).
+  ESCAPECRAFT's Sources panel (`apps/craft/src/core/captureDevices.ts`, ESCSUITE-511) and
+  ESCAPEARTIST's voice-over (`apps/artist/src/core/voiceOver.ts`) both use them, so the two apps
+  choose microphones the same way; each remembers its own choice under its own key
 - **Network readout** (`packages/shared/src/network/`, `NetworkReadout` in
   `@escapesuite/shared/components`, ESCSUITE-529): CRAFT's Recording Tips and ARTIST's keyboard
   shortcuts sheet show, live, "This session: N requests, all to this site" (or "to K sites"; "0

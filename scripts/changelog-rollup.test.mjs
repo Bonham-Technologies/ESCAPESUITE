@@ -129,8 +129,8 @@ test('running it a second time is a no-op', () => {
 });
 
 test('a version that already has a heading is not rolled into again; entries and fragments wait', () => {
-  // A release that bumps neither app (shared or headless-artist only) leaves
-  // the umbrella version where it was; that version has already shipped.
+  // A guard: since ESCSUITE-595 every release moves the umbrella version, but
+  // a version that has already shipped is never rolled into again.
   const text = `${HEADER}\n## Unreleased\n\n- Fixed: waiting (ESCSUITE-11).\n\n${RELEASED}`;
   const root = fixture({
     ...appVersions('2.21.1', '2.21.1'),
@@ -176,5 +176,6 @@ test('the version is the higher of the ESCAPECRAFT and ESCAPEARTIST versions, as
 
 test('the release PR runs the roll-up right after changeset version', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.match(pkg.scripts['changeset:version'], /^changeset version && node scripts\/changelog-rollup\.mjs$/);
+  // The umbrella bump runs first (ESCSUITE-595); the roll-up stays last.
+  assert.match(pkg.scripts['changeset:version'], /(?:^|&& )changeset version && node scripts\/changelog-rollup\.mjs$/);
 });

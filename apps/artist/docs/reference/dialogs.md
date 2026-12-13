@@ -25,7 +25,7 @@ calls whatever it is handed, so the five answers are the five arguments:
 | `ExportDialog` | `handleCancel` | closes, aborting an export in flight exactly as the × and Cancel do (ESCSUITE-98: `handleExport`'s own promise chain checks a per-run identity — a fresh `AbortController` plus a `latestExportRef` that only ever advances to a *newer* run and is also cleared by `handleCancel` — before writing progress or error state, before its post-export download and `EXPORT_COMPLETE` host notification, and before clearing its own abort controller, so a run that has been cancelled or superseded can never clobber the export the user is actually looking at, nor resurrect its own download after the fact; the two-second auto-close after a finished export is a timer kept in a ref and cleared on unmount, on Cancel and when a new run starts, ESCSUITE-502) |
 | `KeyboardShortcuts` | `onClose` | the sheet holds no state and destroys nothing, so dismissing it is free |
 | `ProjectLoadDialog` | `onCancel` | the other two answers both replace the current timeline; cancelling is the only one that leaves the editor as the user left it |
-| `ResolutionPicker`'s confirm | `handleCancel` | confirming rewrites the project's resolution, which "may affect overlay positions and scaling" and cannot be undone automatically; cancelling costs nothing, and the select is controlled by the store's resolution so it snaps back to the preset still in force |
+| `ResolutionPicker`'s confirm | `handleCancel` | confirming rewrites the project's resolution and refits the clips that fit the canvas (ESCSUITE-535, "Resolution presets" below); cancelling costs nothing, and the select is controlled by the store's resolution so it snaps back to the preset still in force |
 | `SilenceDialog` (ESCSUITE-403) | its Cancel | nothing is cut until "Remove all", so dismissing costs nothing; it is a sixth modal, opened from the inspector, whose open flag is the store's `silenceReview` (App reads `silenceReview !== null` into `modalOpen`), rendered only while open like `SessionRestorePrompt`. See [`remove-silences.md`](remove-silences.md) |
 | `TranscribeControl`'s "Replace or add" (ESCSUITE-442) | its Cancel | asked before a transcription when the Captions track already holds captions; nothing has been heard or changed yet, so dismissing costs nothing. Rendered only while open, and reported to `App`'s `modalOpen` through `onDialogOpenChange` → `TimelinePane`, the same derived-from-the-flag effect `ResolutionPicker` uses. See [`on-device-transcription.md`](on-device-transcription.md) |
 | `ConfirmDialog` (ESCSUITE-448) | Cancel (`answerConfirm(false)`) | it asks only before destroying something, so a dismissal is never a yes. See "The confirm dialog" below |
@@ -54,9 +54,51 @@ clip is **fitted when it is added** (ESCSUITE-540): "Add to timeline" (`addClipT
 a clip whose picture is not the canvas's size the same uniform scale the inspector's Fit to
 Canvas writes (`utils/canvasFit.ts`), so it is letterboxed, centred and fully visible, filling
 one axis; a clip the canvas's own size stays at scale 1, native pixels. The scale is stored on
-the clip, so a saved project reopens as saved and a later resolution change refits nothing. A
+the clip, so a saved project reopens as saved; only a resolution change confirmed in the picker
+refits it (next section). A
 take handed over by ESCAPECRAFT is the one exception: `placeTakeOnTimeline` places its parts at
 native pixels so the webcam corner keeps its maths (see `integration-api.md`).
+
+### Resolution presets, portrait and square (ESCSUITE-535)
+
+The picker's presets are `RESOLUTION_PRESETS` in `store/types.ts`, labelled by
+`RESOLUTION_PRESET_LABELS`: 720p, 1080p, 1440p and 4K (16:9), then **Portrait 9:16 — Shorts,
+Reels** (1080x1920), **Square 1:1** (1080x1080) and **Portrait 4:5** (1080x1350). Each option
+reads "label (WxH)". The option values are the keys (`portrait-9x16`, `square-1x1`,
+`portrait-4x5`); the project file stores only `resolution: { width, height }`, so the file format
+did not change: a saved project selects its preset again by size alone, and a size no preset has
+still shows as "Custom (WxH)", which the picker ignores when chosen.
+
+Choosing any preset other than the current one opens the same confirm as before. Confirming calls
+`setProjectResolution(width, height, { refitFittedClips: true })`, which in the same undo step
+runs `refitClipsToResolution` (`utils/canvasFit.ts`): every media clip whose uniform scale is its
+Fit to Canvas scale on the old canvas (what "Add to timeline" gives a clip, and what the
+inspector's Fit to Canvas button writes) gets the Fit to Canvas scale of the new canvas, so a
+16:9 clip that showed whole on a 1080p canvas shows whole, letterboxed, on a portrait or square
+one (and on 720p or 4K too). Left exactly as they were: a clip scaled by hand (a
+picture-in-picture corner, a stretched picture, an ESCAPECRAFT take's webcam), a clip whose scale
+is keyframed (a zoom to region, an animation), text and shape overlays (placed in fractions of the
+frame already) and a clip whose source is not in the library. Position, crop, rotation and opacity
+are never touched, and one Undo puts back the resolution and every refitted scale. Because a
+hand-placed clip keeps its size in pixels and its position as a fraction of the frame, its centre
+stays in the frame but part of it can fall outside a narrower one (a picture-in-picture corner
+near the edge of a 16:9 frame, after a switch to portrait); a clip whose scale is keyframed keeps
+its keyframes, so a zoom made on a 16:9 canvas is not re-planned for the new shape. The refit
+applies to every confirmed change, so moving between the 16:9 presets (1080p to 4K, say) now also
+keeps a fitted clip filling the frame instead of leaving it at its old pixel size. The confirm
+says so: fitted clips are refitted, hand-placed ones keep their size and position and part of one
+may fall outside a narrower frame, overlays may move, Undo puts it all back. `setProjectResolution` without the option still changes the
+resolution alone.
+
+What already handled these sizes needed nothing new: captions take their font from the frame's
+shorter side and wrap to its width (`captions.md`, ESCSUITE-309), Zoom to region fits its box to
+the frame's aspect and to the picture (`zoom-to-region.md`), and an export at "Project" encodes
+the project's own size. Pinned by `ResolutionPicker.test.tsx`, `canvasFit.test.ts`,
+`projectStore.test.ts`, `projectStore.resolution.test.ts`, `projectStore.migration.test.ts`
+(every preset loads back from a saved file), `canvasRenderer.overlays.test.ts` (the widest
+two-line caption stays inside every preset's frame), `zoomToRegion.test.ts` (portrait and square)
+and, end to end, `apps/e2e/tests/escapeartist/portrait-square-presets.spec.ts`, which exports each
+new preset as WebM and reads its size from the file's track header and from a decoding `<video>`.
 
 Two shapes worth knowing, both about `isOpen`: `SessionRestorePrompt` is rendered only while
 open (`App` holds the `{showSessionPrompt && pendingSession && …}` guard), so "closed" is

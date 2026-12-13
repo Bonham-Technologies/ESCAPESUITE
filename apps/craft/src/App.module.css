@@ -723,6 +723,19 @@
   cursor: not-allowed;
 }
 
+/* ESCSUITE-554: "Test microphone", under the microphone picker and indented
+   like it. Its meter is the Sources panel's own .audioMeters block. */
+.microphoneTest {
+  margin-top: -0.5rem;
+  padding-left: 1.75rem;
+}
+
+.microphoneTestButton {
+  min-height: 24px;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+}
+
 /* ESCSUITE-511: the "Voice processing" switch. Laid out like a source row and
    kept out of `.sourceToggle` and its container for the same reason as
    .separateTracksToggle. */

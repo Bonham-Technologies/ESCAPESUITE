@@ -38,6 +38,8 @@ export interface WebmLayout {
   videoCodec: string
   /** Its Colour element's MatrixCoefficients (ISO/IEC 23091-4: 1 BT.709, 5 BT.470BG, 6 SMPTE 170M), or null without one. */
   videoMatrixCoefficients: number | null
+  /** Its Video element's PixelWidth and PixelHeight, the size the track says it is (ESCSUITE-535), or null without both. */
+  videoPixelSize: { width: number; height: number } | null
   videoBlocks: VideoBlock[]
   /** Each Cluster's offset from the Segment's data, as a CueClusterPosition counts it. */
   clusterPositions: number[]
@@ -86,6 +88,7 @@ export function readWebmLayout(bytes: Uint8Array): WebmLayout {
     videoTrack: 0,
     videoCodec: '',
     videoMatrixCoefficients: null,
+    videoPixelSize: null,
     videoBlocks: [],
     clusterPositions: [],
     cues: [],
@@ -108,6 +111,10 @@ export function readWebmLayout(bytes: Uint8Array): WebmLayout {
           const colour = video && children(video).find((f) => f.id === 0x55b0)
           const matrix = colour && children(colour).find((f) => f.id === 0x55b1)
           if (matrix) layout.videoMatrixCoefficients = uint(matrix)
+          // Video > PixelWidth, PixelHeight
+          const pixelWidth = video && children(video).find((f) => f.id === 0xb0)
+          const pixelHeight = video && children(video).find((f) => f.id === 0xba)
+          if (pixelWidth && pixelHeight) layout.videoPixelSize = { width: uint(pixelWidth), height: uint(pixelHeight) }
         }
       }
     } else if (e.id === CUES) {

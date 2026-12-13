@@ -10,6 +10,7 @@ import { MicIcon, ScreenIcon, SpeakerIcon, UnavailableIcon, WebcamIcon } from '.
 import { AudioLevelMeters } from './AudioLevelMeters';
 import { DevicePicker } from './DevicePicker';
 import type { CaptureDeviceLists, DevicePreferences } from '../../core/captureDevices';
+import type { MicrophoneTestStatus } from '../../hooks/useMicrophoneTest';
 import styles from '../../App.module.css';
 
 /** The four capture sources the sidebar can switch on and off. */
@@ -60,6 +61,12 @@ interface SourceTogglesProps {
   /** The chosen devices and the "Voice processing" switch. */
   devicePreferences: DevicePreferences;
   onChangeDevicePreferences: (preferences: Partial<DevicePreferences>) => void;
+  /**
+   * The opt-in "Test microphone" (ESCSUITE-554): whether it is running, the
+   * level it reads, and what its live region says. `useMicrophoneTest`.
+   */
+  microphoneTest: { status: MicrophoneTestStatus; level: number; message: string };
+  onToggleMicrophoneTest: () => void;
 }
 
 /** What the "Voice processing" switch does, read out with it and shown under it. */
@@ -103,6 +110,8 @@ export function SourceToggles({
   devices,
   devicePreferences,
   onChangeDevicePreferences,
+  microphoneTest,
+  onToggleMicrophoneTest,
 }: SourceTogglesProps) {
   const reasonId = useId();
   // A picker or the switch is frozen with the rest of the panel during a take,
@@ -229,6 +238,42 @@ export function SourceToggles({
           disabled={microphonePickerDisabled}
           onChoose={(microphoneId) => onChangeDevicePreferences({ microphoneId })}
         />
+
+        {/* "Test microphone" (ESCSUITE-554): only where a take would open a
+            microphone, so never for a source that is off or cannot be
+            captured. A plain button whose words say what a click does, with
+            the state in a polite live region, rather than an aria-pressed
+            toggle: e2e specs count the four source switches as the pressed
+            buttons in this container. Not role="status" either: that is the
+            app's one recording-state announcer. */}
+        {microphoneOn && (
+          <div className={styles.microphoneTest}>
+            <button
+              type="button"
+              className={styles.microphoneTestButton}
+              onClick={onToggleMicrophoneTest}
+              disabled={microphonePickerDisabled}
+              aria-describedby={`${reasonId}-microphoneTest`}
+            >
+              {microphoneTest.status === 'off' ? 'Test microphone' : 'Stop test'}
+            </button>
+            {microphoneTest.status === 'listening' && (
+              <AudioLevelMeters
+                audioLevels={{ microphone: microphoneTest.level, system: 0 }}
+                showMicrophone
+                showSystem={false}
+                systemAudioShared
+              />
+            )}
+            <p
+              className={styles.mp4BlockedReason}
+              id={`${reasonId}-microphoneTest`}
+              aria-live="polite"
+            >
+              {microphoneTest.message}
+            </p>
+          </div>
+        )}
 
         <div
           className={`${styles.sourceToggle} ${!detailedCapabilities.systemAudio.available ? styles.sourceUnavailable : ''}`}

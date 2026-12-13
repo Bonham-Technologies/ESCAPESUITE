@@ -141,6 +141,11 @@ the first visit".
   cross-origin host must delegate them with `allow="translator; language-detector"`, or a press
   finds translation unavailable. The same brand gate hides that control in a bare Chromium
   embedder (`apps/artist/docs/reference/on-device-translation.md`).
+  ARTIST's "Record voice-over" (ESCSUITE-515) uses the `microphone` feature: a host must delegate
+  it with `allow="microphone"` (and, on the hosted deployment, be same-origin, since its header
+  allows `microphone=(self)`). Where the frame's policy refuses it, the control is disabled from
+  load with a visible reason; a refused request inside a frame names the host page as a possible
+  cause (`apps/artist/docs/reference/voice-over.md`).
   Keeping the screen on during exports, transcription and CRAFT recording (ESCSUITE-474) uses the
   `screen-wake-lock` feature, also `self` by default: a cross-origin host must delegate it with
   `allow="screen-wake-lock"`, or the job runs as before with the screen left to the OS settings
