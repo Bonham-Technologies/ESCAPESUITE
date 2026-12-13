@@ -56,8 +56,11 @@ Canvas writes (`utils/canvasFit.ts`), so it is letterboxed, centred and fully vi
 one axis; a clip the canvas's own size stays at scale 1, native pixels. The scale is stored on
 the clip, so a saved project reopens as saved; only a resolution change confirmed in the picker
 refits it (next section). A
-take handed over by ESCAPECRAFT is the one exception: `placeTakeOnTimeline` places its parts at
-native pixels so the webcam corner keeps its maths (see `integration-api.md`).
+take handed over by ESCAPECRAFT is fitted the same way (ESCSUITE-559): `placeTakeOnTimeline`
+gives the take's screen recording the same scale, and measures the webcam's corner from the
+fitted picture, so the camera sits in the same corner of it at the same relative size as on a
+1080p take; a 1080p take on a 1080p canvas is placed exactly as before (see
+`integration-api.md`).
 
 ### Resolution presets, portrait and square (ESCSUITE-535)
 

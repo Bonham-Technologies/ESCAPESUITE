@@ -70,9 +70,10 @@ the first visit".
 - **URL params (ARTIST)**: `?video=url` to preload, `?project=base64` for state,
   `?loadVideo=<id>` for the CRAFT handoff — the id addresses a take's **primary** part, and
   ARTIST resolves its siblings by `takeId`, adds every part to the media library and places
-  them on the timeline in one undo step: the primary on a video track, the webcam on a track
-  above it at its `startOffset` with its transform, its **mask** and its **border** all
-  seeded from the primary's `overlayPlacement` (ESCSUITE-65: a `'circle'` placement arrives as
+  them on the timeline in one undo step: the primary on a video track, fitted to the canvas as
+  "Add to timeline" fits a clip (ESCSUITE-559), the webcam on a track
+  above it at its `startOffset`, in the same corner of the fitted picture, with its transform,
+  its **mask** and its **border** all seeded from the primary's `overlayPlacement` (ESCSUITE-65: a `'circle'` placement arrives as
   `clip.mask = { kind: 'circle' }` and ESCAPECRAFT's white border as `clip.stroke`, carried at
   the weight the *capture* had rather than the project's — visible in the preview, in an export,
   and as the shape of that clip's thumbnail on the timeline), and the audio parts on tracks of
