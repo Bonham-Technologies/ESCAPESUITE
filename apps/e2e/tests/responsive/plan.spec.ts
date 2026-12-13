@@ -162,9 +162,11 @@ test.describe('ESCAPEPLAN Tablet Layout', () => {
   // fixed the timing hazard the comment blamed. `Layout.tsx` always renders
   // a real `<header>` with a real `<nav>` inside it, so both are asserted
   // directly rather than the weaker "one or the other" `isVisible` guard.
+  // The nav is found by its name: the footer has a second one, "More from
+  // Bonham Technologies" (ESCSUITE-557), so a bare `nav` locator is ambiguous.
   test('navigation adapts to tablet', async ({ page }) => {
     await expect(page.locator('header')).toBeVisible()
-    await expect(page.locator('nav')).toBeVisible()
+    await expect(page.locator('header').getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   })
 
   test('tool cards adapt layout', async ({ page }) => {

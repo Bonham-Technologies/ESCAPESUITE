@@ -120,7 +120,10 @@ test.describe('Landmark Regions', () => {
     await waitForAppReady(page, 'plan')
 
     await expect(page.locator('main')).toBeVisible()
-    await expect(page.locator('nav')).toBeVisible()
+    // Two labelled navs: the header's and the footer's "More from Bonham
+    // Technologies" (ESCSUITE-557), so each is found by its name.
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'More from Bonham Technologies' })).toBeVisible()
     await expect(page.locator('header')).toBeVisible()
   })
 
