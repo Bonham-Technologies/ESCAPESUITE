@@ -111,7 +111,7 @@ holds that a caption is drawn while its cue is up and not a frame before or afte
   out each line break the old wrap put in — one where the next line's first word would not have
   fitted on the line drawn just above it at `fromColumns` (that line, not the source line rebuilt
   so far, so a short source line after a wrapped one keeps its break) — then wraps at `toColumns`. Any other break (a
-  speaker's `- ` line, a short source line) and an empty line stay, so a caption made on a portrait
+  speaker's `- ` line, even after a near-full line, or a short source line) and an empty line stay, so a caption made on a portrait
   frame goes back to two lines on a landscape one. A source break between two long lines reads as
   a wrap break and is joined; a caption whose font or text was changed by hand since import is
   rewrapped from its current font.

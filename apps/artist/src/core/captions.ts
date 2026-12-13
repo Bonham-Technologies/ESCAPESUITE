@@ -352,7 +352,10 @@ export function rewrapCaptionText(text: string, fromColumns: number, toColumns: 
     const line = lines[i];
     const above = lines[i - 1].trim();
     const firstWord = line.trim().split(' ')[0];
-    const wrapBreak = above !== '' && firstWord !== '' && above.length + 1 + firstWord.length > fromColumns;
+    // A "- " line is a new speaker, never the old wrap's continuation.
+    const speaker = line.trimStart().startsWith('- ');
+    const wrapBreak =
+      !speaker && above !== '' && firstWord !== '' && above.length + 1 + firstWord.length > fromColumns;
     if (wrapBreak) joined[joined.length - 1] = `${joined[joined.length - 1]} ${line}`;
     else joined.push(line);
   }

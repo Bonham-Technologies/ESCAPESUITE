@@ -553,6 +553,18 @@ describe('wrapCaptionText', () => {
 // timeline. A break the old wrap put in (the next word did not fit) is taken
 // out and the text wrapped again; a break the caption itself had is kept.
 describe('rewrapCaptionText (ESCSUITE-599)', () => {
+  // QC on ESCSUITE-599: a speaker line was only kept because "-" is one character,
+  // so a line above within a character of the limit ran the next speaker into it.
+  it('keeps a break before a "- " speaker line, even after a near-full line', () => {
+    const text = "- I really don't think that is a good one.\n- Why not?"
+    expect(text.split('\n')[0]).toHaveLength(42)
+    expect(rewrapCaptionText(text, 42, 42)).toBe(text)
+    for (const line of rewrapCaptionText(text, 42, 36).split('\n').slice(1)) {
+      expect(line.startsWith('- ') || !line.includes('Why not?')).toBe(true)
+    }
+    expect(rewrapCaptionText(text, 42, 36)).toMatch(/\n- Why not\?$/)
+  })
+
   it('rewraps a caption wrapped at 42 columns to 36', () => {
     const wrapped = wrapCaptionText('Every caption made before the change must, still fit inside the narrower frame after.', 42)
     expect(wrapped.split('\n')).toEqual(['Every caption made before the change must,', 'still fit inside the narrower frame after.'])
