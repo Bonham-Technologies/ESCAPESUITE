@@ -543,9 +543,9 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
 - **Permissions.** Every workflow declares read-only workflow-level permissions: `scorecard.yml` `{}`, every
   other one `contents: read`. A job that needs more widens its own
   block: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment),
-  `standalone-release.yml`'s `prepare` (`actions: read`), `comment-pr` and `release`, and, since
-  ESCSUITE-562, `release.yml`'s `release` (`contents: write` and `pull-requests: write` for the
-  changesets step) and `mark-per-package-releases-not-latest` (`contents: write`).
+  `standalone-release.yml`'s `prepare` (`actions: read`), `comment-pr` and `release`, and
+  `release.yml`'s `mark-per-package-releases-not-latest` (`contents: write`) and, since
+  ESCSUITE-562, its `release` (`contents: write` and `pull-requests: write` for the changesets step).
   `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write.
 - **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
   `# vX.Y.Z` comment, and an action has the same pin in every workflow.
