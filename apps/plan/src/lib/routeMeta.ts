@@ -10,7 +10,8 @@
  *
  * The JSON-LD block in `index.html` is the same on every route, except that
  * `applyRouteHead` writes its `operatingSystem` from `SUPPORTED_BROWSERS`
- * below (ESCSUITE-465), so every served page names the same browsers.
+ * below (ESCSUITE-465), so every served page names the same browsers, and its
+ * `softwareVersion` from the version the build passes in (ESCSUITE-556).
  *
  * Titles are 60 characters or fewer and descriptions 50 to 160, the lengths
  * search results show in full; `routeMeta.test.ts` and the production e2e
@@ -35,6 +36,30 @@ export const SUPPORTED_BROWSERS = ['Chrome', 'Edge', 'Firefox 155+', 'Safari 26.
 
 /** The JSON-LD `operatingSystem` on every hub page (ESCSUITE-465). */
 export const STRUCTURED_DATA_OPERATING_SYSTEM = `Web (${SUPPORTED_BROWSERS.join(', ')})`
+
+/** The source repository: the JSON-LD's `sameAs` (ESCSUITE-556). */
+export const REPOSITORY_URL = 'https://github.com/Bonham-Technologies/ESCAPESUITE'
+
+/**
+ * The JSON-LD's `downloadUrl` (ESCSUITE-556): the latest umbrella release, which
+ * carries the offline single-file builds. `release.yml` keeps `/releases/latest`
+ * pointed at it.
+ */
+export const DOWNLOAD_URL = `${REPOSITORY_URL}/releases/latest`
+
+const PLAIN_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/
+
+/**
+ * The suite's version, as the umbrella `vX.Y.Z` release is named: the higher of
+ * ESCAPECRAFT's and ESCAPEARTIST's package versions, the same rule
+ * `standalone-release.yml` applies (ESCSUITE-556). The build writes it into the
+ * JSON-LD's `softwareVersion`.
+ */
+export function suiteVersion(craft: string, artist: string): string {
+  const parts = (v: string) => v.split('-')[0].split('.').map(Number)
+  const [a, b] = [parts(craft), parts(artist)]
+  return (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) >= 0 ? craft : artist
+}
 
 export interface RouteMeta {
   title: string
@@ -192,13 +217,14 @@ function setTitleAndDescription(html: string, { title, description }: RouteMeta,
 
 /**
  * Returns `html` with its head set to `path`'s title, description, canonical,
- * the Open Graph and Twitter tags that repeat them, and the JSON-LD
- * `operatingSystem`. The title, description, canonical and `operatingSystem`
- * must already be there (the build fails, naming the tag, if one
- * is missing, rather than serving a page without it); a social tag that is not
- * there is left out.
+ * the Open Graph and Twitter tags that repeat them, the JSON-LD
+ * `operatingSystem` and, when given, the JSON-LD `softwareVersion`. The title,
+ * description, canonical, `operatingSystem` and (when a version is given)
+ * `softwareVersion` must already be there (the build fails, naming the tag, if
+ * one is missing, rather than serving a page without it); a social tag that is
+ * not there is left out.
  */
-export function applyRouteHead(html: string, path: HubPath): string {
+export function applyRouteHead(html: string, path: HubPath, softwareVersion?: string): string {
   const url = escapeHtml(`${SITE_URL}${path}`)
   if (!CANONICAL.test(html)) throw new Error('applyRouteHead: index.html has no canonical link')
   let out = setTitleAndDescription(html, ROUTE_META[path], 'applyRouteHead')
@@ -210,6 +236,14 @@ export function applyRouteHead(html: string, path: HubPath): string {
     jsonLdOperatingSystem,
     (_match, open: string, close: string) => `${open}${escapeJsonString(STRUCTURED_DATA_OPERATING_SYSTEM)}${close}`
   )
+  if (softwareVersion !== undefined) {
+    if (!PLAIN_VERSION.test(softwareVersion)) {
+      throw new Error(`applyRouteHead: softwareVersion '${softwareVersion}' is not a plain version`)
+    }
+    const jsonLdVersion = /(<script type="application\/ld\+json">[^<]*?"softwareVersion"\s*:\s*")(?:[^"\\]|\\.)*(")/
+    if (!jsonLdVersion.test(out)) throw new Error('applyRouteHead: index.html has no JSON-LD softwareVersion')
+    out = out.replace(jsonLdVersion, (_match, open: string, close: string) => `${open}${softwareVersion}${close}`)
+  }
   return out
 }
 
