@@ -28,6 +28,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..');
 const read = (path) => readFileSync(join(repoRoot, path), 'utf8');
@@ -91,7 +95,7 @@ test('a publish-only step copies the bundle outside release-assets/, through env
   assert.doesNotMatch(script, /\$\{\{/, 'no ${{ }} in the run: script');
   // Quoted source and destination; the destination is not inside release-assets/,
   // so SHA256SUMS.txt (written earlier over release-assets/*) never lists it.
-  assert.match(script, new RegExp(`cp -- "\\$${envName}" "${BUNDLE.replace(/[$.{}]/g, '\\$&')}"`));
+  assert.match(script, new RegExp(`cp -- "\\$${envName}" "${escapeRegExp(BUNDLE)}"`));
   assert.doesNotMatch(script, /release-assets\//);
 });
 
@@ -101,7 +105,7 @@ test('the one gh release create attaches the bundle, right after SHA256SUMS.txt'
   assert.doesNotMatch(standaloneReleaseYml, /gh release upload/, 'immutable releases take no later upload');
   assert.match(
     create.text,
-    new RegExp(`release-assets/SHA256SUMS\\.txt \\\\\\n\\s*"${BUNDLE.replace(/[$.{}]/g, '\\$&')}" \\\\\\n`)
+    new RegExp(`release-assets/SHA256SUMS\\.txt \\\\\\n\\s*"${escapeRegExp(BUNDLE)}" \\\\\\n`)
   );
   assert.ok(!create.text.includes(`release-assets/${BUNDLE}`), 'the bundle is not a staged asset');
   assert.match(create.text, PUBLISH_ONLY);
