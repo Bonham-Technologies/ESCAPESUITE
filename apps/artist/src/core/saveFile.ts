@@ -219,6 +219,23 @@ export function fileWriteError(error: unknown, fileName: string): FileWriteError
   }
 }
 
+/**
+ * Take back a file the save picker just made when nothing was written to it
+ * (ESCSUITE-572): a picker makes a new file empty, and a save that then fails
+ * would leave a 0-byte file the user never asked for. Only a file that is
+ * empty now is removed, so one the user chose to replace keeps what it held,
+ * and only where the browser can remove (`remove()`, Chromium). Never throws.
+ */
+export async function discardEmptyFile(handle: FileSystemFileHandle): Promise<void> {
+  const { remove } = handle as FileSystemFileHandle & HandleExtras;
+  if (typeof remove !== 'function') return;
+  try {
+    if ((await handle.getFile()).size === 0) await remove.call(handle);
+  } catch {
+    // Unreadable or not removable: leave it in place.
+  }
+}
+
 /** Write a finished file over `handle` in one go: all of it, or (on a failure) none of it. */
 export async function writeBlobToFile(handle: FileSystemFileHandle, blob: Blob): Promise<void> {
   let stream: FileSystemWritableFileStream;

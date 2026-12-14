@@ -28,6 +28,7 @@ interface Chord {
   ctrlKey?: boolean
   metaKey?: boolean
   shiftKey?: boolean
+  repeat?: boolean
   altKey?: boolean
   code?: string
 }
@@ -570,6 +571,16 @@ describe('the file and export chords', () => {
     expect(press(key, { shiftKey: true })).toBe(false)
     expect(deps.handleExportFrame).toHaveBeenCalledTimes(1)
     expect(deps.setShowExport).not.toHaveBeenCalled()
+  })
+
+  it('a held Shift+E (repeated keydown) exports once', () => {
+    mountShortcuts()
+
+    press('E', { shiftKey: true })
+    press('E', { shiftKey: true, repeat: true })
+    press('E', { shiftKey: true, repeat: true })
+
+    expect(deps.handleExportFrame).toHaveBeenCalledTimes(1)
   })
 
   it('Shift+E does nothing on an empty timeline', () => {
