@@ -15,6 +15,8 @@ export interface RecorderCallbacksLike {
   onStop?: (blob: Blob, companions?: CompanionPart[] | null) => void
   onError?: (error: Error) => void
   onAudioLevels?: (levels: { microphone: number; system: number }) => void
+  /** A region take's region was lost (ESCSUITE-571): the WebCodecs recorder's alone. */
+  onRegionLost?: () => void
 }
 
 export interface InitializeCall {

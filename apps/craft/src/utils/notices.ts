@@ -314,6 +314,14 @@ export const TAKE_NOT_CRASH_PROTECTED =
   'This recording is kept in memory only: if the tab closes or crashes before you stop, it is lost.'
 
 /**
+ * Said the moment a region take loses its region (ESCSUITE-571): the shared
+ * picture changed size or surface, so `RegionGuard` records black for the
+ * rest of the take. Raised once per take, on every recording path.
+ */
+export const REGION_LOST =
+  'The region was lost because the shared window changed size: the rest of this recording is black. Stop and start again to carry on.'
+
+/**
  * A MediaRecorder take whose copy on the device stopped being written
  * mid-take (most likely the storage quota). It keeps recording in memory.
  */

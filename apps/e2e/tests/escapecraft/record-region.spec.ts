@@ -23,6 +23,9 @@ import { runAxeCheck } from '../../utils/accessibility'
 const CRAFT_URL = 'http://localhost:5174'
 const SOURCE = { width: 640, height: 360 }
 const RIGHT_HALF = { left: 320, top: 0, width: 320, height: 360 }
+/** The notice a take raises when it loses its region (ESCSUITE-571). */
+const REGION_LOST =
+  'The region was lost because the shared window changed size: the rest of this recording is black. Stop and start again to carry on.'
 
 interface Picture {
   width: number
@@ -262,6 +265,11 @@ test.describe('ESCSUITE-566: recording a region of the screen', () => {
         },
         { width: SOURCE.width * 2, height: SOURCE.height * 2 },
       )
+      // ESCSUITE-571: the presenter is told, in the app's one live region,
+      // while the take is still recording.
+      const lost = page.locator('[aria-live="polite"]').getByText(REGION_LOST)
+      await expect(lost).toBeVisible({ timeout: 10_000 })
+      await expect(lost).toHaveCount(1)
       await page.waitForTimeout(2500)
       await page.getByRole('button', { name: 'Stop recording' }).click()
       await expect(page.getByRole('button', { name: /^Play / }).first()).toBeVisible({ timeout: 30_000 })
