@@ -15,12 +15,20 @@ import {
 } from '../../test/doubles/documentPictureInPicture'
 import styles from '../../App.module.css'
 import { readFileSync } from 'node:fs'
+import { OFFLINE_DOCS_NOTE } from '@escapesuite/shared/config'
 import { join } from 'node:path'
+
+const { isStandaloneMode } = vi.hoisted(() => ({ isStandaloneMode: vi.fn(() => false) }))
+vi.mock('@escapesuite/shared/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@escapesuite/shared/config')>()),
+  isStandaloneMode,
+}))
 
 let restoreGetClientRects: () => void
 let pip: DocumentPictureInPictureDouble | null = null
 
 beforeEach(() => {
+  isStandaloneMode.mockReturnValue(false)
   restoreGetClientRects = installGetClientRectsStub()
   pip = null
 })
@@ -262,5 +270,24 @@ describe('HelpDialog full guide link', () => {
     expect(container.querySelector(`.${styles.helpBody}`)).toContainElement(link)
     const readout = screen.getByRole('link', { name: 'What it can’t see' })
     expect(link.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// ESCSUITE-588: the offline file's "Full guide" link needs a network, so it
+// also names the one-file guide on the same release.
+describe('HelpDialog offline guide note', () => {
+  it('names the offline docs file in the offline build, after the full guide link', () => {
+    isStandaloneMode.mockReturnValue(true)
+    renderDialog()
+
+    const note = screen.getByText(OFFLINE_DOCS_NOTE)
+    const link = screen.getByRole('link', { name: 'Full guide: Recording with ESCAPECRAFT' })
+    expect(link.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing about it in the hosted build', () => {
+    renderDialog()
+
+    expect(screen.queryByText(OFFLINE_DOCS_NOTE)).not.toBeInTheDocument()
   })
 })

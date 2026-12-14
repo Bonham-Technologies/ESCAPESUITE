@@ -119,6 +119,23 @@
   `src/pages/Docs/DocPage.test.tsx`, `src/entry-server.test.tsx`, and
   `apps/e2e/tests/production/docs.spec.ts` (each page with no JavaScript, the trailing-slash
   redirects, the sitemap).
+- Offline docs file (ESCSUITE-588): the same user docs in one HTML file, which the umbrella
+  release carries as `ESCAPESUITE-docs-<version>.html` (and a `-latest` alias) beside the offline
+  ESCAPECRAFT and ESCAPEARTIST files. `offline-docs.ts` (run by Node directly, so it and what it
+  imports are erasable TypeScript; in `tsconfig.node.json`) writes `dist-docs/docs.html`; the root
+  `pnpm build:standalone` runs it as `pnpm --filter=@escapesuite/plan run build:offline-docs`.
+  The page is `renderOfflineDocs` (`src/lib/offlineDocs.ts`): `loadUserDocs(source,
+  { singleFile: true })`, so `renderUserDoc` gives each heading the id `<slug>--<GitHub anchor>`
+  (`index` for `README.md`), points a link to another user doc at `#page-<slug>` or
+  `#<slug>--<anchor>`, and a root-relative link at `https://escapesuite.tech`; the hub's render is
+  unchanged without the option. Pages run index first, then in the order the index links them,
+  then the rest by file name in code-point order; each is a `<section>` whose `<h1 id="page-<slug>">`
+  is its title, after a contents `<nav>`. One inline `<style>`, no script, nothing loaded; the CLI
+  adds the offline policy from `scripts/offline-csp.mjs` with no hashes (`script-src 'none'`).
+  The build fails on an id used twice or a `#` link that lands nowhere. No date or version inside,
+  so it rebuilds byte for byte and `scripts/compare-builds.mjs` checks it with the apps. Tests:
+  `src/lib/offlineDocs.test.ts`, `scripts/offline-docs.test.mjs` (the real file, the release
+  wiring) and `apps/e2e/tests/standalone/offline-docs.spec.ts` (opened from disk, offline).
 - The app guides (ESCSUITE-586): `recording.md` (ESCAPECRAFT), and `editing.md`, `captions.md`,
   `remove-silences.md` and `export.md` (ESCAPEARTIST), listed in `docs/user/README.md`. CRAFT's
   Recording Tips link to `/docs/recording` and ARTIST's shortcut sheet to `/docs/editing`, which

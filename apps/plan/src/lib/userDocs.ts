@@ -13,7 +13,7 @@
  * not one the hub can publish or links to a repo file that does not exist.
  */
 import type { Plugin } from 'vite'
-import { docsPathFor, renderUserDoc } from './markdown.ts'
+import { docsPathFor, renderUserDoc, type RenderOptions } from './markdown.ts'
 
 export const USER_DOCS_MODULE = 'virtual:user-docs'
 const RESOLVED_ID = `\0${USER_DOCS_MODULE}`
@@ -38,12 +38,16 @@ export interface UserDoc {
   repoLinks: string[]
 }
 
-/** Every user doc rendered, in `source.files()` order; throws on a doc the hub cannot publish. */
-export function loadUserDocs(source: UserDocsSource): UserDoc[] {
+/**
+ * Every user doc rendered, in `source.files()` order; throws on a doc the hub
+ * cannot publish. `options` go to each page's render: the offline docs file
+ * (`offlineDocs.ts`, ESCSUITE-588) passes `{ singleFile: true }`.
+ */
+export function loadUserDocs(source: UserDocsSource, options?: RenderOptions): UserDoc[] {
   return source.files().map((file) => {
     const path = docsPathFor(file)
     if (path === null) throw new Error(`${file}: a user doc is named in lower case, digits and hyphens, or README.md`)
-    const doc = renderUserDoc(source.read(file), file)
+    const doc = renderUserDoc(source.read(file), file, options)
     const missing = doc.repoLinks.filter((link) => !source.exists(link))
     if (missing.length > 0) throw new Error(`${file}: links to files that do not exist: ${missing.join(', ')}`)
     return { file, path, ...doc }

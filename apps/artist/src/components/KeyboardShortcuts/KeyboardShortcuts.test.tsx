@@ -8,6 +8,13 @@ import { BOUND_SINGLE_KEYS, BOUND_CHORDS, BOUND_SHIFT_KEYS } from '../../app/use
 import { TRANSPORT_KEYS } from '../Preview/transportKeys'
 import { modifierKey } from '../../utils/shortcutKeys'
 import { readFileSync } from 'node:fs'
+import { OFFLINE_DOCS_NOTE } from '@escapesuite/shared/config'
+
+const { isStandaloneMode } = vi.hoisted(() => ({ isStandaloneMode: vi.fn(() => false) }))
+vi.mock('@escapesuite/shared/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@escapesuite/shared/config')>()),
+  isStandaloneMode,
+}))
 import { join } from 'node:path'
 
 describe('KeyboardShortcuts', () => {
@@ -419,5 +426,28 @@ describe('KeyboardShortcuts full guide link', () => {
     expect(list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const readout = screen.getByRole('link', { name: 'What it can’t see' })
     expect(link.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// ESCSUITE-588: the offline file's "Full guide" link needs a network, so it
+// also names the one-file guide on the same release.
+describe('KeyboardShortcuts offline guide note', () => {
+  afterEach(() => {
+    isStandaloneMode.mockReturnValue(false)
+  })
+
+  it('names the offline docs file in the offline build, after the full guide link', () => {
+    isStandaloneMode.mockReturnValue(true)
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+
+    const note = screen.getByText(OFFLINE_DOCS_NOTE)
+    const link = screen.getByRole('link', { name: 'Full guide: Editing with ESCAPEARTIST' })
+    expect(link.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing about it in the hosted build', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+
+    expect(screen.queryByText(OFFLINE_DOCS_NOTE)).not.toBeInTheDocument()
   })
 })

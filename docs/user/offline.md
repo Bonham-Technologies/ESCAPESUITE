@@ -66,6 +66,26 @@ what differs from the offline files:
   ESCAPEARTIST reads the take from the shared browser storage
   (`apps/craft/src/utils/sendToEditor.ts`, `apps/e2e/tests/production/network-silence.spec.ts`).
 
+## The offline docs file
+
+This guide, and every other page of the user docs, also comes as one HTML file you can carry
+across with the builds. Releases that carry it list `ESCAPESUITE-docs-<version>.html` among their
+files on [GitHub Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases) (older
+releases don't have one). It holds the docs as they were at that release, and it opens from disk
+with no network.
+
+- **It loads nothing.** No script, no stylesheet, image or font file: one HTML file with its
+  styles inside it, and a Content-Security-Policy that admits no network (`script-src 'none'`).
+  Links to other pages of the guide go to that page inside the file; links to the hosted site or
+  to GitHub are ordinary links, which need a network only if you click them
+  (`scripts/offline-docs.test.mjs`, `apps/e2e/tests/standalone/offline-docs.spec.ts`).
+- **Check it like the builds.** It is in the release's `SHA256SUMS.txt` and has its own
+  build-provenance attestation ([Verify your download](../VERIFY.md)).
+- **Or build it.** `pnpm build:standalone` writes it as `apps/plan/dist-docs/docs.html`.
+
+The help sheets of the offline ESCAPECRAFT and ESCAPEARTIST files name it under their "Full guide"
+link, which opens the hosted site.
+
 ## Verify the download before you carry it across
 
 [Verify your download](../VERIFY.md) checks each file against the release's `SHA256SUMS.txt` and its

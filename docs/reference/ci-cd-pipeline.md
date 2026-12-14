@@ -484,6 +484,14 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   CTAs at exactly those two URLs — which the `--latest` / `make_latest: false` split above keeps
   pinned to this release's own build — rather than GitHub's bare `/releases/latest` listing page,
   which is kept as the hero's secondary "All downloads" link instead (ESCSUITE-195).
+- **Offline docs** (ESCSUITE-588). `pnpm build:standalone` also writes the user docs as one HTML
+  file, `apps/plan/dist-docs/docs.html`, which CI's `standalone` job uploads in the
+  `standalone-builds` artifact. `prepare` copies it to `ESCAPESUITE-docs-<version>.html` (the
+  umbrella version, like the kit) and `ESCAPESUITE-docs-latest.html`, and `release` stages and
+  publishes both, so they are in `SHA256SUMS.txt` and attested. It has no SBOM: it holds no code
+  (`script-src 'none'`), and `scripts/verify-release-assets.sh` asks none of an
+  `ESCAPESUITE-docs-*.html` file. `scripts/compare-builds.mjs` rebuilds it with the two apps.
+  Tests: `scripts/offline-docs.test.mjs`.
 - **Checksums and build provenance** (ESCSUITE-401). The `release` job's "Decide" step runs the
   stale-commit and already-exists guards and outputs `publish`; only when it is `true` does the
   job stage every asset in `release-assets/`, write `SHA256SUMS.txt` over all of them (the

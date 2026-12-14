@@ -52,6 +52,13 @@ describe('loadUserDocs', () => {
     )
   })
 
+  it('passes its render options to every page (ESCSUITE-588)', () => {
+    const source = memorySource({ 'docs/user/README.md': '# Docs\n\n## H\n\n[a](a.md)', 'docs/user/a.md': '# A' })
+    const [index] = loadUserDocs(source, { singleFile: true })
+    expect(index.html).toBe('<h2 id="index--h">H</h2>\n<p><a href="#page-a">a</a></p>\n')
+    expect(loadUserDocs(source)[0].html).toBe('<h2 id="h">H</h2>\n<p><a href="/docs/a">a</a></p>\n')
+  })
+
   it('fails on a file the hub cannot give a path', () => {
     expect(() => loadUserDocs(memorySource({ 'docs/user/Bad Name.md': '# A' }))).toThrow(
       'docs/user/Bad Name.md: a user doc is named in lower case, digits and hyphens, or README.md'

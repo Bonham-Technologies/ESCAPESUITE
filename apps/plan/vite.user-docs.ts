@@ -6,13 +6,18 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { userDocsPlugin } from './src/lib/userDocs.ts'
+import { userDocsPlugin, type UserDocsSource } from './src/lib/userDocs.ts'
 import { USER_DOCS_DIR } from './src/lib/markdown.ts'
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-export function userDocs() {
-  return userDocsPlugin({
+/**
+ * The repo's `docs/user/*.md`, by file name in code-point order (`sort()`
+ * with no comparator compares UTF-16 code units, never the locale). The
+ * offline docs file (`offline-docs.ts`, ESCSUITE-588) reads the same source.
+ */
+export function userDocsSource(): UserDocsSource {
+  return {
     files: () =>
       readdirSync(join(REPO_ROOT, USER_DOCS_DIR))
         .filter((name) => name.endsWith('.md'))
@@ -21,5 +26,9 @@ export function userDocs() {
     read: (file) => readFileSync(join(REPO_ROOT, file), 'utf8'),
     exists: (path) => existsSync(join(REPO_ROOT, path)),
     absolute: (file) => join(REPO_ROOT, file),
-  })
+  }
+}
+
+export function userDocs() {
+  return userDocsPlugin(userDocsSource())
 }

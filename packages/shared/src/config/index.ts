@@ -38,6 +38,14 @@ export const limitationsUrl = (anchor: string): string =>
 export const docsUrl = (slug: string): string =>
   `${isStandaloneMode() ? HOSTED_SITE_URL : ''}/docs/${slug}`
 
+// The umbrella release also carries every user doc in one offline HTML file
+// (ESCSUITE-588), named as standalone-release.yml publishes it. The offline
+// builds' help sheets name it under their "Full guide" link, which needs a
+// network. Text only, no link: from a file on disk, a link to a sibling file
+// works only if the reader saved it beside this one under that exact name.
+export const OFFLINE_DOCS_FILE = 'ESCAPESUITE-docs-<version>.html'
+export const OFFLINE_DOCS_NOTE = `No internet? The full guide is also one offline file on the same GitHub release: ${OFFLINE_DOCS_FILE}.`
+
 // True when the current document is running inside a frame (e.g. ESCAPEARTIST
 // embedded in a host page). Safe to call during SSR / in workers where
 // `window` does not exist.

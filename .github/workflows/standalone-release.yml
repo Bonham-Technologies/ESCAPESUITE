@@ -171,7 +171,7 @@ jobs:
           ARTIST_VERSION: ${{ steps.version.outputs.artist_version }}
         run: |
           # Move artifacts to expected structure
-          mkdir -p dist/craft dist/artist dist/kit
+          mkdir -p dist/craft dist/artist dist/kit dist/docs
 
           # Find the standalone HTML files from CI artifacts
           CRAFT_HTML=$(find ./artifacts -name "index.html" -path "*/craft/*" | head -1)
@@ -190,6 +190,13 @@ jobs:
             echo "Error: Could not find headless-artist kit tarball"
             exit 1
           fi
+          # The offline docs file, every docs/user/ page in one HTML file
+          # (ESCSUITE-588), built by pnpm build:standalone in CI's standalone job.
+          DOCS_HTML=$(find ./artifacts -name "docs.html" -path "*/plan/dist-docs/*" | head -1)
+          if [ -z "$DOCS_HTML" ]; then
+            echo "Error: Could not find the offline docs file"
+            exit 1
+          fi
 
           # Copy to versioned names. Each HTML build carries its own app's
           # version (the per-package releases carry no files since
@@ -202,6 +209,11 @@ jobs:
           # Copy to latest names
           cp "$CRAFT_HTML" "dist/craft/ESCAPECRAFT-latest.html"
           cp "$ARTIST_HTML" "dist/artist/ESCAPEARTIST-latest.html"
+
+          # The docs file carries the umbrella version, as the kit does, and a
+          # -latest alias like the two apps.
+          cp "$DOCS_HTML" "dist/docs/ESCAPESUITE-docs-${VERSION}.html"
+          cp "$DOCS_HTML" "dist/docs/ESCAPESUITE-docs-latest.html"
 
           # Get sizes
           CRAFT_SIZE=$(du -h "dist/craft/ESCAPECRAFT-${CRAFT_VERSION}.html" | cut -f1)
@@ -401,6 +413,8 @@ jobs:
              "dist/craft/ESCAPECRAFT-latest.html" \
              "dist/artist/ESCAPEARTIST-${ARTIST_VERSION}.html" \
              "dist/artist/ESCAPEARTIST-latest.html" \
+             "dist/docs/ESCAPESUITE-docs-${VERSION}.html" \
+             "dist/docs/ESCAPESUITE-docs-latest.html" \
              "dist/kit/escapesuite-headless-artist-${VERSION}.tgz" \
              "dist/craft/ESCAPECRAFT-${CRAFT_VERSION}.spdx.json" \
              "dist/artist/ESCAPEARTIST-${ARTIST_VERSION}.spdx.json" \
@@ -458,6 +472,8 @@ jobs:
             "release-assets/ESCAPECRAFT-latest.html" \
             "release-assets/ESCAPEARTIST-${ARTIST_VERSION}.html" \
             "release-assets/ESCAPEARTIST-latest.html" \
+            "release-assets/ESCAPESUITE-docs-${VERSION}.html" \
+            "release-assets/ESCAPESUITE-docs-latest.html" \
             "release-assets/escapesuite-headless-artist-${VERSION}.tgz" \
             "release-assets/ESCAPECRAFT-${CRAFT_VERSION}.spdx.json" \
             "release-assets/ESCAPEARTIST-${ARTIST_VERSION}.spdx.json" \

@@ -1,4 +1,4 @@
-import { appVersionLabel, docsUrl } from '@escapesuite/shared/config';
+import { OFFLINE_DOCS_NOTE, appVersionLabel, docsUrl, isStandaloneMode } from '@escapesuite/shared/config';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import { NetworkReadout } from '@escapesuite/shared/components';
 import { CloseIcon } from '../icons';
@@ -144,6 +144,8 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
               Full guide: Recording with ESCAPECRAFT
             </a>
           </p>
+          {/* The offline file's link above needs a network; the release has the guide as one file too (ESCSUITE-588). */}
+          {isStandaloneMode() && <p className={styles.helpGuideNote}>{OFFLINE_DOCS_NOTE}</p>}
         </div>
 
         {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}

@@ -13,6 +13,13 @@
  * treated as text all the same: raw HTML is shown escaped, and a link whose URL
  * is not http(s), mailto, an anchor or a path on this host renders as its text
  * alone.
+ *
+ * The release also carries every user doc in one offline HTML file
+ * (`offlineDocs.ts`, ESCSUITE-588). With `{ singleFile: true }` each page is a
+ * section of one document: its headings take ids prefixed with the page's
+ * slug, a link to another user doc goes to that page's section or heading, and
+ * a root-relative link names the hosted site, since from a file on disk it
+ * would be a file path.
  */
 import { Marked, Renderer, type Tokens } from 'marked'
 
@@ -22,8 +29,16 @@ export const REPO_BLOB_URL = 'https://github.com/Bonham-Technologies/ESCAPESUITE
 /** The folder of the user docs, relative to the repo root. */
 export const USER_DOCS_DIR = 'docs/user/'
 
+/** What a root-relative link names from the offline file: the hosted hub. */
+export const HOSTED_HUB_URL = 'https://escapesuite.tech'
+
 /** The class of the box each table is rendered in (`pages/Docs/DocPage.module.css`). */
 export const TABLE_SCROLL_CLASS = 'doc-table'
+
+export interface RenderOptions {
+  /** Render for the one-file offline docs instead of the hub (ESCSUITE-588). */
+  singleFile?: boolean
+}
 
 export interface RenderedUserDoc {
   /** The text of the file's one `#` heading. */
@@ -42,6 +57,23 @@ export function docsPathFor(file: string): string | null {
   const match = /^docs\/user\/([a-z0-9-]+|README)\.md$/.exec(file)
   if (!match) return null
   return match[1] === 'README' ? '/docs' : `/docs/${match[1]}`
+}
+
+/** A user doc's slug in the offline file: `index` for README.md, the file name otherwise. */
+function offlineSlug(file: string): string {
+  const path = docsPathFor(file)
+  if (path === null) throw new Error(`${file}: not a user doc`)
+  return path === '/docs' ? 'index' : path.slice('/docs/'.length)
+}
+
+/** The id of a user doc's section in the offline file (`page-offline`, `page-index`). */
+export function offlinePageId(file: string): string {
+  return `page-${offlineSlug(file)}`
+}
+
+/** Where an anchor on a user doc lands in the offline file: a heading, or the page itself for none. */
+function offlineAnchor(file: string, hash: string): string {
+  return hash.length > 1 ? `#${offlineSlug(file)}--${hash.slice(1)}` : `#${offlinePageId(file)}`
 }
 
 /**
@@ -99,23 +131,30 @@ function onHub(href: string): string | null {
   return url.origin === HUB_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : null
 }
 
-export function renderUserDoc(markdown: string, file: string): RenderedUserDoc {
+export function renderUserDoc(markdown: string, file: string, options: RenderOptions = {}): RenderedUserDoc {
+  const singleFile = options.singleFile === true
+  // In the one file, headings are prefixed with the page's slug; fails here for a file that has none.
+  const idPrefix = singleFile ? `${offlineSlug(file)}--` : ''
   let title: string | null = null
   const repoLinks = new Set<string>()
   const idCounts = new Map<string, number>()
 
   /** Where a link in the file goes on the hub, or null for one left inert. */
   function hubHref(href: string): string | null {
-    if (href.startsWith('#')) return href
+    if (href.startsWith('#')) return singleFile ? offlineAnchor(file, href) : href
     if (SCHEME.test(href)) return SAFE_SCHEME.test(href) ? href : null
     if (href.startsWith('//')) return null
-    if (href.startsWith('/')) return onHub(href)
+    if (href.startsWith('/')) {
+      const path = onHub(href)
+      return path !== null && singleFile ? `${HOSTED_HUB_URL}${path}` : path
+    }
     const resolved = resolveInRepo(href, file)
     if (resolved === null) return null
     const { path, hash } = resolved
     repoLinks.add(path)
     const docsPath = docsPathFor(path)
-    return docsPath ? `${docsPath}${hash}` : `${REPO_BLOB_URL}${path}${hash}`
+    if (docsPath === null) return `${REPO_BLOB_URL}${path}${hash}`
+    return singleFile ? offlineAnchor(path, hash) : `${docsPath}${hash}`
   }
 
   /** GitHub's anchor for a heading, numbered from the second of the same text on (`notes-1`). */
@@ -136,7 +175,7 @@ export function renderUserDoc(markdown: string, file: string): RenderedUserDoc {
         return ''
       }
       if (RESERVED_IDS.has(id)) throw new Error(`${file}: the heading "${text}" would take the hub's own id "${id}"`)
-      return `<h${depth} id="${escapeHtml(id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
+      return `<h${depth} id="${escapeHtml(idPrefix + id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
     },
     // Raw HTML, a block or a tag, is shown as the text it is.
     html({ text }: Tokens.HTML | Tokens.Tag): string {

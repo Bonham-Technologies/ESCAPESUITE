@@ -4,6 +4,8 @@ node_modules/
 
 # Build outputs
 dist/
+# The offline docs file pnpm build:standalone writes (ESCSUITE-588)
+apps/plan/dist-docs/
 # Vercel Build Output API directory written by pnpm build:deploy (ESCSUITE-543)
 .vercel/
 *.local

@@ -15,7 +15,7 @@
     "build:plan": "turbo build --filter=@escapesuite/plan",
     "build:craft": "turbo build --filter=@escapesuite/craft",
     "build:artist": "turbo build --filter=@escapesuite/artist",
-    "build:standalone": "pnpm --filter=@escapesuite/craft run build:standalone && pnpm --filter=@escapesuite/artist run build:standalone",
+    "build:standalone": "pnpm --filter=@escapesuite/craft run build:standalone && pnpm --filter=@escapesuite/artist run build:standalone && pnpm --filter=@escapesuite/plan run build:offline-docs",
     "build:deploy": "node scripts/build-all.mjs",
     "lint": "turbo lint",
     "test": "turbo test:run",

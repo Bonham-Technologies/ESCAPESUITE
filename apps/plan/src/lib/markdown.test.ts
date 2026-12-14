@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { REPO_BLOB_URL, TABLE_SCROLL_CLASS, docsPathFor, headingId, renderUserDoc } from './markdown'
+import { REPO_BLOB_URL, TABLE_SCROLL_CLASS, docsPathFor, headingId, offlinePageId, renderUserDoc } from './markdown'
 
 /**
  * ESCSUITE-558: the hub publishes the Markdown in `docs/user/` at `/docs`. The
@@ -183,5 +183,61 @@ describe('docsPathFor', () => {
     ['docs/user/notes.txt', null],
   ])('%s → %s', (file, path) => {
     expect(docsPathFor(file)).toBe(path)
+  })
+})
+
+/**
+ * ESCSUITE-588: the release also carries every user doc in one offline HTML
+ * file. There each page is a section of the same document, so its headings
+ * take ids prefixed with the page's slug, a link to another doc goes to that
+ * page's section, and a root-relative link names the hosted site.
+ */
+describe('renderUserDoc: single-file mode (ESCSUITE-588)', () => {
+  const single = (md: string, file = 'docs/user/offline.md') =>
+    renderUserDoc(`# Title\n\n${md}`, file, { singleFile: true }).html
+
+  it('names the page section after the doc: index for README.md, the file name otherwise', () => {
+    expect(offlinePageId('docs/user/README.md')).toBe('page-index')
+    expect(offlinePageId('docs/user/offline.md')).toBe('page-offline')
+    expect(() => offlinePageId('docs/VERIFY.md')).toThrow('docs/VERIFY.md: not a user doc')
+  })
+
+  it('prefixes each heading id with the page, so two pages never share an id', () => {
+    expect(single('## Choose a build\n\n## Notes\n\n## Notes')).toBe(
+      '<h2 id="offline--choose-a-build">Choose a build</h2>\n' +
+        '<h2 id="offline--notes">Notes</h2>\n' +
+        '<h2 id="offline--notes-1">Notes</h2>\n'
+    )
+    expect(single('## Notes', 'docs/user/README.md')).toBe('<h2 id="index--notes">Notes</h2>\n')
+  })
+
+  it.each([
+    ['#choose-a-build', '#offline--choose-a-build'],
+    ['#', '#page-offline'],
+    ['faq.md', '#page-faq'],
+    ['./faq.md#working-offline', '#faq--working-offline'],
+    ['README.md', '#page-index'],
+    ['README.md#more', '#index--more'],
+    ['/limitations#export', 'https://escapesuite.tech/limitations#export'],
+    ['../VERIFY.md#x', `${REPO_BLOB_URL}docs/VERIFY.md#x`],
+    ['https://example.com/a', 'https://example.com/a'],
+  ])('points %s at %s inside the one file', (href, out) => {
+    expect(single(`[x](${href})`)).toContain(`<a href="${out}">x</a>`)
+  })
+
+  it('still leaves an unsafe link inert', () => {
+    expect(single('[x](javascript:alert(1))')).toBe('<p>x</p>\n')
+  })
+
+  it('refuses a file that is not a user doc, which has no section to link to', () => {
+    expect(() => renderUserDoc('# T', 'docs/VERIFY.md', { singleFile: true })).toThrow('docs/VERIFY.md: not a user doc')
+  })
+
+  it('renders exactly as the hub does without the option', () => {
+    const md = '# T\n\n## H\n\n[a](faq.md#x) [b](#h) [c](/limitations)'
+    expect(renderUserDoc(md, 'docs/user/a.md', {})).toEqual(renderUserDoc(md, 'docs/user/a.md'))
+    expect(renderUserDoc(md, 'docs/user/a.md').html).toBe(
+      '<h2 id="h">H</h2>\n<p><a href="/docs/faq#x">a</a> <a href="#h">b</a> <a href="/limitations">c</a></p>\n'
+    )
   })
 })
