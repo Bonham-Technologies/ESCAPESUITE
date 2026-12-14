@@ -132,6 +132,49 @@ describe('Export Frame', () => {
     expect(result.current.isExportingFrame).toBe(false)
   })
 
+  it('leaves no empty file behind when the frame cannot be drawn after the picker made one', async () => {
+    const file = fakeFileHandle('shot.png')
+    uninstallPicker = installSavePicker(async () => file.handle)
+    vi.mocked(renderFramePng).mockRejectedValue(new Error('the browser could not encode the frame as a PNG'))
+    const { result } = mount()
+
+    await act(() => result.current.exportFrame())
+
+    expect(file.streams).toHaveLength(0)
+    expect(file.remove).toHaveBeenCalledTimes(1)
+    expect(file.bytes()).toBeNull()
+    expect(notify).toHaveBeenCalledWith('Frame not saved: the browser could not encode the frame as a PNG', 'error')
+  })
+
+  it('leaves a file that holds bytes in place when the frame cannot be drawn', async () => {
+    const file = fakeFileHandle('shot.png', [1, 2, 3])
+    uninstallPicker = installSavePicker(async () => file.handle)
+    vi.mocked(renderFramePng).mockRejectedValue(new Error('boom'))
+    const { result } = mount()
+
+    await act(() => result.current.exportFrame())
+
+    expect(file.remove).not.toHaveBeenCalled()
+    expect(file.bytes()).toEqual([1, 2, 3])
+  })
+
+  it('removes the empty file and commits nothing when the write fails', async () => {
+    const file = fakeFileHandle('shot.png')
+    const failing = vi.fn(async () => ({
+      write: vi.fn(async () => { throw domError('QuotaExceededError') }),
+      close: vi.fn(),
+      abort: vi.fn(async () => {}),
+    }))
+    ;(file.handle as unknown as { createWritable: unknown }).createWritable = failing
+    uninstallPicker = installSavePicker(async () => file.handle)
+    const { result } = mount()
+
+    await act(() => result.current.exportFrame())
+
+    expect((await failing.mock.results[0].value).abort).toHaveBeenCalled()
+    expect(file.remove).toHaveBeenCalledTimes(1)
+  })
+
   it('says why when the picked file will not take it', async () => {
     const file = fakeFileHandle('shot.png')
     ;(file.handle as unknown as { createWritable: () => Promise<never> }).createWritable = async () => {

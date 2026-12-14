@@ -48,7 +48,8 @@ Frame...). The sheet test fails on a `Shift` + letter row outside it (the Keyfra
 Shift+E was picked because nothing bound `e` or `E`, it reaches the page in every browser, and it is
 Export Frame in other editors; Ctrl+Shift+E would have broken the rule that every Ctrl+Shift chord
 stays the browser's (Firefox opens its network monitor on it). Shift+E runs only with something on the
-timeline, refuses Alt, Ctrl and Cmd, and is text typed in a field like every other key. The menu
+timeline, refuses Alt, Ctrl and Cmd, ignores a held key's repeated keydowns (`e.repeat`, ESCSUITE-572:
+one press, one export), and is text typed in a field like every other key. The menu
 writes it `⇧E` on Apple platforms and `Shift+E` elsewhere (`shiftKeyLabel`), spoken `Shift+E`
 (`shiftKeySpoken`); the sheet's File group lists it as Shift + E, "Export Frame as PNG".
 
