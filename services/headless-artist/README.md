@@ -20,7 +20,7 @@ rest of ESCAPE Suite — see <https://github.com/Bonham-Technologies/ESCAPESUITE
 On a bare host with Node 22.22+ and network access to fetch Chromium once:
 
 ```bash
-npm install ./escapesuite-headless-artist-0.1.0.tgz
+npm install ./escapesuite-headless-artist-<version>.tgz
 npx playwright install --with-deps chromium
 cp -r node_modules/@escapesuite/headless-artist/examples .
 node_modules/.bin/headless-artist render --job examples/job-manifest-volume.json
