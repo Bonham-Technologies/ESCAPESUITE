@@ -65,6 +65,7 @@ import {
 import type { FileSink, FolderDestination, SaveDestination, SaveFileType } from '../../core/saveFile';
 import { buildPlayerPage, cuesInRange } from '../../core/playerPage';
 import { serializeCaptions } from '../../core/captions';
+import { captionCuesOf, checkCaptions, hardToReadCount, hardToReadText } from '../../core/captionCheck';
 import { buildYoutubeChapters } from '../../utils/youtubeChapters';
 import type { YoutubeChapters } from '../../utils/youtubeChapters';
 import type { CaptionCue, CaptionFormat } from '../../core/captions';
@@ -175,6 +176,12 @@ interface ExportDialogProps {
   isOpen: boolean;
   onClose: () => void;
   timeRange?: { start: number; end: number };
+  /**
+   * Open "Check captions" (ESCSUITE-569). The Captions row's count links to
+   * it: the dialog closes first, as Cancel closes it. Without it the count
+   * shows with no link.
+   */
+  onCheckCaptions?: () => void;
 }
 
 interface LastExportSettings {
@@ -187,7 +194,7 @@ interface LastExportSettings {
   loudnessTarget?: ExportOptions['loudnessTarget'];
 }
 
-export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: ExportDialogProps) {
+export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onCheckCaptions }: ExportDialogProps) {
   const clips = useEditorStore((state) => state.project.timeline.clips);
   const tracks = useEditorStore((state) => state.project.timeline.tracks);
   const sourceVideos = useEditorStore((state) => state.sourceVideos);
@@ -476,6 +483,10 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
       });
     return sidecars.length === 1 ? [{ ...sidecars[0], name: base }] : sidecars;
   }, [clips, tracks, projectName]);
+
+  // ESCSUITE-569: how many captions may be hard to read. Advice beside the
+  // sidecar row, never a reason to refuse an export.
+  const hardToRead = useMemo(() => hardToReadCount(checkCaptions(captionCuesOf(clips, tracks))), [clips, tracks]);
 
   const downloadCaptions = (sidecar: CaptionSidecar, format: CaptionFormat) => {
     const blob = new Blob([serializeCaptions(sidecar.cues, format)], { type: CAPTION_MIME_TYPES[format] });
@@ -1532,6 +1543,23 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp }: Expo
                         </button>
                       </div>
                     ))
+                  )}
+                  {hardToRead > 0 && (
+                    <p className={styles.radioHint} style={{ margin: 0 }}>
+                      {hardToReadText(hardToRead)}.{' '}
+                      {onCheckCaptions && (
+                        <button
+                          type="button"
+                          className={styles.cancelButton}
+                          onClick={() => {
+                            handleCancel();
+                            onCheckCaptions();
+                          }}
+                        >
+                          Check captions
+                        </button>
+                      )}
+                    </p>
                   )}
                 </div>
               )}

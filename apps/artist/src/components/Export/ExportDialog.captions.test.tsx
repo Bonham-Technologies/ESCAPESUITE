@@ -235,3 +235,49 @@ describe('ExportDialog — caption sidecar (ESCSUITE-293)', () => {
     })
   })
 })
+
+describe('ExportDialog — captions that may be hard to read (ESCSUITE-569)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetStoreForTest()
+    addClip('clip1', 0, 5)
+  })
+
+  it('says nothing when every caption reads comfortably', () => {
+    store().addCaptionCues([{ start: 1, end: 3, text: 'Easy to read.' }], style)
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} onCheckCaptions={vi.fn()} />)
+
+    expect(captionsRow()).not.toBeNull()
+    expect(screen.queryByText(/may be hard to read/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Check captions' })).toBeNull()
+  })
+
+  it('counts one caption in the singular, and its link closes the dialog and opens the check', () => {
+    store().addCaptionCues([{ start: 1, end: 1.2, text: 'Too quick' }, { start: 2, end: 4, text: 'Fine.' }], style)
+    const onClose = vi.fn()
+    const onCheckCaptions = vi.fn()
+    render(<ExportDialog isOpen={true} onClose={onClose} onCheckCaptions={onCheckCaptions} />)
+
+    expect(within(captionsRow()!).getByText(/^1 caption may be hard to read\./)).toBeInTheDocument()
+    fireEvent.click(within(captionsRow()!).getByRole('button', { name: 'Check captions' }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onCheckCaptions).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts captions, not findings, in the plural', () => {
+    store().addCaptionCues(
+      [
+        { start: 1, end: 1.2, text: `${'a'.repeat(43)}` },
+        { start: 2, end: 4, text: 'one\ntwo\nthree' },
+      ],
+      style
+    )
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
+
+    expect(within(captionsRow()!).getByText(/^2 captions may be hard to read\./)).toBeInTheDocument()
+    // No listener, no link; the export buttons are unaffected.
+    expect(screen.queryByRole('button', { name: 'Check captions' })).toBeNull()
+    expect(screen.getByRole('button', { name: /WebM/ })).toBeEnabled()
+  })
+})
