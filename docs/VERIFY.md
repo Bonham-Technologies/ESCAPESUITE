@@ -268,10 +268,10 @@ internet. Do it on a connected machine.
 
 **What is reproducible, and what is not:**
 
-- **The two offline files are.** CI builds them twice for every change, from two checkouts
-  in different directories, with different time zones, locales and umasks. It fails on any
-  byte difference (workflow `reproducible-build.yml`). After each `v<version>` release, the
-  release workflow rebuilds both files from the new tag and checks them against that
+- **The two offline files and the offline docs are.** CI builds them twice for every change,
+  from two checkouts in different directories, with different time zones, locales and umasks.
+  It fails on any byte difference (workflow `reproducible-build.yml`). After each `v<version>`
+  release, the release workflow rebuilds them from the new tag and checks them against that
   release's `SHA256SUMS.txt`. The build reads no clock, no absolute path and no machine
   name.
 - **Operating system.** CI proves this on Linux (x86-64). The build uses some native tools
@@ -295,8 +295,8 @@ internet. Do it on a connected machine.
 ## What this does not cover
 
 - The builds are not code-signed with a certificate.
-- Only the two offline HTML files rebuild to the same bytes (step 6). The headless kit
-  tarball, the SBOMs and `SHA256SUMS.txt` are not checked that way.
+- Only the two offline HTML files and the offline docs rebuild to the same bytes (step 6).
+  The headless kit tarball, the SBOMs and `SHA256SUMS.txt` are not checked that way.
 - PR preview builds (the `standalone-release` workflow artifact on a pull request) have no
   checksums file and no attestation. Use a release.
 
