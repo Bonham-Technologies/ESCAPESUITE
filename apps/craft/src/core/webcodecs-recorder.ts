@@ -47,6 +47,12 @@ export interface WebCodecsRecorderCallbacks {
   onStop?: RecorderStopCallback;
   onError?: (error: Error) => void;
   onAudioLevels?: (levels: AudioLevels) => void;
+  /**
+   * A region take's region was lost (ESCSUITE-571): the first frame of another
+   * size or shared surface, from which the rest of the take is black. Called
+   * once per take.
+   */
+  onRegionLost?: () => void;
 }
 
 export interface WebCodecsRecorderOptions {
@@ -482,7 +488,9 @@ export class WebCodecsRecorder {
     // is read through its guard, which turns the take black from the first
     // frame of another size or surface on.
     const cropsScreen = !!screenStream && config.screenEnabled && !!config.screenCrop;
-    this.region = cropsScreen ? new RegionGuard({ ...config.screenCrop! }, screenStream!) : null;
+    this.region = cropsScreen
+      ? new RegionGuard({ ...config.screenCrop! }, screenStream!, () => this.callbacks.onRegionLost?.())
+      : null;
     this.width = this.region?.crop.width ?? sourceWidth;
     this.height = this.region?.crop.height ?? sourceHeight;
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createStreamDouble, createTrackDouble } from '../test/doubles/mediastream';
 import {
   MIN_REGION_SIZE,
@@ -299,6 +299,31 @@ describe('RegionGuard', () => {
     expect(guard.plan(0, 0)).toBeNull();
     expect(guard.lost).toBe(false);
     expect(guard.plan(1920, 1080)).not.toBeNull();
+  });
+
+  // ESCSUITE-571: the take tells the presenter the moment its region is lost.
+  it('calls onLost once, on the first frame that ends the region, and never again', () => {
+    const onLost = vi.fn();
+    const guard = new RegionGuard(crop, shared().stream, onLost);
+    guard.plan(1920, 1080);
+    guard.plan(0, 0);
+    expect(onLost).not.toHaveBeenCalled();
+
+    guard.plan(2560, 1440);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(guard.lost).toBe(true);
+    guard.plan(2560, 1440);
+    guard.plan(1920, 1080);
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onLost when the shared surface is switched', () => {
+    const s = shared();
+    const onLost = vi.fn();
+    const guard = new RegionGuard(crop, s.stream, onLost);
+    s.switchTo('window:2:0');
+    guard.plan(1920, 1080);
+    expect(onLost).toHaveBeenCalledTimes(1);
   });
 });
 
