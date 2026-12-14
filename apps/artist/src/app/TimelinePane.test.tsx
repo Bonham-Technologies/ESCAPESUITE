@@ -28,6 +28,7 @@ function renderPane(overrides: Partial<ComponentProps<typeof TimelinePane>> = {}
     onExportSelection: vi.fn(),
     showNotification: vi.fn(),
     onTranscribeDialogOpenChange: vi.fn(),
+    onCheckCaptions: vi.fn(),
   };
   const merged = { ...props, ...overrides };
   const view = render(<TimelinePane {...merged} />);

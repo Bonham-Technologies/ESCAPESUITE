@@ -162,6 +162,38 @@ holds that a caption is drawn while its cue is up and not a frame before or afte
   preview's selection box, hit test and drag still use a raised caption's own position, so
   while both tracks show, the original's handles sit at its stored place, under the
   translation; hide the translation to drag it, or edit it in the inspector.
+- **Check captions** (ESCSUITE-569, `core/captionCheck.ts`, `components/CaptionCheckDialog.tsx`).
+  `checkCaptions(cues)` is pure: each cue is `{ id, trackId, start, end, text }` (the clip's id
+  and track; `captionCuesOf(clips, tracks)` reads every caption track's text clips) and each
+  finding is `{ cueId, start, rule, message }`, in time order. The thresholds are named
+  constants, Netflix's published ones for adult programmes (WCAG 1.2.2 asks for captions but sets
+  no numbers):
+  - `MAX_CHARS_PER_SECOND = 20`, `reading-rate`: "Adult programs: Up to 20 characters per
+    second" (Netflix English Timed Text Style Guide,
+    https://partnerhelp.netflixstudios.com/hc/en-us/articles/217350977-English-Timed-Text-Style-Guide).
+    Characters are code points; spaces count, line breaks do not (the guide does not say).
+    Exactly 20 passes.
+  - `MAX_LINES = 2`, `too-many-lines`: "Maximum two lines." (same guide).
+  - `MAX_CHARS_PER_LINE = 42`, `line-too-long`: "42 characters per line" (same guide).
+  - `MIN_DURATION = 5/6` s, `too-short`: "Minimum duration: 5/6 (five-sixths) of a second per
+    subtitle event (e.g. 20 frames for 24fps)" (Netflix Timed Text Style Guide: General
+    Requirements, https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements).
+    Exactly 5/6 s passes.
+  - `overlap`: a cue that starts before an earlier cue on the **same** track ends; the later one
+    carries it. Cues that only touch (one ends as the next starts) pass; two caption tracks (a
+    translation) never overlap each other.
+  Boundaries are judged with a microsecond of slack, since times are sums of decimals.
+  "Check captions" in the timeline's controls (after the transcribe and translate controls, only
+  while a caption track holds a caption) opens a modal (`dialogs.md`) built on the "Remove
+  silences" review's styles: one row per caption with a finding, its start, its text and each
+  finding, and a **Go to** that pauses playback, moves the playhead to the caption's start and
+  selects it; the panel stays open and marks that row (`aria-current`). Escape or Close shuts it.
+  The export dialog's Captions row adds "N captions may be hard to read." (singular for one, nothing
+  at none; captions, not findings, are counted) with a **Check captions** button that closes the
+  export dialog, as Cancel does, and opens the panel. Advice only: nothing blocks or changes an
+  export. Tests: `core/captionCheck.test.ts`, `components/CaptionCheckDialog.test.tsx`,
+  `components/Export/ExportDialog.captions.test.tsx` and the e2e
+  `apps/e2e/tests/escapeartist/caption-check.spec.ts`.
 - **Fuzz.** `core/captions.fuzz.test.ts` (house harness): 1000 byte mutations per format, decoded
   non-fatally; every input parses or is a `CaptionParseError`, every parse is a valid cue list whose
   serialization reads back as the same cues — exactly for WebVTT unless a cue holds a `-->` (written
