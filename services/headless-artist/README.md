@@ -20,7 +20,7 @@ rest of ESCAPE Suite — see <https://github.com/Bonham-Technologies/ESCAPESUITE
 On a bare host with Node 22.22+ and network access to fetch Chromium once:
 
 ```bash
-npm install ./escapesuite-headless-artist-0.1.0.tgz
+npm install ./escapesuite-headless-artist-<version>.tgz
 npx playwright install --with-deps chromium
 cp -r node_modules/@escapesuite/headless-artist/examples .
 node_modules/.bin/headless-artist render --job examples/job-manifest-volume.json
@@ -61,8 +61,11 @@ the kit and engine versions and the commit the kit was built from:
 
 ```console
 $ headless-artist --version
-{"kitVersion":"0.1.0","engineVersion":"2.0.0","commit":"5496954","playwrightVersion":"1.63.0","builtAt":"2026-09-07T22:26:33.296Z"}
+{"kitVersion":"<kit version>","engineVersion":"2.0.0","commit":"5496954","playwrightVersion":"<pinned Playwright version>","builtAt":"2026-09-07T22:26:33.296Z"}
 ```
+
+The values above are placeholders so this page does not go stale on every bump: the real ones are
+the pinned `playwright` dependency and the `version` in the kit's `package.json`.
 
 ### Air-gapped hosts
 
@@ -519,7 +522,7 @@ Every successful render is accompanied by `<jobId>.manifest.json`:
   "sha256": "9f2c1d7a4be0355ec8f1a6d3b71e0c95d4a2f8e60b3c7d19a5e4f0c26b8d3a71",
   "chromiumVersion": "151.0.7922.34",
   "engineVersion": "2.0.0",
-  "kitVersion": "0.1.0",
+  "kitVersion": "<kit version>",
   "createdAt": "2026-09-07T22:26:33.296Z"
 }
 ```
@@ -784,7 +787,7 @@ curl -s http://127.0.0.1:8787/healthz
 ```
 
 ```json
-{"ok":true,"versions":{"kitVersion":"0.1.0","engineVersion":"2.0.0","commit":"0cb140b","playwrightVersion":"1.63.0"},"inFlight":1,"queued":3,"maxQueue":64,"allowedSinks":["volume","webhook","s3"]}
+{"ok":true,"versions":{"kitVersion":"<kit version>","engineVersion":"2.0.0","commit":"0cb140b","playwrightVersion":"<pinned Playwright version>"},"inFlight":1,"queued":3,"maxQueue":64,"allowedSinks":["volume","webhook","s3"]}
 ```
 
 `inFlight` is the number of renders running, `queued` the number waiting for a slot, `maxQueue`
