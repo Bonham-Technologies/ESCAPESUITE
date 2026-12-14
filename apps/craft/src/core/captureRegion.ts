@@ -187,11 +187,17 @@ export class RegionGuard {
   private readonly stream: MediaStream;
   private readonly track: MediaStreamTrack | null;
   private isLost = false;
+  private readonly onLost: (() => void) | null;
 
-  constructor(crop: TakeCrop, stream: MediaStream) {
+  /**
+   * `onLost` is called once, on the frame that ends the region (ESCSUITE-571),
+   * so the take can say so while it is still recording.
+   */
+  constructor(crop: TakeCrop, stream: MediaStream, onLost: (() => void) | null = null) {
     this.crop = crop;
     this.stream = stream;
     this.track = stream.getVideoTracks()[0] ?? null;
+    this.onLost = onLost;
   }
 
   /** True once a frame broke the crop's basis: the rest of the take is black. */
@@ -209,7 +215,10 @@ export class RegionGuard {
     if (this.isLost) return null;
     if (!(frameWidth > 0 && frameHeight > 0)) return null;
     const plan = this.sameSurface() ? regionDraw(this.crop, frameWidth, frameHeight, outWidth, outHeight) : null;
-    if (!plan) this.isLost = true;
+    if (!plan) {
+      this.isLost = true;
+      this.onLost?.();
+    }
     return plan;
   }
 

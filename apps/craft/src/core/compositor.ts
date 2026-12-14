@@ -52,6 +52,8 @@ export class Compositor {
   private readonly screenRect: TakeCrop | null;
   /** The guard the screen is read through, for a region: made with the screen stream. */
   private region: RegionGuard | null = null;
+  /** Told once when the region is lost (ESCSUITE-571): see `setRegionLostHandler`. */
+  private regionLostHandler: (() => void) | null = null;
   /**
    * The canvas is recorded (`start()`, not `startPreviewOnly()`), so it keeps
    * being drawn while the tab is hidden (ESCSUITE-566).
@@ -132,7 +134,9 @@ export class Compositor {
 
     // A region is read only through its guard, held to this stream's track
     // and surface (ESCSUITE-566).
-    this.region = this.screenRect ? new RegionGuard(this.screenRect, stream) : null;
+    this.region = this.screenRect
+      ? new RegionGuard(this.screenRect, stream, () => this.regionLostHandler?.())
+      : null;
     this.screenVideo = document.createElement('video');
     this.screenVideo.srcObject = stream;
     this.screenVideo.muted = true;
@@ -141,6 +145,15 @@ export class Compositor {
     this.screenVideo.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;pointer-events:none;';
     document.body.appendChild(this.screenVideo);
     this.screenVideo.play();
+  }
+
+  /**
+   * What to call, once, when the region is lost: the first frame of another
+   * size or shared surface, from which the region is drawn black for the rest
+   * of the take (ESCSUITE-571, see `RegionGuard`). Null to call nothing.
+   */
+  setRegionLostHandler(handler: (() => void) | null): void {
+    this.regionLostHandler = handler;
   }
 
   /**

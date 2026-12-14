@@ -11,7 +11,7 @@
 // resumes after the user moved on releases what it was handed instead of
 // building on it (ESCSUITE-109).
 //
-// The recorder's six callbacks are captured once, when createRecorder runs, so
+// The recorder's seven callbacks are captured once, when createRecorder runs, so
 // they close over the stopAllStreams and saveRecording of the render that
 // started the take. That is deliberate: a late onStop has to release the
 // capture that take was using, not whatever the current render holds — but
@@ -46,6 +46,7 @@ import {
   MIC_UNAVAILABLE,
   webcamUnavailable,
   NO_SYSTEM_AUDIO,
+  REGION_LOST,
   SAVE_FAILED,
   START_FAILED,
   SEPARATE_TRACK_NOT_SAVED,
@@ -823,6 +824,24 @@ export function useRecordingController({
       }
       regionTakeRef.current = crop !== null;
 
+      // A region take that loses its region records black from then on (see
+      // `RegionGuard`), and says so the moment it happens (ESCSUITE-571):
+      // once per take, whichever guard finds out first — the recorder's, or
+      // the compositor's that draws the preview or the recorded canvas. The
+      // take is this attempt until its recorder exists, and that recorder
+      // after; a guard of a take that is over, or of another take, says
+      // nothing. The next take clears the notice and has a handler of its own.
+      let regionLostShown = false;
+      let takeRecorder: AnyRecorder | null = null;
+      const regionLost = () => {
+        if (regionLostShown || cancelledRef.current) return;
+        if (takeRecorder ? recorderRef.current !== takeRecorder : attemptRef.current !== myAttempt) return;
+        const takeState = useRecorderStore.getState().state;
+        if (takeState === 'idle' || takeState === 'saving') return;
+        regionLostShown = true;
+        setNotice(REGION_LOST);
+      };
+
       // Which take this is, decided once and handed to everything below: the
       // compositor's mode, the factory, the recorder type the save path keys
       // the container repair off, the config the recorder initializes with, and
@@ -893,6 +912,7 @@ export function useRecordingController({
           // With a region, the overlay is placed inside it (ESCSUITE-566).
           crop
         );
+        compositorRef.current.setRegionLostHandler(regionLost);
         compositorRef.current.setScreenStream(screen);
         compositorRef.current.setWebcamStream(webcam);
         if (separateTracks) {
@@ -916,6 +936,7 @@ export function useRecordingController({
         // canvas keeps the cap; it is only watched and thumbnailed.
         const recordsCanvas = getRecorderType(isPiP, hasVideoSource, separateTracks) === 'mediarecorder';
         compositorRef.current = new Compositor(crop.width, crop.height, {}, crop, recordsCanvas ? Infinity : undefined);
+        compositorRef.current.setRegionLostHandler(regionLost);
         compositorRef.current.setScreenStream(screen);
         if (recordsCanvas) {
           setPreviewStream(compositorRef.current.start());
@@ -933,7 +954,7 @@ export function useRecordingController({
       // Initialize recorder (WebCodecs unless the take is composited PiP or
       // audio only — see canUseWebCodecsRecorder)
       //
-      // The six callbacks below act on the refs, not on an argument — so a
+      // The seven callbacks below act on the refs, not on an argument — so a
       // callback that fires after this recorder has been disposed, or replaced
       // by a newer take's, would otherwise run against whatever `recorderRef`,
       // the tickers and the streams belong to *now*. `me` is the exact instance
@@ -1124,8 +1145,10 @@ export function useRecordingController({
         // disposed recorder cannot still be mid-loop when this fires — there is
         // no late meter reading for the guard above to catch.
         onAudioLevels: setAudioLevels,
+        onRegionLost: regionLost,
       }, isPiP, hasVideoSource, separateTracks, takeStore);
       recorderRef.current = me;
+      takeRecorder = me;
       takeStoreRef.current = takeStore;
       recorderTypeRef.current = recorderType;
       // Where the browser will not keep the take on the device, it records in

@@ -191,7 +191,12 @@ no framing step and the recorder is initialized with the same config as before.
   the region). This also covers a resize between confirming the region and the countdown's end:
   such a take is black from its first frame. A resize that leaves the frame size unchanged (a
   window above the capture limit resized at the same aspect ratio) does not go black: the frame
-  still shows the same fraction of the source. `drawRegion` draws the whole picture scaled and
+  still shows the same fraction of the source. The take says so the moment the region is lost
+  (ESCSUITE-571): the guard's `onLost` fires once, on the frame that ends it, through the
+  WebCodecs recorder's `onRegionLost` and the compositor's `setRegionLostHandler` (preview or
+  recorded canvas), and the controller raises `REGION_LOST` in the one notice channel, once per
+  take whichever guard finds out first (see [`errors-and-notices.md`](errors-and-notices.md)).
+  `drawRegion` draws the whole picture scaled and
   offset so the crop fills the canvas, with no source rectangle, so a `<video>` that takes a
   new-size frame between the size check and the draw still shows only the same fraction of it.
   A region take's thumbnail comes only from the cropped compositor canvas; without one the save
