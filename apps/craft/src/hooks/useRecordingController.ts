@@ -836,6 +836,9 @@ export function useRecordingController({
       const regionLost = () => {
         if (regionLostShown || cancelledRef.current) return;
         if (takeRecorder ? recorderRef.current !== takeRecorder : attemptRef.current !== myAttempt) return;
+        // The next take is being set up: until its recorder replaces this one,
+        // the ref still holds this take's, so the attempt says whose it is.
+        if (attemptRef.current !== null && attemptRef.current !== myAttempt) return;
         const takeState = useRecorderStore.getState().state;
         if (takeState === 'idle' || takeState === 'saving') return;
         regionLostShown = true;
