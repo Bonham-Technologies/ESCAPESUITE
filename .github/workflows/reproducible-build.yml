@@ -1,7 +1,8 @@
 name: Reproducible build
 
-# Builds the offline ESCAPECRAFT and ESCAPEARTIST files twice, from two separate
-# checkouts of the same commit, and fails on any byte difference (ESCSUITE-509).
+# Builds the offline ESCAPECRAFT and ESCAPEARTIST files, and the offline docs
+# file (ESCSUITE-588), twice, from two separate checkouts of the same commit,
+# and fails on any byte difference (ESCSUITE-509).
 # The second build runs in a deeper directory with another time zone, locale and
 # umask, so a build that picks up its absolute path, the clock or the shell's
 # environment turns this red. docs/VERIFY.md ("Rebuild it yourself") gives users

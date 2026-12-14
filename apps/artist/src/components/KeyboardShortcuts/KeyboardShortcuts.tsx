@@ -15,7 +15,7 @@
 // `document` and `stopPropagation()`s it, which the sheet's own listener never
 // did (it did not need to: the cascades below were already gated).
 import { useEffect, useRef } from 'react';
-import { appVersionLabel, docsUrl } from '@escapesuite/shared/config';
+import { OFFLINE_DOCS_NOTE, appVersionLabel, docsUrl, isStandaloneMode } from '@escapesuite/shared/config';
 import { NetworkReadout } from '@escapesuite/shared/components';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import {
@@ -236,6 +236,8 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
             Full guide: Editing with ESCAPEARTIST
           </a>
         </p>
+        {/* The offline file's link above needs a network; the release has the guide as one file too (ESCSUITE-588). */}
+        {isStandaloneMode() && <p className={styles.guideNote}>{OFFLINE_DOCS_NOTE}</p>}
 
         {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}
         <div className={styles.network}>

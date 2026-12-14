@@ -175,9 +175,13 @@ fi
 # 4. Every build ships with an SBOM and an SBOM attestation over the build.
 # A -latest.html alias has the same bytes as its versioned file, so it shares
 # that file's SBOM and attestation instead of carrying its own .spdx.json.
+# The offline docs file (ESCAPESUITE-docs-*.html, ESCSUITE-588) is not a
+# build: it ships no code (its policy is script-src 'none'), so there are no
+# dependencies for an SBOM to list. Steps 1-3 above still cover it.
 builds=()
 for f in *; do
   case "$f" in
+    ESCAPESUITE-docs-*.html) ;;
     *.html | *.tgz) builds+=("$f") ;;
   esac
 done

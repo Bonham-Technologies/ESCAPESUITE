@@ -400,7 +400,9 @@ jobs:
           fi
 
       # Uploaded BEFORE the E2E steps so a test failure never costs us the
-      # artifact that standalone-release.yml depends on.
+      # artifact that standalone-release.yml depends on. apps/plan/dist-docs
+      # holds the offline docs file, docs.html (ESCSUITE-588); the three paths
+      # share apps/ as their root, so the artifact holds craft/, artist/ and plan/.
       - name: Upload standalone artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -408,6 +410,7 @@ jobs:
           path: |
             apps/craft/dist
             apps/artist/dist
+            apps/plan/dist-docs
           retention-days: 30
 
       - name: Cache Playwright browsers

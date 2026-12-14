@@ -30,6 +30,14 @@ check existed (v2.18.27 and earlier) carry neither: if a release has no `SHA256S
 a newer one. Releases published before the SBOMs existed carry no `.spdx.json` files, and
 releases published before the bundle existed carry no `.intoto.jsonl` file.
 
+Releases also carry the **offline docs**, `ESCAPESUITE-docs-<version>.html` and its
+`ESCAPESUITE-docs-latest.html` copy: every page of the user guide in one HTML file, for reading
+with no network ([Air-gapped deployment](user/offline.md#the-offline-docs-file)). It is in
+`SHA256SUMS.txt`, has a build-provenance attestation and rebuilds byte for byte like the two
+offline apps, but has no SBOM: it holds no code (its policy is `script-src 'none'`), so there
+are no packages inside it to list. Releases published before the offline docs existed don't
+have one.
+
 ## 1. Download the file and its `SHA256SUMS.txt` from the same release
 
 Open the release you want and download your file and `SHA256SUMS.txt` into one folder.
@@ -164,6 +172,10 @@ bundle its `headless.html` contains. The CLI's dependencies are Playwright and, 
 optional dependency (`OPTIONAL_DEPENDENCY_OF`), `@aws-sdk/client-s3` with its own dependencies:
 a plain `npm install` of the kit installs it unless you pass `--omit=optional`.
 
+The offline docs file (`ESCAPESUITE-docs-<version>.html`) has no SBOM and no SBOM attestation:
+it contains no code, only the guide's text and styles. Check it with steps 2 and 3 like any
+other file.
+
 The `.spdx.json` file is in `SHA256SUMS.txt` and has its own build-provenance attestation, so
 steps 2 and 3 check it like any other file. To check that it is the SBOM this repository's
 release workflow published **for your build**, verify the build's SBOM attestation:
@@ -249,8 +261,9 @@ but CI does not run these checks in them.
 
 ## 6. Rebuild it yourself
 
-The offline files `ESCAPECRAFT-<version>.html` and `ESCAPEARTIST-<version>.html`, and their
-`-latest.html` copies, are reproducible. Build the source of the release they came from and
+The offline files `ESCAPECRAFT-<version>.html` and `ESCAPEARTIST-<version>.html`, the offline
+docs `ESCAPESUITE-docs-<version>.html` where the release has one, and their `-latest.html`
+copies, are reproducible. Build the source of the release they came from and
 you get byte-for-byte the same files. Checksums and the attestation tell you that GitHub's
 release workflow built a file. A rebuild also shows that the file holds nothing but this
 repository's public source and the dependency versions its lockfile pins, without relying on
@@ -270,9 +283,11 @@ pnpm build:standalone
 node scripts/compare-builds.mjs --sums /path/to/SHA256SUMS.txt
 ```
 
-The last command hashes the two files the build wrote, `apps/craft/dist/index.html` and
-`apps/artist/dist/index.html`, and compares them with the release's entries for
-`ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html` and their `-latest.html` copies.
+The last command hashes the three files the build wrote, `apps/craft/dist/index.html`,
+`apps/artist/dist/index.html` and `apps/plan/dist-docs/docs.html`, and compares them with the
+release's entries for `ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html`,
+`ESCAPESUITE-docs-<version>.html` (named by the release's own version, the higher of the two
+apps') and their `-latest.html` copies.
 It prints `match` for each and ends with `Every offline build is byte-for-byte identical.`
 Anything else exits non-zero and names the file that differs. To check by hand instead, run
 `sha256sum apps/craft/dist/index.html apps/artist/dist/index.html` (`shasum -a 256` on macOS)
@@ -283,10 +298,10 @@ internet. Do it on a connected machine.
 
 **What is reproducible, and what is not:**
 
-- **The two offline files are.** CI builds them twice for every change, from two checkouts
-  in different directories, with different time zones, locales and umasks. It fails on any
-  byte difference (workflow `reproducible-build.yml`). After each `v<version>` release, the
-  release workflow rebuilds both files from the new tag and checks them against that
+- **The two offline files and the offline docs are.** CI builds them twice for every change,
+  from two checkouts in different directories, with different time zones, locales and umasks.
+  It fails on any byte difference (workflow `reproducible-build.yml`). After each `v<version>`
+  release, the release workflow rebuilds them from the new tag and checks them against that
   release's `SHA256SUMS.txt`. The build reads no clock, no absolute path and no machine
   name.
 - **Operating system.** CI proves this on Linux (x86-64). The build uses some native tools
@@ -310,8 +325,8 @@ internet. Do it on a connected machine.
 ## What this does not cover
 
 - The builds are not code-signed with a certificate.
-- Only the two offline HTML files rebuild to the same bytes (step 6). The headless kit
-  tarball, the SBOMs and `SHA256SUMS.txt` are not checked that way.
+- Only the two offline HTML files and the offline docs rebuild to the same bytes (step 6).
+  The headless kit tarball, the SBOMs and `SHA256SUMS.txt` are not checked that way.
 - PR preview builds (the `standalone-release` workflow artifact on a pull request) have no
   checksums file and no attestation. Use a release.
 

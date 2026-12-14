@@ -26,6 +26,7 @@ const script = join(here, 'compare-builds.mjs');
 
 const CRAFT_HTML = '<!doctype html><title>ESCAPECRAFT</title><script>craft()</script>\n';
 const ARTIST_HTML = '<!doctype html><title>ESCAPEARTIST</title><script>artist()</script>\n';
+const DOCS_HTML = '<!doctype html><title>ESCAPE Suite documentation</title>\n';
 
 let work;
 
@@ -39,8 +40,14 @@ afterEach(() => {
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
-/** A fake checkout at `work/<name>` with both apps built (unless a build is `null`). */
-function checkout(name, { craft = CRAFT_HTML, artist = ARTIST_HTML, craftVersion = '2.21.2', artistVersion = '2.21.3' } = {}) {
+/**
+ * A fake checkout at `work/<name>` with both apps and the offline docs file
+ * (ESCSUITE-588) built (unless a build is `null`).
+ */
+function checkout(
+  name,
+  { craft = CRAFT_HTML, artist = ARTIST_HTML, docs = DOCS_HTML, craftVersion = '2.21.2', artistVersion = '2.21.3' } = {}
+) {
   const root = join(work, name);
   for (const [app, html, version] of [
     ['craft', craft, craftVersion],
@@ -52,6 +59,10 @@ function checkout(name, { craft = CRAFT_HTML, artist = ARTIST_HTML, craftVersion
       mkdirSync(join(root, 'apps', app, 'dist'), { recursive: true });
       writeFileSync(join(root, 'apps', app, 'dist', 'index.html'), html);
     }
+  }
+  if (docs !== null) {
+    mkdirSync(join(root, 'apps', 'plan', 'dist-docs'), { recursive: true });
+    writeFileSync(join(root, 'apps', 'plan', 'dist-docs', 'docs.html'), docs);
   }
   return root;
 }
@@ -82,6 +93,7 @@ test('two checkouts with identical builds pass and print each file\'s SHA-256', 
   assert.equal(status, 0, out);
   assert.match(out, new RegExp(`ESCAPECRAFT.*${sha256(CRAFT_HTML)}`));
   assert.match(out, new RegExp(`ESCAPEARTIST.*${sha256(ARTIST_HTML)}`));
+  assert.match(out, new RegExp(`ESCAPESUITE-docs.*${sha256(DOCS_HTML)}`));
   assert.match(out, /identical/i);
 });
 
@@ -130,6 +142,8 @@ test('--sums passes when both builds match the versioned names in SHA256SUMS.txt
     [sha256(ARTIST_HTML), 'ESCAPEARTIST-latest.html'],
     [sha256(CRAFT_HTML), 'ESCAPECRAFT-2.21.2.html'],
     [sha256(CRAFT_HTML), 'ESCAPECRAFT-latest.html'],
+    [sha256(DOCS_HTML), 'ESCAPESUITE-docs-2.21.3.html'],
+    [sha256(DOCS_HTML), 'ESCAPESUITE-docs-latest.html'],
     ['0'.repeat(64), 'escapesuite-headless-artist-2.21.3.tgz'],
   ]);
   const { status, out } = run(['--sums', file, root]);

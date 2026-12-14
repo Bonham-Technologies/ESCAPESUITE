@@ -6,6 +6,8 @@ import {
   appVersionLabel,
   limitationsUrl,
   docsUrl,
+  OFFLINE_DOCS_FILE,
+  OFFLINE_DOCS_NOTE,
   HOSTED_SITE_URL,
   isSaaSMode,
   isStandaloneMode,
@@ -94,6 +96,20 @@ describe('docsUrl (ESCSUITE-586)', () => {
     const config = await import('./index')
 
     expect(config.docsUrl('editing')).toBe('https://escapesuite.tech/docs/editing')
+  })
+})
+
+// ESCSUITE-588: the release carries every guide in one offline file, and the
+// offline builds' help sheets say so, since their "Full guide" link needs a network.
+describe('OFFLINE_DOCS_NOTE (ESCSUITE-588)', () => {
+  it('names the release file, as standalone-release.yml publishes it', () => {
+    expect(OFFLINE_DOCS_FILE).toBe('ESCAPESUITE-docs-<version>.html')
+  })
+
+  it('says where to find it: the same GitHub release as the offline file', () => {
+    expect(OFFLINE_DOCS_NOTE).toBe(
+      'No internet? The full guide is also one offline file on the same GitHub release: ESCAPESUITE-docs-<version>.html.'
+    )
   })
 })
 

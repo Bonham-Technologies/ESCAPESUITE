@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node tools/prerender.mjs",
+    "build:offline-docs": "node offline-docs.ts",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",

@@ -1317,6 +1317,14 @@
   text-decoration: underline;
 }
 
+/* Under the full guide link in the offline file: the one-file guide on the release (ESCSUITE-588). */
+.helpGuideNote {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 .helpSection:last-child {
   margin-bottom: 0;
 }

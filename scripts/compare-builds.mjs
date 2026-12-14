@@ -3,10 +3,12 @@
  * Checks that the offline single-file builds rebuild byte for byte
  * (ESCSUITE-509).
  *
- * The two files `pnpm build:standalone` writes, `apps/craft/dist/index.html`
- * and `apps/artist/dist/index.html`, are the release assets
- * `ESCAPECRAFT-<version>.html` and `ESCAPEARTIST-<version>.html`. This script
- * compares them in one of two ways:
+ * The three files `pnpm build:standalone` writes, `apps/craft/dist/index.html`,
+ * `apps/artist/dist/index.html` and `apps/plan/dist-docs/docs.html`, are the
+ * release assets `ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html`
+ * and `ESCAPESUITE-docs-<version>.html` (the offline docs, ESCSUITE-588,
+ * named by the umbrella version). This script compares them in one of two
+ * ways:
  *
  *   node scripts/compare-builds.mjs <checkout-a> <checkout-b>
  *     Two checkouts of the same commit, each already built. Fails on any byte
@@ -34,10 +36,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The offline builds, the file each build writes, and its release name. */
+/**
+ * The offline builds, the file each build writes, and its release name. A
+ * build with an `app` carries that app's version; the docs file, with none,
+ * carries the umbrella release's (`umbrellaVersion`).
+ */
 export const BUILDS = Object.freeze([
   Object.freeze({ app: 'craft', name: 'ESCAPECRAFT', output: 'apps/craft/dist/index.html' }),
   Object.freeze({ app: 'artist', name: 'ESCAPEARTIST', output: 'apps/artist/dist/index.html' }),
+  Object.freeze({ app: null, name: 'ESCAPESUITE-docs', output: 'apps/plan/dist-docs/docs.html' }),
 ]);
 
 /**
@@ -121,6 +128,21 @@ function appVersion(root, app) {
   return JSON.parse(readFileSync(join(root, 'apps', app, 'package.json'), 'utf8')).version;
 }
 
+/**
+ * The umbrella release's version, exactly as standalone-release.yml's
+ * "Determine version" step computes it: the higher of ESCAPECRAFT's and
+ * ESCAPEARTIST's versions, compared on major.minor.patch with any prerelease
+ * ignored, a tie going to ESCAPECRAFT. scripts/offline-docs.test.mjs runs the
+ * workflow's own snippet against this.
+ */
+export function umbrellaVersion(root) {
+  const craft = appVersion(root, 'craft');
+  const artist = appVersion(root, 'artist');
+  const parts = (v) => v.split('-')[0].split('.').map(Number);
+  const [a, b] = [parts(craft), parts(artist)];
+  return (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) >= 0 ? craft : artist;
+}
+
 /** The built file's bytes, or null when the checkout has not been built. */
 function readBuild(root, build) {
   const path = join(root, build.output);
@@ -174,7 +196,8 @@ export function compareWithSums(root, sumsText) {
       continue;
     }
     const actual = sha256(bytes);
-    const versioned = `${build.name}-${appVersion(root, build.app)}.html`;
+    const version = build.app === null ? umbrellaVersion(root) : appVersion(root, build.app);
+    const versioned = `${build.name}-${version}.html`;
     const latest = `${build.name}-latest.html`;
     for (const name of [versioned, latest]) {
       const expected = sums.get(name);
