@@ -1,0 +1,1 @@
+- Added: in ESCAPEARTIST, "Check captions" lists captions that may be hard to read (too fast, too long, too many lines, too brief, or overlapping) and goes to each one; the export dialog counts them (ESCSUITE-569).

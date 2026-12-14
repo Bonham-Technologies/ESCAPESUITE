@@ -708,6 +708,31 @@ describe('App keyboard shortcuts', () => {
         else delete target.SpeechRecognition
       }
     })
+
+    it('stops them while "Check captions" is open, after Go to selects a caption (ESCSUITE-569)', async () => {
+      // App's own `showCaptionCheck`. Go to selects the caption behind the
+      // panel, so Delete would have a caption to take if the gate let it by.
+      const user = userEvent.setup()
+      store().addCaptionCues([{ start: 3, end: 3.4, text: 'Too quick to read' }], { fontSize: 40 } as never)
+      await renderApp()
+
+      await user.click(screen.getByRole('button', { name: 'Check captions' }))
+      expect(screen.getByRole('dialog', { name: 'Check captions' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Go to the caption at 0:03.00' }))
+      expect(store().selectedClipId).toBe(store().project.timeline.clips[0].id)
+
+      // Spelled out rather than `expectNoKeysTaken()`: the panel's own summary
+      // is a `role="status"`, which that helper reads as a notification.
+      press('Delete')
+      expect(store().project.timeline.clips).toHaveLength(1)
+      press('z', { ctrlKey: true })
+      expect(store().project.timeline.clips).toHaveLength(1)
+      fireEvent.keyDown(window, { code: 'Space' })
+      expect(store().isPlaying).toBe(false)
+      expect(screen.getAllByRole('status').map((el) => el.textContent)).toEqual([
+        '1 caption may be hard to read. Exports are not affected.',
+      ])
+    })
   })
 
   describe('escape', () => {

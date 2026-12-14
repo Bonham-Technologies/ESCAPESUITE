@@ -1,11 +1,11 @@
 <!-- Moved verbatim from apps/artist/CLAUDE.md on 2026-10-19. Edit here; CLAUDE.md only indexes this file. -->
 # Dialogs
 
-**All five of the editor's modals** — `ExportDialog`, the shortcut sheet
+**Every one of the editor's modals** — `ExportDialog`, the shortcut sheet
 (`components/KeyboardShortcuts/KeyboardShortcuts.tsx`), the project-load safety dialog
 (`components/ProjectLoadDialog.tsx`), the session-restore prompt
 (`app/SessionRestorePrompt.tsx`) and the resolution-change confirm
-(`components/ResolutionPicker.tsx`) — get their keyboard behaviour from
+(`components/ResolutionPicker.tsx`), and the later ones in the table below — get their keyboard behaviour from
 **`useDialogBehaviour`** in `packages/shared/src/hooks`, imported as
 `@escapesuite/shared/hooks`. ESCAPECRAFT's two modals use the same hook; it is the one
 implementation for every dialog in the suite, and the place to change any of this.
@@ -18,7 +18,7 @@ lands. In return each gets initial focus inside itself, a Tab/Shift+Tab cycle th
 leave, Escape claimed in the capture phase, and focus restored to whatever opened it.
 
 **Escape means something different in each, and that is a decision, not a default.** The hook
-calls whatever it is handed, so the five answers are the five arguments:
+calls whatever it is handed, so each modal's answer is the argument it passes:
 
 | Modal | Escape calls | Why |
 |-------|--------------|-----|
@@ -28,6 +28,7 @@ calls whatever it is handed, so the five answers are the five arguments:
 | `ResolutionPicker`'s confirm | `handleCancel` | confirming rewrites the project's resolution, refits the clips that fit the canvas (ESCSUITE-535) and resizes text and rewraps captions to the new frame (ESCSUITE-599; "Resolution presets" below); cancelling costs nothing, and the select is controlled by the store's resolution so it snaps back to the preset still in force |
 | `SilenceDialog` (ESCSUITE-403) | its Cancel | nothing is cut until "Remove all", so dismissing costs nothing; it is a sixth modal, opened from the inspector, whose open flag is the store's `silenceReview` (App reads `silenceReview !== null` into `modalOpen`), rendered only while open like `SessionRestorePrompt`. See [`remove-silences.md`](remove-silences.md) |
 | `TranscribeControl`'s "Replace or add" (ESCSUITE-442) | its Cancel | asked before a transcription when the Captions track already holds captions; nothing has been heard or changed yet, so dismissing costs nothing. Rendered only while open, and reported to `App`'s `modalOpen` through `onDialogOpenChange` → `TimelinePane`, the same derived-from-the-flag effect `ResolutionPicker` uses. See [`on-device-transcription.md`](on-device-transcription.md) |
+| `CaptionCheckDialog` (ESCSUITE-569) | its Close | advice only, it changes nothing; opened from the timeline's controls or the export dialog's caption count, held in `App`'s `showCaptionCheck` and counted in `modalOpen`. See [`captions.md`](captions.md) |
 | `ConfirmDialog` (ESCSUITE-448) | Cancel (`answerConfirm(false)`) | it asks only before destroying something, so a dismissal is never a yes. See "The confirm dialog" below |
 | `SessionRestorePrompt` | **nothing** — a module-level `swallowEscape()` no-op | `useSessionRestore`'s `handleDeclineSession` calls `clearSessionState()` on this tab's own slot or the legacy row, so "Start Fresh" **deletes** this tab's own or the legacy session, and leaves another tab's (ESCSUITE-306) — not offered here again until that tab saves newer work. Escape is the key people press to dismiss a thing; routing it to either button would either discard work or silently accept it. The hook still claims the key (so the editor's cascades behind the prompt never see it) and then does nothing: the prompt stays up, focus stays trapped, and the only two ways out are the two buttons — the right shape for a question that must be answered |
 
