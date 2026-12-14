@@ -146,7 +146,7 @@ describe('Export Frame', () => {
     expect(notify).toHaveBeenCalledWith('Frame not saved: the browser could not encode the frame as a PNG', 'error')
   })
 
-  it('keeps a file the user chose to replace when the frame cannot be drawn', async () => {
+  it('leaves a file that holds bytes in place when the frame cannot be drawn', async () => {
     const file = fakeFileHandle('shot.png', [1, 2, 3])
     uninstallPicker = installSavePicker(async () => file.handle)
     vi.mocked(renderFramePng).mockRejectedValue(new Error('boom'))

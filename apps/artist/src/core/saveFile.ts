@@ -221,10 +221,12 @@ export function fileWriteError(error: unknown, fileName: string): FileWriteError
 
 /**
  * Take back a file the save picker just made when nothing was written to it
- * (ESCSUITE-572): a picker makes a new file empty, and a save that then fails
- * would leave a 0-byte file the user never asked for. Only a file that is
- * empty now is removed, so one the user chose to replace keeps what it held,
- * and only where the browser can remove (`remove()`, Chromium). Never throws.
+ * (ESCSUITE-572): the picker creates the chosen file empty, and a save that
+ * then fails would leave a 0-byte file behind. Chromium's picker also empties
+ * a file the user chose to replace the moment they pick it, so that one is
+ * removed too, as `openFileSink`'s `discard` does; its old bytes are already
+ * gone. A file that holds anything is left alone, and nothing is removed
+ * where the browser cannot (`remove()`, Chromium). Never throws.
  */
 export async function discardEmptyFile(handle: FileSystemFileHandle): Promise<void> {
   const { remove } = handle as FileSystemFileHandle & HandleExtras;
