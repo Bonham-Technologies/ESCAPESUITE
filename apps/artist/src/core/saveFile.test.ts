@@ -6,6 +6,7 @@ import {
   mayPickFolder,
   chooseSaveDestination,
   chooseSaveFolder,
+  discardEmptyFile,
   fileSafeName,
   freeBaseName,
   fileHandleOf,
@@ -214,6 +215,41 @@ describe('fileWriteError', () => {
   it('leaves an error already worded alone', () => {
     const worded = new FileWriteError('Already said.')
     expect(fileWriteError(worded, 'x')).toBe(worded)
+  })
+})
+
+describe('discardEmptyFile', () => {
+  it('removes a file that is still empty', async () => {
+    const fake = fakeFileHandle('shot.png')
+    await discardEmptyFile(fake.handle)
+    expect(fake.remove).toHaveBeenCalledTimes(1)
+    expect(fake.bytes()).toBeNull()
+  })
+
+  it('leaves a file that holds bytes', async () => {
+    const fake = fakeFileHandle('shot.png', [1, 2])
+    await discardEmptyFile(fake.handle)
+    expect(fake.remove).not.toHaveBeenCalled()
+    expect(fake.bytes()).toEqual([1, 2])
+  })
+
+  it('does nothing where the browser has no remove()', async () => {
+    const fake = fakeFileHandle('shot.png')
+    delete (fake.handle as unknown as { remove?: unknown }).remove
+    await expect(discardEmptyFile(fake.handle)).resolves.toBeUndefined()
+    expect(fake.handle.getFile).not.toHaveBeenCalled()
+    expect(fake.bytes()).toEqual([])
+  })
+
+  it('never throws when the file cannot be read or removed', async () => {
+    const unreadable = fakeFileHandle('a.png')
+    vi.mocked(unreadable.handle.getFile).mockRejectedValueOnce(domError('NotFoundError'))
+    await expect(discardEmptyFile(unreadable.handle)).resolves.toBeUndefined()
+    expect(unreadable.remove).not.toHaveBeenCalled()
+
+    const stuck = fakeFileHandle('b.png')
+    stuck.remove.mockRejectedValueOnce(domError('NoModificationAllowedError'))
+    await expect(discardEmptyFile(stuck.handle)).resolves.toBeUndefined()
   })
 })
 

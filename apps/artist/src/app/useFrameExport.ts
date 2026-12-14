@@ -21,6 +21,7 @@ import {
 } from '../core/exportFrame';
 import {
   chooseSaveDestination,
+  discardEmptyFile,
   errorMessage,
   mayPickSaveFile,
   writeBlobToFile,
@@ -90,6 +91,8 @@ export function useFrameExport(showNotification: ShowNotification): FrameExportA
       try {
         png = await renderFramePng(frame);
       } catch (error) {
+        // The picker already made the file: don't leave it empty on disk.
+        if (destination.kind === 'file') await discardEmptyFile(destination.handle);
         showNotification(`Frame not saved: ${errorMessage(error)}`, 'error');
         return;
       }
@@ -98,6 +101,7 @@ export function useFrameExport(showNotification: ShowNotification): FrameExportA
         try {
           await writeBlobToFile(destination.handle, png);
         } catch (error) {
+          await discardEmptyFile(destination.handle);
           showNotification(`Frame not saved: ${errorMessage(error)}`, 'error');
           return;
         }
