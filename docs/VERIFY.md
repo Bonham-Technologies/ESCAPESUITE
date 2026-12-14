@@ -5,11 +5,17 @@ The offline builds (`ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html`,
 come from [GitHub Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases). Every
 release that carries them also carries:
 
-- **`SHA256SUMS.txt`**: the SHA-256 checksum of every other file on that release.
-- **A build-provenance attestation** for every file, `SHA256SUMS.txt` included: a signed
-  statement from GitHub that this repository's release workflow produced that exact file, and
-  from which commit. Signing uses [Sigstore](https://www.sigstore.dev/) through
+- **`SHA256SUMS.txt`**: the SHA-256 checksum of every other file on that release, except the
+  `.intoto.jsonl` bundle below.
+- **A build-provenance attestation** for every file except that bundle, `SHA256SUMS.txt`
+  included: a signed statement from GitHub that this repository's release workflow produced
+  that exact file, and from which commit. Signing uses [Sigstore](https://www.sigstore.dev/)
+  through
   [GitHub artifact attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations).
+- **The attestation itself, `ESCAPESUITE-v<version>.intoto.jsonl`**: the same build-provenance
+  attestation as a file on the release, so you can check a download against it without asking
+  GitHub's attestation API for it. See
+  [Check against the release's own bundle](#check-against-the-releases-own-bundle).
 - **An SBOM for every build** (`<build name>.spdx.json`, e.g. `ESCAPEARTIST-<version>.spdx.json`):
   a machine-readable [SPDX 2.3](https://spdx.dev/) list of the open-source packages inside that
   build, with versions, licences and package URLs, and an **SBOM attestation** that ties it to
@@ -21,7 +27,8 @@ get the same bytes, so the same SHA-256 as `SHA256SUMS.txt`. See
 
 Check both before you copy a build onto an isolated network. Releases published before this
 check existed (v2.18.27 and earlier) carry neither: if a release has no `SHA256SUMS.txt`, use
-a newer one. Releases published before the SBOMs existed carry no `.spdx.json` files.
+a newer one. Releases published before the SBOMs existed carry no `.spdx.json` files, and
+releases published before the bundle existed carry no `.intoto.jsonl` file.
 
 ## 1. Download the file and its `SHA256SUMS.txt` from the same release
 
@@ -93,7 +100,9 @@ gh attestation verify ESCAPEARTIST-<version>.html -R Bonham-Technologies/ESCAPES
 
 It ends with `✓ Verification succeeded!` and names the workflow and commit that built the file.
 Any other result means the file was not produced by this repository's release workflow: do
-not use it. Run it for each file you downloaded, `SHA256SUMS.txt` included.
+not use it. Run it for each file you downloaded, `SHA256SUMS.txt` included:
+every file except the `.intoto.jsonl` bundle, which is the attestation rather than a file it
+covers.
 
 To also require the exact workflow that published the file, add `--signer-workflow`:
 
@@ -101,6 +110,26 @@ To also require the exact workflow that published the file, add `--signer-workfl
   `--signer-workflow Bonham-Technologies/ESCAPESUITE/.github/workflows/standalone-release.yml`
 - older per-package `@escapesuite/...` releases that carry a build:
   `--signer-workflow Bonham-Technologies/ESCAPESUITE/.github/workflows/release.yml`
+
+### Check against the release's own bundle
+
+Newer `v<version>` releases also carry `ESCAPESUITE-v<version>.intoto.jsonl`. It is the
+[Sigstore bundle](https://docs.sigstore.dev/about/bundle/) that holds the release's one
+build-provenance attestation, which covers every other file on the release. Download it from
+the same release as your file and pass it with `--bundle`:
+
+```bash
+gh attestation verify ESCAPEARTIST-<version>.html -R Bonham-Technologies/ESCAPESUITE \
+  --bundle ESCAPESUITE-v<version>.intoto.jsonl
+```
+
+It ends with `✓ Verification succeeded!`, as above, and `--signer-workflow` works the same way.
+`gh` then reads the attestation from the file instead of from GitHub's attestation API. It
+still fetches Sigstore's trust root unless you also pass `--custom-trusted-root` (next
+section). The bundle is a Sigstore bundle for `gh attestation verify --bundle` (or another
+Sigstore verifier). It is not SLSA-generator provenance, so `slsa-verifier` does not check it.
+The bundle is not in `SHA256SUMS.txt` and has no attestation of its own: it is signed itself,
+and a changed bundle fails verification.
 
 ### On a machine with no internet
 
@@ -114,8 +143,9 @@ gh attestation download ESCAPEARTIST-<version>.html -R Bonham-Technologies/ESCAP
 gh attestation trusted-root > trusted_root.jsonl
 ```
 
-The first command writes `sha256:<digest>.jsonl`, the attestation bundle. On the air-gapped
-machine, with `gh` installed:
+The first command writes `sha256:<digest>.jsonl`, the attestation bundle. On a release that
+carries `ESCAPESUITE-v<version>.intoto.jsonl`, you can carry that file across instead and pass
+it to `--bundle`. On the air-gapped machine, with `gh` installed:
 
 ```bash
 gh attestation verify ESCAPEARTIST-<version>.html -R Bonham-Technologies/ESCAPESUITE \
@@ -289,7 +319,9 @@ internet. Do it on a connected machine.
 
 `standalone-release.yml` checks what it has just published: its job **Verify Published
 Release** runs `scripts/verify-release-assets.sh`, which downloads the
-release and runs both checks above on every asset, then checks that every build has its
+release and runs both checks above on every asset, then checks every asset against the
+release's `.intoto.jsonl` bundle as well, failing a release that carries none or more than one,
+then that every build has its
 `.spdx.json` and an SBOM attestation (step 4). The job then rebuilds both offline
 files from the new tag and compares them with the release's `SHA256SUMS.txt`, as step 6 does.
 A red result means users cannot verify that release. Read the job log: it names the file and the check that failed. A transient

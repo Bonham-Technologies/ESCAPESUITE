@@ -7,7 +7,9 @@
  * `gh` first on PATH. The fake serves a fixture directory as the release's
  * assets (`gh release download`) and fails `gh attestation verify` for the
  * file names listed in FAKE_UNATTESTED, or, for an SBOM check
- * (`--predicate-type`, ESCSUITE-430), in FAKE_NO_SBOM. Checksums run for real.
+ * (`--predicate-type`, ESCSUITE-430), in FAKE_NO_SBOM, or, for a check
+ * against the release's provenance bundle (`--bundle`, ESCSUITE-563), in
+ * FAKE_NOT_IN_BUNDLE. Checksums run for real.
  *
  * Node's built-in runner, no dependencies:
  *
@@ -61,6 +63,7 @@ case "$1 $2" in
     bad_list="\${FAKE_UNATTESTED:-}"
     case " $* " in
       *" --predicate-type "*) bad_list="\${FAKE_NO_SBOM:-}" ;;
+      *" --bundle "*) bad_list="\${FAKE_NOT_IN_BUNDLE:-}" ;;
     esac
     for bad in $bad_list; do
       if [ "$bad" = "$name" ]; then
@@ -136,11 +139,22 @@ const SBOM_PREDICATE = 'https://spdx.dev/Document/v2.3';
 /** Escape every RegExp metacharacter, so a name or URL matches literally. */
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-/** The provenance checks in a fake-gh log: attestation checks without --predicate-type. */
+/**
+ * The provenance checks against GitHub's attestation API in a fake-gh log:
+ * attestation checks with neither --predicate-type nor --bundle.
+ */
 function provenanceChecks(log) {
   return log
     .split('\n')
-    .filter((line) => line.startsWith('attestation verify') && !line.includes('--predicate-type'));
+    .filter(
+      (line) =>
+        line.startsWith('attestation verify') && !line.includes('--predicate-type') && !line.includes('--bundle')
+    );
+}
+
+/** The provenance checks against the release's own bundle (ESCSUITE-563). */
+function bundleChecks(log) {
+  return log.split('\n').filter((line) => line.startsWith('attestation verify') && line.includes('--bundle'));
 }
 
 /** The SBOM attestation checks in a fake-gh log. */
@@ -316,4 +330,140 @@ test('rejects a call without a tag and repository', () => {
   const result = run([TAG]);
   assert.equal(result.status, 2);
   assert.match(result.output, /usage/);
+});
+
+test('rejects an unknown option', () => {
+  const result = run(['--no-such-flag', TAG, REPO]);
+  assert.equal(result.status, 2);
+  assert.match(result.output, /usage/);
+});
+
+// ESCSUITE-563: the umbrella release also carries its build-provenance
+// attestation as an asset, ESCAPESUITE-v<version>.intoto.jsonl, outside
+// SHA256SUMS.txt.
+const BUNDLE = 'ESCAPESUITE-v9.9.9.intoto.jsonl';
+const SIGNER = `${REPO}/.github/workflows/standalone-release.yml`;
+
+/** Publishes ASSETS with their sums, then the given bundles, which the sums do not list. */
+function publishWithBundles(...bundles) {
+  publish(ASSETS);
+  for (const name of bundles) {
+    writeFileSync(join(releaseDir, name), '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}\n');
+  }
+}
+
+/** Every asset the sums and attestation cover: ASSETS and SHA256SUMS.txt. */
+const ATTESTED = [...Object.keys(ASSETS), 'SHA256SUMS.txt'];
+
+for (const signerArgs of [[], [SIGNER]]) {
+  const withSigner = signerArgs.length > 0 ? ' and a signer workflow' : '';
+
+  test(`with a bundle${withSigner}, checks every other asset against the API and against the bundle`, () => {
+    publishWithBundles(BUNDLE);
+    const result = run([TAG, REPO, ...signerArgs]);
+    assert.equal(result.status, 0, result.output);
+
+    const signer = signerArgs.length > 0 ? ` --signer-workflow ${escapeRegExp(SIGNER)}` : '';
+    for (const name of ATTESTED) {
+      // Today's API check, unchanged ...
+      assert.match(
+        result.log,
+        new RegExp(`^attestation verify \\S*/${escapeRegExp(name)} --repo ${REPO}${signer}$`, 'm'),
+        `expected an API attestation check for ${name}`
+      );
+      // ... and, on top, the same check against the release's own bundle.
+      assert.match(
+        result.log,
+        new RegExp(
+          `^attestation verify \\S*/${escapeRegExp(name)} --repo ${REPO} --bundle \\S*/${escapeRegExp(BUNDLE)}${signer}$`,
+          'm'
+        ),
+        `expected a bundle check for ${name}`
+      );
+    }
+    assert.equal(provenanceChecks(result.log).length, ATTESTED.length);
+    assert.equal(bundleChecks(result.log).length, ATTESTED.length);
+    // The bundle is the attestation: it is not itself checked as an asset.
+    assert.doesNotMatch(result.log, new RegExp(`^attestation verify \\S*/${escapeRegExp(BUNDLE)} `, 'm'));
+  });
+
+  test(`--require-bundle${withSigner} passes with exactly one bundle`, () => {
+    publishWithBundles(BUNDLE);
+    const result = run(['--require-bundle', TAG, REPO, ...signerArgs]);
+    assert.equal(result.status, 0, result.output);
+    assert.equal(bundleChecks(result.log).length, ATTESTED.length);
+    if (signerArgs.length > 0) {
+      for (const line of [...provenanceChecks(result.log), ...bundleChecks(result.log)]) {
+        assert.ok(line.endsWith(`--signer-workflow ${SIGNER}`), line);
+      }
+    }
+  });
+
+  test(`--require-bundle${withSigner} fails a release with no bundle`, () => {
+    publish(ASSETS);
+    const result = run(['--require-bundle', TAG, REPO, ...signerArgs]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.output, /no provenance bundle \(\*\.intoto\.jsonl\)/);
+  });
+}
+
+test('without --require-bundle, a release with no bundle still passes, with no bundle checks', () => {
+  publish(ASSETS);
+  const result = run([TAG, REPO, SIGNER]);
+  assert.equal(result.status, 0, result.output);
+  assert.equal(bundleChecks(result.log).length, 0);
+});
+
+test('accepts --require-bundle after the positional arguments too', () => {
+  publishWithBundles(BUNDLE);
+  const result = run([TAG, REPO, SIGNER, '--require-bundle']);
+  assert.equal(result.status, 0, result.output);
+});
+
+test('--require-bundle does not count as the tag, repository or signer', () => {
+  assert.equal(run(['--require-bundle', TAG]).status, 2);
+  assert.equal(run(['--require-bundle', TAG, REPO, SIGNER, 'extra']).status, 2);
+});
+
+test('fails when SHA256SUMS.txt lists the bundle', () => {
+  publishWithBundles(BUNDLE);
+  const sums = readFileSync(join(releaseDir, 'SHA256SUMS.txt'), 'utf8');
+  const bundle = readFileSync(join(releaseDir, BUNDLE), 'utf8');
+  writeFileSync(join(releaseDir, 'SHA256SUMS.txt'), `${sums}${sha256(bundle)}  ${BUNDLE}\n`);
+  const result = run(['--require-bundle', TAG, REPO]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, new RegExp(`${escapeRegExp(BUNDLE)} must not be listed in SHA256SUMS\\.txt`));
+});
+
+for (const flag of [[], ['--require-bundle']]) {
+  test(`fails when the release carries two bundles${flag.length ? ' (--require-bundle)' : ''}`, () => {
+    publishWithBundles(BUNDLE, 'ESCAPESUITE-v9.9.8.intoto.jsonl');
+    const result = run([...flag, TAG, REPO]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.output, /more than one provenance bundle/);
+  });
+}
+
+test('fails when an asset is not covered by the bundle, after checking all of them', () => {
+  publishWithBundles(BUNDLE);
+  const result = run(['--require-bundle', TAG, REPO], { FAKE_NOT_IN_BUNDLE: 'ESCAPECRAFT-latest.html' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, new RegExp(`not verified against ${escapeRegExp(BUNDLE)} on v9\\.9\\.9 for: ESCAPECRAFT-latest\\.html`));
+  assert.equal(bundleChecks(result.log).length, ATTESTED.length);
+});
+
+test('the API check still runs, and fails, when the bundle covers an asset', () => {
+  publishWithBundles(BUNDLE);
+  const result = run(['--require-bundle', TAG, REPO], { FAKE_UNATTESTED: 'ESCAPEARTIST-9.9.9.html' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /no valid build-provenance attestation on v9\.9\.9 for: ESCAPEARTIST-9\.9\.9\.html/);
+});
+
+test('fails when the bundle is empty, before any attestation check', () => {
+  publish(ASSETS);
+  writeFileSync(join(releaseDir, BUNDLE), '');
+  const result = run([TAG, REPO]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, new RegExp(`provenance bundle ${escapeRegExp(BUNDLE)} on v9\\.9\\.9 is empty`));
+  assert.equal(provenanceChecks(result.log).length, 0);
 });

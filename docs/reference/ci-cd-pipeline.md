@@ -489,13 +489,20 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   job stage every asset in `release-assets/`, write `SHA256SUMS.txt` over all of them (the
   `-latest.html` aliases included), attest them all with
   `actions/attest-build-provenance` (locked to a commit in `actions.lock`; `subject-path: release-assets/*`, so
-  `SHA256SUMS.txt` is attested too), then `gh release create` with those files and a notes line
-  pointing at `docs/VERIFY.md`. Only that job has `id-token: write` and `attestations: write`,
+  `SHA256SUMS.txt` is attested too), copies that attestation's Sigstore bundle (the step's
+  `bundle-path` output, through `env:`) to `ESCAPESUITE-v<version>.intoto.jsonl` outside
+  `release-assets/`, so it is neither in `SHA256SUMS.txt` nor attested itself (ESCSUITE-563),
+  then `gh release create` with those files, the bundle included, and a notes line
+  pointing at `docs/VERIFY.md`. Immutable releases take no later upload, so the bundle goes in
+  that one call. Only that job has `id-token: write` and `attestations: write`,
   and it never runs for a pull request. The `verify-release` job (needs `release`, runs only when
   it output `created=true`) checks out the commit and runs `scripts/verify-release-assets.sh`,
   which downloads the published release (retrying while GitHub catches up), fails unless
-  `SHA256SUMS.txt` lists exactly the other assets, runs `sha256sum -c`, and runs
-  `gh attestation verify --signer-workflow .../standalone-release.yml` on every asset.
+  `SHA256SUMS.txt` lists exactly the other assets but the bundle, runs `sha256sum -c`, and runs
+  `gh attestation verify --signer-workflow .../standalone-release.yml` on every asset but the
+  bundle, then again with `--bundle` against it. The job passes `--require-bundle`, so a
+  release with no `.intoto.jsonl`, or more than one, fails; without that flag (users, older
+  tags) a missing bundle still passes.
   It then checks out the release's tag into `rebuild/`, runs `pnpm install --frozen-lockfile` and
   `pnpm build:standalone` there (Node 24, no pnpm cache), downloads the release's
   `SHA256SUMS.txt` and runs `node scripts/compare-builds.mjs --sums ... rebuild`, so a release

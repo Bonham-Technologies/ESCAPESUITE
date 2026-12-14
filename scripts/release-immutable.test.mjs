@@ -77,7 +77,7 @@ test('release.yml still marks each per-package release not latest, gated on the 
   assert.match(mark, /make_latest:\s*'false'/);
 });
 
-test('standalone-release.yml publishes the umbrella release with every build, SBOM and SHA256SUMS.txt in one step', () => {
+test('standalone-release.yml publishes the umbrella release with every build, SBOM, SHA256SUMS.txt and the provenance bundle in one step', () => {
   const release = job(standaloneReleaseYml, 'release');
   const create = step(release, /Create release with attached builds/);
   const creates = create.match(/gh release create/g) ?? [];
@@ -93,6 +93,8 @@ test('standalone-release.yml publishes the umbrella release with every build, SB
     'release-assets/ESCAPEARTIST-${ARTIST_VERSION}.spdx.json',
     'release-assets/escapesuite-headless-artist-${VERSION}.spdx.json',
     'release-assets/SHA256SUMS.txt',
+    // The build-provenance bundle (ESCSUITE-563), staged outside release-assets/.
+    '"ESCAPESUITE-v${VERSION}.intoto.jsonl"',
   ]) {
     assert.ok(create.includes(asset), `expected gh release create to carry ${asset}`);
   }
