@@ -1,11 +1,11 @@
 <!-- Moved verbatim from apps/artist/CLAUDE.md on 2026-10-19. Edit here; CLAUDE.md only indexes this file. -->
 # Dialogs
 
-**All five of the editor's modals** — `ExportDialog`, the shortcut sheet
+**Every one of the editor's modals** — `ExportDialog`, the shortcut sheet
 (`components/KeyboardShortcuts/KeyboardShortcuts.tsx`), the project-load safety dialog
 (`components/ProjectLoadDialog.tsx`), the session-restore prompt
 (`app/SessionRestorePrompt.tsx`) and the resolution-change confirm
-(`components/ResolutionPicker.tsx`) — get their keyboard behaviour from
+(`components/ResolutionPicker.tsx`), and the later ones in the table below — get their keyboard behaviour from
 **`useDialogBehaviour`** in `packages/shared/src/hooks`, imported as
 `@escapesuite/shared/hooks`. ESCAPECRAFT's two modals use the same hook; it is the one
 implementation for every dialog in the suite, and the place to change any of this.
@@ -18,7 +18,7 @@ lands. In return each gets initial focus inside itself, a Tab/Shift+Tab cycle th
 leave, Escape claimed in the capture phase, and focus restored to whatever opened it.
 
 **Escape means something different in each, and that is a decision, not a default.** The hook
-calls whatever it is handed, so the five answers are the five arguments:
+calls whatever it is handed, so each modal's answer is the argument it passes:
 
 | Modal | Escape calls | Why |
 |-------|--------------|-----|

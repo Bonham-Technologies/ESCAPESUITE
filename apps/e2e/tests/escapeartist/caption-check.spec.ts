@@ -75,7 +75,7 @@ test.describe('Check captions (ESCSUITE-569)', () => {
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('status')).toHaveText('2 captions may be hard to read. Exports are not affected.')
     await expect(panel.getByText('Reads at 42 characters per second; at most 20 is comfortable.')).toBeVisible()
-    await expect(panel.getByText('Shows for 0.50 s; at least 0.83 s is needed to read it.')).toBeVisible()
+    await expect(panel.getByText('Shows for 0.50 s; at least 5/6 of a second is needed to read it.')).toBeVisible()
     await expect(panel.getByText('Has 3 lines; at most 2 fit on screen.')).toBeVisible()
 
     // Keyboard only: Tab reaches the row's Go to, Enter chooses it. WebKit's

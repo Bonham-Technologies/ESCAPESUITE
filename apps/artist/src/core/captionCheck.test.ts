@@ -38,6 +38,16 @@ describe('checkCaptions (ESCSUITE-569)', () => {
     )
   })
 
+  it('never shows a flagged rate at or under the limit', () => {
+    expect(checkCaptions([cue(0, 2.01, 'a'.repeat(41))])[0].message).toBe(
+      'Reads at 20.4 characters per second; at most 20 is comfortable.'
+    )
+    // 20.02 characters a second would round to a "20" that reads as fine.
+    expect(checkCaptions([cue(0, 20.03, 'a'.repeat(401))])[0].message).toBe(
+      'Reads at 20.1 characters per second; at most 20 is comfortable.'
+    )
+  })
+
   it('counts spaces but not line breaks, and code points not UTF-16 units', () => {
     expect(rules([cue(0, 1, 'aaaaaaaaa\naaaaaaaaa b')])).toEqual([]) // 20 characters
     expect(rules([cue(0, 1, 'aaaaaaaaa aaaaaaaaa b')])).toEqual(['reading-rate']) // 21
@@ -61,7 +71,11 @@ describe('checkCaptions (ESCSUITE-569)', () => {
     expect(rules([cue(10, 10 + 20 / 24, 'Hi')])).toEqual([])
     expect(rules([cue(0, 0.833, 'Hi')])).toEqual(['too-short'])
     expect(checkCaptions([cue(0, 0.5, 'Hi')])[0].message).toBe(
-      'Shows for 0.50 s; at least 0.83 s is needed to read it.'
+      'Shows for 0.50 s; at least 5/6 of a second is needed to read it.'
+    )
+    // An SRT's 830 ms: rounded down, so it never reads as long enough.
+    expect(checkCaptions([cue(1, 1.83, 'Hi')])[0].message).toBe(
+      'Shows for 0.83 s; at least 5/6 of a second is needed to read it.'
     )
   })
 
@@ -72,9 +86,14 @@ describe('checkCaptions (ESCSUITE-569)', () => {
     const b = cue(1.999, 4, 'two')
     const found = checkCaptions([b, a])
     expect(found).toEqual([
-      { cueId: b.id, start: 1.999, rule: 'overlap', message: 'Overlaps the caption at 0.00 s on the same track.' },
+      { cueId: b.id, start: 1.999, rule: 'overlap', message: 'Overlaps the caption at 0:00.00 on the same track.' },
     ])
     expect(rules([cue(0, 2, 'one', 't1'), cue(1, 3, 'uno', 't2')])).toEqual([])
+  })
+
+  it('names the overlapped caption by its time as the panel writes it', () => {
+    const found = checkCaptions([cue(60, 66, 'one'), cue(65.5, 70, 'two')])
+    expect(found.map((f) => f.message)).toEqual(['Overlaps the caption at 1:00.00 on the same track.'])
   })
 
   it('flags a cue inside a long one, after a short one between', () => {

@@ -4,6 +4,7 @@ import { useEditorStore } from '../store/projectStore';
 import {
   captionCuesOf,
   checkCaptions,
+  cueClock as clock,
   hardToReadText,
   type CaptionFinding,
   type CheckedCue,
@@ -11,13 +12,6 @@ import {
 // The "Remove silences" review's shape: a modal list whose rows move the playhead.
 import styles from './SilenceDialog.module.css';
 import buttonStyles from './Timeline/TranscribeControl.module.css';
-
-/** A timeline time as `m:ss.cc`, as the "Remove silences" list writes it. */
-function clock(t: number): string {
-  const ms = Math.round(t * 1000);
-  const minutes = Math.floor(ms / 60_000);
-  return `${minutes}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}`;
-}
 
 /** The captions to check and what was found, read from the timeline as it stands. */
 function useCaptionCheck() {
@@ -108,7 +102,7 @@ export function CaptionCheckDialog({ onClose }: { onClose: () => void }) {
                     className={isActive ? `${styles.item} ${styles.itemActive}` : styles.item}
                     aria-current={isActive ? 'true' : undefined}
                   >
-                    <span className={styles.range}>
+                    <div className={styles.range}>
                       {clock(cue.start)}
                       <span className={styles.length}> · {cue.text.replace(/\n/g, ' ')}</span>
                       <ul className={styles.hint} style={{ margin: 0, paddingLeft: '1.2em' }}>
@@ -116,7 +110,7 @@ export function CaptionCheckDialog({ onClose }: { onClose: () => void }) {
                           <li key={finding.rule}>{finding.message}</li>
                         ))}
                       </ul>
-                    </span>
+                    </div>
                     <span className={styles.rowActions}>
                       <button
                         type="button"

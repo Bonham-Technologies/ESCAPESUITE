@@ -47,6 +47,20 @@ export interface CaptionFinding {
 /** Characters as a viewer counts them: code points, not UTF-16 units. */
 const length = (text: string) => [...text].length;
 
+/** A timeline time as `m:ss.cc`, as the panel's rows and the "Remove silences" list write it. */
+export function cueClock(t: number): string {
+  const ms = Math.round(t * 1000);
+  const minutes = Math.floor(ms / 60_000);
+  return `${minutes}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}`;
+}
+
+/**
+ * A flagged rate to one decimal, never shown at or under the limit: 41
+ * characters in 2.01 s is 20.4, and 20.02 would round to a "20" that reads as
+ * comfortable.
+ */
+const shownRate = (rate: number) => Math.max(Math.round(rate * 10) / 10, MAX_CHARS_PER_SECOND + 0.1);
+
 const RULE_ORDER: readonly CaptionRule[] = ['reading-rate', 'too-many-lines', 'line-too-long', 'too-short', 'overlap'];
 
 /** Every finding, in time order, the rules in a fixed order within one cue. */
@@ -61,7 +75,7 @@ export function checkCaptions(cues: readonly CheckedCue[]): CaptionFinding[] {
     // Spaces are read past, so they count; a line break is not a character.
     const chars = length(lines.join(''));
     if (duration > 0 && chars > MAX_CHARS_PER_SECOND * duration + EPSILON) {
-      add(cue, 'reading-rate', `Reads at ${Math.round(chars / duration)} characters per second; at most ${MAX_CHARS_PER_SECOND} is comfortable.`);
+      add(cue, 'reading-rate', `Reads at ${shownRate(chars / duration)} characters per second; at most ${MAX_CHARS_PER_SECOND} is comfortable.`);
     }
     if (lines.length > MAX_LINES) {
       add(cue, 'too-many-lines', `Has ${lines.length} lines; at most ${MAX_LINES} fit on screen.`);
@@ -71,7 +85,10 @@ export function checkCaptions(cues: readonly CheckedCue[]): CaptionFinding[] {
       add(cue, 'line-too-long', `A line has ${longest} characters; at most ${MAX_CHARS_PER_LINE} is comfortable.`);
     }
     if (duration + EPSILON < MIN_DURATION) {
-      add(cue, 'too-short', `Shows for ${duration.toFixed(2)} s; at least ${MIN_DURATION.toFixed(2)} s is needed to read it.`);
+      // Rounded down, and the limit named as the guide names it: an SRT's 0.83 s
+      // must not read "0.83 s; at least 0.83 s".
+      const shown = (Math.floor(Math.max(duration, 0) * 100 + EPSILON) / 100).toFixed(2);
+      add(cue, 'too-short', `Shows for ${shown} s; at least 5/6 of a second is needed to read it.`);
     }
   }
 
@@ -84,7 +101,7 @@ export function checkCaptions(cues: readonly CheckedCue[]): CaptionFinding[] {
     let latest: CheckedCue | null = null;
     for (const cue of sorted) {
       if (latest && cue.start < latest.end - EPSILON) {
-        add(cue, 'overlap', `Overlaps the caption at ${latest.start.toFixed(2)} s on the same track.`);
+        add(cue, 'overlap', `Overlaps the caption at ${cueClock(latest.start)} on the same track.`);
       }
       if (!latest || cue.end > latest.end) latest = cue;
     }
