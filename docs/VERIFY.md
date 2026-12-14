@@ -144,8 +144,8 @@ gh attestation trusted-root > trusted_root.jsonl
 ```
 
 The first command writes `sha256:<digest>.jsonl`, the attestation bundle. On a release that
-carries `ESCAPESUITE-v<version>.intoto.jsonl`, you can carry that file across instead. On the
-air-gapped machine, with `gh` installed:
+carries `ESCAPESUITE-v<version>.intoto.jsonl`, you can carry that file across instead and pass
+it to `--bundle`. On the air-gapped machine, with `gh` installed:
 
 ```bash
 gh attestation verify ESCAPEARTIST-<version>.html -R Bonham-Technologies/ESCAPESUITE \

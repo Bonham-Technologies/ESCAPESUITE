@@ -458,3 +458,12 @@ test('the API check still runs, and fails, when the bundle covers an asset', () 
   assert.notEqual(result.status, 0);
   assert.match(result.output, /no valid build-provenance attestation on v9\.9\.9 for: ESCAPEARTIST-9\.9\.9\.html/);
 });
+
+test('fails when the bundle is empty, before any attestation check', () => {
+  publish(ASSETS);
+  writeFileSync(join(releaseDir, BUNDLE), '');
+  const result = run([TAG, REPO]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, new RegExp(`provenance bundle ${escapeRegExp(BUNDLE)} on v9\\.9\\.9 is empty`));
+  assert.equal(provenanceChecks(result.log).length, 0);
+});
