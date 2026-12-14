@@ -365,8 +365,9 @@ export function useAppKeyboardShortcuts({
 
       // Shift+E = Export Frame (ESCSUITE-568). Shift alone: Ctrl+Shift+E stays
       // the browser's, like every Ctrl+Shift chord. The keydown is the user
-      // activation the save picker needs.
-      if (e.key.toLowerCase() === 'e' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && clips.length > 0) {
+      // activation the save picker needs. A held key repeats the keydown: only
+      // the press starts an export (ESCSUITE-572).
+      if (e.key.toLowerCase() === 'e' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && clips.length > 0) {
         e.preventDefault();
         handleExportFrame();
         return;
