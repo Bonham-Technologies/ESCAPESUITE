@@ -12,7 +12,7 @@ header's existing `aria-live="polite" aria-atomic="true"` region, and
 `SEPARATE_TRACK_NOT_SAVED`, `MP4_SAVED_WITHOUT_WEBCAM`, `DELETE_FAILED`,
 `RECORDING_UNAVAILABLE`, `TAKE_NOT_CRASH_PROTECTED`, `TAKE_PROTECTION_LOST`,
 `TAKE_STORAGE_FAILED`, `RECOVERY_FAILED`, `NOTHING_TO_RECOVER` (the crash-safe-takes set, see
-[`crash-safe-takes.md`](crash-safe-takes.md)),
+[`crash-safe-takes.md`](crash-safe-takes.md)), `REGION_LOST`,
 `captureFailed()`, `webcamUnavailable()`, `mp4ConversionFailed()`, and `folderCopyFailed()`,
 `folderNotChosen()` and `folderNotForgotten()` (the save-to-a-folder set, see [`saving-to-a-folder.md`](saving-to-a-folder.md)) —
 so the vocabulary is readable in one place. `mp4ConversionFailed` is the one that takes an
@@ -149,3 +149,11 @@ showing when the take store answers.
 that ran out of storage can't be recovered into the library until about its size is free again,
 so the first says to free space before recovering. A failed recovery sets the take aside for the
 visit, so the second says to reload the page to try again or to discard it.
+
+**`REGION_LOST` is said mid-take, once** (ESCSUITE-571). A region take whose shared picture
+changes size or surface records black for the rest of the take (see "Recording a region of the screen" in
+[`recording-modes.md`](recording-modes.md)). The moment that happens, the controller sets this
+notice, whatever else is showing: the rest of the recording has no picture, and the user can only
+fix that by stopping. Every guard of the take (the WebCodecs recorder's, and the compositor's for
+the preview or the canvas MediaRecorder records) reports to one handler made per take, so the
+notice is raised once per take on every path, and never by a take that is over.

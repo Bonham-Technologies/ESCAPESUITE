@@ -1,0 +1,1 @@
+- Fixed: in ESCAPECRAFT, a region recording that lost its region (the shared window changed size) went black with nothing said; a notice now says so the moment it happens, once per recording (ESCSUITE-571).

@@ -487,6 +487,25 @@ describe('Compositor', () => {
       compositor.stop()
     })
 
+    // ESCSUITE-571: the take is told the moment its region is lost, once.
+    it('tells its region-lost handler once, on the first frame drawn black', () => {
+      const compositor = new Compositor(640, 360, {}, fitted({ x: 320, y: 120, width: 640, height: 360 }), Infinity)
+      const onRegionLost = vi.fn()
+      compositor.setRegionLostHandler(onRegionLost)
+      const screen = attachScreen(compositor)
+
+      compositor.start(30)
+      expect(onRegionLost).not.toHaveBeenCalled()
+
+      screen.setMetadata({ videoWidth: 2560, videoHeight: 1440 })
+      for (let i = 0; i < 3; i++) {
+        now += 40
+        tickAnimationFrames()
+      }
+      expect(onRegionLost).toHaveBeenCalledTimes(1)
+      compositor.stop()
+    })
+
     it('replaces the previous screen video when a new stream is set', () => {
       const compositor = new Compositor(1280, 720)
       const first = attachScreen(compositor)

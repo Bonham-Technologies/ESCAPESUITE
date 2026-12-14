@@ -114,6 +114,7 @@ describe('WebCodecsRecorder', () => {
     onStop: Mock
     onError: Mock
     onAudioLevels: Mock
+    onRegionLost: Mock
   }
   let audio: AudioContextDoubleControl
   let videoTrack: TrackDouble
@@ -171,6 +172,7 @@ describe('WebCodecsRecorder', () => {
       onStop: vi.fn(),
       onError: vi.fn(),
       onAudioLevels: vi.fn(),
+      onRegionLost: vi.fn(),
     }
 
     videoTrack = createTrackDouble('video', { id: 'screen-video', label: 'Screen 1' })
@@ -839,6 +841,35 @@ describe('WebCodecsRecorder', () => {
       expectBlack(0, big)
       expectBlack(1, back)
       expect(allFramesClosed()).toBe(true)
+    })
+
+    // ESCSUITE-571: the controller is told the moment the region is lost, once.
+    it('reports the region lost once, on the first track frame it turns black', async () => {
+      const processor = installTrackProcessorDouble()
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      recorder.start()
+      processor.pushFrame(sizedFrame('raw-fit', 1920, 1080))
+      await flush()
+      expect(callbacks.onRegionLost).not.toHaveBeenCalled()
+
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
+      processor.pushFrame(sizedFrame('raw-big', 2560, 1440))
+      await flush()
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 2000)
+      processor.pushFrame(sizedFrame('raw-back', 1920, 1080))
+      await flush()
+
+      expect(lastVideoEncoder().encodes).toHaveLength(3)
+      expect(callbacks.onRegionLost).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports the region lost from the fallback capture canvas too', async () => {
+      await recorder.initialize(screenStream, null, null, regionConfig)
+      const video = getLastVideoDouble()!
+      video.setMetadata({ videoWidth: 800, videoHeight: 400 })
+      recorder.start()
+
+      expect(callbacks.onRegionLost).toHaveBeenCalledTimes(1)
     })
 
     it('turns the rest of the take black when what is shared is switched mid-take', async () => {
