@@ -9,6 +9,7 @@ import { Toolbar } from './components/Toolbar';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { ProjectLoadDialog } from './components/ProjectLoadDialog';
 import { SilenceDialog } from './components/SilenceDialog';
+import { CaptionCheckDialog } from './components/CaptionCheckDialog';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { useConfirmRequest } from './app/confirmAction';
 import { parseUrlParams } from './utils/integration';
@@ -52,6 +53,8 @@ function App() {
   const [resolutionConfirmOpen, setResolutionConfirmOpen] = useState(false);
   // "Transcribe to captions"'s "Replace or add" dialog (ESCSUITE-442), reported by the control.
   const [transcribeDialogOpen, setTranscribeDialogOpen] = useState(false);
+  // "Check captions" (ESCSUITE-569), from the timeline's controls or the export dialog.
+  const [showCaptionCheck, setShowCaptionCheck] = useState(false);
   // The editor's own confirm (ESCSUITE-448), asked through `confirmAction`.
   const confirmOpen = useConfirmRequest() !== null;
 
@@ -203,6 +206,7 @@ function App() {
     resolutionConfirmOpen ||
     silenceReviewOpen ||
     transcribeDialogOpen ||
+    showCaptionCheck ||
     confirmOpen;
 
   useAppKeyboardShortcuts({
@@ -346,13 +350,17 @@ function App() {
         onExportSelection={(timeRange) => { setExportTimeRange(timeRange); setShowExport(true); }}
         showNotification={showNotification}
         onTranscribeDialogOpenChange={setTranscribeDialogOpen}
+        onCheckCaptions={() => setShowCaptionCheck(true)}
       />
 
       {/* Export dialog */}
-      <ExportDialog isOpen={showExport} onClose={() => { setShowExport(false); setExportTimeRange(undefined); }} timeRange={exportTimeRange} />
+      <ExportDialog isOpen={showExport} onClose={() => { setShowExport(false); setExportTimeRange(undefined); }} timeRange={exportTimeRange} onCheckCaptions={() => setShowCaptionCheck(true)} />
 
       {/* "Remove silences" review, opened from the inspector (ESCSUITE-403) */}
       {silenceReviewOpen && <SilenceDialog onRemoved={(message) => showNotification(message, 'success')} />}
+
+      {/* "Check captions" (ESCSUITE-569) */}
+      {showCaptionCheck && <CaptionCheckDialog onClose={() => setShowCaptionCheck(false)} />}
 
       {/* Delete, Remove and New Project ask here, not in confirm() (ESCSUITE-448) */}
       <ConfirmDialog />
