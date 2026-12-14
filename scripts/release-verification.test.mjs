@@ -111,11 +111,12 @@ test('standalone-release.yml verifies the published release and fails on a misma
   const verify = job(standaloneReleaseYml, 'verify-release');
   assert.match(verify, /needs:\s*\[?[^\n]*\brelease\b/);
   // Only a release this run created has sums and attestations to check; an
-  // older release reached through the skip path predates them.
+  // older release reached through the skip path predates them. It must also
+  // carry its provenance bundle (ESCSUITE-563).
   assert.match(verify, /needs\.release\.outputs\.created\s*==\s*'true'/);
   assert.match(
     verify,
-    /bash scripts\/verify-release-assets\.sh "v\$\{VERSION\}" "\$REPO" "\$\{REPO\}\/\.github\/workflows\/standalone-release\.yml"/
+    /bash scripts\/verify-release-assets\.sh --require-bundle "v\$\{VERSION\}" "\$REPO" "\$\{REPO\}\/\.github\/workflows\/standalone-release\.yml"/
   );
   assert.doesNotMatch(verify, /continue-on-error:\s*true/);
 });

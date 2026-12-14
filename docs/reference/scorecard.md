@@ -47,33 +47,63 @@ attestations and Scorecard's analysis job. Any other job, or any workflow-level 
 
 ## Scores
 
-First published run: 2026-12-07, scoring commit `cbc2f6e` (the merge that added the
-workflow). Aggregate **6.0 / 10**. Read from `api.securityscorecards.dev`; the viewer shows
-the current run, which will move as the follow-ups land.
+Latest recorded run: 2026-12-14, scoring commit `eac3560`, Scorecard v5.7.0. Aggregate
+**8.1 / 10** (the first published run, 2026-12-07 on commit `cbc2f6e`, the merge that added the
+workflow, scored 6.0). Read from `api.scorecard.dev`; the viewer shows the current run, which
+moves with every push to `main`. Every row below is from the 2026-12-14 run.
 
 | Check | Score | Note |
 |---|---|---|
 | Binary-Artifacts | 10 | |
 | CI-Tests | 10 | |
+| Dangerous-Workflow | 10 | was 0: `standalone-release.yml` checked out the `workflow_run` head; fixed by ESCSUITE-561 |
 | Dependency-Update-Tool | 10 | Dependabot |
 | Fuzzing | 10 | fast-check property tests are recognised |
 | License | 10 | Apache-2.0 |
 | Maintained | 10 | |
 | SAST | 10 | CodeQL |
 | Security-Policy | 10 | `SECURITY.md` |
+| Signed-Releases | 10 | was 2. Scored on immutable releases: "1 out of the last 1 releases have a total of 0 signed artifacts and 1 immutable releases". ESCSUITE-563 also attaches the build provenance as a signed artifact (see [Signed releases](#signed-releases)) |
+| Token-Permissions | 10 | was 0: `release.yml` granted `contents: write` at the workflow level; ESCSUITE-562 moved it onto the `release` job. Three jobs keep a job-level write that Scorecard warns on but does not score: `release.yml`'s `release` (the changesets step opens the Version Packages PR and pushes tags) and `mark-per-package-releases-not-latest` (sets `make_latest=false` on the releases it published), and `standalone-release.yml`'s `release` (`contents`, `id-token` and `attestations: write`: creates the umbrella release and signs its attestations). Three more jobs keep a job-level write outside `contents`: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), `standalone-release.yml`'s `comment-pr` (`pull-requests: write`, the PR build comment; unreachable since ESCSUITE-561) and `scorecard.yml`'s `analysis` (`id-token: write`, signs the results it publishes). `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write |
 | Vulnerabilities | 10 | |
-| Pinned-Dependencies | 9 | |
+| Pinned-Dependencies | 5 | was 9: "dependency not pinned by hash detected"; follow-up ESCSUITE-602 |
 | Branch-Protection | 4 | `main` requires PRs, an up-to-date `ci-status` and blocks force pushes and deletion; the rest asks for approving reviewers, which one maintainer can't give (see below) |
 | Contributors | 3 | by nature (see below) |
-| Signed-Releases | 2 | ESCSUITE-563 |
 | Code-Review | 0 | by nature (see below) |
 | CII-Best-Practices | 0 | by nature (see below); no Best Practices badge yet |
-| Dangerous-Workflow | 0 | `standalone-release.yml` checked out the `workflow_run` head. Fixed by ESCSUITE-561; pending re-score after ESCSUITE-561 merges (expected 10) |
-| Token-Permissions | 0 | `release.yml` granted `contents: write` at the workflow level (the 2026-12-12 run's only top-level warning, `release.yml:19`). ESCSUITE-562 moved it onto the `release` job; pending re-score after it merges. Three jobs keep a job-level write that Scorecard warns on but does not score: `release.yml`'s `release` (the changesets step opens the Version Packages PR and pushes tags) and `mark-per-package-releases-not-latest` (sets `make_latest=false` on the releases it published), and `standalone-release.yml`'s `release` (`contents`, `id-token` and `attestations: write`: creates the umbrella release and signs its attestations). Three more jobs keep a job-level write outside `contents`: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), `standalone-release.yml`'s `comment-pr` (`pull-requests: write`, the PR build comment; unreachable since ESCSUITE-561) and `scorecard.yml`'s `analysis` (`id-token: write`, signs the results it publishes). `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write |
 | Packaging | n/a | no published package Scorecard recognises |
 
 Each check that can be fixed and scores under 7 gets its own ticket rather than a change to
-this workflow: ESCSUITE-561, ESCSUITE-562 and ESCSUITE-563.
+this workflow: ESCSUITE-561, ESCSUITE-562 and ESCSUITE-563 (all now 10), and ESCSUITE-602.
+
+### Signed releases
+
+**Immutable releases.** The repository has GitHub's immutable releases turned on (an owner
+setting) since v2.21.2, published 2026-12-04. Every release published since then, the
+umbrella `v<version>` releases and the per-package `@escapesuite/<pkg>@<version>` ones alike,
+reads `immutable: true` in the releases API: its assets and tag cannot change after it is
+published. That is what Scorecard's Signed-Releases check scores today.
+
+**Why per-package releases stay GitHub releases.** `changesets/action` in `release.yml`
+publishes one release per package, carrying that package's changelog notes, and those notes
+are where a reader of one package finds what changed in it. They carry no files since
+ESCSUITE-585, because an immutable release takes no upload after it is published; every
+build, SBOM, `SHA256SUMS.txt` and attestation goes on the umbrella release instead.
+`scripts/release-immutable.test.mjs` pins that no workflow uploads to a release after
+creating it.
+
+**The provenance bundle (ESCSUITE-563).** The umbrella release also carries
+`ESCAPESUITE-v<version>.intoto.jsonl`, the Sigstore bundle of its build-provenance
+attestation, attached in the one `gh release create` (`docs/VERIFY.md` has the user's side).
+Scorecard counts a `*.intoto.jsonl` asset as signed provenance, so the score no longer rests on
+the immutable flag alone.
+
+**Risk: the five-release lookback.** Scorecard reads only the repository's five most recent
+releases and scores those that carry assets. A version that publishes only per-package
+releases (a `shared`-, `plan`- or kit-only bump, for example) adds asset-less releases that can
+push the last umbrella release out of that window. With no release carrying assets in it, the
+check is inconclusive rather than 10. The 2026-12-14 run already found just one release with
+assets among the five it read.
 
 ### Checks a one-maintainer project scores low on by nature
 

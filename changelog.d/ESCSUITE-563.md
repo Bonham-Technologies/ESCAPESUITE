@@ -1,0 +1,1 @@
+- Added: every `v<version>` release now carries its build-provenance attestation as a file, `ESCAPESUITE-v<version>.intoto.jsonl`, so a download can be checked with `gh attestation verify --bundle` without GitHub's attestation API; see `docs/VERIFY.md` (ESCSUITE-563).
