@@ -55,7 +55,10 @@ as an export does.
   back to the download, and anything else says `Frame not saved: could not choose where to save:
   …`. The PNG is written whole to the picked file (`writeBlobToFile`), or downloaded. The toast
   says `Frame saved to <name>.` or `Frame exported as <file>.`; a failure says `Frame not saved:
-  <reason>`.
+  <reason>`. A frame that cannot be drawn or written after the picker made the file leaves no
+  empty PNG behind (ESCSUITE-572): `discardEmptyFile` removes the picked file while it is still
+  0 bytes, where the browser has `remove()` (Chromium's picker empties a file chosen for replacing
+  too, so that one goes as well), and the write itself commits nothing on a failure.
 - **Copy Frame** is present only when `canCopyPng()` answers yes: `ClipboardItem` and
   `navigator.clipboard.write` exist and, where the browser has it, `ClipboardItem.supports('image/png')`
   agrees; elsewhere the item is absent, the way Save Project As... is without a picker. It hands

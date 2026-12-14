@@ -44,6 +44,7 @@ import { installRafDouble, type RafDouble } from '../test/doubles/raf'
 import { createStreamDouble, createTrackDouble } from '../test/doubles/mediastream'
 import {
   CAPTURE_UNANSWERED,
+  REGION_LOST,
   SEPARATE_TRACK_NOT_SAVED,
   TAKE_NOT_CRASH_PROTECTED,
   TAKE_PROTECTION_LOST,
@@ -3556,6 +3557,112 @@ describe('useRecordingController a region of the screen', () => {
     const { result } = mountController({ countdownSeconds: 0 })
     act(() => { result.current.confirmRegion(RIGHT_HALF) })
     expect(useRecorderStore.getState().captureRegion).toBeNull()
+  })
+
+  // ESCSUITE-571: a take that loses its region records black for the rest of
+  // the take, and says so the moment it happens, once per take.
+  describe('when the region is lost mid-take', () => {
+    /** The handler the compositor of the current take was given. */
+    function compositorHandler(spy: ReturnType<typeof vi.spyOn>): () => void {
+      const handler = spy.mock.calls.at(-1)?.[0] as (() => void) | null | undefined
+      if (!handler) throw new Error('the compositor was given no region-lost handler')
+      return handler
+    }
+
+    it('on the WebCodecs path, says so once, whichever of the recorder and the preview finds out', async () => {
+      recorderFactory.recorderType = 'webcodecs'
+      const spy = vi.spyOn(Compositor.prototype, 'setRegionLostHandler')
+      const { stream } = screen1080()
+      const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+      const started = await startToFraming(result)
+      await confirm(result, started, RIGHT_HALF)
+      expect(useRecorderStore.getState().notice).toBeNull()
+
+      act(() => { recorderFactory.last().callbacks.onRegionLost?.() })
+      expect(useRecorderStore.getState().notice).toBe(REGION_LOST)
+
+      // Once per take: the preview's own guard, or the recorder again, says nothing more.
+      act(() => { useRecorderStore.getState().setNotice(null) })
+      act(() => {
+        recorderFactory.last().callbacks.onRegionLost?.()
+        compositorHandler(spy)()
+      })
+      expect(useRecorderStore.getState().notice).toBeNull()
+    })
+
+    it('on the MediaRecorder path, says so when the recorded canvas goes black', async () => {
+      const spy = vi.spyOn(Compositor.prototype, 'setRegionLostHandler')
+      const { stream } = screen1080()
+      const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+      const started = await startToFraming(result)
+      await confirm(result, started, RIGHT_HALF)
+
+      act(() => { compositorHandler(spy)() })
+      expect(useRecorderStore.getState().notice).toBe(REGION_LOST)
+    })
+
+    it('says so again in the next take, and never for a take that is over', async () => {
+      recorderFactory.recorderType = 'webcodecs'
+      const spy = vi.spyOn(Compositor.prototype, 'setRegionLostHandler')
+      const { stream } = screen1080()
+      const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+      let started = await startToFraming(result)
+      await confirm(result, started, RIGHT_HALF)
+      const first = recorderFactory.last()
+      const firstPreview = compositorHandler(spy)
+      act(() => { first.callbacks.onRegionLost?.() })
+      await act(async () => { await result.current.handleStopRecording() })
+      await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
+      expect(state()).toBe('idle')
+
+      started = await startToFraming(result)
+      await confirm(result, started, RIGHT_HALF)
+      expect(recorderFactory.last()).not.toBe(first)
+      expect(useRecorderStore.getState().notice).toBeNull()
+      // The last take's recorder and preview belong to nobody now.
+      act(() => {
+        first.callbacks.onRegionLost?.()
+        firstPreview()
+      })
+      expect(useRecorderStore.getState().notice).toBeNull()
+
+      act(() => { recorderFactory.last().callbacks.onRegionLost?.() })
+      expect(useRecorderStore.getState().notice).toBe(REGION_LOST)
+    })
+
+    it('says nothing for the last take while the next one is still being set up', async () => {
+      recorderFactory.recorderType = 'webcodecs'
+      const spy = vi.spyOn(Compositor.prototype, 'setRegionLostHandler')
+      const { stream } = screen1080()
+      const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+      let started = await startToFraming(result)
+      await confirm(result, started, RIGHT_HALF)
+      // The first take ends with its region intact: its handler never fired.
+      const first = recorderFactory.last()
+      const firstPreview = compositorHandler(spy)
+      await act(async () => { await result.current.handleStopRecording() })
+      await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
+      expect(state()).toBe('idle')
+      // Over and saved: its guards say nothing now.
+      act(() => {
+        first.callbacks.onRegionLost?.()
+        firstPreview()
+      })
+      expect(useRecorderStore.getState().notice).toBeNull()
+
+      // The next take waits for its region: the first take's recorder is still
+      // the one in the ref, as nothing has replaced it yet.
+      started = await startToFraming(result)
+      expect(state()).toBe('preparing')
+      act(() => {
+        first.callbacks.onRegionLost?.()
+        firstPreview()
+      })
+      expect(useRecorderStore.getState().notice).toBeNull()
+
+      await confirm(result, started, RIGHT_HALF)
+      expect(useRecorderStore.getState().notice).toBeNull()
+    })
   })
 })
 
