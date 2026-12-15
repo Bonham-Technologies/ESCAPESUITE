@@ -42,6 +42,10 @@ type Format = 'webm' | 'mp4'
 
 test.describe.configure({ timeout: 300_000 })
 
+// The sizes measured here are of the imported clip's frames; Playwright's WebKit cannot import
+// media (ESCSUITE-258), so it exports an empty timeline far under any estimate.
+test.skip(({ browserName }) => browserName === 'webkit', "Playwright's WebKit cannot import media (ESCSUITE-258)")
+
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export Video' })
 const fileSize = (page: Page) => dialog(page).getByLabel('File size', { exact: true })
 const estimate = (page: Page) => dialog(page).getByTestId('export-size-estimate')
