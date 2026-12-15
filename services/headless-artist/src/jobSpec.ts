@@ -17,7 +17,22 @@ const LOUDNESS_TARGETS = [-14, -16, -23]
 
 /** Every key `parseJobSpec` reads; anything else is a typo worth warning about. */
 const TOP_LEVEL_KEYS = ['jobId', 'input', 'options', 'output']
-const OPTIONS_KEYS = ['format', 'quality', 'resolution', 'timeRange', 'fps', 'loudnessTarget', 'allowSilentMp4']
+const OPTIONS_KEYS = [
+  'format',
+  'quality',
+  'resolution',
+  'timeRange',
+  'fps',
+  'loudnessTarget',
+  'allowSilentMp4',
+  'fitUnderBytes',
+]
+/**
+ * MP4 and WebM only (ESCSUITE-609): the file-size target's accepted range in bytes, the one
+ * ESCAPEARTIST's export dialog accepts (0.1 MB to 4000 MB, 1 MB = 1,000,000 bytes).
+ */
+const MIN_FIT_UNDER_BYTES = 100_000
+const MAX_FIT_UNDER_BYTES = 4_000_000_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -109,6 +124,27 @@ function parseOptions(value: unknown): JobSpec['options'] {
       throw new Error('options.loudnessTarget must be one of -14, -16, or -23')
     }
     options.loudnessTarget = value.loudnessTarget as NonNullable<JobSpec['options']['loudnessTarget']>
+  }
+
+  // A size the file must land at or under, in bytes (ESCSUITE-609). The bitrates are derived
+  // from it and the length, in place of `quality`'s; a target the output size cannot meet is
+  // refused before any work (TARGET_SIZE_UNREACHABLE), and a render that passes it anyway is
+  // stopped with nothing written (TARGET_SIZE_EXCEEDED). Refused on a GIF, as `loudnessTarget`
+  // is: GIF has no bitrate to derive. Absent means no target, exactly as before.
+  if (value.fitUnderBytes !== undefined) {
+    if (format === 'gif') {
+      throw new Error('options.fitUnderBytes applies to "mp4" and "webm" only')
+    }
+    const target = value.fitUnderBytes
+    if (
+      typeof target !== 'number' ||
+      !Number.isInteger(target) ||
+      target < MIN_FIT_UNDER_BYTES ||
+      target > MAX_FIT_UNDER_BYTES
+    ) {
+      throw new Error('options.fitUnderBytes must be a whole number of bytes from 100000 to 4000000000')
+    }
+    options.fitUnderBytes = target
   }
 
   // Render an mp4 whose sources carry an audio track as the picture alone where this Chromium
