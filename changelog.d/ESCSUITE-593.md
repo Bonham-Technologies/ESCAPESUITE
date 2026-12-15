@@ -1,0 +1,1 @@
+- Fixed: ESCAPEARTIST splits a clip with Ctrl+B using the clip as it is now, so splitting after a trim, move or retime lands where the playhead is (ESCSUITE-593).
