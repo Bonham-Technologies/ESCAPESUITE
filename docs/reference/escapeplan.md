@@ -162,14 +162,17 @@ view (the hero's "Start recording"); every other button is outlined. Focus rings
 
 ESCAPE Suite's own identity inside that system (owner, 2026-11-17):
 
-- **Accent: teal** (`--accent`, `#0f6b70` Daylight, `#6cc7c9` Night): the square in the lockup,
-  icons, link underlines, list markers and the frame's corners. It never fills a button.
+- **Accent: teal** (`--accent`, `#0f6b70` Daylight, `#6cc7c9` Night): icons, link underlines, list markers and the frame's corners. It never fills a button.
 - **Motif: the frame.** A recording frame with its picture-in-picture panel and the timeline's
   panels under it: the drawing in the hero (`.frame` in `Home.module.css`, coloured from tokens),
-  and the favicon.
-- **Lockup:** accent square, `ESCAPE SUITE`, "by Bonham Technologies". The parent's name sits
-  beside the home link, not in it, so the link's visible text stays "ESCAPE Suite" (ESCSUITE-334).
-  There is no logo mark.
+  and the mark.
+- **Mark** (ESCSUITE-613): "Frame", four white corner brackets around a square on teal `#0f6b70`,
+  the favicon and install icon of the hub, CRAFT and ARTIST alike. One source,
+  `packages/shared/brand/escapesuite-mark.svg`; the icons are generated from it
+  (`vercel-deployment.md`, "App icons").
+- **Lockup:** the mark (24 px, `aria-hidden`, its own colours in both themes), `ESCAPE SUITE`,
+  "by Bonham Technologies". The parent's name sits beside the home link, not in it, so the link's
+  visible text stays "ESCAPE Suite" (ESCSUITE-334).
 - The parent's terrain imagery and forest green stay on bonham.tech and are not used here.
 
 Tokens live in `apps/plan/src/index.css` and keep the names the shared components read

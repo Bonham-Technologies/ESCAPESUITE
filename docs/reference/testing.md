@@ -57,8 +57,8 @@
   `Cache-Control: public, max-age=31536000, immutable` (the server keeps a Cache-Control the
   `headers` block sets instead of forcing `no-store`; the craft/artist single files and the
   artist worker chunk live outside `/assets/` and keep Vercel's default), the catch-all excludes
-  `favicon\.ico` so that path is a real 404 rather than the hub page (the hub's icon is a `data:`
-  URI; no `.ico` ships), and the sitemap lists `/craft/` and `/artist/`. Since
+  `favicon\.ico` so that path is never the hub page (a real 404 until ESCSUITE-613; since then the
+  hub ships the mark's `favicon.ico`, answered as `image/x-icon`), and the sitemap lists `/craft/` and `/artist/`. Since
   ESCSUITE-196, `serve-dist.mjs`'s rewrite table is *derived* from `vercel.json`'s `rewrites`
   array (walked in order through the same `source`-pattern matcher the `headers` block already
   used), not a hand-coded copy of it — `tests/production/spa-fallback.spec.ts` and
