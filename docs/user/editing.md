@@ -15,11 +15,6 @@ More on the editor:
 - Or drop video, image and audio files on the **Media Library**'s drop zone, or click it to
   browse. They appear in the Media Library, and you can drag them onto the timeline. Caption files
   (`.srt`, `.vtt`) go onto the Captions track instead ([Captions](captions.md)).
-- Or, with nothing to import yet, press **Try a sample project** in the empty Media Library. It
-  makes a five-second clip in your browser (a still picture where the browser cannot make video)
-  and puts it on the timeline with a caption, a Redact box over a made-up account number and a
-  marker. Nothing is downloaded, so it works offline too. One Undo takes it off the timeline; the
-  clip stays in the Media Library until you remove it.
 
 ## The timeline
 
