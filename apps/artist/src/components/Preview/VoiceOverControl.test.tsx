@@ -655,6 +655,15 @@ describe('VoiceOverControl: pausing or seeking while recording (ESCSUITE-600)', 
     expect(store().currentTime).toBe(0)
   })
 
+  it('leaving mid-recording pauses the preview without the watch stopping the recorder a second time', async () => {
+    const recorder = await recordWithTransport()
+    cleanup()
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(processMediaFile).not.toHaveBeenCalled()
+  })
+
   it('stops on a seek while recording on an empty timeline', async () => {
     await renderControl()
     await press()

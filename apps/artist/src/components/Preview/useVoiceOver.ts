@@ -313,8 +313,10 @@ export function useVoiceOver(): VoiceOver {
           // A pause: the user's, or the preview's own stop at the end of the
           // timeline, which writes `isPlaying: false` and then the end time in
           // the same task. Decide once that task's writes have landed.
+          // Leaving mid-recording also pauses (its cleanup stops the recorder
+          // itself and drops the session), so check this session still runs.
           queueMicrotask(() => {
-            if (phaseRef.current !== 'recording') return;
+            if (sessionRef.current !== session || phaseRef.current !== 'recording') return;
             const now = useEditorStore.getState();
             if (now.currentTime >= now.project.timeline.duration) return;
             stopRecording(session);
