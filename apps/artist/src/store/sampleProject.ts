@@ -50,8 +50,9 @@ function overlayBase(trackId: string, name: string, position: number, duration: 
  * over the card in the picture wherever the fit put it: the box is mapped from
  * the sample's frame to the canvas through the clip's own drawn rectangle, so a
  * portrait or square canvas still has it on the card. The caption goes on the
- * Captions track (a new one unless an unlocked one is already there) in the
- * caption look an import gets. The marker rides on the history entry
+ * Captions track (a new one if there is none) in the caption look an import
+ * gets; where that track is locked, the sample is placed without its caption,
+ * as `addCaptionCues` adds none there (ESCSUITE-618). The marker rides on the history entry
  * (ESCSUITE-578), so undo removes it with the rest. An unnamed project is
  * named "Sample project"; the playhead goes to the start.
  */
@@ -107,22 +108,28 @@ export function sampleProjectFields(state: EditorState, source: SourceVideo): Pa
     }),
   };
 
-  let captionTrack = tracks.find((t) => t.kind === 'captions' && !t.locked);
-  if (!captionTrack) {
-    captionTrack = { ...createTrackAtTop(tracks, 'Captions'), kind: 'captions' };
-    tracks.push(captionTrack);
+  // The Captions track the way `addCaptionCues` finds it: the first track of
+  // that kind. A locked one is left alone and the sample goes on without its
+  // caption (ESCSUITE-618), rather than a second Captions track beside it:
+  // there is only ever one, and its lock refuses captions (ESCSUITE-84).
+  const clips: Clip[] = [clip, redact];
+  let captionTrack = tracks.find((t) => t.kind === 'captions');
+  if (!captionTrack?.locked) {
+    if (!captionTrack) {
+      captionTrack = { ...createTrackAtTop(tracks, 'Captions'), kind: 'captions' };
+      tracks.push(captionTrack);
+    }
+    const style = captionStyleFor(resolution);
+    const text = wrapCaptionText(SAMPLE_CAPTION.text, captionWrapColumns(resolution, style.fontSize));
+    const captionEnd = Math.min(SAMPLE_CAPTION.end, duration);
+    clips.push({
+      ...overlayBase(captionTrack.id, text, SAMPLE_CAPTION.start, captionEnd - SAMPLE_CAPTION.start),
+      overlayType: 'text',
+      textData: { ...DEFAULT_TEXT_OVERLAY_DATA, ...style, text },
+    });
   }
-  const style = captionStyleFor(resolution);
-  const text = wrapCaptionText(SAMPLE_CAPTION.text, captionWrapColumns(resolution, style.fontSize));
-  const captionEnd = Math.min(SAMPLE_CAPTION.end, duration);
-  const caption: Clip = {
-    ...overlayBase(captionTrack.id, text, SAMPLE_CAPTION.start, captionEnd - SAMPLE_CAPTION.start),
-    overlayType: 'text',
-    textData: { ...DEFAULT_TEXT_OVERLAY_DATA, ...style, text },
-  };
 
   const marker: Marker = { id: uuidv4(), time: Math.min(SAMPLE_MARKER.time, duration), label: SAMPLE_MARKER.label, color: MARKER_COLOR };
-  const clips = [clip, redact, caption];
 
   return {
     project: {
