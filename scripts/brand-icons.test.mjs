@@ -34,7 +34,7 @@ import {
   sha256,
 } from './brand-icons.mjs';
 import { MANIFEST_FILE, OFFLINE_APPS, htmlFilesOf, writeOfflineSupport } from './offline.mjs';
-import { markDataUri, markSvgForDataUri } from '../packages/shared/brand/mark.js';
+import { markDataUri, markSvgForDataUri, stripComments } from '../packages/shared/brand/mark.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REGENERATE = 'run `node scripts/generate-icons.mjs` and commit the result';
@@ -78,7 +78,7 @@ test('the source is the approved drawing, committed once, with one comment line 
   assert.ok(source.includes(APPROVED_RECT), 'the ground is not the approved one');
   assert.ok(source.includes(APPROVED_GLYPH), 'the glyph is not the approved one');
   assert.equal(source.match(/<!--/g)?.length, 1);
-  const drawing = source.replace(/<!--[\s\S]*?-->/, '').replace(/\s+/g, ' ').trim();
+  const drawing = stripComments(source).replace(/\s+/g, ' ').trim();
   assert.equal(
     drawing,
     `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"> ${APPROVED_RECT} ${APPROVED_GLYPH} </svg>`
@@ -225,4 +225,11 @@ test("each app's manifest lists the svg, 192, 512 and maskable icons, each the s
       assert.equal(`${width}x${height}`, sizes, src);
     }
   }
+});
+
+test('comments are stripped until none is left, and an unclosed one is refused', () => {
+  assert.equal(stripComments('<a><!-- x --></a>'), '<a></a>');
+  assert.equal(stripComments('<a><!<!-- x -->-- y --></a>'), '<a></a>');
+  assert.throws(() => stripComments('<a><!-- never closed</a>'), /unclosed/);
+  assert.throws(() => markSvgForDataUri('<svg><!-- open'), /unclosed/);
 });
