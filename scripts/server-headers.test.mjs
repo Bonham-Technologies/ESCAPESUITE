@@ -30,12 +30,13 @@ import {
   headerPlan,
   modelResponse,
   nginxConfig,
+  normalizePath,
   routingPlan,
   serverConfigs,
   serverPlans,
   writeServerConfigs,
 } from './server-headers.mjs'
-import { conformancePaths, readApache, readCaddy, readNginx, serverConfigProblems } from './server-config-readback.mjs'
+import { READERS, conformancePaths, readApache, readCaddy, readNginx, serverConfigProblems } from './server-config-readback.mjs'
 import { headersFor, hostedCspFor } from '../apps/e2e/scripts/serve-dist.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -124,12 +125,57 @@ test('the model: redirects keep the query, deep app paths go to the app, misses 
   assert.equal(header(at('/craft/sw.js'), 'Cache-Control'), 'no-cache')
 })
 
-test('every rule matches case-insensitively, so no app is ever served outside its own headers', () => {
+test('every rule matches case-insensitively, so a differently cased path keeps its app\'s headers', () => {
   const upper = modelResponse(plans, '/CRAFT/', '', fs.isFile)
   assert.deepEqual([upper.status, upper.file], [200, '/craft/index.html'])
   assert.equal(header(upper, 'Connection-Allowlist'), '(response-origin)')
   assert.equal(header(upper, 'Content-Security-Policy'), header(modelResponse(plans, '/craft/', '', fs.isFile), 'Content-Security-Policy'))
   assert.equal(modelResponse(plans, '/Artist', '', fs.isFile).location, '/artist/')
+})
+
+test('normalizePath decodes, merges slashes and resolves dot segments, as nginx does for $uri', () => {
+  const cases = {
+    '/': '/', '//': '/', '/craft/': '/craft/', '/%63raft/': '/craft/', '/c%72aft': '/craft', '/craft%2F': '/craft/', '/%2Fcraft/': '/craft/',
+    '//craft/': '/craft/', '/craft//sw.js': '/craft/sw.js', '/x/../craft/': '/craft/', '/craft/./': '/craft/', '/craft/.': '/craft/',
+    '/craft/%2e%2e/': '/', '/artist/%2E%2E/craft/': '/craft/', '/craft/..%2fartist/': '/artist/', '/craft/foo/..': '/craft/',
+    '/a%20b': '/a b',
+  }
+  for (const [raw, want] of Object.entries(cases)) assert.equal(normalizePath(raw), want, raw)
+  // What nginx answers 400 instead.
+  for (const raw of ['/..', '/craft/../..', '/%2e%2e/craft/', '/craft%2', '/craft%zz', '/a%00b', 'craft/']) assert.equal(normalizePath(raw), null, raw)
+})
+
+test("each page is served only with its own scope's headers, however its path is spelled", () => {
+  const spellings = conformancePaths().filter((url) => /%|\/\/|\/\.\.?(\/|$)/.test(url))
+  assert.ok(spellings.length >= 15, 'the conformance paths spell the apps\' paths in other ways')
+  const scoped = (response) => ['Content-Security-Policy', 'Connection-Allowlist'].map((name) => header(response, name))
+  for (const [server, read] of Object.entries(READERS)) {
+    const reader = read(configs[server])
+    for (const url of spellings) {
+      const [path, query = ''] = url.split('?')
+      const got = reader.respond(path, query, fs)
+      if (got.file === null) continue
+      assert.deepEqual(scoped(got), scoped(modelResponse(plans, got.file, '', fs.isFile)), `${server} ${url} serves ${got.file}`)
+    }
+  }
+  // The reviewers' cases, by name.
+  const nginx = readNginx(configs.nginx)
+  for (const url of ['/%63raft/', '//craft/', '/x/../craft/', '/craft%2F']) assert.equal(nginx.respond(url, '', fs).file, '/craft/index.html', url)
+  assert.equal(nginx.respond('/craft/%2e%2e/', '', fs).file, '/index.html')
+  assert.equal(header(nginx.respond('/craft/%2e%2e/', '', fs), 'Connection-Allowlist'), undefined)
+  assert.equal(nginx.respond('/artist/%2e%2e/craft/', '', fs).file, '/craft/index.html')
+})
+
+test('the read-back catches nginx headers keyed on the path as sent ($request_uri)', () => {
+  const raw = configs.nginx
+    .replace('map $uri $escapesuite_path {\n    default $uri;\n}', 'map $request_uri $escapesuite_path {\n    "~^(?<escapesuite_request_path>[^?]*)" $escapesuite_request_path;\n}')
+    .replace('    set $escapesuite_path_read $escapesuite_path;\n', '')
+  assert.notEqual(raw, configs.nginx)
+  const problems = serverConfigProblems(plans, { ...configs, nginx: raw }, { ...fs, paths: conformancePaths(fs.files) })
+  for (const url of ['/%63raft/', '//craft/', '/x/../craft/', '/craft%2F', '/craft/%2e%2e/', '/artist/%2e%2e/craft/']) {
+    assert.ok(problems.some((p) => p.startsWith(`nginx ${url}: `) && p.includes('content-security-policy')), url)
+  }
+  assert.ok(problems.every((p) => p.startsWith('nginx ')), 'only nginx differs')
 })
 
 test("the model's headers are serve-dist's (the production e2e suite's) on lower-case paths, plus Vercel's platform Cache-Control", () => {
@@ -196,6 +242,10 @@ test('the read-back refuses what would silently drop headers', () => {
   // Caddy's canonical-URI redirects would answer /privacy/index.html with a redirect.
   assert.throws(() => readCaddy(configs.caddy.replace('\t\t\tdisable_canonical_uris\n', '')), /caddy config/)
   assert.throws(() => readNginx(`${configs.nginx}\nserver_tokens off;\n`), /server_tokens off/)
+  // A map on $uri first read by add_header would key on the file served or /404.html, not the path asked for.
+  assert.throws(() => readNginx(configs.nginx.replace('    set $escapesuite_path_read $escapesuite_path;\n', '')), /not read at server level/)
+  // With encoded slashes allowed, %2F would reach mod_rewrite and <LocationMatch> undecoded.
+  assert.throws(() => readApache(configs.apache.replace('AllowEncodedSlashes Off\n', '')), /AllowEncodedSlashes Off/)
 })
 
 test('the emitters refuse what the three servers cannot all express', () => {
