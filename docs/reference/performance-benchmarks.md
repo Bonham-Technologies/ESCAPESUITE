@@ -276,7 +276,7 @@ annotation and a console line. CI runs it in the `speech-model` job on every PR 
 | Where | Date | Time for 600 s | Times real time |
 |---|---|---|---|
 | Shared 4-core development container (local, load 3 to 5, other builds running) | 2026-12-15 | 183.9 s | 3.3x |
-| CI runner (`ubuntu-latest`, `speech-model` job) | to be added from the first CI run | | |
+| CI runner (`ubuntu-latest`, `speech-model` job, Actions run 49501371520) | 2026-12-15 | 110.4 s | 5.4x |
 
 Record the CI figure here from the job's `transcription-seconds` annotation; re-measure when the
 model, `onnxruntime-web` or the decoder changes.
