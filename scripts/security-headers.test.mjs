@@ -183,6 +183,31 @@ test('each app\'s service worker is served no-cache, never as an immutable asset
   }
 });
 
+test("the mark's icons are served under the security headers, each in its app's CSP scope, never redirected (ESCSUITE-613)", () => {
+  const iconFiles = ['icon.svg', 'favicon.ico', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+  for (const [scope, name] of [['/', 'hub'], ['/craft/', 'craft'], ['/artist/', 'artist']]) {
+    for (const file of iconFiles) {
+      const path = scope + file;
+      // The catch-all entry (HSTS, nosniff, X-Frame-Options, Referrer-Policy,
+      // Permissions-Policy) covers every path, the icons included.
+      assert.ok(vercelConfig.headers.some(({ source }) => source === '/(.*)' && new RegExp(`^${source}$`).test(path)), path);
+      assert.equal(scopeForPath(path)?.name, name, `${path} is in the ${name} Content-Security-Policy scope`);
+      for (const { source } of vercelConfig.redirects) {
+        assert.ok(!new RegExp(`^${source}$`).test(path), `${path} is redirected by ${source}`);
+      }
+      // An icon is not a hashed asset: it is never cached immutably.
+      const immutable = vercelConfig.headers
+        .filter(({ source }) => new RegExp(`^${source}$`).test(path))
+        .some(({ headers }) => headers.some(({ value }) => /immutable/.test(value)));
+      assert.equal(immutable, false, `${path} is cached immutably`);
+    }
+  }
+  assert.equal(siteWideHeaders().get('x-content-type-options'), 'nosniff');
+  const policy = parseCsp(hostedPolicy);
+  assert.match(policy.get('img-src') ?? '', /'self'/, 'img-src admits the same-origin icons');
+  assert.match(policy.get('img-src') ?? '', /(^| )data:( |$)/, 'img-src admits the data: URL favicon and the header mark');
+});
+
 test('every page sends Strict-Transport-Security with includeSubDomains, no preload (ESCSUITE-459)', () => {
   assert.equal(
     siteWideHeaders().get('strict-transport-security'),
@@ -531,11 +556,14 @@ test('CRAFT and ARTIST send Connection-Allowlist: (response-origin), a well-form
 test('every CRAFT and ARTIST response gets exactly one Connection-Allowlist, the hub none (ESCSUITE-512)', () => {
   // The pages, their service workers, ARTIST's decode worker, manifests and icons.
   for (const path of ['/craft/', '/craft/?video=x', '/craft/sw.js', '/craft/manifest.webmanifest', '/craft/icon.svg',
-    '/artist/', '/artist/sw.js', '/artist/decodeWorker-abc.js', '/artist/manifest.webmanifest']) {
+    '/craft/favicon.ico', '/craft/apple-touch-icon.png', '/craft/icon-192.png', '/craft/icon-maskable-512.png',
+    '/artist/', '/artist/sw.js', '/artist/decodeWorker-abc.js', '/artist/manifest.webmanifest', '/artist/icon.svg',
+    '/artist/favicon.ico', '/artist/apple-touch-icon.png', '/artist/icon-512.png']) {
     assert.deepEqual(connectionAllowlistsFor(path.replace(/\?.*$/, '')), [CONNECTION_ALLOWLIST], path);
   }
   // The hub links out (GitHub, sponsors), which the allowlist would block; /craft only redirects.
-  for (const path of ['/', '/privacy', '/limitations', '/sw.js', '/assets/index-abc.js', '/craft', '/artist', '/craftsmanship', '/404.html']) {
+  for (const path of ['/', '/privacy', '/limitations', '/sw.js', '/assets/index-abc.js', '/craft', '/artist', '/craftsmanship', '/404.html',
+    '/favicon.ico', '/apple-touch-icon.png', '/icon.svg', '/icon-192.png', '/icon-maskable-512.png']) {
     assert.deepEqual(connectionAllowlistsFor(path), [], path);
   }
 });

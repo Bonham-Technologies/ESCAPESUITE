@@ -17,8 +17,9 @@ dist/
 ├── 404.html          # Not-found page (status 404)
 ├── craft/index.html  # ESCAPECRAFT (single file)
 └── artist/index.html # ESCAPEARTIST (single file)
-# plus sw.js, manifest.webmanifest and icon.svg at /, /craft/ and /artist/
-# (offline support, see "Offline after the first visit" below)
+# plus sw.js, manifest.webmanifest and the mark's icons (icon.svg, favicon.ico,
+# apple-touch-icon.png, icon-192/512.png, icon-maskable-512.png) at /, /craft/ and
+# /artist/ (offline support and app icons, see "Offline after the first visit" below)
 ```
 
 `pnpm build:deploy` then copies `dist/` to `.vercel/output/static/` and writes
@@ -248,9 +249,15 @@ else: not the dev servers, the standalone single files or the headless kit), wri
   cached page with the URL unchanged, so the app still reads its parameters; a `?video=` URL then
   fails to load with no connection, as any network fetch does. The hub's worker also passes everything under `/craft/` and `/artist/` straight
   through.
-- **`manifest.webmanifest`** and **`icon.svg`** (the app's favicon), so Chromium offers install.
-- A `<link rel="manifest">` and an inline registration script, right after the `<title>` of each
-  of the app's HTML files (the hub's route copies and `404.html` included). The script registers
+- **`manifest.webmanifest`** and the **ESCAPE Suite mark's icons** (ESCSUITE-613), so Chromium
+  offers install: `icon.svg`, `favicon.ico` (16, 32 and 48 px), `apple-touch-icon.png` (180 px),
+  `icon-192.png`, `icon-512.png` and `icon-maskable-512.png`, copied from
+  `packages/shared/brand/icons/` (see "App icons" below). The manifest lists the SVG, 192, 512 and
+  maskable icons. They are written under the kill switch too, since the pages still link them.
+- A `<link rel="manifest">`, `<link>`s to the app's `favicon.ico` (`sizes="32x32"`, so browsers
+  that read SVG favicons keep the page's own SVG one) and `apple-touch-icon.png`, and an inline
+  registration script, right after the `<title>` of each of the app's HTML files (the hub's route
+  copies and `404.html` included). The script registers
   the worker after the page's `load` event, only in a secure context, and **never inside a frame**:
   a host page that embeds CRAFT or ARTIST (`integration-api.md`) registers nothing and shows no
   note. A frame of a page whose worker a top-level visit already registered is still answered by
@@ -298,3 +305,24 @@ a second build id and shows the next load serves (and caches) the new files and 
 while a second tab left on the old build does not;
 and runs the kill switch. `apps/e2e/tests/standalone/dist-single-file.spec.ts` fails if a
 standalone HTML file ever mentions `serviceWorker` or links a manifest.
+
+## App icons
+
+The hub, ESCAPECRAFT and ESCAPEARTIST share one mark, the ESCAPE Suite "Frame" (ESCSUITE-613).
+Its one source is `packages/shared/brand/escapesuite-mark.svg`; nothing else draws it.
+
+- **Generated, committed.** `node scripts/generate-icons.mjs` (dev only; it needs `sharp`, a root
+  devDependency no build loads) renders the icon set into `packages/shared/brand/icons/`, writes
+  `icons.json` (the SHA-256 of the source and of each icon), and puts the mark as the `data:` URL
+  favicon into each app's `index.html`. Run it after editing the source and commit the result.
+- **Where each is used.** Every page's own favicon is that SVG `data:` URL, so the dev servers and
+  the standalone single-file builds need no icon file. The hosted build (`scripts/offline.mjs`)
+  copies the set into each app's directory, links `favicon.ico` and `apple-touch-icon.png` from
+  every page and lists the install icons in each manifest; the service worker precaches them. The
+  hub header's lockup shows the same `data:` URL (`packages/shared/brand/mark.js`, the one encoder).
+- **Drift.** `scripts/brand-icons.test.mjs` fails when the source no longer matches the stamp,
+  when an icon is not what the generator wrote or no longer shows the mark (its pixels are
+  decoded), when a page's favicon is stale, or when a hosted page or manifest misses an icon.
+- **`sharp` and its licence.** `sharp` (Apache-2.0) pulls prebuilt `@img/sharp-libvips-*`
+  binaries (LGPL-3.0-or-later). They are dev-only: nothing they produce is linked into a shipped
+  file, and only the PNG/ICO bytes they render are committed.

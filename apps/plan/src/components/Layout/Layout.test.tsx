@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import Layout from './Layout'
 import Header from './Header'
+import indexHtml from '../../../index.html?raw'
 
 // Mock shared theme
 vi.mock('@escapesuite/shared/theme', () => ({
@@ -70,6 +71,27 @@ describe('Header', () => {
     const visible = (logoLink.textContent ?? '').replace(/\s+/g, ' ').trim()
     expect(visible).toBe('ESCAPE Suite')
     expect(logoLink.getAttribute('aria-label')).toContain(visible)
+  })
+
+  // ESCSUITE-613: the lockup shows the ESCAPE Suite mark (the same drawing as the favicon) in
+  // place of the accent square, hidden from assistive tech, inside the home link and before its
+  // text, which stays exactly "ESCAPE Suite".
+  it('shows the ESCAPE Suite mark beside the name, hidden from assistive tech', () => {
+    renderHeader()
+    const logoLink = screen.getByRole('link', { name: /ESCAPE Suite Home/i })
+    const mark = logoLink.querySelector('img')
+    expect(mark).not.toBeNull()
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    expect(mark).toHaveAttribute('alt', '')
+    expect(mark).toHaveAttribute('width', '24')
+    expect(mark).toHaveAttribute('height', '24')
+    expect(logoLink.firstElementChild).toBe(mark)
+    // The favicon the generator wrote into index.html (scripts/brand-icons.test.mjs checks it is
+    // the source drawing): the header shows that same data: URL.
+    const favicon = /<link rel="icon" type="image\/svg\+xml" href="([^"]+)"/.exec(indexHtml)?.[1]
+    expect(favicon).toMatch(/^data:image\/svg\+xml,/)
+    expect(mark).toHaveAttribute('src', favicon)
+    expect((logoLink.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('ESCAPE Suite')
   })
 
   // ESCSUITE-558: the docs, before GitHub in the header's navigation.

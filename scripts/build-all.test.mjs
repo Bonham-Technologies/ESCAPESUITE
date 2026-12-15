@@ -339,6 +339,8 @@ function runEntryGuardFrom(dirName) {
   // hashes with offline-csp.mjs.
   cpSync(join(here, 'hosted-csp.mjs'), join(scripts, 'hosted-csp.mjs'));
   cpSync(join(here, 'offline-csp.mjs'), join(scripts, 'offline-csp.mjs'));
+  // offline.mjs copies the mark's icons, listed in brand-icons.mjs (ESCSUITE-613).
+  cpSync(join(here, 'brand-icons.mjs'), join(scripts, 'brand-icons.mjs'));
   try {
     return execFileSync(process.execPath, [join(scripts, 'build-all.mjs')], {
       encoding: 'utf8',

@@ -17,7 +17,8 @@
     "./network": "./src/network/index.ts",
     "./media": "./src/media/index.ts",
     "./bootstrap": "./src/bootstrap/index.tsx",
-    "./test/setup": "./src/test/setup.ts"
+    "./test/setup": "./src/test/setup.ts",
+    "./brand/*": "./brand/*"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -56,7 +57,7 @@
     "react-dom": "^19.3.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
