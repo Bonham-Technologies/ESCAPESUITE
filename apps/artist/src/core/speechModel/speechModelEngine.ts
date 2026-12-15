@@ -122,6 +122,9 @@ export async function loadSpeechModel(
       busy = true;
       try {
         const w = worker ?? (await start());
+        // A Stop while a new worker was starting (it checks every file again)
+        // came before the listener below: answer it here, or it is never heard.
+        if (run.signal?.aborted) return { segments: [], stopped: true };
         const id = nextId++;
         const segments: TimedSegment[] = [];
         return await new Promise<{ segments: TimedSegment[]; stopped: boolean }>((resolve, reject) => {

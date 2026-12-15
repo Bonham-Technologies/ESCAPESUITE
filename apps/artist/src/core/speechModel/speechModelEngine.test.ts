@@ -175,6 +175,28 @@ describe('engine.transcribe', () => {
     expect(made[1].sent.map((m) => m.type)).toEqual(['load', 'transcribe']);
   });
 
+  it('hears a Stop pressed while a new worker is still starting', async () => {
+    // The first worker died, so the next run starts a new one; Stop lands before it is up.
+    let release: () => void = () => {};
+    const { made, createWorker } = workers((m, w) => {
+      if (m.type === 'load' && made.length === 1) loads(m, w);
+      else if (m.type === 'load') release = () => loads(m, w);
+      else if (m.type === 'transcribe') w.emit({ type: 'done', id: m.id, stopped: false });
+    });
+    const engine = await loadSpeechModel(FILES, { createWorker });
+    made[0].fail();
+    const controller = new AbortController();
+    const run = engine.transcribe(samples, 'en', { signal: controller.signal });
+    await vi.waitFor(() => expect(made).toHaveLength(2));
+    controller.abort();
+    release();
+    expect(await run).toEqual({ segments: [], stopped: true });
+    expect(made[1].sent.map((m) => m.type)).toEqual(['load']);
+    // The new worker stays up for the next run.
+    expect(made[1].terminated).toBe(false);
+    expect(await engine.transcribe(samples, 'en')).toEqual({ segments: [], stopped: false });
+  });
+
   it('rejects, and starts afresh next time, when the worker dies mid-run', async () => {
     const { made, createWorker } = transcribing((_m, w) => w.fail('out of memory'));
     const engine = await loadSpeechModel(FILES, { createWorker });
