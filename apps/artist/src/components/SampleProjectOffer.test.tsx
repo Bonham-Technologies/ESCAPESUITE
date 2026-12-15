@@ -4,12 +4,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { VideoLibrary } from './VideoUploader'
-import { SAMPLE_FAILED_MESSAGE, SAMPLE_NOT_PLACED_MESSAGE, SampleProjectOffer } from './SampleProjectOffer'
+import { SAMPLE_FAILED_MESSAGE, SAMPLE_NO_CAPTION_MESSAGE, SAMPLE_NOT_PLACED_MESSAGE, SampleProjectOffer } from './SampleProjectOffer'
 import { useEditorStore } from '../store/projectStore'
 import { resetStoreForTest, store } from '../test/fixtures/projectStore'
 import { STORAGE_BLOCKED_IMPORT_MESSAGE } from '../core/storageErrors'
 import { SAMPLE_HEIGHT, SAMPLE_SECONDS, SAMPLE_WIDTH } from '../core/sampleProject'
 import type { SourceVideo } from '../store/types'
+import { makeTrack } from '../test/fixtures/clipFixtures'
 
 const { mockCreateSampleMedia, mockProcessMediaFile, mockIsStorageUnavailable } = vi.hoisted(() => ({
   mockCreateSampleMedia: vi.fn<() => Promise<File>>(),
@@ -83,6 +84,16 @@ describe('where the offer shows', () => {
     expect(screen.getByText('No media uploaded yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: OFFER })).not.toBeInTheDocument()
   })
+
+  // ESCSUITE-618: a Restore would bring work back over a sample made meanwhile.
+  it('waits until the startup session question is settled', () => {
+    const { rerender } = render(<VideoLibrary clearSession={vi.fn()} sessionDecisionPending />)
+    expect(screen.getByText('No media uploaded yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: OFFER })).not.toBeInTheDocument()
+
+    rerender(<VideoLibrary clearSession={vi.fn()} sessionDecisionPending={false} />)
+    expect(screen.getByRole('button', { name: OFFER })).toBeEnabled()
+  })
 })
 
 describe('pressing it', () => {
@@ -133,6 +144,31 @@ describe('pressing it', () => {
     await waitFor(() => expect(showNotification).toHaveBeenCalledWith(SAMPLE_NOT_PLACED_MESSAGE, 'info'))
     expect(useEditorStore.getState().sourceVideos.map((v) => v.id)).toEqual(['theirs', 'sample'])
     expect(useEditorStore.getState().project.timeline.clips).toEqual([])
+  })
+
+  // ESCSUITE-618: a locked Captions track takes no caption, and no second one is made.
+  it('places it without the caption, and says why, when the Captions track is locked', async () => {
+    const showNotification = vi.fn()
+    useEditorStore.setState((state) => ({
+      project: {
+        ...state.project,
+        timeline: {
+          ...state.project.timeline,
+          tracks: [
+            ...state.project.timeline.tracks,
+            makeTrack({ id: 'cap', name: 'Captions', index: 9, locked: true, kind: 'captions' }),
+          ],
+        },
+      },
+    }))
+    render(<SampleProjectOffer showNotification={showNotification} />)
+
+    fireEvent.click(screen.getByRole('button', { name: OFFER }))
+
+    await waitFor(() => expect(showNotification).toHaveBeenCalledWith(SAMPLE_NO_CAPTION_MESSAGE, 'info'))
+    const { clips, tracks } = useEditorStore.getState().project.timeline
+    expect(clips.map((c) => c.overlayType ?? 'media')).toEqual(['media', 'shape'])
+    expect(tracks.filter((t) => t.kind === 'captions').map((t) => t.id)).toEqual(['cap'])
   })
 
   it('says it could not make the sample when that fails', async () => {

@@ -237,6 +237,62 @@ describe('encodeSampleVideo', () => {
     }
   })
 
+  // ESCSUITE-618: the muxer's half gets flush()'s 10 s limit too, so the offer
+  // cannot stay on "Making the sample…".
+  it('gives up on a muxer whose finalize never finishes, closes the encoder and leaves the output alone', async () => {
+    webcodecs = installWebCodecsDoubles()
+    getMediabunnyState().finalizeGate = new Promise(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const result = encodeSampleVideo()
+      const settled = expect(result).rejects.toThrow('The sample clip was not finished.')
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(lastMediabunnyOutput().finalizeCalls).toBe(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      await settled
+      expect(webcodecs.videoEncoders[0].state).toBe('closed')
+      // Mediabunny's cancel of an output still finalizing waits for that very
+      // finalize, so it is not asked.
+      expect(lastMediabunnyOutput().cancelCalls).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives up on a muxer write that never settles, and cancels the muxer', async () => {
+    webcodecs = installWebCodecsDoubles()
+    getMediabunnyState().addGate = new Promise(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const result = encodeSampleVideo()
+      const settled = expect(result).rejects.toThrow('The sample clip was not written.')
+      await vi.advanceTimersByTimeAsync(11_000)
+      await settled
+      expect(lastMediabunnyOutput().finalizeCalls).toBe(0)
+      expect(lastMediabunnyOutput().state).toBe('canceled')
+      expect(webcodecs.videoEncoders[0].state).toBe('closed')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not wait for good on a cancel that never settles', async () => {
+    webcodecs = installWebCodecsDoubles()
+    getMediabunnyState().addGate = new Promise(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const result = encodeSampleVideo()
+      const settled = expect(result).rejects.toThrow('The sample clip was not written.')
+      // The output exists once the encode is under way; its cancel then hangs.
+      await vi.advanceTimersByTimeAsync(0)
+      lastMediabunnyOutput().cancel.mockImplementation(() => new Promise(() => {}))
+      await vi.advanceTimersByTimeAsync(21_000)
+      await settled
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reports an error that arrives with the last frames, after the loop', async () => {
     webcodecs = installWebCodecsDoubles()
     webcodecs.script.videoErrorAfterEncodes = FRAMES

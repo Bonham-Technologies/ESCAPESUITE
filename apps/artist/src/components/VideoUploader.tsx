@@ -770,11 +770,20 @@ interface VideoLibraryProps {
    * way it is there.
    */
   clearSession: () => void;
+  /**
+   * The startup session question ("Resume Previous Session?") is still open:
+   * its read is in flight or its prompt is up. "Try a sample project" stays
+   * hidden until it is settled, as the ESCAPECRAFT hand-off holds its take
+   * back (ESCSUITE-618): a sample made then would be left in the library by a
+   * Restore, and its placement refused or written over. Defaults to settled,
+   * for a library rendered outside the editor's shell.
+   */
+  sessionDecisionPending?: boolean;
 }
 
 // Video Library component to show uploaded videos
 // Check if media dimensions differ significantly from project resolution
-export function VideoLibrary({ showNotification, clearSession }: VideoLibraryProps) {
+export function VideoLibrary({ showNotification, clearSession, sessionDecisionPending = false }: VideoLibraryProps) {
   const sourceVideos = useEditorStore((state) => state.sourceVideos);
   const clips = useEditorStore((state) => state.project.timeline.clips);
   const tracks = useEditorStore((state) => state.project.timeline.tracks);
@@ -939,8 +948,9 @@ export function VideoLibrary({ showNotification, clearSession }: VideoLibraryPro
     return (
       <div className={styles.emptyLibrary}>
         <p>No media uploaded yet</p>
-        {/* ESCSUITE-611: only while the editor holds no work at all; a text clip is work too. */}
-        {clips.length === 0 && <SampleProjectOffer showNotification={showNotification} />}
+        {/* ESCSUITE-611: only while the editor holds no work at all; a text clip is work too.
+            ESCSUITE-618: and only once the session question is settled, since a Restore brings work back. */}
+        {clips.length === 0 && !sessionDecisionPending && <SampleProjectOffer showNotification={showNotification} />}
       </div>
     );
   }

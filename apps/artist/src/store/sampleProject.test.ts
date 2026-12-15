@@ -48,7 +48,7 @@ describe('placeSampleProject', () => {
     state().seekTo(3);
     expect(state().history.past).toHaveLength(0);
 
-    expect(state().placeSampleProject(source)).toBe(true);
+    expect(state().placeSampleProject(source)).toBe('placed');
 
     expect(state().history.past).toHaveLength(1);
     const [clip, redact, caption] = clips();
@@ -213,7 +213,10 @@ describe('placeSampleProject', () => {
     expect(clips()[0].trackId).toBe('low')
   })
 
-  it('makes its own tracks when no track is free and the Captions track is locked', () => {
+  // ESCSUITE-618: a locked Captions track is left alone and no second one is
+  // made, as `addCaptionCues` refuses there: the sample goes on without its
+  // caption, the rest of it as usual, still one undo step.
+  it('makes its own media track when none is free, and leaves a locked Captions track without a caption or a twin', () => {
     const { tracks } = state().project.timeline;
     state().setProject({
       ...state().project,
@@ -223,12 +226,34 @@ describe('placeSampleProject', () => {
       },
     });
     state().clearHistory();
-    state().placeSampleProject(importSample());
-    const [clip, redact, caption] = clips();
+    expect(state().placeSampleProject(importSample())).toBe('placed-without-caption');
+    const [clip, redact] = clips();
+    expect(clips()).toHaveLength(2);
+    expect(clips().some((c) => c.overlayType === 'text')).toBe(false);
     expect(clip.trackId).not.toBe(tracks[0].id);
-    expect(caption.trackId).not.toBe('cap');
-    expect(trackOf(caption.trackId).kind).toBe('captions');
-    expect(new Set([clip.trackId, redact.trackId, caption.trackId]).size).toBe(3);
+    expect(isRedaction(redact)).toBe(true);
+    expect(new Set([clip.trackId, redact.trackId]).size).toBe(2);
     expect(trackOf(redact.trackId).index).toBeGreaterThan(trackOf(clip.trackId).index);
+    const captionTracks = state().project.timeline.tracks.filter((t) => t.kind === 'captions');
+    expect(captionTracks).toEqual([expect.objectContaining({ id: 'cap', locked: true })]);
+    expect(state().markers.map((m) => m.label)).toEqual([SAMPLE_MARKER.label]);
+
+    state().undo();
+    expect(clips()).toHaveLength(0);
+    expect(state().markers).toHaveLength(0);
+  });
+
+  it('places without a caption on an empty timeline whose only Captions track is locked', () => {
+    state().setProject({
+      ...state().project,
+      timeline: {
+        ...state().project.timeline,
+        tracks: [...state().project.timeline.tracks, makeTrack({ id: 'cap', index: 5, kind: 'captions', locked: true })],
+      },
+    });
+    state().clearHistory();
+    expect(state().placeSampleProject(importSample())).toBe('placed-without-caption');
+    expect(state().project.timeline.tracks.filter((t) => t.kind === 'captions')).toHaveLength(1);
+    expect(clips().map((c) => c.overlayType ?? 'media')).toEqual(['media', 'shape']);
   });
 });
