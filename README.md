@@ -27,7 +27,7 @@ Each hosted app works offline after the first visit: open it once while online (
 
 Or download the offline build from [Releases](https://github.com/Bonham-Technologies/ESCAPESUITE/releases/latest) — a single HTML file that runs air-gapped, no internet required. Putting it on a disconnected network? [Air-gapped deployment](docs/user/offline.md) covers which build to use, checking it, what works per browser, and which features need a download before you disconnect.
 
-What it can't do yet, what the hosted site sends, and how to check for yourself that nothing leaves your machine: [Known limitations](https://escapesuite.tech/limitations).
+Your recordings and edits never leave your machine. The hosted site talks only to its own address, which serves its pages and receives its page-view and event records; the offline file makes no network requests. What it can't do yet: [Known limitations](https://escapesuite.tech/limitations). What each record holds: [hosted analytics](https://escapesuite.tech/limitations#hosted-analytics). How to check all of this yourself: [Check it yourself](https://escapesuite.tech/limitations#check-it-yourself).
 
 Check a download before you use it: every `v<version>` release lists each file's SHA-256 in `SHA256SUMS.txt` and carries a GitHub build-provenance attestation for it, also attached to newer releases as an `ESCAPESUITE-v<version>.intoto.jsonl` bundle (which the sums do not list), and each build ships with an SPDX SBOM (`.spdx.json`) listing the dependencies inside it. [Verify your download](docs/VERIFY.md) gives the steps for Linux, macOS and Windows. The `-latest.html` files are replaced with every release, so check one against the `SHA256SUMS.txt` from the same release.
 

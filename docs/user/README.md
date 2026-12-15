@@ -19,8 +19,8 @@ at [escapesuite.tech/docs](https://escapesuite.tech/docs).
 
 More:
 
-- [Known limitations](https://escapesuite.tech/limitations): what the tools cannot do yet, and how
-  to check for yourself that nothing leaves your device.
+- [Known limitations](https://escapesuite.tech/limitations): what the tools cannot do yet, what
+  the hosted site sends, and how to check for yourself that your recordings never leave your device.
 - [Verify your download](../VERIFY.md): check an offline build before you use it.
 - [Threat model](../THREAT-MODEL.md): what each privacy claim rests on, and what it does not
   defend against.
