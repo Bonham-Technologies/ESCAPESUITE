@@ -1,0 +1,12 @@
+{
+  "comment": "Written by scripts/generate-icons.mjs from escapesuite-mark.svg; checked by scripts/brand-icons.test.mjs.",
+  "source": "be13893a6ef40694e62923c8105a8385f22f4b66a30b84a329829163a223fb3b",
+  "files": {
+    "icon.svg": "be13893a6ef40694e62923c8105a8385f22f4b66a30b84a329829163a223fb3b",
+    "favicon.ico": "570c159a8684cd24d7b80f3dab38980765987a25802e3b10eb15da73afba439d",
+    "apple-touch-icon.png": "80ad4a8aa77f60817ef8c6fd9b768f897fcb3bc59788e0f6fbd15936203dddf0",
+    "icon-192.png": "9689b8cc3eb9c90da7c89a418321af0ce751c5140a7555a44c066f0c0abf2099",
+    "icon-512.png": "ef9efc08b5569f32040be8054a6f3696a6881482bd804bd317d36337d571ab50",
+    "icon-maskable-512.png": "923c35dda5e4713527477c60bc4533ed313d73640495efa013b51af5245e5e71"
+  }
+}

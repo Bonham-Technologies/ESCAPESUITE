@@ -336,6 +336,8 @@ function runEntryGuardFrom(dirName) {
   for (const file of ['intranet-build.mjs', 'server-headers.mjs', 'server-config-readback.mjs']) {
     cpSync(join(here, file), join(scripts, file));
   }
+  // offline.mjs copies the mark's icons, listed in brand-icons.mjs (ESCSUITE-613).
+  cpSync(join(here, 'brand-icons.mjs'), join(scripts, 'brand-icons.mjs'));
   try {
     return execFileSync(process.execPath, [join(scripts, 'build-all.mjs')], {
       encoding: 'utf8',
