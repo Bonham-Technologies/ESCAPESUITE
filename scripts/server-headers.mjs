@@ -34,10 +34,19 @@
  * What the configs guarantee: on each server one path picks both the file and
  * the headers, so a page is sent with the headers of the scope its path is in,
  * however the path is spelled: in another case, percent-encoded, with doubled
- * slashes or with dot segments (`/%63raft/`, `//craft/`, `/x/../craft/` and
- * `/craft%2F` are ESCAPECRAFT under CRAFT's headers; `/craft/%2e%2e/` is the
- * hub under the hub's). `server-config-readback.mjs` models each server's
- * normalization and `conformancePaths` checks such spellings (ESCSUITE-619).
+ * slashes or with dot segments (`/%63raft/`, `//craft/` and `/x/../craft/` are
+ * ESCAPECRAFT under CRAFT's headers on all three; `/craft%2F` is too on nginx
+ * and Caddy, and Apache's 404 page under that page's headers; `/craft/%2e%2e/`
+ * is the hub under the hub's). `server-config-readback.mjs` models each
+ * server's normalization and regex engine (ESCSUITE-619, ESCSUITE-624), and
+ * `conformancePaths` checks these classes of path on all three: other case,
+ * percent-encoded characters and slashes, doubled slashes, dot segments
+ * (encoded or not, across scopes), an encoded line feed, carriage return,
+ * other control character or NUL, a `..` above the root, a `%` that is not an
+ * encoding, and non-ASCII letters that Caddy's Unicode case folding reads as
+ * an app's. Those last ones are answered differently per server (a refusal
+ * with 400, a route or `Cache-Control` the regex engine picks), never with a
+ * page outside its scope's headers.
  *
  * Deliberate differences from Vercel: paths match case-insensitively
  * everywhere (escapesuite.tech answers `/CRAFT/` with its 404 page; these
@@ -285,11 +294,15 @@ export function headerPlan(vercelConfig, policies, scopes = HOSTED_CSP_SCOPES) {
   return { headers: [...byName.values()] }
 }
 
-/** `[[name, value], …]` for `path`, in the model's order. */
-export function expectedHeaders(plan, path) {
+/**
+ * `[[name, value], …]` for `path`, in the model's order. `matches(match,
+ * path)` decides whether a rule covers the path: `matchesPath` here; the
+ * read-back passes one server's regex engine (ESCSUITE-624).
+ */
+export function expectedHeaders(plan, path, matches = matchesPath) {
   const result = []
   for (const header of plan.headers) {
-    const rule = header.rules.find(({ match }) => matchesPath(match, path))
+    const rule = header.rules.find(({ match }) => matches(match, path))
     const value = rule ? rule.value : header.fallback
     if (value !== undefined) result.push([header.name, value])
   }
@@ -337,17 +350,25 @@ export function routingPlan(vercelConfig) {
  * both the headers and the response; a path that does not normalize (nginx's
  * 400) throws.
  */
-export function modelResponse({ headers: plan, routing }, requestPath, query, isFile) {
+export function modelResponse(plans, requestPath, query, isFile) {
   const path = normalizePath(requestPath)
   if (path === null) throw new Error(`${JSON.stringify(requestPath)} is not a path the model answers: it leaves the root or is not valid percent-encoding`)
-  const headers = expectedHeaders(plan, path)
+  return modelAnswer(plans, path, query, isFile)
+}
+
+/**
+ * `modelResponse` for a path already normalized (nothing is decoded), with
+ * `matches` deciding whether a rule covers it (`expectedHeaders`).
+ */
+export function modelAnswer({ headers: plan, routing }, path, query, isFile, matches = matchesPath) {
+  const headers = expectedHeaders(plan, path, matches)
   for (const redirect of routing.redirects) {
-    if (matchesPath(redirect.match, path)) {
+    if (matches(redirect.match, path)) {
       return { status: redirect.status, location: redirect.destination + (query ? `?${query}` : ''), file: null, headers }
     }
   }
   if (isFile(path)) return { status: 200, location: null, file: path, headers }
-  const rewrite = routing.rewrites.find(({ match }) => matchesPath(match, path))
+  const rewrite = routing.rewrites.find(({ match }) => matches(match, path))
   if (rewrite && isFile(rewrite.destination)) return { status: 200, location: null, file: rewrite.destination, headers }
   return { status: 404, location: null, file: isFile(NOT_FOUND_PAGE) ? NOT_FOUND_PAGE : null, headers }
 }
@@ -360,7 +381,8 @@ export function serverPlans(vercelConfig, distDir, options = {}) {
 
 /* ------------------------------------------------------------------ regexes */
 
-const escapeRegex = (text) => text.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&')
+/** `text` as a regex matching it literally, every metacharacter escaped. */
+export const escapeRegex = (text) => text.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&')
 
 /** A PCRE (nginx, Apache) for `match`, without its case-insensitivity flag. */
 export function pcre(match) {

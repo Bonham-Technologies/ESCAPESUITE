@@ -246,8 +246,9 @@ build served without these headers is unaffected.
 - **One path picks the page and its headers (ESCSUITE-619).** Each server routes on the
   normalized path (percent-decoded, slashes merged, dot segments resolved; `normalizePath()`), and
   the headers follow that same path, so a page gets its own scope's headers however its path is
-  spelled: `/%63raft/`, `//craft/`, `/x/../craft/` and `/craft%2F` are ESCAPECRAFT under CRAFT's
-  CSP and `Connection-Allowlist`, and `/craft/%2e%2e/` is the hub under the hub's. nginx's maps
+  spelled: `/%63raft/`, `//craft/` and `/x/../craft/` are ESCAPECRAFT under CRAFT's CSP and
+  `Connection-Allowlist` on all three servers, `/craft%2F` is too on nginx and Caddy (Apache answers
+  it with its 404 page, below), and `/craft/%2e%2e/` is the hub under the hub's. nginx's maps
   key on `$uri`, read once by a server-level `set` before `try_files` or `error_page` change it
   (nginx keeps a map's value for the request); ESCSUITE-608 keyed them on `$request_uri`, the
   path as sent, so those spellings got another scope's headers. Caddy cleans the path before
@@ -256,13 +257,31 @@ build served without these headers is unaffected.
   config states `AllowEncodedSlashes Off`. The read-back models each server's normalization and
   `conformancePaths()` adds percent-encoded, doubled-slash and dot-segment spellings, some
   climbing from one scope into another; a map on `$request_uri` fails it.
+- **Control characters, NUL and paths above the root (ESCSUITE-624).** Decoded paths reach each
+  server's regex engine, and the three read `.` and `$` differently: nginx's PCRE lets `$` match
+  before a final line feed and `.` match no line feed; Caddy's Go regexp lets `.` match no line feed
+  and folds case by Unicode (`/arti%C5%BFt/`, with U+017F, the long s, is ESCAPEARTIST); Apache
+  runs PCRE with DOTALL and DOLLAR_ENDONLY (httpd's default `RegexDefaultOptions`), as the model
+  reads paths. So `/craft%0A` is nginx's redirect to `/craft/`, `/artist/sw.js%0A` is ARTIST's page
+  with nginx's `no-cache`, and `/craft/%0Afoo` is CRAFT's page on nginx and Caddy where Apache
+  redirects it; each is under its own scope's headers, because the scope prefixes hold no `.` or
+  `$`. Refusals differ too: a `..` above the root is a 400 on nginx and Apache, and Caddy drops it
+  (`/../craft/` is `/craft/`); an encoded NUL is a 400 on nginx, Apache's 404 page, and an ordinary
+  character on Caddy, which fails with a 500 where it reaches `file_server`; a `%` that is not an
+  encoding is a 400 on all three. nginx's 400 carries only the headers its maps give an empty
+  `$uri` (the hub's CSP and the default `Cache-Control`), Caddy's and Apache's none. The
+  read-back matches each regex as its server's engine does (`engineRegex()`), answers each refusal
+  as its server does, and `conformancePaths()` checks every one of these classes; the configs
+  themselves are unchanged.
 - **The emitters refuse what they cannot express exactly**: overlapping rules for one header,
   `has`/`missing` conditions, path parameters, and characters a server would read as syntax
   (`%` or `"` for Apache, `$` or `"` for nginx, `{` for Caddy). A `vercel.json` change that needs
   one fails `pnpm test:scripts` until the emitter learns it.
 - **Known differences.** Every rule matches without regard to case; on the live site `/CRAFT/`
   answers 404 with the hub's policy, so Vercel does not. The model and the configs answer the
-  normalized path; how Vercel answers `/%63raft/` or `/x/../craft/` is not modelled. Apache
+  normalized path; how Vercel answers `/%63raft/`, `/x/../craft/` or a control character is not
+  modelled, and the servers' own answers to control characters, NUL, Unicode case and paths above
+  the root are the ones above. Apache
   serves a 404 through `ErrorDocument` as an internal request for `/404.html`, so a miss gets that
   page's `Cache-Control` (`APACHE_NOT_FOUND_HEADERS`), and it answers a path that still holds `%2F`
   once its dot segments are resolved (`/craft%2F`, not `/x%2Fy/../craft/`) with that 404 page
@@ -275,8 +294,12 @@ build served without these headers is unaffected.
   For ESCSUITE-619 the same three served a real `pnpm build:intranet` output and a fixture tree,
   every `conformancePaths()` entry was requested with `curl --path-as-is`, and each answer matched
   both the model (with Apache's two differences above) and the read-back; the ESCSUITE-608 nginx
-  config failed it on 16 of the new spellings. CI has none of these binaries, so it runs only the
-  read-back.
+  config failed it on 16 of the new spellings. For ESCSUITE-624 the same three were sent the
+  control-character, NUL, above-root, stray-`%` and Unicode-case paths, on a fixture tree and on a
+  real build: no answer differed from the read-back or from each server's expected answer. On the
+  fixture, the ESCSUITE-619 read-back had no expected answer for 59 server/path pairs and a
+  different one for 23 more. CI has none of these
+  binaries, so it runs only the read-back.
 - **`scripts/verify-headers.mjs`** checks a running copy: each app, each service worker, both
   slashless redirects and a 404, with `scripts/verify-live-csp.mjs`'s CSP and
   `Connection-Allowlist` checks, or the exact CSP with `--dist`. Vercel sends no `vercel.json`
