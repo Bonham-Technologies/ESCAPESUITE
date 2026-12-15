@@ -85,8 +85,10 @@ test('a link without its anchor is caught', () => {
 })
 
 test('a broad "leaves your machine" claim elsewhere is caught', () => {
-  const extra = broken('## ', 'Nothing leaves your machine, ever.\n\n## ')
-  assertCaught(readmePrivacyProblems(extra, sources), /leaves or does not leave your machine outside/)
+  for (const claim of ['Nothing leaves your machine, ever.', 'Nothing leaves your computer.', 'No data leaves your browser.']) {
+    const extra = broken('## ', `${claim}\n\n## `)
+    assertCaught(readmePrivacyProblems(extra, sources), /leaves or does not leave your machine outside/)
+  }
 })
 
 test('"anonymous" anywhere in the README is caught', () => {

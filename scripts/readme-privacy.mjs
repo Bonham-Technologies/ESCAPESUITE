@@ -118,7 +118,7 @@ export function readmePrivacyProblems(readme, sources) {
   }
 
   readme.split('\n').forEach((text, i) => {
-    if (/\b(?:leaves?|leaving) your machine\b/i.test(text) && !text.includes(MEDIA_CLAIM) && text !== line) {
+    if (/\b(?:leaves?|leaving) your (?:machine|computer|device|browser)\b/i.test(text) && !text.includes(MEDIA_CLAIM) && text !== line) {
       problems.push(`README line ${i + 1} says something leaves or does not leave your machine outside the two scoped claims`)
     }
     if (/\banonymous/i.test(text)) {
