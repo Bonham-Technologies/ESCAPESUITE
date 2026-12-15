@@ -147,8 +147,9 @@ function nextTask(): Promise<void> {
 
 /**
  * `promise`, or a rejection with `message` once `ENCODER_STALL_MS` passes
- * first: an encoder whose `flush()` never settles would otherwise leave the
- * offer busy for good, with no still to fall back to.
+ * first: an encoder whose `flush()`, or a muxer whose write or `finalize()`,
+ * never settles would otherwise leave the offer busy for good, with no still
+ * to fall back to.
  */
 function withinStallLimit<T>(promise: Promise<T>, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -219,13 +220,21 @@ export async function encodeSampleVideo(): Promise<File | null> {
       }
     }
     await withinStallLimit(encoder.flush(), 'The video encoder did not finish the clip.');
-    await muxed;
+    // The muxer gets the same limit (ESCSUITE-618): a write or a finalize that
+    // never settles would leave the offer on "Making the sample…" for good.
+    await withinStallLimit(muxed, 'The sample clip was not written.');
     if (failure) throw failure;
-    await output.finalize();
+    await withinStallLimit(output.finalize(), 'The sample clip was not finished.');
   } catch (error) {
     // The encoder first, so no packet it still holds lands on a cancelled muxer.
     if (encoder.state !== 'closed') encoder.close();
-    if (output.state === 'started') await output.cancel().catch(() => undefined);
+    // Only a started muxer is cancelled: a finalize that failed has cancelled
+    // itself, and mediabunny's cancel of one still finalizing waits for that
+    // finalize, which may be the very promise that never settles. The cancel
+    // is bounded too, for a write that holds the muxer.
+    if (output.state === 'started') {
+      await withinStallLimit(output.cancel(), 'The sample clip could not be cancelled.').catch(() => undefined);
+    }
     throw error;
   }
   encoder.close();
