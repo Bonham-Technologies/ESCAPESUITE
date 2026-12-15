@@ -15,7 +15,7 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { after, before, test } from 'node:test'
@@ -41,9 +41,16 @@ for (const [file, text] of Object.entries(files)) {
   mkdirSync(dirname(join(dist, file)), { recursive: true })
   writeFileSync(join(dist, file), text)
 }
+/** `path` as a file under `dist`, or null for anything that would leave it. */
+const inDist = (path) => {
+  const full = resolve(dist, `.${path}`)
+  return full.startsWith(dist + sep) ? full : null
+}
 const isFile = (path) => {
+  const full = inDist(path)
+  if (full === null) return false
   try {
-    return statSync(join(dist, path)).isFile()
+    return statSync(full).isFile()
   } catch {
     return false
   }
@@ -63,7 +70,8 @@ before(async () => {
     for (const [name, value] of response.headers) headers.push(name, value)
     if (response.location) headers.push('Location', response.location)
     res.writeHead(response.status, headers)
-    res.end(response.file ? readFileSync(join(dist, response.file)) : '')
+    const file = response.file ? inDist(`/${response.file}`) : null
+    res.end(file ? readFileSync(file) : '')
   })
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
   base = `http://127.0.0.1:${server.address().port}/`
