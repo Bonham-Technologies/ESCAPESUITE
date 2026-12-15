@@ -29,12 +29,14 @@ test.describe('ESCSUITE-597: the Loop tooltip and the key binding agree', () => 
     const named = /\(([^)]+)\)\s*$/.exec(title)?.[1]
     // A tooltip with no key is consistent with there being no binding.
     if (named === undefined) return
+    // Tooltips print a letter key in capitals; pressing it unshifted sends the lower-case key.
+    const key = named.length === 1 ? named.toLowerCase() : named
 
     // Focus is on the page body, not a field, so the key reaches the shortcuts.
     await page.locator('body').click({ position: { x: 1, y: 1 } })
-    await page.keyboard.press(named)
+    await page.keyboard.press(key)
     await expect(loop).toHaveAttribute('title', /^Loop Playback On/)
-    await page.keyboard.press(named)
+    await page.keyboard.press(key)
     await expect(loop).toHaveAttribute('title', /^Loop Playback Off/)
   })
 })
