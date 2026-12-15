@@ -89,7 +89,8 @@ pnpm build:intranet      # dist/ and dist-server/
   only in one (`scripts/offline.mjs`, `docs/reference/vercel-deployment.md`, "Offline after the
   first visit"). The configurations send `Strict-Transport-Security` with `includeSubDomains`,
   as the hosted site does: serve every subdomain of that host over HTTPS too, or remove
-  `includeSubDomains` from the configuration before you install it.
+  `includeSubDomains` from the configuration before you install it (`verify-headers` then
+  reports that one difference, which you can expect).
 - **What differs from Vercel.** The configurations match paths without regard to case
   (`/CRAFT/` is ESCAPECRAFT), where Vercel tells them apart. Apache answers a missing file with
   `404.html`'s `Cache-Control` rather than the one for the path asked for. Everything else was

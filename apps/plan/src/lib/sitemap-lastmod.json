@@ -89,7 +89,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "1c0e88064a0353ab27198c495f0f3786441720d50d43a5b399406ba0602e1830"
+    "sha256": "e97c91cadf58fc3af6d42ebde1643903042a5a3cc53722ba7862982b64f12d22"
   },
   "/docs/privacy": {
     "lastmod": "2026-12-14",
