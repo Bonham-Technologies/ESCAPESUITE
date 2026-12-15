@@ -57,6 +57,8 @@ pnpm build:plan          # Build just ESCAPEPLAN
 pnpm build:craft         # Build just ESCAPECRAFT
 pnpm build:artist        # Build just ESCAPEARTIST
 pnpm build:deploy        # Combined build for Vercel (outputs to /dist and .vercel/output)
+pnpm build:intranet      # Same dist/ without analytics, plus nginx/Caddy/Apache configs in /dist-server
+pnpm verify-headers <url> # Check a deployed copy sends the hosted headers (--dist dist for exact CSP)
 
 # Testing
 pnpm test                # Unit tests for all apps

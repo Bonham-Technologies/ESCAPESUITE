@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test'
+import type { BrowserContext, Request } from '@playwright/test'
 
 /**
  * Network-silence checks: which addresses a page may reach, and a tracker
@@ -65,11 +65,21 @@ export interface OffOriginAttempt {
   via: 'request' | 'csp-blocked'
 }
 
+/** One request the context sent, with how it was answered (ESCSUITE-608). */
+export interface TrackedRequest {
+  url: string
+  method: string
+  /** The response status, or `null` while unanswered or when the request failed. */
+  status: number | null
+}
+
 export interface NetworkSilenceTracker {
   /** The hosts besides the origin this tracker accepts. */
   readonly allowHosts: readonly string[]
   /** Every network request the context sent, from any page or worker, in order. */
   requests(): string[]
+  /** The same requests with their method and response status. */
+  details(): TrackedRequest[]
   /** Every request or blocked attempt to a host outside the origin and the allow-list. */
   violations(): OffOriginAttempt[]
 }
@@ -86,12 +96,19 @@ export async function trackNetworkSilence(
   { origin, allowHosts = ANALYTICS_ALLOWED_HOSTS }: { origin: string; allowHosts?: readonly string[] }
 ): Promise<NetworkSilenceTracker> {
   const requests: string[] = []
+  const details = new Map<Request, TrackedRequest>()
   const violations: OffOriginAttempt[] = []
 
   context.on('request', (request) => {
     const url = request.url()
     requests.push(url)
+    details.set(request, { url, method: request.method(), status: null })
     if (classifyUrl(url, origin, allowHosts) === 'off-origin') violations.push({ url, via: 'request' })
+  })
+
+  context.on('response', (response) => {
+    const entry = details.get(response.request())
+    if (entry) entry.status = response.status()
   })
 
   await context.route(
@@ -118,6 +135,7 @@ export async function trackNetworkSilence(
   return {
     allowHosts,
     requests: () => [...requests],
+    details: () => [...details.values()].map((entry) => ({ ...entry })),
     violations: () => [...violations],
   }
 }
