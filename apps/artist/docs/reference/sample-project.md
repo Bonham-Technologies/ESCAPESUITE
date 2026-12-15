@@ -19,7 +19,9 @@ asserts that the press makes no request of any kind).
   over `webMVideoCodecConfigs`, the same probe and ladder the WebM export uses, VP9 then VP8),
   `encodeSampleVideo` encodes five seconds at 30 fps, a key frame each second, into a WebM with
   mediabunny (`Sample clip.webm`). Packets reach the muxer in order; a write that fails becomes
-  the encode's failure. On any failure the encoder is closed before the muxer is cancelled.
+  the encode's failure. An encoder that takes no frame for 10 s, or whose `flush()` has not
+  finished 10 s after it was called, counts as a failure too (`ENCODER_STALL_MS`), so the offer
+  never stays busy for good. On any failure the encoder is closed before the muxer is cancelled.
 - **Where it cannot** (no `VideoEncoder`, as in Linux WebKit, or neither codec configures), or
   where encoding fails part way, `createSampleMedia` falls back to `renderSampleStill`: the first
   frame as a PNG (`Sample picture.png`), which the timeline takes as an image clip. So the button

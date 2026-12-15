@@ -214,6 +214,29 @@ describe('encodeSampleVideo', () => {
     vi.unstubAllGlobals()
   })
 
+  it('gives up on an encoder whose flush never finishes, and closes it', async () => {
+    webcodecs = installWebCodecsDoubles()
+    const Base = globalThis.VideoEncoder as unknown as new (init: unknown) => object
+    class HangingFlushEncoder extends Base {
+      flush(): Promise<void> {
+        return new Promise(() => {})
+      }
+    }
+    vi.stubGlobal('VideoEncoder', HangingFlushEncoder)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const result = encodeSampleVideo()
+      const settled = expect(result).rejects.toThrow('The video encoder did not finish the clip.')
+      await vi.advanceTimersByTimeAsync(11_000)
+      await settled
+      expect(lastMediabunnyOutput().state).toBe('canceled')
+      expect(webcodecs.videoEncoders[0].state).toBe('closed')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reports an error that arrives with the last frames, after the loop', async () => {
     webcodecs = installWebCodecsDoubles()
     webcodecs.script.videoErrorAfterEncodes = FRAMES

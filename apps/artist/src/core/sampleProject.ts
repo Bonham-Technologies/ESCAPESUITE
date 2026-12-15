@@ -146,6 +146,19 @@ function nextTask(): Promise<void> {
 }
 
 /**
+ * `promise`, or a rejection with `message` once `ENCODER_STALL_MS` passes
+ * first: an encoder whose `flush()` never settles would otherwise leave the
+ * offer busy for good, with no still to fall back to.
+ */
+function withinStallLimit<T>(promise: Promise<T>, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ENCODER_STALL_MS);
+  });
+  return Promise.race([promise, stalled]).finally(() => clearTimeout(timer));
+}
+
+/**
  * The sample as a WebM clip, or `null` where this browser has no VP9 or VP8
  * encoder. Throws if encoding starts and then fails; `createSampleMedia` falls
  * back to the still then.
@@ -205,7 +218,7 @@ export async function encodeSampleVideo(): Promise<File | null> {
         frame.close();
       }
     }
-    await encoder.flush();
+    await withinStallLimit(encoder.flush(), 'The video encoder did not finish the clip.');
     await muxed;
     if (failure) throw failure;
     await output.finalize();
