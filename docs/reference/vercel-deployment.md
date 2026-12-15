@@ -215,6 +215,52 @@ counts as `self`, so its camera, microphone and screen capture keep working with
 attribute needed (`apps/e2e/tests/integration/host-embedding.spec.ts` sets none). A self-hosted
 build served without these headers is unaffected.
 
+## Self-hosted server configs (ESCSUITE-608)
+
+`pnpm build:intranet` (`scripts/build-all.mjs --intranet`) builds this layout with
+`VITE_ANALYTICS=off`, skips `.vercel/output`, and writes `dist-server/nginx.conf`,
+`dist-server/Caddyfile` and `dist-server/apache.conf` (git-ignored). The user steps are in
+`docs/user/offline.md`, "The combined build on an internal static host".
+
+- **One source.** `scripts/server-headers.mjs` reads `vercel.json` (headers, redirects, rewrites)
+  and the built pages' CSP (`hostedCspPolicies`, the same values the Vercel build output carries)
+  into one plan, adds Vercel's platform default `Cache-Control: public, max-age=0,
+  must-revalidate` where `vercel.json` sets none (the live site sends it on pages and 404s), and
+  emits the three configs from that plan. `modelResponse()` says what the hosted site answers for
+  any path: redirects first, query kept; then the file; then the first rewrite whose destination
+  exists; else `404.html` with 404.
+- **Drift is pinned by reading the configs back.** `scripts/server-config-readback.mjs` interprets
+  each emitted file (strictly: an unknown line, an `add_header` inside an nginx `location`,
+  `expires` or `<IfModule>` throws) and answers every path the way that server would.
+  `scripts/server-headers.test.mjs` compares its answers with `modelResponse()` over every built
+  file and a fixed list of routes, redirects and misses, compares the model with
+  `apps/e2e/scripts/serve-dist.mjs`'s headers, and proves a header added to `vercel.json` reaches
+  all three configs. `pnpm build:intranet` runs the same comparison on the real build and fails
+  on any difference.
+- **Server semantics the emitters handle.** nginx: an `add_header` in a `location` drops every
+  inherited one, so each header is a `map` on the request path and every `add_header ... always`
+  sits at server level; `absolute_redirect off` keeps `Location` relative, as Vercel's is. Caddy
+  2.6 has no query placeholder that is empty without a query, so each redirect is emitted twice;
+  `handle_errors` repeats the headers so a 404 carries them too. Apache:
+  `Header always set` in `<LocationMatch>` blocks and mod_rewrite `[NC,R=308,L]` redirects.
+- **The emitters refuse what they cannot express exactly**: overlapping rules for one header,
+  `has`/`missing` conditions, path parameters, and characters a server would read as syntax
+  (`%` or `"` for Apache, `$` or `"` for nginx, `{` for Caddy). A `vercel.json` change that needs
+  one fails `pnpm test:scripts` until the emitter learns it.
+- **Known differences.** Every rule matches without regard to case; on the live site `/CRAFT/`
+  answers 404 with the hub's policy, so Vercel does not. Apache serves a 404 through `ErrorDocument`
+  as an internal request for `/404.html`, so a miss gets that page's `Cache-Control`
+  (`APACHE_NOT_FOUND_HEADERS`; the read-back and the tests model it).
+- **Checked with real servers.** nginx 1.24.0, Caddy 2.6.2 and Apache 2.4.58 served a real
+  `pnpm build:intranet` output with its emitted configs, and every built file, route, redirect
+  and miss answered with the status, `Location`, file and headers `modelResponse()` gives. CI has
+  none of these binaries, so it runs only the read-back.
+- **`scripts/verify-headers.mjs`** checks a running copy: each app, each service worker, both
+  slashless redirects and a 404, with `scripts/verify-live-csp.mjs`'s CSP and
+  `Connection-Allowlist` checks, or the exact CSP with `--dist`. Vercel sends no `vercel.json`
+  header on a redirect, so the redirect probes check only status and `Location`; run against
+  escapesuite.tech it passes.
+
 ## Offline after the first visit (ESCSUITE-469)
 
 After one full visit, each hosted app loads with no connection: the hub at `/`, ESCAPECRAFT at
