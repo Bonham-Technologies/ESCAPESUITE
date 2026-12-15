@@ -14,12 +14,21 @@
  * Apache httpd 2.4.58 serving a real build (see docs/reference/vercel-deployment.md,
  * "Self-hosted server configs"):
  *
+ * Each first normalizes the request path as its server does (`serverPath`:
+ * percent-decoded, slashes merged, dot segments resolved, with Caddy's and
+ * Apache's differences), so the paths that spell an app's path another way
+ * (`/%63raft/`, `//craft/`, `/x/../craft/`) are checked as the server answers
+ * them (ESCSUITE-619).
+ *
  * - nginx: regex locations in order, else `location /`; `try_files` tries
- *   each file, then `=404`; `error_page 404` serves `/404.html`; every
- *   `add_header … always` is at server level and its `map` is keyed on the
- *   request path, so a 404 or rewrite keeps the request's own headers. An
- *   `add_header` inside a location is refused: nginx would then drop every
- *   server-level one there.
+ *   each file, then `=404`; `error_page 404` serves `/404.html`; all of it on
+ *   `$uri`, the normalized path. Every `add_header … always` is at server
+ *   level and its `map` is keyed on `$uri` as a server-level `set` first read
+ *   it, so a 404 or rewrite keeps the request's own headers. A map keyed on
+ *   `$request_uri` is read as nginx would (on the path as sent), so the
+ *   read-back catches the headers it gets wrong; a `$uri` map with no early
+ *   `set` is refused, as is an `add_header` inside a location (nginx would
+ *   then drop every server-level one there).
  * - Caddy: every `header` directive whose matcher matches applies; the
  *   `route` runs its `redir`/`rewrite` in order, then `file_server`; a miss
  *   runs `handle_errors`, whose own headers apply and which serves
@@ -27,12 +36,13 @@
  * - Apache: `RewriteRule`s in order with their `RewriteCond`s; the request's
  *   own path picks the `<LocationMatch>` headers, except on a 404, which
  *   `ErrorDocument` answers by internal redirect to `/404.html`, with that
- *   path's headers.
+ *   path's headers. `AllowEncodedSlashes Off` is required: a path that still
+ *   holds `%2F` once its dot segments are resolved is such a 404.
  *
  * Plain ESM with no dependencies, so `node --test` can test it and the build
  * can import it.
  */
-import { APACHE_NOT_FOUND_HEADERS, NOT_FOUND_PAGE, modelResponse } from './server-headers.mjs'
+import { APACHE_NOT_FOUND_HEADERS, NOT_FOUND_PAGE, modelResponse, normalizePath } from './server-headers.mjs'
 
 /** A JS RegExp for a PCRE or Go regexp source the generator wrote (`(?i)` prefix becomes the `i` flag). */
 function regex(source, insensitive = false) {
@@ -43,6 +53,51 @@ function regex(source, insensitive = false) {
     flags = 'i'
   }
   return new RegExp(text, flags)
+}
+
+/** What `serverPath` answers for a path Apache refuses because it still holds an encoded slash. */
+export const ENCODED_SLASH = Symbol('encoded slash')
+
+/**
+ * The path `server` routes a request by and picks its headers by, from the
+ * path as sent; null where the read-back does not model the answer (nginx's
+ * 400s). Checked against nginx 1.24, Caddy 2.6.2 and Apache 2.4.58:
+ *
+ * - nginx: `normalizePath`. `/craft/.` is `/craft/`.
+ * - Caddy: the same, except that Go's `path.Clean` keeps a trailing slash only
+ *   where the decoded path ends in one, so `/craft/.` is `/craft` (its 308).
+ * - Apache: decodes only unreserved characters (so `%2e` and `%63` but not
+ *   `%2F`), merges slashes and resolves dot segments, then answers a path that
+ *   still holds `%2F` with a 404 (`AllowEncodedSlashes Off`; ENCODED_SLASH)
+ *   and decodes the rest: `/x%2Fy/../craft/` is `/craft/`, `/craft%2F` a 404.
+ */
+export function serverPath(server, raw) {
+  if (server === 'apache') {
+    if (typeof raw !== 'string' || /%(?![0-9A-Fa-f]{2})/.test(raw) || /%00/.test(raw)) return null
+    const unreserved = raw.replace(/%([0-9A-Fa-f]{2})/g, (escape, hex) => {
+      const char = String.fromCharCode(Number.parseInt(hex, 16))
+      return /^[A-Za-z0-9._~-]$/.test(char) ? char : escape
+    })
+    // Escaping "%" keeps the remaining %XX encoded through normalizePath's segment handling.
+    const segments = normalizePath(unreserved.replace(/%/g, '%25'))
+    if (segments === null) return null
+    return /%2f/i.test(segments) ? ENCODED_SLASH : normalizePath(segments)
+  }
+  const path = normalizePath(raw)
+  if (server !== 'caddy' || path === null || path === '/' || !path.endsWith('/')) return path
+  return /(\/|%2f)$/i.test(raw) ? path : path.slice(0, -1)
+}
+
+/** `serverPath`, throwing on a path the read-back does not model. */
+function normalized(server, path) {
+  const result = serverPath(server, path)
+  if (result === null) throw new Error(`${server}: ${JSON.stringify(path)} leaves the root or is not valid percent-encoding, which the read-back does not model`)
+  return result
+}
+
+/** The model's answer for a path `serverPath` already normalized (its "%" escaped so it is not decoded twice). */
+function modelFor(plans, path, query, isFile) {
+  return modelResponse(plans, path.replace(/%/g, '%25'), query, isFile)
 }
 
 /** The lines of `text` without blank lines and whole-line comments, each with its 1-based number. */
@@ -68,16 +123,22 @@ export function readNginx(text) {
   let fallbackLocation = false
   let errorPage = null
   let relativeRedirects = false
-  let pathMap = false
+  // Which path the header maps key on: 'request' ($request_uri as sent) or 'uri' ($uri, normalized).
+  let pathMap = null
+  let pathRead = false
   let i = 0
   const next = () => lines[i++]
   while (i < lines.length) {
     const entry = next()
     let m
-    if (entry.line === 'map $request_uri $escapesuite_path {') {
+    if (entry.line === 'map $uri $escapesuite_path {') {
+      if (next()?.line !== 'default $uri;' || next()?.line !== '}') refuse('nginx', entry, 'does not map the normalized path')
+      pathMap = 'uri'
+    } else if (entry.line === 'map $request_uri $escapesuite_path {') {
+      // The form ESCSUITE-608 wrote, read so a config keyed on the path as sent is caught by the paths it gets wrong.
       const body = next()
       if (body?.line !== '"~^(?<escapesuite_request_path>[^?]*)" $escapesuite_request_path;' || next()?.line !== '}') refuse('nginx', entry, 'does not map the request path')
-      pathMap = true
+      pathMap = 'request'
     } else if ((m = /^map \$escapesuite_path (\$escapesuite_[a-z0-9_]+) \{$/.exec(entry.line))) {
       const rules = []
       let fallback = null
@@ -100,6 +161,7 @@ export function readNginx(text) {
         let r
         if (/^(listen|server_name|root) [^;]+;$/.test(row.line)) continue
         if (row.line === 'absolute_redirect off;') relativeRedirects = true
+        else if (row.line === 'set $escapesuite_path_read $escapesuite_path;') pathRead = true
         else if ((r = /^error_page 404 (\/\S+);$/.exec(row.line))) errorPage = r[1]
         else if ((r = /^add_header ([A-Za-z0-9-]+) (\$escapesuite_[a-z0-9_]+) always;$/.exec(row.line))) headers.push({ name: r[1], variable: r[2] })
         else if ((r = /^location (~\*?) "([^"]+)" \{ return (30[12378]) (\/\S*)\$is_args\$args; \}$/.exec(row.line))) {
@@ -112,18 +174,26 @@ export function readNginx(text) {
       }
     } else refuse('nginx', entry)
   }
-  if (!pathMap) throw new Error('nginx config: the headers are not keyed on the request path ($request_uri)')
+  if (!pathMap) throw new Error('nginx config: the headers are not keyed on the request path')
+  if (pathMap === 'uri' && !pathRead) {
+    // A map is evaluated when first read and then cached for the request: read first by add_header, it
+    // would key on $uri after try_files or error_page changed it, the file served rather than the path asked for.
+    throw new Error('nginx config: $escapesuite_path is not read at server level (`set $escapesuite_path_read $escapesuite_path;`) before try_files or error_page change $uri')
+  }
   if (!relativeRedirects) throw new Error('nginx config: absolute_redirect is not off')
   if (!fallbackLocation) throw new Error('nginx config: no `location /`')
   for (const { name, variable } of headers) {
     if (!maps.has(variable)) throw new Error(`nginx config: add_header ${name} reads ${variable}, which no map sets`)
   }
   return {
-    respond(path, query, { isFile }) {
+    respond(requestPath, query, { isFile }) {
+      // nginx matches locations, and try_files looks for files, on $uri: the request path normalized.
+      const path = normalized('nginx', requestPath)
+      const key = pathMap === 'uri' ? path : requestPath
       const sent = []
       for (const { name, variable } of headers) {
         const map = maps.get(variable)
-        const value = map.rules.find(({ re }) => re.test(path))?.value ?? map.fallback
+        const value = map.rules.find(({ re }) => re.test(key))?.value ?? map.fallback
         if (value !== '') sent.push([name, value])
       }
       const location = locations.find(({ re }) => re.test(path))
@@ -249,9 +319,12 @@ export function readCaddy(text) {
     }
   }
   return {
-    respond(path, query, { isFile, isDirectory }) {
+    respond(requestPath, query, { isFile, isDirectory }) {
+      // Go decodes the path (an encoded "/" included), and Caddy cleans it before path_regexp matches it
+      // (slashes merged, dot segments resolved, a trailing slash kept only if the decoded path has one);
+      // the file matcher and file_server join it to the root cleaned.
       const ctx = {
-        path,
+        path: normalized('caddy', requestPath),
         query,
         status: 0,
         // Caddy's file matcher: a path ending in "/" names a directory, any other a file.
@@ -290,6 +363,7 @@ export function readApache(text) {
   let conds = []
   let errorDocument = null
   let engine = false
+  let encodedSlashes = true
   let i = 0
   const next = () => lines[i++]
   while (i < lines.length) {
@@ -301,6 +375,7 @@ export function readApache(text) {
       if (next()?.line !== '</Directory>') refuse('apache', row, 'is not closed where expected')
     } else if ((r = /^ErrorDocument 404 (\/\S+)$/.exec(row.line))) errorDocument = r[1]
     else if (row.line === 'RewriteEngine On') engine = true
+    else if (row.line === 'AllowEncodedSlashes Off') encodedSlashes = false
     else if (row.line === 'RewriteCond "%{DOCUMENT_ROOT}%{REQUEST_URI}" -f') conds.push((ctx) => ctx.isFile(ctx.path))
     else if ((r = /^RewriteCond "%\{DOCUMENT_ROOT\}(\/\S+)" -f$/.exec(row.line))) {
       const file = r[1]
@@ -326,6 +401,7 @@ export function readApache(text) {
     } else refuse('apache', row)
   }
   if (!engine) throw new Error('apache config: RewriteEngine is not on')
+  if (encodedSlashes) throw new Error('apache config: no `AllowEncodedSlashes Off`, so an encoded slash could reach the rules undecoded')
   if (conds.length > 0) throw new Error('apache config: a RewriteCond has no RewriteRule after it')
 
   const headersFor = (path) => {
@@ -341,7 +417,15 @@ export function readApache(text) {
     return sent
   }
   return {
-    respond(path, query, { isFile }) {
+    respond(requestPath, query, { isFile }) {
+      // Apache resolves dot segments and merges slashes before it decodes %2F; AllowEncodedSlashes Off
+      // answers a %2F still left with a 404, by ErrorDocument. Otherwise mod_rewrite, the -f test on
+      // %{REQUEST_URI} and <LocationMatch> see the decoded, normalized path.
+      const path = normalized('apache', requestPath)
+      if (path === ENCODED_SLASH) {
+        const page = errorDocument && isFile(errorDocument) ? errorDocument : null
+        return { status: 404, location: null, file: page, headers: headersFor(errorDocument ?? requestPath) }
+      }
       const ctx = { path, isFile }
       let served = path
       for (const rule of rules) {
@@ -364,7 +448,9 @@ export const READERS = Object.freeze({ nginx: readNginx, caddy: readCaddy, apach
 /**
  * The paths the read-back checks: every built file, and the ones where the
  * servers' semantics differ most (redirects with and without a query, deep
- * app paths, misses, case, directories).
+ * app paths, misses, case, directories), and other spellings of the apps'
+ * paths: percent-encoded, with doubled slashes and with dot segments,
+ * including ones that climb out of one scope into another (ESCSUITE-619).
  */
 export function conformancePaths(files = []) {
   const fixed = [
@@ -373,13 +459,36 @@ export function conformancePaths(files = []) {
     '/craft/index.html', '/craft/foo', '/craft/foo/bar?x=1', '/craft/nope.js', '/craftsmanship', '/artist',
     '/artist?video=x&title=t', '/artist/', '/artist/nope', '/artist/nope.png', '/artist/sw.js',
     '/artist/decodeWorker-nope.js',
+    // Percent-encoded.
+    '/%63raft/', '/c%72aft', '/c%72aft?video=x', '/craft%2F', '/%2Fcraft/', '/%61rtist/%73w.js', '/%61ssets/nope.js',
+    // Doubled slashes.
+    '//craft/', '//artist', '/craft//sw.js', '//',
+    // Dot segments, encoded or not, some leaving one scope for another.
+    '/x/../craft/', '/craft/./', '/%2e/craft/', '/craft/%2e%2e/', '/craft/%2E%2E/artist/', '/artist/%2e%2e/craft/',
+    '/craft/..%2fartist/', '/assets/%2e%2e/craft/', '/craft/foo/../sw.js', '/artist/../sw.js',
+    // A last "." or ".." segment (Caddy drops the trailing slash nginx and Apache keep), and an
+    // encoded slash a ".." removes before Apache sees it.
+    '/craft/.', '/artist/%2e', '/craft/foo/..', '/sw.js/.', '/x%2Fy/../craft/',
   ]
   return [...new Set([...fixed, ...files])]
 }
 
-/** What the model says `server` must answer: Vercel's response, except where APACHE_NOT_FOUND_HEADERS applies. */
+/**
+ * What the model says `server` must answer: Vercel's response for the path
+ * that server normalizes the request to (`serverPath`: Caddy drops the
+ * trailing slash of a last `.` or `..` segment), except for Apache's two known
+ * differences. Apache refuses a path that still holds an encoded slash after
+ * its dot segments are resolved (`AllowEncodedSlashes Off`) with its 404
+ * page, under that page's own headers; and it answers a 404 with
+ * `/404.html`'s APACHE_NOT_FOUND_HEADERS.
+ */
 export function expectedResponse(server, plans, path, query, isFile) {
-  const want = modelResponse(plans, path, query, isFile)
+  const served = normalized(server, path)
+  if (served === ENCODED_SLASH) {
+    const page = modelResponse(plans, NOT_FOUND_PAGE, '', isFile)
+    return { status: 404, location: null, file: isFile(NOT_FOUND_PAGE) ? NOT_FOUND_PAGE : null, headers: page.headers }
+  }
+  const want = modelFor(plans, served, query, isFile)
   if (server !== 'apache' || want.status !== 404) return want
   const page = new Map(modelResponse(plans, NOT_FOUND_PAGE, '', isFile).headers.map(([n, v]) => [n.toLowerCase(), v]))
   const keep = APACHE_NOT_FOUND_HEADERS.map((name) => name.toLowerCase())
