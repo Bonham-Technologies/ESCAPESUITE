@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { LIMITATIONS, MDN_URL, NETWORK_SILENCE_SPEC_URL, REPO_FILE_URL } from './limitations'
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 describe('LIMITATIONS', () => {
   it('names at least one source for every limitation', () => {
     expect(LIMITATIONS.length).toBeGreaterThan(0)
@@ -204,7 +206,7 @@ describe('LIMITATIONS', () => {
       'decoder_model_merged_quantized.onnx',
       'ort-wasm-simd-threaded.wasm',
     ]) {
-      expect(body).toMatch(new RegExp(`${name.replace(/\./g, '\\.')} \\(SHA-256 [0-9a-f]{64}\\)`))
+      expect(body).toMatch(new RegExp(`${escapeRegExp(name)} \\(SHA-256 [0-9a-f]{64}\\)`))
     }
     expect(body).toMatch(/licence stated on its model card or package page/)
     expect(body).toMatch(/Air-gapped deployment guide/)
