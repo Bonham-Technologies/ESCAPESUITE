@@ -44,7 +44,7 @@
   z-index: 100;
 }
 
-/* The lockup: accent square, product name, parent. */
+/* The lockup: the ESCAPE Suite mark, product name, parent. */
 .lockup {
   display: flex;
   align-items: center;
@@ -68,13 +68,15 @@
   color: var(--text-primary);
 }
 
-.logo::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  margin-right: 0.45em;
+/* The mark (ESCSUITE-613), in place of the accent square: the approved drawing in its own
+   colours in both themes (white on teal; the teal square is 5.5:1 on Daylight's ground and
+   3.0:1 on Night's), as tall as the name's line so the header keeps its height. */
+.mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin-right: 0.3em;
   flex: none;
-  background: var(--accent);
 }
 
 .logoSuite {

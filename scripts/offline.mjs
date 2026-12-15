@@ -17,9 +17,14 @@
  *     network is unreachable. It never touches another origin or
  *     `/_vercel/*` (analytics), and never caches anything it did not
  *     precache, so imported or recorded media never enters its cache.
- *   - `manifest.webmanifest` and `icon.svg` (the app's own favicon), so
- *     Chromium offers to install the app.
- *   - a `<link rel="manifest">` and a small inline registration script in
+ *   - `manifest.webmanifest` and the ESCAPE Suite mark's icons (ESCSUITE-613:
+ *     `icon.svg`, `favicon.ico`, `apple-touch-icon.png` and the PNG install
+ *     icons, copied from `packages/shared/brand/icons/`, see
+ *     `scripts/brand-icons.mjs`), so Chromium offers to install the app and the
+ *     icons are precached with the rest of it.
+ *   - a `<link rel="manifest">`, `<link>`s to the app's `favicon.ico` and
+ *     `apple-touch-icon.png` (each page already carries the mark as its SVG
+ *     favicon, a `data:` URL), and a small inline registration script in
  *     each of that app's HTML files. The script registers the worker once the
  *     page has loaded, never inside a frame (the integration API's hosts),
  *     and shows a small "Updated" note when a new version's worker takes over
@@ -42,6 +47,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BRAND_ICONS, ICONS_DIR } from './brand-icons.mjs';
 
 /** Prefix of every Cache Storage cache the workers own. Never used by app code. */
 export const CACHE_PREFIX = 'escapesuite-offline-';
@@ -49,7 +55,6 @@ export const CACHE_PREFIX = 'escapesuite-offline-';
 /** The worker's file name inside each app's directory. */
 export const WORKER_FILE = 'sw.js';
 export const MANIFEST_FILE = 'manifest.webmanifest';
-export const ICON_FILE = 'icon.svg';
 
 const BLOCK_START = '<!-- escapesuite-offline:start -->';
 const BLOCK_END = '<!-- escapesuite-offline:end -->';
@@ -403,12 +408,6 @@ function attributeOf(html, pattern) {
   return match ? match[1] : undefined;
 }
 
-/** The app's SVG favicon, decoded from the `data:` URL in its page's `<link rel="icon">`. */
-export function faviconSvgOf(html) {
-  const href = attributeOf(html, /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)"/);
-  return href === undefined ? undefined : decodeURIComponent(href);
-}
-
 /** The web app manifest for one app, from its config and its own page's head. */
 export function manifestFor(app, html) {
   const description = attributeOf(html, /<meta name="description" content="([^"]*)"/);
@@ -423,24 +422,46 @@ export function manifestFor(app, html) {
     display: 'standalone',
     background_color: '#1a1a2e',
     ...(themeColor === undefined ? {} : { theme_color: themeColor }),
-    icons: [{ src: app.scope + ICON_FILE, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+    icons: BRAND_ICONS.filter((icon) => icon.manifest !== null).map((icon) => ({
+      src: app.scope + icon.file,
+      sizes: typeof icon.size === 'number' ? `${icon.size}x${icon.size}` : icon.size,
+      type: icon.type,
+      purpose: icon.manifest,
+    })),
   };
 }
 
 /**
- * `html` with this ticket's block (a manifest link and, unless `script` is
+ * Copies the mark's generated icons into `appDir`. Throws when one is missing,
+ * so a build never links an icon it does not serve.
+ */
+export function copyBrandIcons(appDir, iconsDir = ICONS_DIR) {
+  for (const { file } of BRAND_ICONS) {
+    const from = join(iconsDir, file);
+    if (!existsSync(from)) throw new Error(`${from} is missing: run node scripts/generate-icons.mjs`);
+    writeFileSync(join(appDir, file), readFileSync(from));
+  }
+}
+
+/**
+ * `html` with this ticket's block (a manifest link, with `iconBase` the links to
+ * the `favicon.ico` and `apple-touch-icon.png` under it, and, unless `script` is
  * empty, the registration script) placed right after its `<title>`, replacing
  * any block an earlier run left there, so running it twice changes nothing.
  * After `</title>` rather than before `</head>`: the single-file apps inline
  * their whole bundle in the head, and only the title is sure to precede it.
  */
-export function injectOfflineBlock(html, { manifestHref, script }) {
+export function injectOfflineBlock(html, { manifestHref, iconBase, script }) {
   const withoutBlock = stripOfflineBlock(html);
   const titleEnd = withoutBlock.indexOf('</title>');
   if (titleEnd === -1) throw new Error('page has no <title> to place the offline block after');
   const at = titleEnd + '</title>'.length;
   const block =
     `\n    ${BLOCK_START}\n    <link rel="manifest" href="${manifestHref}" />\n` +
+    (iconBase
+      ? `    <link rel="icon" href="${iconBase}favicon.ico" sizes="32x32" />\n` +
+        `    <link rel="apple-touch-icon" href="${iconBase}apple-touch-icon.png" />\n`
+      : '') +
     (script ? `    <script>${script}</script>\n` : '') +
     `    ${BLOCK_END}`;
   return withoutBlock.slice(0, at) + block + withoutBlock.slice(at);
@@ -461,14 +482,14 @@ function generatorSource() {
 }
 
 /** The HTML files of one app inside `distDir` (the hub's route copies and 404 page included). */
-function htmlFilesOf(distDir, app) {
+export function htmlFilesOf(distDir, app) {
   return walk(join(distDir, app.dir))
     .filter((file) => file.endsWith('.html'))
     .filter((file) => !app.otherApps.some((prefix) => urlPathOf(distDir, file).startsWith(prefix)));
 }
 
 /**
- * Writes every app's worker, manifest and icon into the assembled `distDir`
+ * Writes every app's worker, manifest and icons into the assembled `distDir`
  * and adds the block to every HTML file. Idempotent. Returns, per app, the
  * build id and the precached paths (empty under the kill switch).
  */
@@ -482,15 +503,18 @@ export function writeOfflineSupport(distDir, rewrites = [], { killSwitch = false
     const cachePrefix = `${CACHE_PREFIX}${app.id}-`;
 
     const html = readFileSync(entryHtml, 'utf8');
-    const icon = faviconSvgOf(html);
-    if (icon === undefined) throw new Error(`${entryHtml} has no SVG favicon for the manifest icon`);
-    writeFileSync(join(appDir, ICON_FILE), icon);
+    // Before the kill switch's branch: its pages link the icons too. Before the
+    // precache list: the worker precaches them with the rest of the app.
+    copyBrandIcons(appDir);
     writeFileSync(join(appDir, MANIFEST_FILE), JSON.stringify(manifestFor(app, html), null, 2) + '\n');
 
     const injectAll = (script) => {
       for (const file of htmlFilesOf(distDir, app)) {
         const page = readFileSync(file, 'utf8');
-        writeFileSync(file, injectOfflineBlock(page, { manifestHref: app.scope + MANIFEST_FILE, script }));
+        writeFileSync(
+          file,
+          injectOfflineBlock(page, { manifestHref: app.scope + MANIFEST_FILE, iconBase: app.scope, script })
+        );
       }
     };
 
