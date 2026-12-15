@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- ESCAPE Suite mark, "Frame" (ESCSUITE-613). The one source of every app icon: after editing it, run `node scripts/generate-icons.mjs`. -->
+  <rect id="background" width="512" height="512" fill="#0f6b70"/>
+  <path id="glyph" fill="#ffffff" d="M96 96h120v40h-80v80H96zM416 96H296v40h80v80h40zM416 416H296v-40h80v-80h40zM96 416h120v-40h-80v-80H96zM200 200h112v112H200z"/>
+</svg>
