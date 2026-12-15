@@ -782,6 +782,13 @@ export interface EditorState {
   // Actions - Source videos
   addSourceVideo: (video: SourceVideo) => void;
   /**
+   * Place the built-in sample project (ESCSUITE-611) around `source`, the
+   * sample's file, already added to the library: the clip, a caption, a Redact
+   * box and a marker, as one undo step. `false`, writing nothing, when the
+   * editor already holds other work (see `sampleProjectFields`).
+   */
+  placeSampleProject: (source: SourceVideo) => boolean;
+  /**
    * Permanently remove a batch of sources whose bytes are already gone from
    * storage — NOT undoable (ESCSUITE-149).
    *
