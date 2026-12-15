@@ -396,7 +396,7 @@ export function readCaddy(text) {
   const headerLine = (row, into) => {
     const r = /^header (?:@([a-z0-9_]+) )?([A-Za-z0-9-]+) "([^"{}\\]*)"$/.exec(row.line)
     if (!r) return false
-    into.push({ when: useMatcher(row, r[1]), name: r[2], value: r[3] })
+    into.push({ when: useMatcher(row, r[1]), matcher: r[1] ?? '(no matcher)', name: r[2], value: r[3] })
     return true
   }
 
@@ -443,9 +443,15 @@ export function readCaddy(text) {
   if (i !== lines.length) refuse('caddy', lines[i], 'is outside the site block')
   if (canonical) throw new Error('caddy config: file_server keeps canonical-URI redirects')
 
+  // The generator writes one header's matchers so that at most one matches a path (the default's is
+  // the others' negation); where two in one list match, which value is sent hangs on their order.
   const apply = (into, list, ctx) => {
-    for (const { when, name, value } of list) {
+    const setBy = new Map()
+    for (const { when, matcher, name, value } of list) {
       if (!when(ctx)) continue
+      const key = name.toLowerCase()
+      if (setBy.has(key)) throw new Error(`caddy sets ${name} on ${JSON.stringify(ctx.path)} by both @${setBy.get(key)} and @${matcher}, so the value sent depends on their order`)
+      setBy.set(key, matcher)
       const at = into.findIndex(([n]) => n.toLowerCase() === name.toLowerCase())
       if (at === -1) into.push([name, value])
       else into[at] = [name, value]
@@ -538,18 +544,23 @@ export function readApache(text) {
         if (!h) refuse('apache', inner)
         set.push([h[1], h[2]])
       }
-      sections.push({ re, set })
+      sections.push({ re, source: r[1], set })
     } else refuse('apache', row)
   }
   if (!engine) throw new Error('apache config: RewriteEngine is not on')
   if (encodedSlashes) throw new Error('apache config: no `AllowEncodedSlashes Off`, so an encoded slash could reach the rules undecoded')
   if (conds.length > 0) throw new Error('apache config: a RewriteCond has no RewriteRule after it')
 
+  // As in Caddy, one header's sections match disjoint paths; two that both match leave it to their order.
   const headersFor = (path) => {
     const sent = []
-    for (const { re, set } of sections) {
+    const setBy = new Map()
+    for (const { re, source, set } of sections) {
       if (!re.test(path)) continue
       for (const [name, value] of set) {
+        const key = name.toLowerCase()
+        if (setBy.has(key)) throw new Error(`apache sets ${name} on ${JSON.stringify(path)} in both <LocationMatch "${setBy.get(key)}"> and <LocationMatch "${source}">, so the value sent depends on their order`)
+        setBy.set(key, source)
         const at = sent.findIndex(([n]) => n.toLowerCase() === name.toLowerCase())
         if (at === -1) sent.push([name, value])
         else sent[at] = [name, value]
@@ -729,7 +740,13 @@ export function serverConfigProblems(plans, configs, { isFile, isDirectory, path
     for (const url of paths) {
       const [path, query = ''] = url.split('?')
       const want = expectedResponse(server, plans, path, query, isFile)
-      const got = reader.respond(path, query, { isFile, isDirectory })
+      let got
+      try {
+        got = reader.respond(path, query, { isFile, isDirectory })
+      } catch (error) {
+        problems.push(`${server} ${url}: ${error.message}`)
+        continue
+      }
       for (const field of ['status', 'location', 'file']) {
         if (got[field] !== want[field]) problems.push(`${server} ${url}: ${field} ${JSON.stringify(got[field])}, not ${JSON.stringify(want[field])}`)
       }

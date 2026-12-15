@@ -31,6 +31,8 @@ import {
   modelResponse,
   nginxConfig,
   normalizePath,
+  parseScopes,
+  pcre,
   routingPlan,
   serverConfigs,
   serverPlans,
@@ -338,6 +340,34 @@ test('the read-back catches a config that differs from the model', () => {
   assert.ok(problems.some((p) => p.startsWith('nginx ') && p.includes('x-frame-options: DENY')), 'nginx')
   assert.ok(problems.some((p) => p.startsWith('caddy ') && p.includes('referrer-policy: no-referrer')), 'caddy')
   assert.ok(problems.some((p) => p.startsWith('apache ') && p.includes('connection-allowlist')), 'apache')
+})
+
+test('the read-back catches a widened or unanchored header matcher (ESCSUITE-625)', () => {
+  const paths = conformancePaths(fs.files)
+  const tampered = (server, from, to) => {
+    assert.ok(configs[server].includes(from), from)
+    return serverConfigProblems(plans, { ...configs, [server]: configs[server].replace(from, to) }, { ...fs, paths })
+  }
+  // A Caddy or Apache matcher widened past its scope also matches where the default does, which then wins only by
+  // order: on /craft (a redirect), and for Caddy's error headers on /craftsmanship (a miss).
+  for (const [server, from, to, url] of [
+    ['caddy', '@escapesuite_h7_0 path_regexp (?i)^/craft/', '@escapesuite_h7_0 path_regexp (?i)^/craf', '/craft'],
+    ['caddy', '@escapesuite_error_h7_0 path_regexp (?i)^/craft/', '@escapesuite_error_h7_0 path_regexp (?i)^/craf', '/craftsmanship'],
+    ['apache', '<LocationMatch "(?i)^/craft/">\n    Header always set Content-Security-Policy', '<LocationMatch "(?i)^/craf">\n    Header always set Content-Security-Policy', '/craft'],
+  ]) {
+    const problems = tampered(server, from, to)
+    assert.ok(problems.some((p) => p.startsWith(`${server} ${url}: `) && p.includes('depends on their order')), `${server}: ${to}`)
+  }
+  // nginx's service-worker rule without its `$` also covers /artist/sw.jsx.
+  const problems = tampered('nginx', '"~*^/artist/sw\\.js$"', '"~*^/artist/sw\\.js"')
+  assert.ok(problems.some((p) => p.startsWith('nginx /artist/sw.jsx: ') && p.includes('cache-control')))
+})
+
+test('pcre() writes no regex for the scopes\' "every other path" kind: its value is each header\'s fallback (ESCSUITE-625)', () => {
+  const rest = parseScopes().find(({ match }) => match.kind === 'rest')
+  assert.ok(rest, 'the hub scope is the rest of the site')
+  assert.throws(() => pcre(rest.match), /unknown match kind rest/)
+  assert.ok(plans.headers.headers.every((header) => header.rules.every(({ match }) => match.kind !== 'rest')))
 })
 
 test('the read-back refuses what would silently drop headers', () => {

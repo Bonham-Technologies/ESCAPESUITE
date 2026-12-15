@@ -384,7 +384,11 @@ export function serverPlans(vercelConfig, distDir, options = {}) {
 /** `text` as a regex matching it literally, every metacharacter escaped. */
 export const escapeRegex = (text) => text.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&')
 
-/** A PCRE (nginx, Apache) for `match`, without its case-insensitivity flag. */
+/**
+ * A PCRE (nginx, Apache) for `match`, without its case-insensitivity flag.
+ * The scopes' "every other path" kind (`rest`) has none: it only marks a
+ * header's fallback, which each emitter writes as the negation of the rules.
+ */
 export function pcre(match) {
   const literal = match.literal === undefined ? '' : escapeRegex(match.literal)
   switch (match.kind) {
@@ -394,8 +398,6 @@ export function pcre(match) {
       return `^${literal}`
     case 'extensionless':
       return `^${literal}(?!.*\\.[A-Za-z0-9]+$).+$`
-    case 'rest':
-      return `^(?!${match.except.map(escapeRegex).join('|')})`
     default:
       throw new Error(`unknown match kind ${match.kind}`)
   }
@@ -502,8 +504,6 @@ function caddyMatcherLines(match) {
     case 'extensionless':
       if (match.literal.includes('.')) throw new Error(`${match.literal}: an extension-less redirect under a path with a dot is not expressed for Caddy`)
       return [`path_regexp (?i)^${escapeRegex(match.literal)}.+$`, 'not path_regexp \\.[A-Za-z0-9]+$']
-    case 'rest':
-      return [`not path_regexp (?i)^(?:${match.except.map(escapeRegex).join('|')})`]
     default:
       throw new Error(`unknown match kind ${match.kind}`)
   }
