@@ -1,0 +1,1 @@
+- Security: the release workflow now hands the list of published packages to its script through an environment variable instead of pasting it into the script's source, so a quote in a package name or version can't break or change the step; a test now checks every workflow, not just two, for that pattern (ESCSUITE-589).
