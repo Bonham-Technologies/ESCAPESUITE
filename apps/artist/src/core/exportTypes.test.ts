@@ -488,6 +488,16 @@ describe('webMVideoCodecConfigs', () => {
       { codec: 'vp8', width: 1280, height: 720, bitrate: 5_000_000, framerate: 30, latencyMode: 'quality' },
     ])
   })
+
+  // ESCSUITE-609: under a file-size target, every rung at constant bitrate
+  // first, then the plain ladder for a browser that refuses constant.
+  it('asks for constant bitrate first under a target, then the plain ladder', () => {
+    const plain = webMVideoCodecConfigs(1280, 720, 900_000, 30)
+    expect(webMVideoCodecConfigs(1280, 720, 900_000, 30, true)).toEqual([
+      ...plain.map((config) => ({ ...config, bitrateMode: 'constant' })),
+      ...plain,
+    ])
+  })
 })
 
 describe('isWebMExportSupported', () => {
@@ -520,6 +530,24 @@ describe('isWebMExportSupported', () => {
     try {
       codecs.audio.answer = () => false
       await expect(isWebMExportSupported(1920, 1080)).resolves.toEqual({ video: true, audio: false })
+    } finally {
+      codecs.uninstall()
+    }
+  })
+
+  // ESCSUITE-609: under a target the dialog asks about the bitrate the target
+  // derives, on the exporter's own constant-first ladder.
+  it('probes at a target\'s bitrate, constant first, when given one', async () => {
+    const codecs = installWebCodecsDoubles()
+    try {
+      codecs.encoder.answer = (c) => (c as VideoEncoderConfig).bitrateMode !== 'constant'
+      await expect(isWebMExportSupported(1280, 720, { videoBitrate: 900_000 })).resolves.toEqual({ video: true, audio: true })
+      const configs = codecs.encoder.configs as VideoEncoderConfig[]
+      expect(configs.map((c) => [c.codec, c.bitrate, c.bitrateMode])).toEqual([
+        ['vp09.00.10.08', 900_000, 'constant'],
+        ['vp8', 900_000, 'constant'],
+        ['vp09.00.10.08', 900_000, undefined],
+      ])
     } finally {
       codecs.uninstall()
     }
@@ -690,6 +718,33 @@ describe('isMP4ExportSupported', () => {
 // used to be reported as "this browser cannot encode H.264" whatever the cause.
 // One reference size, 1280x720, through the same ladder tells the two apart —
 // and is asked only once the requested size has failed.
+describe('isMP4ExportSupported under a file-size target (ESCSUITE-609)', () => {
+  it('probes at the target\'s bitrate, constant first', async () => {
+    const codecs = installWebCodecsDoubles()
+    try {
+      await expect(isMP4ExportSupported(1280, 720, { videoBitrate: 1_700_000 })).resolves.toEqual({ video: true, audio: true })
+      expect(codecs.encoder.configs[0]).toMatchObject({ codec: 'avc1.640028', bitrate: 1_700_000, bitrateMode: 'constant' })
+    } finally {
+      codecs.uninstall()
+    }
+  })
+
+  it('asks the size question at the target\'s bitrate when H.264 refuses', async () => {
+    const codecs = installWebCodecsDoubles()
+    try {
+      codecs.encoder.answer = (c) => (c as VideoEncoderConfig).width >= 16 && (c as VideoEncoderConfig).height >= 16
+      const support = await isMP4ExportSupported(64, 8, { videoBitrate: 300_000 })
+      expect(support.outputSizeReason).toBe(mp4OutputSizeReason(64, 8))
+      const configs = codecs.encoder.configs as VideoEncoderConfig[]
+      // The whole constant-first ladder at 64x8 (twice the rungs), then the reference.
+      expect(configs).toHaveLength(21)
+      expect(configs[20]).toMatchObject({ width: 1280, height: 720, bitrate: 300_000 })
+    } finally {
+      codecs.uninstall()
+    }
+  })
+})
+
 describe('isMP4ExportSupported at a size H.264 refuses', () => {
   /** An encoder that refuses any side under 16 px, the floor ESCSUITE-237 measured. */
   const refusesUnder16 = (c: { width?: number; height?: number }) =>

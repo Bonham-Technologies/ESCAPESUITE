@@ -109,6 +109,13 @@ headless Chromium and exposes `window.__renderProject(input, onProgress?)`.
   any probe. WebM and GIF are never
   refused by this rule. The editor's own export is unchanged: it still offers a silent MP4 with a
   note, because a person is there to read it.
+- **`options.fitUnderBytes` reaches the exporter untouched** (ESCSUITE-609): the exporters
+  derive the bitrates from it, refuse a target the output size cannot meet with
+  `TARGET_SIZE_UNREACHABLE` before any work, and stop a render that passes it anyway with
+  `TARGET_SIZE_EXCEEDED`, writing nothing (see [`export-file-size.md`](export-file-size.md)).
+  Both codes cross the Playwright boundary as data, as `OUTPUT_SIZE_UNSUPPORTED` does, and the
+  kit maps them to exit 2 / 400. Under a target the no-AAC refusal above probes AAC at the
+  lowest audio rate a target picks (96 kb/s), the probe `exportToMP4` itself runs then.
 - **`options.timeRange` is clamped to the timeline before the exporter ever sees it**
   (ESCSUITE-191, hunt-j J-9): `render()` clamps `{start, end}` to `[0, timelineDuration]`
   — an `end` past the timeline is pulled in to it, a negative `start` is floored at

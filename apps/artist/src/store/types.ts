@@ -671,6 +671,9 @@ export interface TrimOrigin {
 }
 
 // Store state types
+/** How the built-in sample project went onto the timeline (`placeSampleProject`, ESCSUITE-618). */
+export type SamplePlacement = 'placed' | 'placed-without-caption';
+
 export interface EditorState {
   // Project
   project: Project;
@@ -781,6 +784,15 @@ export interface EditorState {
 
   // Actions - Source videos
   addSourceVideo: (video: SourceVideo) => void;
+  /**
+   * Place the built-in sample project (ESCSUITE-611) around `source`, the
+   * sample's file, already added to the library: the clip, a caption, a Redact
+   * box and a marker, as one undo step. `'placed-without-caption'` when the
+   * Captions track is locked, which takes no caption (ESCSUITE-618); `false`,
+   * writing nothing, when the editor already holds other work (see
+   * `sampleProjectFields`).
+   */
+  placeSampleProject: (source: SourceVideo) => SamplePlacement | false;
   /**
    * Permanently remove a batch of sources whose bytes are already gone from
    * storage — NOT undoable (ESCSUITE-149).
@@ -1179,6 +1191,17 @@ export interface ExportOptions {
    * setting or a hand-built job spec carrying any other number is off.
    */
   loudnessTarget?: -14 | -16 | -23;
+  /**
+   * WebM and MP4 only: fit the file under this many bytes (ESCSUITE-609). The
+   * bitrates then come from the length, the output size and the sound
+   * (`core/fitSize.ts`), `quality` is not read, and the encoder is asked for
+   * constant bitrate. A target that cannot fit at the resolution is refused
+   * before any work (`TARGET_SIZE_UNREACHABLE`), and a file that passes it is
+   * stopped and never committed (`TARGET_SIZE_EXCEEDED`). Absent keeps the
+   * Quality preset's bitrates exactly as before. Read a stored value through
+   * `fitUnderBytesOrOff`.
+   */
+  fitUnderBytes?: number;
 }
 
 export interface ExportProgress {

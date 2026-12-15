@@ -1,0 +1,1 @@
+- Added: `pnpm build:intranet` builds the combined site for your own web server with no analytics code, with nginx, Caddy and Apache configs that send the hosted site's security headers, and `pnpm verify-headers <url>` checks a running copy sends them (ESCSUITE-608).

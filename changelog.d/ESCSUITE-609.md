@@ -1,0 +1,1 @@
+- Added: ESCAPEARTIST's export dialog shows a WebM or MP4 export's expected size, and a File size choice (under 10, 25 or 100 MB, or a custom size) makes the file land at or under it, offering a lower resolution when the size is too small; the headless kit takes the same option as `options.fitUnderBytes` (ESCSUITE-609).
