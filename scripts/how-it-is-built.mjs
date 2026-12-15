@@ -217,10 +217,15 @@ export function renderFigures(f) {
   ].join('\n');
 }
 
+/** `text` with every regular-expression metacharacter escaped. */
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+}
+
 const NUM = '(\\d+(?:\\.\\d+)?)';
 const BLOCK_PATTERN = new RegExp(
   [
-    '^As of commit \\[`[0-9a-f]{7}`\\]\\(' + COMMIT_URL.replace(/[./]/g, '\\$&') + '([0-9a-f]{40})\\) on `main` \\((\\d{4}-\\d{2}-\\d{2})\\), counted along `main`\'s history since its first commit \\((\\d{4}-\\d{2}-\\d{2})\\):$',
+    '^As of commit \\[`[0-9a-f]{7}`\\]\\(' + escapeRegExp(COMMIT_URL) + '([0-9a-f]{40})\\) on `main` \\((\\d{4}-\\d{2}-\\d{2})\\), counted along `main`\'s history since its first commit \\((\\d{4}-\\d{2}-\\d{2})\\):$',
     `^\\| Pull requests merged into \`main\` \\| (\\d+) \\|$`,
     `^\\| of which, release pull requests opened by the release workflow \\| (\\d+) \\|$`,
     `^\\| of which, dependency updates opened by Dependabot \\| (\\d+) \\|$`,
