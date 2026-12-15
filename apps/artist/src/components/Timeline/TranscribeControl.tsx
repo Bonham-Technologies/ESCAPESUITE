@@ -20,6 +20,8 @@ import {
   storeTranscriptionLanguage,
   transcriptionLanguageOptions,
 } from '../../core/transcriptionLanguage';
+import { chooseModelFolder, matchModelFiles, mayPickModelFolder, openFolderInput, type PickedFile } from '../../core/speechModel/folder';
+import type { SpeechModelEngine, SpeechModelStatus } from '../../core/speechModel/speechModelEngine';
 import styles from './TranscribeControl.module.css';
 
 /** What a press asks when the Captions track already holds captions (ESCSUITE-442). */
@@ -31,7 +33,11 @@ type Phase =
   | { kind: 'consent' }
   | { kind: 'installing' }
   | { kind: 'mixing'; percent: number }
-  | { kind: 'listening'; played: number; total: number };
+  | { kind: 'listening'; played: number; total: number }
+  /** ESCSUITE-607: the speech model's files being checked and started. */
+  | { kind: 'loading'; status: SpeechModelStatus | null }
+  /** ESCSUITE-607: the speech model working through the mix. */
+  | { kind: 'transcribing'; done: number; total: number };
 
 interface TranscribeControlProps {
   showNotification: (message: string, type: 'error' | 'success' | 'info') => void;
@@ -70,6 +76,17 @@ function asCutShort(error: unknown): CutShort | null {
   }
   return { reason: cut.reason, cues: cut.cues, stoppedAt: cut.stoppedAt };
 }
+
+/** What the live region says while the speech model loads (ESCSUITE-607). */
+function loadingText(status: SpeechModelStatus | null): string {
+  if (!status) return 'Opening the speech model…';
+  if (status.step === 'starting') return 'Starting the speech model…';
+  return `Checking ${status.file} (${status.index + 1} of ${status.count})…`;
+}
+
+// A DOMException is not always an `Error` (another realm in tests): read its message all the same.
+const messageOf = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : String(error);
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -116,6 +133,14 @@ function clock(seconds: number): string {
  * puts them back), **Add** appends as before, and **Cancel** or Escape asks
  * the browser nothing. Before, a second run stacked a second copy of every
  * caption on the first, and both were drawn and burned into the export.
+ *
+ * ESCSUITE-607: "Speech model…" beside it, in every browser, takes a folder
+ * holding the Whisper files the offline guide lists (the folder picker where
+ * the page may open it, `<input webkitdirectory>` elsewhere). Once its files
+ * are checked and the model is up, in a worker, "Transcribe to captions" uses
+ * it, with no probe and no language pack, until "Forget speech model". With
+ * no folder chosen, nothing else here changes: where the browser has no
+ * on-device recogniser, "Speech model…" is the only thing shown.
  */
 export function TranscribeControl({ showNotification, onDialogOpenChange }: TranscribeControlProps) {
   // ESCSUITE-444: the spoken language, chosen beside the button. Reading the
@@ -149,6 +174,10 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
   // the language-pack notice and its download too, if one is needed.
   const replaceRef = useRef(false);
   const addCaptionCues = useEditorStore((state) => state.addCaptionCues);
+  // ESCSUITE-607: the speech model in use, if the user chose a folder. Kept
+  // for this editor session only: nothing about it is stored.
+  const [model, setModel] = useState<SpeechModelEngine | null>(null);
+  const modelRef = useRef<SpeechModelEngine | null>(null);
 
   // Keyboard focus. The main button stays one element while it reads
   // "Transcribe to captions" and "Stop transcribing", so focus stays on it. When
@@ -188,10 +217,18 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
   }, []);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      modelRef.current?.dispose();
+      modelRef.current = null;
+    },
+    []
+  );
 
   const transcribe = useCallback(async () => {
-    const Recognition = getLocalRecognitionCtor();
-    if (!Recognition || !mountedRef.current) return;
+    const Recognition = model ? null : getLocalRecognitionCtor();
+    if ((!model && !Recognition) || !mountedRef.current) return;
+    const engine = model ? { model } : { Recognition: Recognition as NonNullable<typeof Recognition> };
     const replace = replaceRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -237,15 +274,19 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
         clips,
         tracks,
         lang,
-        Recognition,
+        ...engine,
         signal: controller.signal,
         onProgress: (stage, played, total) => {
           if (controller.signal.aborted) return;
-          if (stage === 'listening') listening = true;
+          // ESCSUITE-607: the model's run, like the recogniser's, hands back
+          // what it had on a Stop, so Stop waits for it too.
+          if (stage !== 'mixing') listening = true;
           setPhase(
             stage === 'mixing'
               ? { kind: 'mixing', percent: total > 0 ? Math.floor((played / total) * 100) : 0 }
-              : { kind: 'listening', played, total }
+              : stage === 'listening'
+                ? { kind: 'listening', played, total }
+                : { kind: 'transcribing', done: played, total }
           );
         },
       });
@@ -356,7 +397,7 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
       if (abortRef.current === controller) abortRef.current = null;
       setPhase({ kind: 'idle' });
     }
-  }, [addCaptionCues, lang, showNotification]);
+  }, [addCaptionCues, lang, model, showNotification]);
 
   const install = useCallback(async () => {
     setPhase({ kind: 'installing' });
@@ -391,6 +432,9 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     }
   }, [browserLanguage, install, lang, showNotification, transcribe]);
 
+  // ESCSUITE-607: with a speech model, nothing is asked of the browser first.
+  const begin = useCallback(() => (model ? transcribe() : probe()), [model, probe, transcribe]);
+
   const start = useCallback(async () => {
     const { tracks, clips } = useEditorStore.getState().project.timeline;
     const captionTrack = tracks.find((t) => t.kind === 'captions');
@@ -409,8 +453,8 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
       return;
     }
     replaceRef.current = false;
-    await probe();
-  }, [probe, showNotification]);
+    await begin();
+  }, [begin, showNotification]);
 
   const runOnce = useCallback(async (task: () => Promise<void>) => {
     if (runningRef.current) return;
@@ -424,11 +468,71 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     }
   }, []);
 
+  // ESCSUITE-607: check the picked folder's files, then start the model in its worker.
+  const startModel = useCallback(
+    async (picked: PickedFile[]) => {
+      let files;
+      try {
+        files = matchModelFiles(picked);
+      } catch (error) {
+        showNotification(messageOf(error), 'error');
+        return;
+      }
+      setPhase({ kind: 'loading', status: null });
+      try {
+        const { loadSpeechModel } = await import('../../core/speechModel/speechModelEngine');
+        const engine = await loadSpeechModel(files, {
+          onStatus: (status) => {
+            if (mountedRef.current) setPhase({ kind: 'loading', status });
+          },
+        });
+        if (!mountedRef.current) {
+          engine.dispose();
+          return;
+        }
+        modelRef.current?.dispose();
+        modelRef.current = engine;
+        setModel(engine);
+        showNotification(`${engine.name} is ready: Transcribe to captions now uses it, on this device.`, 'success');
+      } catch (error) {
+        showNotification(`The speech model could not be used. ${messageOf(error)}`, 'error');
+      } finally {
+        if (mountedRef.current) setPhase({ kind: 'idle' });
+      }
+    },
+    [showNotification]
+  );
+
+  const chooseFolder = useCallback(async () => {
+    if (!mayPickModelFolder()) {
+      // Firefox, Safari, and a frame that may not open pickers: a folder input,
+      // in the page only while the chooser is open.
+      openFolderInput((picked) => void runOnce(() => startModel(picked)));
+      return;
+    }
+    let picked: PickedFile[] | null;
+    try {
+      picked = await chooseModelFolder();
+    } catch (error) {
+      showNotification(`Could not open the folder: ${messageOf(error)}`, 'error');
+      return;
+    }
+    if (picked) await startModel(picked);
+  }, [runOnce, showNotification, startModel]);
+
+  const forgetModel = useCallback(() => {
+    const name = modelRef.current?.name ?? 'the speech model';
+    modelRef.current?.dispose();
+    modelRef.current = null;
+    setModel(null);
+    showNotification(`Stopped using ${name}.`, 'info');
+  }, [showNotification]);
+
   const cancelQuestion = useCallback(() => setPhase({ kind: 'idle' }), []);
   const answerQuestion = (replace: boolean) => {
     replaceRef.current = replace;
     setPhase({ kind: 'idle' });
-    void runOnce(probe);
+    void runOnce(begin);
   };
 
   // The dialog's trap, initial focus (Cancel, the first button), Escape as
@@ -449,9 +553,9 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     return () => onDialogOpenChangeRef.current?.(false);
   }, [questionOpen]);
 
-  if (!supported || hidden) return null;
-
-  const busy = phase.kind === 'mixing' || phase.kind === 'listening';
+  // ESCSUITE-607: the browser's path where it has one, the model's once chosen.
+  const canTranscribe = model !== null || (supported && !hidden);
+  const busy = phase.kind === 'mixing' || phase.kind === 'listening' || phase.kind === 'transcribing';
   // A live region that is always there, so each new phase is announced; the
   // running clock and the mix's percentage sit outside it so they are not read
   // out at every step.
@@ -462,7 +566,11 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
         ? 'Transcribing on this device…'
         : phase.kind === 'installing'
           ? 'Downloading the speech language pack…'
-          : '';
+          : phase.kind === 'loading'
+            ? loadingText(phase.status)
+            : phase.kind === 'transcribing'
+              ? `Transcribing with ${model?.name ?? 'the speech model'} on this device…`
+              : '';
   return (
     <div
       ref={containerRef}
@@ -478,26 +586,31 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
       {phase.kind === 'listening' && (
         <span className={styles.status}>{`${clock(phase.played)} / ${clock(phase.total)}`}</span>
       )}
-      <select
-        className={styles.language}
-        aria-label="Transcription language"
-        title="The language spoken in the timeline's sound"
-        value={lang}
-        // Fixed while anything is under way, so the notice names, and the run
-        // hears, the language that was chosen when the button was pressed.
-        disabled={running || phase.kind !== 'idle'}
-        onChange={(event) => {
-          setLang(event.target.value);
-          storeTranscriptionLanguage(event.target.value);
-        }}
-      >
-        {languages.map((tag) => (
-          <option key={tag} value={tag}>
-            {languageName(tag)}
-          </option>
-        ))}
-      </select>
-      {phase.kind !== 'installing' && (
+      {phase.kind === 'transcribing' && (
+        <span className={styles.status}>{`${clock(phase.done)} / ${clock(phase.total)}`}</span>
+      )}
+      {canTranscribe && (
+        <select
+          className={styles.language}
+          aria-label="Transcription language"
+          title="The language spoken in the timeline's sound"
+          value={lang}
+          // Fixed while anything is under way, so the notice names, and the run
+          // hears, the language that was chosen when the button was pressed.
+          disabled={running || phase.kind !== 'idle'}
+          onChange={(event) => {
+            setLang(event.target.value);
+            storeTranscriptionLanguage(event.target.value);
+          }}
+        >
+          {languages.map((tag) => (
+            <option key={tag} value={tag}>
+              {languageName(tag)}
+            </option>
+          ))}
+        </select>
+      )}
+      {canTranscribe && phase.kind !== 'installing' && phase.kind !== 'loading' && (
         <button
           ref={mainRef}
           type="button"
@@ -507,10 +620,27 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
           title={
             busy
               ? undefined
-              : `Make captions from the timeline's sound with your browser's on-device speech recognition (${langName})`
+              : model
+                ? `Make captions from the timeline's sound with ${model.name}, from your folder, on this device (${langName})`
+                : `Make captions from the timeline's sound with your browser's on-device speech recognition (${langName})`
           }
         >
           {busy ? 'Stop transcribing' : 'Transcribe to captions'}
+        </button>
+      )}
+      {!busy && phase.kind !== 'loading' && phase.kind !== 'installing' && (
+        <button
+          type="button"
+          className={styles.button}
+          onClick={model ? forgetModel : () => void runOnce(chooseFolder)}
+          disabled={running || phase.kind !== 'idle'}
+          title={
+            model
+              ? `Stop using ${model.name}`
+              : 'Transcribe with a Whisper speech model from a folder on this device: works offline, in any browser'
+          }
+        >
+          {model ? 'Forget speech model' : 'Speech model…'}
         </button>
       )}
       {phase.kind === 'question' && (

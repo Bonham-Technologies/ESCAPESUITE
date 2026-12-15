@@ -64,6 +64,39 @@ export async function chooseModelFolder(): Promise<PickedFile[] | null> {
   return filesFromDirectory(directory);
 }
 
+/** The accessible name of the folder input `openFolderInput` adds. */
+export const FOLDER_INPUT_LABEL = 'Speech model folder';
+const FOLDER_INPUT_MARK = 'data-speech-model-folder';
+
+/**
+ * Ask for the folder with a hidden `<input type="file" webkitdirectory>`, the
+ * route Firefox, Safari and a frame that may not open pickers take. The input
+ * is in the page only while the chooser is open: it is added, clicked, and
+ * removed once the browser answers (a choice, or `cancel`), so the editor
+ * never holds a second file input beside its media import. An input left by a
+ * chooser that never answered is replaced, not added to. `onPicked` gets the
+ * folder's files; an empty choice or a cancel reports nothing.
+ */
+export function openFolderInput(onPicked: (files: PickedFile[]) => void): void {
+  for (const stale of document.querySelectorAll(`input[${FOLDER_INPUT_MARK}]`)) stale.remove();
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.hidden = true;
+  input.tabIndex = -1;
+  input.setAttribute('webkitdirectory', '');
+  input.setAttribute('aria-label', FOLDER_INPUT_LABEL);
+  input.setAttribute(FOLDER_INPUT_MARK, '');
+  input.addEventListener('change', () => {
+    const picked = filesFromInput(input.files ?? []);
+    input.remove();
+    if (picked.length > 0) onPicked(picked);
+  });
+  input.addEventListener('cancel', () => input.remove());
+  document.body.append(input);
+  input.click();
+}
+
 const sizeOf = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${bytes.toLocaleString('en-US')} bytes`;
 

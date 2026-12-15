@@ -5,6 +5,8 @@ import {
   filesFromInput,
   matchModelFiles,
   mayPickModelFolder,
+  openFolderInput,
+  FOLDER_INPUT_LABEL,
   type DirectoryLike,
   type PickedFile,
 } from './folder';
@@ -69,6 +71,57 @@ describe('filesFromInput', () => {
       { path: 'model/config.json', file: a },
       { path: 'vocab.json', file: b },
     ]);
+  });
+});
+
+describe('openFolderInput', () => {
+  const inputs = () => document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const input of inputs()) input.remove();
+  });
+
+  /** Hand `files` to the input as the browser does after a choice. */
+  function choose(input: HTMLInputElement, files: File[]) {
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new Event('change'));
+  }
+
+  it('adds a hidden whole-folder input only while choosing, clicks it, and removes it after the choice', () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const onPicked = vi.fn();
+    expect(inputs()).toHaveLength(0);
+    openFolderInput(onPicked);
+    const [input] = inputs();
+    expect(inputs()).toHaveLength(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(input).toHaveAttribute('webkitdirectory');
+    expect(input.multiple).toBe(true);
+    expect(input.hidden).toBe(true);
+    expect(input).toHaveAttribute('aria-label', FOLDER_INPUT_LABEL);
+    const a = sized('config.json', 1, 'whisper-base/config.json');
+    choose(input, [a]);
+    expect(onPicked).toHaveBeenCalledWith([{ path: 'whisper-base/config.json', file: a }]);
+    expect(inputs()).toHaveLength(0);
+  });
+
+  it('removes the input when the chooser is cancelled or the folder is empty, and reports nothing', () => {
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const onPicked = vi.fn();
+    openFolderInput(onPicked);
+    inputs()[0].dispatchEvent(new Event('cancel'));
+    expect(inputs()).toHaveLength(0);
+    openFolderInput(onPicked);
+    choose(inputs()[0], []);
+    expect(inputs()).toHaveLength(0);
+    expect(onPicked).not.toHaveBeenCalled();
+  });
+
+  it('replaces an input left by a chooser that never answered, so the page never holds two', () => {
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    openFolderInput(vi.fn());
+    openFolderInput(vi.fn());
+    expect(inputs()).toHaveLength(1);
   });
 });
 

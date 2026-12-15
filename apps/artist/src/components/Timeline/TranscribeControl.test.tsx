@@ -41,6 +41,16 @@ function renderControl() {
 }
 
 const button = () => screen.queryByRole('button', { name: 'Transcribe to captions' });
+
+/**
+ * Nothing of the browser's transcription is shown: no button, no language.
+ * Since ESCSUITE-607 the one thing left is "Speech model…", to bring a model.
+ */
+function expectOnlySpeechModel() {
+  expect(button()).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Speech model…']);
+}
 const captionClips = () => {
   const { tracks, clips } = useEditorStore.getState().project.timeline;
   const captionTrack = tracks.find((t) => t.kind === 'captions');
@@ -63,33 +73,33 @@ afterEach(() => {
 });
 
 describe('TranscribeControl: where it is offered (ESCSUITE-404)', () => {
-  it('renders nothing where the browser has no speech recognition (Firefox, Safari)', async () => {
+  it('offers only Speech model… where the browser has no speech recognition (Firefox, Safari)', async () => {
     vi.stubGlobal('SpeechRecognition', undefined);
     vi.stubGlobal('webkitSpeechRecognition', undefined);
-    const { container } = renderControl();
+    renderControl();
     await act(async () => {});
-    expect(container).toBeEmptyDOMElement();
+    expectOnlySpeechModel();
   });
 
-  it('renders nothing for a recogniser with no on-device mode', async () => {
+  it('offers only Speech model… for a recogniser with no on-device mode', async () => {
     function webkitSpeechRecognition() {}
     vi.stubGlobal('SpeechRecognition', undefined);
     vi.stubGlobal('webkitSpeechRecognition', webkitSpeechRecognition);
-    const { container } = renderControl();
+    renderControl();
     await act(async () => {});
-    expect(container).toBeEmptyDOMElement();
+    expectOnlySpeechModel();
   });
 
-  it('renders nothing in a bare Chromium embedder (Electron, the headless shell), even with the API', async () => {
+  it('offers only Speech model… in a bare Chromium embedder (Electron, the headless shell), even with the API', async () => {
     installRecognition();
     vi.stubGlobal('navigator', {
       ...navigator,
       language: navigator.language,
       userAgentData: { brands: [{ brand: 'Chromium', version: '139' }, { brand: 'Not_A Brand', version: '8' }] },
     });
-    const { container } = renderControl();
+    renderControl();
     await act(async () => {});
-    expect(container).toBeEmptyDOMElement();
+    expectOnlySpeechModel();
     expect(available).not.toHaveBeenCalled();
   });
 
@@ -105,16 +115,16 @@ describe('TranscribeControl: where it is offered (ESCSUITE-404)', () => {
     expect(install).not.toHaveBeenCalled();
   });
 
-  it('asks available() on the press, on device, and hides itself when it answers unavailable (Chrome on Android, ChromeOS)', async () => {
+  it('asks available() on the press, on device, and hides its own transcription when it answers unavailable (Chrome on Android, ChromeOS)', async () => {
     const user = userEvent.setup();
     installRecognition();
     available.mockResolvedValue('unavailable');
-    const { container, showNotification } = renderControl();
+    const { showNotification } = renderControl();
     await user.click(screen.getByRole('button', { name: 'Transcribe to captions' }));
     expect(available).toHaveBeenCalledTimes(1);
     expect(available).toHaveBeenCalledWith({ langs: [navigator.language], processLocally: true });
     expect(showNotification).toHaveBeenCalledWith('On-device speech recognition is not available in this browser.', 'info');
-    expect(container).toBeEmptyDOMElement();
+    expectOnlySpeechModel();
     expect(install).not.toHaveBeenCalled();
     expect(transcribeTimeline).not.toHaveBeenCalled();
   });
