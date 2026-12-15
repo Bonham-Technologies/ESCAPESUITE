@@ -84,14 +84,27 @@ function configThresholds(dir) {
   for (const configName of CONFIG_NAMES) {
     const path = join(dir, configName);
     if (!existsSync(path)) continue;
-    const block = readFileSync(path, 'utf8').match(/thresholds:\s*\{([^}]*)\}/);
-    if (!block) continue;
-    return Object.fromEntries(
-      [...block[1].matchAll(/(lines|statements|branches|functions):\s*(\d+(?:\.\d+)?)/g)].map((m) => [m[1], Number(m[2])]),
-    );
+    const thresholds = thresholdsFromConfig(readFileSync(path, 'utf8'));
+    if (thresholds) return thresholds;
   }
   return null;
 }
+
+/**
+ * The `thresholds: { … }` block of a vitest (or vite) config's text as
+ * `{ lines, statements, branches, functions }`, or null when it has none.
+ * Also used by `scripts/how-it-is-built.mjs`, which reads configs from a commit.
+ */
+export function thresholdsFromConfig(text) {
+  const block = text.match(/thresholds:\s*\{([^}]*)\}/);
+  if (!block) return null;
+  return Object.fromEntries(
+    [...block[1].matchAll(/(lines|statements|branches|functions):\s*(\d+(?:\.\d+)?)/g)].map((m) => [m[1], Number(m[2])]),
+  );
+}
+
+/** The config file names `coverageThresholds` reads, in order of preference. */
+export { CONFIG_NAMES };
 
 /** Problems with the README's badge line and evidence section; empty when all is well. */
 export function readmeEvidenceProblems(readme, root) {

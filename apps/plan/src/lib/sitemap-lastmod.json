@@ -29,13 +29,13 @@
     "sha256": "cad9c8a17c3e3667618739adb3a0293fb7ff3c1568b03d2ea0aaa17ad763d7ab"
   },
   "/docs": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-15",
     "sources": [
       "../../docs/user/README.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "a4ff8454ad7620ed9160c24361bbe772715d4f86a1f2eaebb72939117eab3cf0"
+    "sha256": "322dc625dd89a4fd6bde70f93e334246bc83f13c4fd4429d5223c15c668c73cc"
   },
   "/docs/captions": {
     "lastmod": "2026-12-14",

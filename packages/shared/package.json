@@ -17,7 +17,8 @@
     "./network": "./src/network/index.ts",
     "./media": "./src/media/index.ts",
     "./bootstrap": "./src/bootstrap/index.tsx",
-    "./test/setup": "./src/test/setup.ts"
+    "./test/setup": "./src/test/setup.ts",
+    "./brand/*": "./brand/*"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",

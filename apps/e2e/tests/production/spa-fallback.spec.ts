@@ -95,11 +95,16 @@ test.describe('production: vercel.json rewrite parity (ESCSUITE-196)', () => {
   })
 
   // ESCSUITE-240: /favicon.ico used to come back 200 text/html (the hub page)
-  // because the catch-all excluded only the segment `favicon`. The hub links a
-  // data: URI icon and ships no .ico, so it is a real 404 now.
-  test('/favicon.ico is a real 404, not the hub page served as 200', async ({ request }) => {
+  // because the catch-all excluded only the segment `favicon`. Since
+  // ESCSUITE-613 the hub ships a real favicon.ico (the ESCAPE Suite mark), so
+  // it answers 200 with the icon itself, never with the hub page.
+  test('/favicon.ico is the icon, not the hub page served as 200', async ({ request }) => {
     const response = await request.get('http://localhost:5190/favicon.ico')
-    expect(response.status()).toBe(404)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['content-type']).toBe('image/x-icon')
+    const bytes = await response.body()
+    // An ICO header (reserved 0, type 1), not an HTML document.
+    expect([bytes.readUInt16LE(0), bytes.readUInt16LE(2)]).toEqual([0, 1])
   })
 })
 
