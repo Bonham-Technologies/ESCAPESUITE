@@ -39,7 +39,7 @@
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "sharp": "^0.35.6",
-    "turbo": "^2.11.13"
+    "turbo": "^2.11.14"
   },
   "engines": {
     "node": ">=22.22.0"
