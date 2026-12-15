@@ -244,7 +244,8 @@ describe('KeyboardShortcuts', () => {
 })
 
 // ESCSUITE-247: the sheet once listed J / K / L playback keys and a loop toggle
-// that nothing implemented. The sheet may list only keys something binds.
+// that nothing implemented. The sheet may list only keys something binds
+// (ESCSUITE-597 bound L, so it lists it again).
 describe('KeyboardShortcuts matches the keys the app binds', () => {
   const rows = () => {
     render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
@@ -254,12 +255,14 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     }))
   }
 
-  it('lists no J row, no L row and no Play Backward / Forward / Pause / Loop rows', () => {
+  it('lists no J row and no Play Backward / Forward / Pause rows, and lists L as the loop toggle', () => {
     const listed = rows()
-    expect(listed.filter((r) => r.keys.length === 1 && ['J', 'L'].includes(r.keys[0]))).toEqual([])
+    expect(listed.filter((r) => r.keys.length === 1 && r.keys[0] === 'J')).toEqual([])
+    const lRows = listed.filter((r) => r.keys.length === 1 && r.keys[0] === 'L')
+    expect(lRows).toHaveLength(1)
+    expect(lRows[0].description).toContain('Toggle Loop Playback')
     expect(screen.queryByText('Play Backward')).not.toBeInTheDocument()
     expect(screen.queryByText('Play Forward')).not.toBeInTheDocument()
-    expect(screen.queryByText('Toggle Loop Playback')).not.toBeInTheDocument()
     expect(screen.queryByText('Pause')).not.toBeInTheDocument()
     expect(screen.getByText('Toggle Keyframe Panel')).toBeInTheDocument()
   })
