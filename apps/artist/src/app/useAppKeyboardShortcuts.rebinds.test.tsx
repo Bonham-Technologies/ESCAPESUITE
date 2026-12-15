@@ -5,11 +5,9 @@
 // `setZoomRegionClipId`) and lists all of them in its dependency
 // array, so every change to one of them tears the `keydown` listener off
 // `window` and binds a fresh closure. `apps/artist/CLAUDE.md` records that
-// array as deliberate — the Ctrl+B branch depends on the staleness the array
-// deliberately carries (`clips.length` is a dep while `clips.find` is what the
-// branch reads), and holding the handler in a ref to stop the re-binding would
-// change exactly that. Round 2 measured it before deciding, and this file is
-// the measurement.
+// array as deliberate. Round 2 measured the re-binding before deciding, and
+// this file is the measurement. (Ctrl+B once depended on that array's
+// staleness; since ESCSUITE-593 it reads the store at keypress time.)
 //
 // It is not a per-frame cost — nothing here runs on a pointer move or a
 // playback tick — so the number that matters is re-binds per *edit*, driven
@@ -141,12 +139,12 @@ describe('the keyboard cascade over an edit burst', () => {
     // ones: moving the playhead, transforming a clip, moving a clip along the
     // timeline, adding a marker and changing a blend mode all leave every one of
     // the nine store-backed deps alone — `clips` is a dependency only through
-    // its `length`, which is the staleness the array carries on purpose.
+    // its `length`, which is all the effect reads of it.
     //
     // This pins a *finding*, not a target. Task 3(d) of the round-2 plan
     // measured the churn and left the deps array verbatim: 15 listener swaps
     // spread across a minute of editing is not a cost worth changing the
-    // Ctrl+B staleness semantics for. Ceiling at 2x the measurement — if the
+    // dependency list for. Ceiling at 2x the measurement — if the
     // array is ever split into a ref-held latest callback, re-measure and lower
     // it; never raise it.
     const rebinds = keydownBinds() - mountBinds

@@ -20,11 +20,13 @@ import {
   VOICE_OVER_DEVICE_KEY,
   VOICE_OVER_NOT_SAVED,
   VOICE_OVER_PROJECT_CHANGED,
+  VOICE_OVER_TRANSPORT_NOTE,
 } from '../../core/voiceOver'
 import { STORAGE_QUOTA_MESSAGE } from '../../core/storageErrors'
 import type { SourceVideo } from '../../store/types'
 import { useEditorStore } from '../../store/projectStore'
 import { VoiceOverControl } from './VoiceOverControl'
+import { PlaybackControls } from './PlaybackControls'
 
 /** Call `onChange` with each change of `isPlaying`; returns the unsubscribe. */
 function watchPlaying(onChange: (playing: boolean) => void): () => void {
@@ -505,6 +507,204 @@ describe('VoiceOverControl: cancelling and leaving', () => {
     await press()
     cleanup()
     expect(track.stop).toHaveBeenCalled()
+  })
+})
+
+// ESCSUITE-600: a user's pause or seek mid-recording stops the recording and
+// places the clip as Stop does, so what is said after it never lands out of
+// step with the picture. The preview's own stop at the end of the timeline
+// (the render loop writes `isPlaying: false`, then the end time) does not.
+describe('VoiceOverControl: pausing or seeking while recording (ESCSUITE-600)', () => {
+  const START = 2
+
+  /** Record from START on a 10 s timeline, with the transport mounted, and let it run 1 s. */
+  async function recordWithTransport(): Promise<RecorderDouble> {
+    addClip('clip1', 0, 10)
+    store().setCurrentTime(START)
+    render(
+      <>
+        <PlaybackControls />
+        <VoiceOverControl />
+      </>
+    )
+    await act(async () => {})
+    await press()
+    await countDown()
+    expect(store().isPlaying).toBe(true)
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    // The render loop's own position write: playback, not a seek.
+    store().setCurrentTime(START + 1)
+    return RecorderDouble.made[0]
+  }
+
+  /** The recording ended as Stop ends it: one clip at the start position, everything given back. */
+  async function expectStoppedAndPlaced(recorder: RecorderDouble): Promise<void> {
+    await act(async () => {})
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(processMediaFile).toHaveBeenCalledTimes(1)
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(START)
+    expect(store().isPlaying).toBe(false)
+    expect(store().previewMuted).toBe(false)
+    expect(store().loopSuspended).toBe(false)
+    expect(track.stop).toHaveBeenCalled()
+    expect(recordButton()).toBeEnabled()
+  }
+
+  it('stops when Space pauses the preview', async () => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      fireEvent.keyDown(window, { code: 'Space' })
+    })
+    await expectStoppedAndPlaced(recorder)
+    expect(store().currentTime).toBe(START + 1)
+  })
+
+  it('stops when the transport’s pause button is pressed', async () => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      fireEvent.click(screen.getByTitle('Pause (Space)'))
+    })
+    await expectStoppedAndPlaced(recorder)
+  })
+
+  it.each([
+    ['ArrowLeft', START],
+    ['ArrowRight', START + 2],
+    ['Home', 0],
+    ['End', 10],
+  ])('stops when %s moves the playhead, which lands where the key put it', async (code, landsAt) => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      fireEvent.keyDown(window, { code })
+    })
+    await expectStoppedAndPlaced(recorder)
+    expect(store().currentTime).toBe(landsAt)
+  })
+
+  it('stops on a seek made without a pause (a timeline or ruler click, a "Go to")', async () => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      useEditorStore.getState().seekTo(7)
+    })
+    await expectStoppedAndPlaced(recorder)
+    expect(store().currentTime).toBe(7)
+  })
+
+  it('stops on a seek to the time the store already holds', async () => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      useEditorStore.getState().seekTo(useEditorStore.getState().currentTime)
+    })
+    await expectStoppedAndPlaced(recorder)
+  })
+
+  it('stops on a jump to a marker', async () => {
+    store().addMarker(6)
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      useEditorStore.getState().goToNextMarker()
+    })
+    await expectStoppedAndPlaced(recorder)
+    expect(store().currentTime).toBe(6)
+  })
+
+  it('keeps recording through the preview’s own position writes', async () => {
+    const recorder = await recordWithTransport()
+    for (const time of [3.2, 3.4, 3.6]) store().setCurrentTime(time)
+    await act(async () => {})
+    expect(recorder.stop).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Recording voice-over/)
+  })
+
+  it('keeps recording when the preview stops itself at the end of the timeline, and Stop then places it', async () => {
+    const recorder = await recordWithTransport()
+    // The render loop's end arm, in its order: the pause first, then the end time.
+    await act(async () => {
+      const state = useEditorStore.getState()
+      state.setIsPlaying(false)
+      state.setCurrentTime(state.project.timeline.duration)
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(recorder.stop).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Recording voice-over 0:02')
+    // Still silent: nothing is playing, but the mute and the loop hold until the end.
+    expect(store().previewMuted).toBe(true)
+    expect(store().loopSuspended).toBe(true)
+
+    await stopRecording()
+    await expectStoppedAndPlaced(recorder)
+  })
+
+  it('stops on a seek after the timeline has ended', async () => {
+    const recorder = await recordWithTransport()
+    await act(async () => {
+      const state = useEditorStore.getState()
+      state.setIsPlaying(false)
+      state.setCurrentTime(state.project.timeline.duration)
+    })
+    expect(recorder.stop).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.keyDown(window, { code: 'Home' })
+    })
+    await expectStoppedAndPlaced(recorder)
+    expect(store().currentTime).toBe(0)
+  })
+
+  it('leaving mid-recording pauses the preview without the watch stopping the recorder a second time', async () => {
+    const recorder = await recordWithTransport()
+    cleanup()
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(processMediaFile).not.toHaveBeenCalled()
+  })
+
+  it('stops on a seek while recording on an empty timeline', async () => {
+    await renderControl()
+    await press()
+    await countDown()
+    const [recorder] = RecorderDouble.made
+    await act(async () => {
+      useEditorStore.getState().seekTo(0)
+    })
+    await act(async () => {})
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(0)
+  })
+
+  it('lets the user seek during the countdown: recording starts where the playhead then stands', async () => {
+    addClip('clip1', 0, 10)
+    await renderControl()
+    await press()
+    await act(async () => {
+      useEditorStore.getState().seekTo(4)
+    })
+    await countDown()
+    const [recorder] = RecorderDouble.made
+    expect(recorder.stop).not.toHaveBeenCalled()
+    await stopRecording()
+    const clip = store().project.timeline.clips.find((c) => c.sourceVideoId === 'vo-1')!
+    expect(clip.timelinePosition).toBe(4)
+  })
+
+  it('says while recording, on screen and to the Stop button, that a pause or a seek stops it', async () => {
+    addClip('clip1', 0, 10)
+    await renderControl()
+    expect(screen.queryByText(VOICE_OVER_TRANSPORT_NOTE)).toBeNull()
+    await press()
+    expect(screen.queryByText(VOICE_OVER_TRANSPORT_NOTE)).toBeNull()
+    await countDown()
+    const note = screen.getByText(VOICE_OVER_TRANSPORT_NOTE)
+    expect(note).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Stop voice-over' })).toHaveAccessibleDescription(VOICE_OVER_TRANSPORT_NOTE)
+    await stopRecording()
+    expect(screen.queryByText(VOICE_OVER_TRANSPORT_NOTE)).toBeNull()
   })
 })
 

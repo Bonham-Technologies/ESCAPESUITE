@@ -10,6 +10,16 @@
 // to that analysis, so they are for ordinary runtime branching only.
 export const BUILD_MODE = import.meta.env.VITE_BUILD_MODE || 'saas'
 
+// The analytics switch (ESCSUITE-608): `VITE_ANALYTICS=off` builds the hosted
+// layout with no analytics runtime at all, for a team's own internal server
+// (`pnpm build:intranet`). Unset or empty means on, because Vercel's build
+// never sets it; each app's vite config refuses any other value
+// (`scripts/analytics-switch.mjs`). Like `BUILD_MODE`, this folds to a literal
+// at build time, so the analytics gates compare it directly and the bundler
+// drops `@vercel/analytics` from a build where it is false. The standalone
+// build has no analytics whatever the switch says.
+export const ANALYTICS_ENABLED = BUILD_MODE === 'saas' && import.meta.env.VITE_ANALYTICS !== 'off'
+
 export const isSaaSMode = (): boolean => BUILD_MODE === 'saas'
 export const isStandaloneMode = (): boolean => BUILD_MODE === 'standalone'
 

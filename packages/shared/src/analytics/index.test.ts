@@ -48,4 +48,14 @@ describe('trackEvent', () => {
 
     expect(track).not.toHaveBeenCalled()
   })
+
+  it('does not call track when VITE_ANALYTICS=off (ESCSUITE-608)', async () => {
+    vi.stubEnv('VITE_ANALYTICS', 'off')
+    vi.resetModules()
+
+    const { trackEvent, track } = await load()
+    trackEvent('Recording Started', { duration: 12 })
+
+    expect(track).not.toHaveBeenCalled()
+  })
 })

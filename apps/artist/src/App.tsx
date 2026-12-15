@@ -266,7 +266,8 @@ function App() {
   // still false for the first moments of a load, while `listSessionStates()` is
   // in flight, and a take placed in that window is discarded by the "Restore"
   // that follows it. Both are this component's own state, so App gains no new
-  // store subscription either way (App.rerender.test.tsx).
+  // store subscription either way (App.rerender.test.tsx). The sample offer in
+  // the media library waits on the same flag (ESCSUITE-618).
   useHostIntegration({
     urlParams,
     addSourceVideo,
@@ -310,6 +311,7 @@ function App() {
           onProjectFile={handleProjectFile}
           showNotification={showNotification}
           clearSession={clearSession}
+          sessionDecisionPending={!sessionRestored}
         />
 
         {/* Center - Preview */}
