@@ -94,10 +94,22 @@ pnpm build:intranet      # dist/ and dist-server/
   reports that one difference, which you can expect).
 - **What differs from Vercel.** The configurations match paths without regard to case
   (`/CRAFT/` is ESCAPECRAFT), where Vercel tells them apart. Apache answers a missing file with
-  `404.html`'s `Cache-Control` rather than the one for the path asked for. Everything else was
-  compared, path by path, with nginx 1.24, Caddy 2.6 and Apache 2.4.58 serving a real build
-  (`docs/reference/vercel-deployment.md`, "Self-hosted server configs"). Other versions are
-  untested: run `verify-headers` on yours.
+  `404.html`'s `Cache-Control` rather than the one for the path asked for. The three servers also
+  answer some unusual spellings of a path in their own ways:
+  - **An encoded slash.** A path that still holds `%2F` once its `.` and `..` parts are resolved,
+    such as `/craft%2F`, gets Apache's 404 page; nginx and Caddy serve ESCAPECRAFT.
+  - **A path ending in `.` or `..`.** Caddy drops the trailing slash after it, so `/craft/.`
+    redirects to `/craft/` instead of serving the page.
+  - **A path that climbs above the root**, such as `/%2e%2e/` or `/../craft/`: nginx and Apache
+    refuse it with a 400 error, and Caddy ignores the extra `..` and serves the page below it.
+  - **Control characters, a NUL or a stray `%`** in a path, and letters that only match in
+    Unicode's case rules: each server reads them its own way, so one may redirect, serve or refuse
+    a path that another answers differently.
+
+  Each of these is safe: whatever a server answers, a page is only ever served under its own
+  part's headers, never under another's. Everything else was compared, path by path, with nginx
+  1.24, Caddy 2.6 and Apache 2.4.58 serving a real build (`docs/reference/vercel-deployment.md`,
+  "Self-hosted server configs"). Other versions are untested: run `verify-headers` on yours.
 - **Nothing leaves your server, and the hand-off works.** On this build,
   `apps/e2e/tests/production/network-silence.spec.ts` records in ESCAPECRAFT, hands the take to
   ESCAPEARTIST with "Open in Editor", edits and exports, and fails on any request that is not a
