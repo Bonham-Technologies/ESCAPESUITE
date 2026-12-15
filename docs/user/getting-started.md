@@ -21,6 +21,10 @@ edit stays on your device; nothing is uploaded.
 
 1. Press **Open in Editor** on a recording to open it in ESCAPEARTIST, or open
    [escapesuite.tech/artist](https://escapesuite.tech/artist/) and drop a video file on it.
+   No recording to hand? Open ESCAPEARTIST and press **Try a sample project** in the empty Media
+   Library: it makes a five-second clip in your browser, with a caption, a Redact box and a marker
+   already on the timeline, so you can try editing and exporting straight away. Nothing is
+   downloaded, and one Undo takes it off the timeline again.
 2. Arrange clips on the timeline, and add text, shapes, transitions and captions.
 3. Press **Export** and choose WebM, MP4 or GIF. The file is made in your browser and downloads
    to your computer.
