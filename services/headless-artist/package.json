@@ -11,7 +11,7 @@
     "directory": "services/headless-artist"
   },
   "homepage": "https://github.com/Bonham-Technologies/ESCAPESUITE",
-  "engines": { "node": ">=22.22.0" },
+  "engines": { "node": ">=24" },
   "bin": { "headless-artist": "./dist/cli.js" },
   "files": [
     "dist/cli.js",

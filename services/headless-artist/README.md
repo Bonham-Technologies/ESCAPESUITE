@@ -17,7 +17,7 @@ rest of ESCAPE Suite — see <https://github.com/Bonham-Technologies/ESCAPESUITE
 
 ## Quick start
 
-On a bare host with Node 22.22+ and network access to fetch Chromium once:
+On a bare host with Node 24+ and network access to fetch Chromium once:
 
 ```bash
 npm install ./escapesuite-headless-artist-<version>.tgz
@@ -42,7 +42,7 @@ npm install ./escapesuite-headless-artist-<version>.tgz     # adds node_modules/
 npm install ./escapesuite-headless-artist-<version>.tgz --omit=optional   # skip the AWS SDK
 ```
 
-**Node 22.22.0 or newer** is required.
+**Node 24 or newer** is required.
 
 ### Chromium
 
