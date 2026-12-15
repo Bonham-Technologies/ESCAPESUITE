@@ -55,6 +55,12 @@ export interface MediabunnyState {
   /** Set to make Output.cancel() reject — a muxer that will not let go. */
   cancelError: Error | null
   /**
+   * Set to hold every `finalize()` until it resolves, the output staying
+   * `'finalizing'` meanwhile: a muxer that never finishes the file
+   * (ESCSUITE-618's stall limit on the sample clip).
+   */
+  finalizeGate: Promise<void> | null
+  /**
    * Packets a source refused because its output had already been cancelled
    * (ESCSUITE-159).
    *
@@ -99,6 +105,7 @@ const state: MediabunnyState = {
   startError: null,
   finalizeError: null,
   cancelError: null,
+  finalizeGate: null,
   lateAdds: 0,
   addGate: null,
   lateWrites: 0,
@@ -256,6 +263,7 @@ export class OutputDouble {
     state.callLog.push('Output.finalize')
     this.finalizeCalls++
     this.state = 'finalizing'
+    if (state.finalizeGate) await state.finalizeGate
     if (state.finalizeError) {
       // The library's own catch: a rejected finalize leaves the output
       // `'canceled'`, having already closed its targets in its `finally`.
@@ -363,6 +371,7 @@ export function resetMediabunnyDouble(): void {
   state.cancelError = null
   state.lateAdds = 0
   state.addGate = null
+  state.finalizeGate = null
   state.lateWrites = 0
   state.addError = null
   state.addErrorKind = null

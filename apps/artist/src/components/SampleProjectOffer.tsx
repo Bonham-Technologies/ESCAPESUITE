@@ -8,6 +8,10 @@ import styles from './VideoUploader.module.css';
 /** Said when the sample could not be made or stored for any reason but blocked storage. */
 export const SAMPLE_FAILED_MESSAGE = "Couldn't make the sample project.";
 
+/** Said when the sample was placed but its caption was not: the Captions track is locked (ESCSUITE-618). */
+export const SAMPLE_NO_CAPTION_MESSAGE =
+  'The Captions track is locked, so the sample has no caption. Unlock it to add captions.';
+
 /** Said when the sample's file arrived but something else had reached the editor first. */
 export const SAMPLE_NOT_PLACED_MESSAGE =
   'The sample clip is in the media library. Something else was added meanwhile, so it was not put on the timeline.';
@@ -34,7 +38,9 @@ export function SampleProjectOffer({ showNotification }: SampleProjectOfferProps
     try {
       const source = await processMediaFile(await createSampleMedia());
       addSourceVideo(source);
-      if (!placeSampleProject(source)) showNotification?.(SAMPLE_NOT_PLACED_MESSAGE, 'info');
+      const placed = placeSampleProject(source);
+      if (!placed) showNotification?.(SAMPLE_NOT_PLACED_MESSAGE, 'info');
+      else if (placed === 'placed-without-caption') showNotification?.(SAMPLE_NO_CAPTION_MESSAGE, 'info');
     } catch (error) {
       logStorageFailure('Failed to make the sample project:', error);
       showNotification?.(isStorageUnavailable(error) ? STORAGE_BLOCKED_IMPORT_MESSAGE : SAMPLE_FAILED_MESSAGE, 'error');
