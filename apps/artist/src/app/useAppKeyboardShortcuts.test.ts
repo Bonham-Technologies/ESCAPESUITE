@@ -767,6 +767,29 @@ describe('Ctrl+B, splitting at the playhead', () => {
     expect(deps.splitClip).toHaveBeenCalledWith('clip-1', 2, true)
   })
 
+  it('splits against the clip as it is now, not as it was when the listener last bound (ESCSUITE-593)', () => {
+    // `clips` keeps the same length, so the effect does not re-bind, and the
+    // hook's `clips` prop still holds the pre-edit clip: 0 to 4 s.
+    mountShortcuts({ selectedClipId: 'clip-1' })
+    // A trim/move that leaves the count alone: the store's clip is now 5 to 9 s.
+    useEditorStore.setState((s) => ({
+      project: {
+        ...s.project,
+        timeline: {
+          ...s.project.timeline,
+          clips: s.project.timeline.clips.map((c) => (c.id === 'clip-1' ? { ...c, timelinePosition: 5 } : c)),
+        },
+      },
+    }))
+    movePlayhead(7)
+
+    press('b', { ctrlKey: true })
+
+    // The stale clip (0 to 4 s) would put the playhead outside it and skip the split.
+    expect(deps.splitClip).toHaveBeenCalledWith('clip-1', 2, false)
+    expect(deps.showNotification).toHaveBeenCalledWith('Clip split', 'info')
+  })
+
   it('does nothing with the playhead outside the clip', () => {
     mountShortcuts({ selectedClipId: 'clip-1' })
     movePlayhead(0)
