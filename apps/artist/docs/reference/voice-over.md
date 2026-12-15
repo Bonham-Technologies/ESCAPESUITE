@@ -151,6 +151,7 @@ network-silence tracker, and the hosted path is `tests/production/network-silenc
 - `PreviewPlayer.playback.test.tsx`: `previewMuted` silences clips at start and as they begin.
 - `apps/e2e/tests/escapeartist/voice-over.spec.ts`: Chromium's fake microphone; the clip's
   position and length, undo and redo, reload, the network, an axe audit of the row idle and
-  recording, and an embedded editor's reason; and (ESCSUITE-600) Space mid-recording stopping it
-  with the clip at the start position for the length recorded, the end of the timeline not
-  stopping it, and a ruler click then stopping it.
+  recording, and an embedded editor's reason.
+- `apps/e2e/tests/regressions/ESCSUITE-600.spec.ts`: Space mid-recording stopping it with the
+  clip at the start position for the length recorded, the end of the timeline not stopping it,
+  and a ruler click then stopping it.
