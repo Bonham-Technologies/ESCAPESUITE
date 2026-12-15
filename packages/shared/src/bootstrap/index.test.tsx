@@ -162,6 +162,25 @@ describe('bootstrapApp', () => {
     expect(root.querySelector('[data-testid="vercel-analytics-marker"]')).toBeNull()
   })
 
+  it('does not mount Analytics when VITE_ANALYTICS=off (ESCSUITE-608)', async () => {
+    vi.stubEnv('VITE_ANALYTICS', 'off')
+    vi.resetModules()
+
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+
+    const { bootstrapApp } = await import('./index')
+    const App = () => <div data-testid="my-app">Hello</div>
+
+    act(() => {
+      bootstrapApp({ App })
+    })
+
+    expect(root.querySelector('[data-testid="my-app"]')).not.toBeNull()
+    expect(root.querySelector('[data-testid="vercel-analytics-marker"]')).toBeNull()
+  })
+
   // ESCSUITE-212: App is wrapped in the shared ErrorBoundary, not rendered bare.
   describe('the ErrorBoundary wrapped around App', () => {
     beforeEach(() => {
