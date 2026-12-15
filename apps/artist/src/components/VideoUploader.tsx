@@ -30,6 +30,7 @@ import {
   logStorageFailure,
 } from '../core/storageErrors';
 import { confirmAction } from '../app/confirmAction';
+import { SampleProjectOffer } from './SampleProjectOffer';
 import styles from './VideoUploader.module.css';
 
 /**
@@ -938,6 +939,8 @@ export function VideoLibrary({ showNotification, clearSession }: VideoLibraryPro
     return (
       <div className={styles.emptyLibrary}>
         <p>No media uploaded yet</p>
+        {/* ESCSUITE-611: only while the editor holds no work at all; a text clip is work too. */}
+        {clips.length === 0 && <SampleProjectOffer showNotification={showNotification} />}
       </div>
     );
   }
