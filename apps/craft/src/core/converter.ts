@@ -758,6 +758,14 @@ export interface MP4SupportProbe {
   audioReason?: string;
 }
 
+/**
+ * How long the conversion waits for the webcam companion's header before it
+ * gives up and writes the screen alone (ESCSUITE-594). Generous: a healthy
+ * header lands in well under a second; this only ends a wait that would
+ * otherwise never end.
+ */
+export const COMPANION_LOAD_TIMEOUT_MS = 15_000;
+
 export const MP4_NO_WEBCODECS_REASON =
   'This browser cannot convert to MP4 — it needs the WebCodecs API (Chrome or Edge).';
 export const MP4_NO_H264_REASON =
@@ -1117,8 +1125,20 @@ export async function convertToMP4(
       video: companionVideo,
       url: companionUrl,
       loaded: new Promise<Error | null>((resolve) => {
-        companionVideo.onloadedmetadata = () => resolve(null);
-        companionVideo.onerror = () => resolve(new Error('Failed to load the webcam track'));
+        // A zero-length or truncated blob can leave the element neither loaded
+        // nor errored, so the wait is bounded (ESCSUITE-594). The timer is
+        // cleared however the wait ends.
+        const timer = setTimeout(() => {
+          resolve(new Error('Timed out loading the webcam track'));
+        }, COMPANION_LOAD_TIMEOUT_MS);
+        companionVideo.onloadedmetadata = () => {
+          clearTimeout(timer);
+          resolve(null);
+        };
+        companionVideo.onerror = () => {
+          clearTimeout(timer);
+          resolve(new Error('Failed to load the webcam track'));
+        };
         companionVideo.src = companionUrl;
       }),
       placement: composite.companion.placement,

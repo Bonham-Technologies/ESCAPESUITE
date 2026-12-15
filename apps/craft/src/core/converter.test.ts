@@ -7,6 +7,7 @@ import {
   probeMP4Support,
   ConversionAbortedError,
   M4A_NO_AUDIO_MESSAGE,
+  COMPANION_LOAD_TIMEOUT_MS,
   MP4_NO_WEBCODECS_REASON,
   MP4_NO_H264_REASON,
   MP4_NO_AUDIO_REASON,
@@ -76,7 +77,10 @@ const pendingFrameCount = (): number => raf.pending()
 /** Let real promise jobs (Blob.arrayBuffer, MessageChannel yields) settle. */
 async function settle(times = 4): Promise<void> {
   for (let i = 0; i < times; i++) {
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    // Under fake timers a faked `setTimeout` never fires on its own: advancing
+    // by zero yields to real jobs and runs only what is already due.
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
+    else await new Promise<void>(resolve => setTimeout(resolve, 0))
   }
 }
 
@@ -937,6 +941,45 @@ describe('converter', () => {
       expect(ctx.save).not.toHaveBeenCalled()
       // …and the caller is told, because the file is not what was asked for.
       expect(composite.onCompanionSkipped).toHaveBeenCalledTimes(1)
+    })
+
+    // ESCSUITE-594: a companion the browser neither loads nor rejects (zero
+    // length, truncated) fires neither event, and the wait used to be forever.
+    it('gives up on a camera part that neither loads nor errors, and writes the screen alone', async () => {
+      vi.useFakeTimers()
+      try {
+        const composite = startComposite()
+        // Nothing is fired on the camera element: no metadata, no error.
+        await vi.advanceTimersByTimeAsync(COMPANION_LOAD_TIMEOUT_MS)
+        await playThroughRvfc(composite.screen, 3)
+
+        const blob = await composite.promise
+        expect(blob.type).toBe('video/mp4')
+        expect(composite.onCompanionSkipped).toHaveBeenCalledTimes(1)
+        expect(consoleWarn).toHaveBeenCalledWith(
+          'The webcam track could not be read; converting the screen alone:',
+          expect.objectContaining({ message: expect.stringContaining('webcam track') })
+        )
+        // The timer is cleared once the wait ends, so nothing is left pending.
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('clears the load timer when the camera part loads in time', async () => {
+      vi.useFakeTimers()
+      try {
+        const composite = startComposite()
+        expect(vi.getTimerCount()).toBeGreaterThan(0)
+        readyWebcam(composite.webcam)
+        await playThroughRvfc(composite.screen, 3)
+        await composite.promise
+        expect(vi.getTimerCount()).toBe(0)
+        expect(composite.onCompanionSkipped).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('writes the screen alone for a caller that passed no callback at all', async () => {
