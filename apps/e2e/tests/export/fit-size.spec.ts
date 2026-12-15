@@ -57,6 +57,41 @@ async function loadFixture(page: Page): Promise<void> {
 }
 
 /**
+ * Whether this browser has a video encoder for `format` at the dialog's first probe: the
+ * project's 1920×1080, 5 Mbps, 30 fps, over the codecs of `webMVideoCodecConfigs` and
+ * `mp4VideoCodecConfigs` (`apps/artist/src/core/exportTypes.ts`). Asked in the page because
+ * it has to run there; kept in step with those ladders by hand.
+ */
+async function canEncodeVideo(page: Page, format: Format): Promise<boolean> {
+  return page.evaluate(async (fmt) => {
+    if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return false
+    const codecs =
+      fmt === 'webm'
+        ? ['vp09.00.10.08', 'vp8']
+        : ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.640033', 'avc1.4d0033']
+    for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
+      for (const codec of codecs) {
+        try {
+          const { supported } = await VideoEncoder.isConfigSupported({
+            codec,
+            width: 1920,
+            height: 1080,
+            bitrate: 5_000_000,
+            framerate: 30,
+            latencyMode: 'quality',
+            ...(fmt === 'mp4' ? { hardwareAcceleration } : {}),
+          })
+          if (supported) return true
+        } catch {
+          // Refused: try the next rung.
+        }
+      }
+    }
+    return false
+  }, format)
+}
+
+/**
  * Open Advanced options on `format`, or skip where this browser's own probe refuses it, the
  * one reason a format is not offered (the radio is disabled, "Not supported in this browser").
  */
@@ -64,9 +99,16 @@ async function chooseFormat(page: Page, format: Format): Promise<void> {
   await openExportDialog(page)
   await openExportAdvancedOptions(page)
   const radio = formatRadio(page, format)
-  // The probes are asynchronous and start optimistic; let them settle before reading.
-  await page.waitForTimeout(1000)
-  test.skip(await radio.isDisabled(), `this browser cannot export ${format}`)
+  // The dialog's probes are asynchronous and start optimistic (the radio enabled), so a
+  // fixed wait could read it before a refusal lands. Ask the browser the same question
+  // and wait for the radio to say that answer.
+  const supported = await canEncodeVideo(page, format)
+  if (supported) {
+    await expect(radio).toBeEnabled()
+  } else {
+    await expect(radio).toBeDisabled()
+  }
+  test.skip(!supported, `this browser cannot export ${format}`)
   await radio.check()
 }
 
