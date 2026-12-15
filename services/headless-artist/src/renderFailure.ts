@@ -30,12 +30,31 @@ export const SOURCE_NOT_SEEKABLE = 'SOURCE_NOT_SEEKABLE'
  */
 export const SOURCE_MISSING = 'SOURCE_MISSING'
 
+/**
+ * The bundle's `ExportError.code` for an `options.fitUnderBytes` target the output size cannot
+ * meet even at the lowest bitrate the encoder keeps a picture at (ESCSUITE-609). Refused before
+ * any work; the job has to ask for a lower resolution, a larger size or a shorter section.
+ */
+export const TARGET_SIZE_UNREACHABLE = 'TARGET_SIZE_UNREACHABLE'
+
+/**
+ * The bundle's `ExportError.code` for a render that passed its `options.fitUnderBytes` target
+ * anyway, stopped with nothing written (ESCSUITE-609). Permanent only because the reference
+ * image encodes in software: the same job on the same encoder writes the same bytes, so a retry
+ * fails identically. That reasoning does not hold under `HEADLESS_GPU=true`, where a hardware
+ * encoder's rate control may land differently on a retry; it is still classed permanent there,
+ * and the README says so.
+ */
+export const TARGET_SIZE_EXCEEDED = 'TARGET_SIZE_EXCEEDED'
+
 /** Every code that names a failure of the job's input rather than of this run. */
 const PERMANENT_CODES: ReadonlySet<string> = new Set([
   OUTPUT_SIZE_UNSUPPORTED,
   AUDIO_CODEC_UNAVAILABLE,
   SOURCE_NOT_SEEKABLE,
   SOURCE_MISSING,
+  TARGET_SIZE_UNREACHABLE,
+  TARGET_SIZE_EXCEEDED,
 ])
 
 /**

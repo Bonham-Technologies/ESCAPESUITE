@@ -47,6 +47,7 @@ import {
   mp4OutputSizeRefusal,
   VIDEO_EXPORT_FRAME_RATE,
   drawsOverTransition,
+  projectHasAudio,
 } from './exportTypes';
 import type { ExportResult } from './exportTypes';
 import {
@@ -64,6 +65,16 @@ import {
 } from './frameManager';
 import { extractAndMixAudio } from './audioMixer';
 import { createChunkCollector } from './chunkCollector';
+import {
+  AAC_FRAMES_PER_PACKET,
+  FIT_AUDIO_BITRATES,
+  capSink,
+  exportBitrates,
+  reservedPacketCount,
+  targetSizeExceededError,
+  targetSizeUnreachableError,
+  type CappedSink,
+} from './fitSize';
 import type { ExportSink } from './saveFile';
 import { assignElementSlots } from './elementSlots';
 import { MEASURING_LOUDNESS, exportLoudness, formatLoudnessSummary } from './loudness';
@@ -79,21 +90,6 @@ export { ExportError } from './exportTypes';
 
 /** Marks a promise's rejection handled where another `await` of it rethrows it. */
 const ignoreRejection = (): void => {};
-
-/** Frames in one AAC-LC packet. */
-const AAC_FRAMES_PER_PACKET = 1024;
-
-/**
- * The packet count `fastStart: 'reserve'` sizes the moov's space from, for a
- * track expected to carry `expected` packets: a third more, as Mediabunny's own
- * guidance asks when the count is not exact (an encoder's priming packets, the
- * last partial one), plus a floor for a very short export. A finalize with more
- * packets than this throws, and the spare room costs up to ~35 bytes a packet
- * (its sample table entries).
- */
-function reservedPacketCount(expected: number): number {
-  return Math.ceil(expected * 4 / 3) + 64;
-}
 
 /**
  * Export timeline to MP4 using WebCodecs + Mediabunny
@@ -162,7 +158,6 @@ export async function exportToMP4(
     );
   }
 
-  const { videoBitrate, audioBitrate } = getQualitySettings(options.quality);
   const frameRate = VIDEO_EXPORT_FRAME_RATE;
   const sampleRate = EXPORT_AUDIO_SAMPLE_RATE;
 
@@ -171,19 +166,38 @@ export async function exportToMP4(
   assertExportableLength(calculateTimelineDuration(clips), 'mp4', exportLog);
   // And the length that will actually be encoded — a selected range's own — no
   // longer than one channel's mix can hold (ESCSUITE-367).
-  assertExportableLength(
-    options.timeRange ? options.timeRange.end - options.timeRange.start : calculateTimelineDuration(clips),
-    'mp4',
-    exportLog,
-    exportedLengthReason
-  );
+  const exportSeconds = options.timeRange
+    ? options.timeRange.end - options.timeRange.start
+    : calculateTimelineDuration(clips);
+  assertExportableLength(exportSeconds, 'mp4', exportLog, exportedLengthReason);
+
+  // The bitrates: the Quality preset's, untouched, or — under a file-size target
+  // (ESCSUITE-609) — the ones the target derives from this length, this size
+  // and whether the file will carry sound, which is the dialog's question too:
+  // something on the timeline could sound, and this browser has an AAC encoder.
+  // A target that cannot fit is refused here, before any work.
+  const fitTarget = options.fitUnderBytes;
+  let videoBitrate: number;
+  let audioBitrate: number;
+  if (fitTarget === undefined) {
+    ({ videoBitrate, audioBitrate } = getQualitySettings(options.quality));
+  } else {
+    const lowestAudio = FIT_AUDIO_BITRATES.mp4[FIT_AUDIO_BITRATES.mp4.length - 1];
+    const hasAudio =
+      projectHasAudio(clips, exportTracks, sourceVideos) &&
+      (await isAudioCodecSupported(aacEncoderConfig(sampleRate, EXPORT_AUDIO_CHANNELS, lowestAudio)));
+    const fit = exportBitrates(options, { format: 'mp4', seconds: exportSeconds, width, height, hasAudio });
+    if ('fits' in fit) throw targetSizeUnreachableError(fitTarget, fit, width, height, exportLog);
+    ({ videoBitrate, audioBitrate } = fit);
+    log('fit', `Fitting under ${fitTarget} bytes: ${videoBitrate}bps video, ${audioBitrate}bps audio, ~${fit.estimatedBytes} bytes`);
+  }
 
   // Ask both codecs before spending anything (ESCSUITE-175). The ladder walker
   // and the candidate list are the ones the export dialog's own up-front probe
   // uses, at this export's real bitrate and frame rate, so the answer here and
   // the answer the user was shown cannot differ on which codecs exist.
   const foundVideoConfig = await findSupportedVideoConfig(
-    mp4VideoCodecConfigs(width, height, videoBitrate, frameRate)
+    mp4VideoCodecConfigs(width, height, videoBitrate, frameRate, fitTarget !== undefined)
   );
   if (!foundVideoConfig) {
     log('codec', 'No supported H.264 configuration at any profile or acceleration mode');
@@ -317,6 +331,10 @@ export async function exportToMP4(
   // count its trail reports.
   const openEncoders: Array<VideoEncoder | AudioEncoder> = [];
   let frameCount = 0;
+  // Under a file-size target, the sink the muxer writes through, counting how
+  // far it has written (ESCSUITE-609). Absent without a target: the muxer
+  // writes to `sink` itself, exactly as before.
+  const cap: CappedSink | null = fitTarget === undefined ? null : capSink(sink, fitTarget);
 
   try {
     // Tell the user when any of this export decodes in the page: the dialog's
@@ -420,7 +438,7 @@ export async function exportToMP4(
       format: new Mp4OutputFormat({
         fastStart: 'reserve',
       }),
-      target: new StreamTarget(sink.writable),
+      target: new StreamTarget((cap ?? sink).writable),
     });
 
     // Create video packet source: one packet per frame.
@@ -542,6 +560,10 @@ export async function exportToMP4(
     for (let frameIndex = 0; frameIndex < totalFrames; frameIndex++) {
       // Check for abort at start of each frame
       checkAborted(signal);
+
+      // Past the file-size target (ESCSUITE-609): stop here, by name, before
+      // spending more on a file that will not be kept.
+      if (cap?.exceeded()) throw targetSizeExceededError(fitTarget!, frameIndex, totalFrames, exportLog);
 
       // Clean up frames from previous iteration before starting new one
       cleanupIterationFrames(frameManager);
@@ -869,6 +891,10 @@ export async function exportToMP4(
       log('error', `Audio muxer error during finalize: ${(audioEncoderError as Error).message}`);
       throw audioEncoderError;
     }
+
+    // The whole file is written now, moov included: one that passed its
+    // file-size target is refused before anything is committed (ESCSUITE-609).
+    if (cap?.exceeded()) throw targetSizeExceededError(fitTarget!, frameCount, totalFrames, exportLog);
 
     // The finished file: committed to the picked file (ESCSUITE-470) before
     // the export says it is complete, so a write the disk refuses at the end
