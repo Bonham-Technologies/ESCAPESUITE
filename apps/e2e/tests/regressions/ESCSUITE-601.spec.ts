@@ -16,10 +16,14 @@ import { previewCanvas } from '../../utils/mediaHealth'
  * quadrant is white) recorded bottom right at 0.2 of the frame, as a rounded
  * rectangle. In the 1080p project the screen is fitted 3x, so the webcam is
  * 384 x 216, inset 20 x 3 = 60 px, spanning 1476..1860 across and 804..1020
- * down, and its corner is 8 x 3 = 24 px (the old arithmetic gave 12). The
- * corner's circle is centred (1836, 996): a pixel 4 px in from the corner along
- * the diagonal is outside a 24 px corner (grey, the screen) and inside a 12 px
- * one (white, the webcam); 7 px in is inside both.
+ * down, and its corner is 8 x 3 = 24 px (the old arithmetic gave 12). Its
+ * border (craft's flat 3 px, drawn 9 px, centred on the mask's outline) is
+ * near-white too, so the sampled pixels read white under the border or the
+ * webcam and grey only on the bare screen. The 24 px corner's circle is centred
+ * (1836, 996): the pixel 4 px in from the corner along the diagonal is about
+ * 0.5 px clear of the outer edge of that corner's border (grey), but under the
+ * border of a 12 px corner (white); 7 px in is under the border of a 24 px
+ * corner and inside the webcam of a 12 px one (white either way).
  *
  * Chromium only, as ESCSUITE-559: the take is seeded as Blobs in IndexedDB.
  */
@@ -113,8 +117,8 @@ async function seedTake(page: Page): Promise<void> {
 
 /** Canvas pixels, and what each must read: the webcam's white or the screen's grey. */
 const POINTS: [string, [number, number], 'white' | 'grey'][] = [
-  ['webcam, 7 px in from its corner (inside a 12 px and a 24 px corner)', [1853, 1013], 'white'],
-  ['corner, 4 px in (outside a 24 px corner, inside a 12 px one)', [1856, 1016], 'grey'],
+  ['webcam, 7 px in from its corner (on the webcam or its border at either radius)', [1853, 1013], 'white'],
+  ['corner, 4 px in (clear of a 24 px corner and its border, under a 12 px one’s)', [1856, 1016], 'grey'],
   ['screen, well clear of the webcam', [960, 540], 'grey'],
 ]
 

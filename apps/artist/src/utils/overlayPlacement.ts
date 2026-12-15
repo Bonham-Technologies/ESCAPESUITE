@@ -54,8 +54,9 @@ export const OVERLAY_CORNER_RADIUS = 8;
  * `COMPOSITOR_MAX_WIDTH` — `drawOverlay` itself just takes the radius off the
  * geometry it is handed (`apps/craft/src/core/overlayGeometry.ts`), and the
  * offline composite scales that same 8 px by `scaleToFrame` for a capture
- * wider than the cap (ESCSUITE-144), so what the user saw is 8/1280 of the
- * frame either way. Stored as a fraction for the same reason the inset is
+ * wider than the cap (ESCSUITE-144), so on a capture at or above the cap what
+ * the user saw is 8/1280 of the frame either way. Below the cap it is a flat
+ * 8 px, not this fraction (ESCSUITE-601). Stored as a fraction for the same reason the inset is
  * one: ARTIST has a resolution-change dialog, and a pixel count would
  * silently restyle the corners of a clip the user never touched.
  */
@@ -338,9 +339,8 @@ export function maskForPlacement(
  * silently.
  *
  * It does take the two **widths**, because unlike the mask's radius the border's
- * weight does not cancel. The radius is a fraction of the clip's drawn box and
- * both its numerator and that box scale with the frame, so the frame's width
- * drops out. Nothing drops out here: craft's 3 px is 3 px of the frame the live
+ * weight does not cancel. The radius is stored as a fraction of the clip's
+ * drawn box, so the project's width never enters it. Nothing drops out here: craft's 3 px is 3 px of the frame the live
  * preview was capped to — `Compositor`'s canvas never exceeds
  * `COMPOSITOR_MAX_WIDTH` — and craft's offline composite reproduces that same
  * scaling via `scaleToFrame` rather than a second cap (ESCSUITE-144), while
