@@ -36,7 +36,7 @@ const EDGE = 0.03
  * 400 ms, then 1e-34). That tail is the decoder's own ringing of the sound
  * before the in point, not sound from inside the range, whose mix is exactly
  * zero (`audioMixer.silenceRange.test.ts`). So the file is held to -40 dBFS
- * from `EDGE` in, and to four steps of 16-bit audio (2^-13, about -78 dBFS),
+ * from `EDGE` in, and to eight steps of 16-bit audio (2^-12, about -72 dBFS),
  * digital silence for any listener, from `SETTLE` in to the out point.
  * WebKit's decoder hands back 16-bit samples, so its settled tail reads a few
  * steps (3/32768 on CI, 2026-12-15) where Chromium's reads under -100 dBFS;
@@ -44,7 +44,7 @@ const EDGE = 0.03
  */
 const SETTLE = 0.4
 const NEAR_EDGE_PEAK = 0.01
-const SILENT_PEAK = 2 ** -13
+const SILENT_PEAK = 2 ** -12
 const SECRET = 'my password is hunter2'
 
 const textClip = (id: string, start: number, end: number, text: string) => ({

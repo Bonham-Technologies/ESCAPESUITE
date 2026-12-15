@@ -69,7 +69,8 @@ and a project saved with a silenced range opens silenced in every older build.
   decoder's output dies away over a few hundred milliseconds after the step to silence (-46 dBFS
   30 ms in, under -100 dBFS by 400 ms). That tail is the decoder ringing the sound *before* the
   in point, not sound from inside the range, which the encoder is never given; the spec holds the
-  file to -40 dBFS from 30 ms in and -100 dBFS from 400 ms in.
+  file to -40 dBFS from 30 ms in and to eight steps of 16-bit audio (2^-12, about -72 dBFS) from
+  400 ms in, because WebKit's decoder hands back 16-bit samples (Chromium reads under -100 dBFS there).
 
 ## What it does not do
 
