@@ -1,0 +1,1 @@
+- Added: `docs/HOW-IT-IS-BUILT.md`, a page on how ESCAPE Suite is built: who decides what, what the AI agents do, the gates every change passes, what always waits for the maintainer and what the gates miss, with figures generated from the repository history by `scripts/how-it-is-built.mjs`; the README links it (ESCSUITE-610).
