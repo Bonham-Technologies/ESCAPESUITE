@@ -243,18 +243,40 @@ build served without these headers is unaffected.
   2.6 has no query placeholder that is empty without a query, so each redirect is emitted twice;
   `handle_errors` repeats the headers so a 404 carries them too. Apache:
   `Header always set` in `<LocationMatch>` blocks and mod_rewrite `[NC,R=308,L]` redirects.
+- **One path picks the page and its headers (ESCSUITE-619).** Each server routes on the
+  normalized path (percent-decoded, slashes merged, dot segments resolved; `normalizePath()`), and
+  the headers follow that same path, so a page gets its own scope's headers however its path is
+  spelled: `/%63raft/`, `//craft/`, `/x/../craft/` and `/craft%2F` are ESCAPECRAFT under CRAFT's
+  CSP and `Connection-Allowlist`, and `/craft/%2e%2e/` is the hub under the hub's. nginx's maps
+  key on `$uri`, read once by a server-level `set` before `try_files` or `error_page` change it
+  (nginx keeps a map's value for the request); ESCSUITE-608 keyed them on `$request_uri`, the
+  path as sent, so those spellings got another scope's headers. Caddy cleans the path before
+  `path_regexp` matches it, keeping a trailing slash only where the decoded path has one
+  (`/craft/.` is `/craft`, so it redirects to `/craft/`). Apache normalizes before `<LocationMatch>` and mod_rewrite, and the
+  config states `AllowEncodedSlashes Off`. The read-back models each server's normalization and
+  `conformancePaths()` adds percent-encoded, doubled-slash and dot-segment spellings, some
+  climbing from one scope into another; a map on `$request_uri` fails it.
 - **The emitters refuse what they cannot express exactly**: overlapping rules for one header,
   `has`/`missing` conditions, path parameters, and characters a server would read as syntax
   (`%` or `"` for Apache, `$` or `"` for nginx, `{` for Caddy). A `vercel.json` change that needs
   one fails `pnpm test:scripts` until the emitter learns it.
 - **Known differences.** Every rule matches without regard to case; on the live site `/CRAFT/`
-  answers 404 with the hub's policy, so Vercel does not. Apache serves a 404 through `ErrorDocument`
-  as an internal request for `/404.html`, so a miss gets that page's `Cache-Control`
-  (`APACHE_NOT_FOUND_HEADERS`; the read-back and the tests model it).
+  answers 404 with the hub's policy, so Vercel does not. The model and the configs answer the
+  normalized path; how Vercel answers `/%63raft/` or `/x/../craft/` is not modelled. Apache
+  serves a 404 through `ErrorDocument` as an internal request for `/404.html`, so a miss gets that
+  page's `Cache-Control` (`APACHE_NOT_FOUND_HEADERS`), and it answers a path that still holds `%2F`
+  once its dot segments are resolved (`/craft%2F`, not `/x%2Fy/../craft/`) with that 404 page
+  under that page's headers, where nginx and Caddy decode it (the read-back's `serverPath()` and
+  the tests model both, and Caddy's trailing slash above).
 - **Checked with real servers.** nginx 1.24.0, Caddy 2.6.2 and Apache 2.4.58 served a real
   `pnpm build:intranet` output with its emitted configs, and every built file, route, redirect
-  and miss answered with the status, `Location`, file and headers `modelResponse()` gives. CI has
-  none of these binaries, so it runs only the read-back.
+  and miss answered with the status, `Location`, file and headers `modelResponse()` gives
+  (Apache's mod_rewrite makes `Location` absolute on the server's own origin: the same target).
+  For ESCSUITE-619 the same three served a real `pnpm build:intranet` output and a fixture tree,
+  every `conformancePaths()` entry was requested with `curl --path-as-is`, and each answer matched
+  both the model (with Apache's two differences above) and the read-back; the ESCSUITE-608 nginx
+  config failed it on 16 of the new spellings. CI has none of these binaries, so it runs only the
+  read-back.
 - **`scripts/verify-headers.mjs`** checks a running copy: each app, each service worker, both
   slashless redirects and a 404, with `scripts/verify-live-csp.mjs`'s CSP and
   `Connection-Allowlist` checks, or the exact CSP with `--dist`. Vercel sends no `vercel.json`
