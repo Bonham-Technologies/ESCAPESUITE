@@ -27,6 +27,18 @@ export function requestSummary(dialog: Locator): Locator {
   return dialog.locator('summary', { hasText: /^This session: / })
 }
 
+/**
+ * The headline when every request went to this site. With `allowNone`, also
+ * "This session: 0 requests": the intranet build (ESCSUITE-608) has no
+ * analytics, and CRAFT's and ARTIST's pages carry their code inline, so a page
+ * can show it until it makes its first request.
+ */
+export function onlyThisSiteSummary({ allowNone = false }: { allowNone?: boolean } = {}): RegExp {
+  return allowNone
+    ? /^This session: (?:0 requests|\d+ requests?, all to this site)$/
+    : /^This session: \d+ requests?, all to this site$/
+}
+
 /** The number in "This session: N requests…". */
 export async function requestCount(dialog: Locator): Promise<number> {
   const text = await requestSummary(dialog).innerText()

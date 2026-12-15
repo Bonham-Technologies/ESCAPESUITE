@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
+import { distFlavour } from '../../utils/distFlavour'
 
 /**
  * ESCSUITE-406: no Vercel Web Analytics record carries the page's query string
@@ -33,9 +34,16 @@ import { waitForAppReady } from '../../utils/ready'
  *
  * Every case first proves records were actually sent, so a broken send path
  * fails it rather than passing it vacuously.
+ *
+ * ESCSUITE-608: on the intranet build (`pnpm build:intranet`) each case runs
+ * the same steps and proves the opposite: the insights script is never asked
+ * for and no record is sent, because the build has no analytics runtime. That
+ * branch needs no CDN script, and CI, which builds only the hosted flavour,
+ * never runs it (`utils/distFlavour.ts`).
  */
 
 const ORIGIN = 'http://localhost:5190'
+const INTRANET = distFlavour() === 'intranet'
 
 /**
  * Where Vercel serves the Web Analytics script outside a deployment: the
@@ -48,6 +56,8 @@ const INSIGHTS_SCRIPT_URL = 'https://va.vercel-scripts.com/v1/script.js'
 let insightsScript = ''
 
 test.beforeAll(async ({ playwright }) => {
+  // The intranet build never asks for the script, so it needs no copy.
+  if (INTRANET) return
   const request = await playwright.request.newContext()
   let lastError = ''
   try {
@@ -102,9 +112,16 @@ interface InsightsRecord {
   en: string | undefined
 }
 
+interface InsightsCapture {
+  records: InsightsRecord[]
+  /** Every request for the insights script itself. */
+  scriptRequests: string[]
+}
+
 /** Serve the real insights script and record everything it posts. */
-async function captureInsights(page: Page): Promise<InsightsRecord[]> {
+async function captureInsights(page: Page): Promise<InsightsCapture> {
   const records: InsightsRecord[] = []
+  const scriptRequests: string[] = []
 
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'webdriver', {
@@ -117,6 +134,7 @@ async function captureInsights(page: Page): Promise<InsightsRecord[]> {
     const request = route.request()
     const { pathname } = new URL(request.url())
     if (pathname === '/_vercel/insights/script.js') {
+      scriptRequests.push(request.url())
       await route.fulfill({
         status: 200,
         contentType: 'text/javascript; charset=utf-8',
@@ -142,7 +160,17 @@ async function captureInsights(page: Page): Promise<InsightsRecord[]> {
     await route.fulfill({ status: 200, body: 'OK' })
   })
 
-  return records
+  return { records, scriptRequests }
+}
+
+/**
+ * The intranet build's verdict: after a moment for anything late, the
+ * insights script was never requested and nothing was posted.
+ */
+async function expectNoAnalytics(page: Page, { records, scriptRequests }: InsightsCapture): Promise<void> {
+  await page.waitForTimeout(1000)
+  expect(scriptRequests, 'the intranet build asked for the insights script').toEqual([])
+  expect(records.map((r) => `${r.endpoint} ${r.url}`), 'the intranet build sent analytics records').toEqual([])
 }
 
 /** Assert no record, URL or body, holds any of `secrets`, and each reports `expectedPage`. */
@@ -161,7 +189,8 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     page,
   }) => {
     test.setTimeout(60_000)
-    const records = await captureInsights(page)
+    const capture = await captureInsights(page)
+    const { records } = capture
 
     await page.goto(
       `${ORIGIN}/artist/?title=${SECRET_TITLE}&project=${encodeURIComponent(SECRET_PROJECT)}` +
@@ -169,12 +198,14 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     )
     await waitForAppReady(page, 'artist')
 
-    // The page view.
-    await expect
-      .poll(() => records.filter((r) => r.endpoint === 'view').length, {
-        message: 'the insights script posted no page view',
-      })
-      .toBeGreaterThan(0)
+    // The page view (the intranet build sends none: checked below).
+    if (!INTRANET) {
+      await expect
+        .poll(() => records.filter((r) => r.endpoint === 'view').length, {
+          message: 'the insights script posted no page view',
+        })
+        .toBeGreaterThan(0)
+    }
 
     // A custom event, from a real import: `trackEvent()` → `track()` →
     // the script's `event` post.
@@ -184,6 +215,10 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     await expect(page.getByRole('button', { name: 'Add to timeline' })).toBeVisible({
       timeout: 30_000,
     })
+    if (INTRANET) {
+      await expectNoAnalytics(page, capture)
+      return
+    }
     await expect
       .poll(() => records.filter((r) => r.en === 'Video Imported').length, {
         message: 'the insights script posted no Video Imported event',
@@ -211,10 +246,15 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     test(`${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEPLAN'}'s page view drops the query too`, async ({
       page,
     }) => {
-      const records = await captureInsights(page)
+      const capture = await captureInsights(page)
+      const { records } = capture
 
       await page.goto(`${ORIGIN}${path}${query}#${SECRET_FRAGMENT}`)
       await waitForAppReady(page, app)
+      if (INTRANET) {
+        await expectNoAnalytics(page, capture)
+        return
+      }
 
       await expect
         .poll(() => records.filter((r) => r.endpoint === 'view').length, {

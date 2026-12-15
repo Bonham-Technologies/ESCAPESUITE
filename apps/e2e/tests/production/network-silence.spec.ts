@@ -4,12 +4,14 @@ import { mockSyntheticMedia, grantMediaPermissions } from '../../utils/media-moc
 import { openExportAdvancedOptions, openExportDialog, exportButtonName } from '../../utils/artist'
 import { canConvertToMp4 } from '../../utils/webcodecs'
 import { waitForAppReady } from '../../utils/ready'
-import { openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
+import { distFlavour } from '../../utils/distFlavour'
+import { onlyThisSiteSummary, openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
 import {
   ANALYTICS_ALLOWED_HOSTS,
   assertNetworkSilence,
   classifyUrl,
   trackNetworkSilence,
+  type NetworkSilenceTracker,
 } from '../../utils/networkSilence'
 
 /**
@@ -24,9 +26,38 @@ import {
  *
  * The hub's "Known limitations" page (`/limitations`) links here as the
  * check anyone can run.
+ *
+ * ESCSUITE-608: on the intranet build (`pnpm build:intranet`, no analytics)
+ * the same path is held to more: no allow-list at all, no `/_vercel/` request,
+ * and every request a same-origin GET of a static file the server answered
+ * with 200 or 304. CI builds only the hosted flavour, so that branch runs
+ * when the suite is run on `pnpm build:intranet` locally (`utils/distFlavour.ts`).
  */
 
 const ORIGIN = 'http://localhost:5190'
+const FLAVOUR = distFlavour()
+/** The intranet build has no analytics, so no host but its own is allowed. */
+const ALLOW_HOSTS = FLAVOUR === 'intranet' ? [] : undefined
+
+/**
+ * The intranet build's stricter verdict: every network request (`data:` and
+ * `blob:` never leave the page, so they are skipped) is a GET to this origin,
+ * outside `/_vercel/`, that the server answered with a static file.
+ */
+function assertOnlySameOriginStaticFiles(tracker: NetworkSilenceTracker): void {
+  const offenders = tracker
+    .details()
+    .filter(({ url }) => classifyUrl(url, ORIGIN, []) !== 'not-network')
+    .filter(
+      ({ url, method, status }) =>
+        classifyUrl(url, ORIGIN, []) !== 'same-origin' ||
+        new URL(url).pathname.startsWith('/_vercel/') ||
+        method !== 'GET' ||
+        (status !== 200 && status !== 304)
+    )
+    .map(({ url, method, status }) => `${method} ${url} -> ${status ?? 'no response'}`)
+  expect(offenders, 'requests other than same-origin static files').toEqual([])
+}
 
 /** Wait for an export to download, failing on the dialog's own error the moment it shows. */
 async function downloadExport(page: Page, buttonName: RegExp): Promise<string> {
@@ -57,7 +88,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     test.setTimeout(240_000)
 
     const context = await browser.newContext()
-    const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN, allowHosts: ALLOW_HOSTS })
     const page = await context.newPage()
     await mockSyntheticMedia(page)
     await grantMediaPermissions(page)
@@ -132,27 +163,34 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     // chunk) has a moment to show up before the verdict.
     await page.waitForTimeout(1000)
 
-    // Not a pure negative: the tracker saw the whole path, all three apps and
-    // the hosted analytics runtime, each from this origin.
+    // Not a pure negative: the tracker saw the whole path, all three apps and,
+    // on the hosted build, its analytics runtime, each from this origin. The
+    // intranet build has none to see (ESCSUITE-608).
     const seen = tracker.requests()
     expect(seen.some((url) => url.startsWith(`${ORIGIN}/craft/`))).toBe(true)
     expect(seen.some((url) => url.startsWith(`${ORIGIN}/artist/`))).toBe(true)
-    expect(seen.some((url) => url.startsWith(`${ORIGIN}/_vercel/insights/`))).toBe(true)
+    expect(seen.some((url) => url.startsWith(`${ORIGIN}/_vercel/insights/`))).toBe(FLAVOUR === 'hosted')
 
     assertNetworkSilence(tracker)
+    if (FLAVOUR === 'intranet') assertOnlySameOriginStaticFiles(tracker)
 
     // ESCSUITE-529: each app's own readout agrees, and opening it sent nothing.
     await test.step('both apps report every request went to this site', async () => {
       const before = tracker.requests().length
+      // On the intranet build CRAFT's page, its code inline, made no request at
+      // all, so its readout says "0 requests" and has no list to open.
       const craftReadout = await openNetworkReadout(page, 'craft')
-      await expect(requestSummary(craftReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
-      await openSiteList(craftReadout)
+      await expect(requestSummary(craftReadout)).toHaveText(
+        FLAVOUR === 'intranet' ? /^This session: 0 requests$/ : onlyThisSiteSummary()
+      )
+      if (FLAVOUR === 'hosted') await openSiteList(craftReadout)
       const artistReadout = await openNetworkReadout(artist, 'artist')
-      await expect(requestSummary(artistReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
+      await expect(requestSummary(artistReadout)).toHaveText(onlyThisSiteSummary())
       await expect(artistReadout.getByText(/^Blocked attempts: /)).toHaveText('Blocked attempts: 0')
       await openSiteList(artistReadout)
       await artist.waitForTimeout(500)
       assertNetworkSilence(tracker)
+      if (FLAVOUR === 'intranet') assertOnlySameOriginStaticFiles(tracker)
       // Not even a same-origin one: showing the readout and its list by site
       // sent no request at all.
       expect(tracker.requests().slice(before)).toEqual([])
@@ -165,7 +203,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     browser,
   }) => {
     const context = await browser.newContext()
-    const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN, allowHosts: ALLOW_HOSTS })
     const page = await context.newPage()
 
     await page.goto(`${ORIGIN}/limitations`)
@@ -181,6 +219,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     await page.waitForTimeout(500)
     expect(tracker.requests().some((url) => url.startsWith(`${ORIGIN}/assets/`))).toBe(true)
     assertNetworkSilence(tracker)
+    if (FLAVOUR === 'intranet') assertOnlySameOriginStaticFiles(tracker)
 
     await context.close()
   })
