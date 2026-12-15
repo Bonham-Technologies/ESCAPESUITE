@@ -402,6 +402,27 @@ describe('PreviewPlayer transport running', () => {
     expect(doubles.media.videos[0].volume).toBeGreaterThan(0.9)
   })
 
+  it('plays a silenced In–Out range at volume 0, and the sound after it at full (ESCSUITE-612)', async () => {
+    store().addSourceVideo(audioSource)
+    store().addClipToTimeline(
+      { id: 'mic', sourceVideoId: audioSource.id, name: 'mic', startTime: 0, endTime: 10, duration: 10 },
+      trackId(),
+      0
+    )
+    store().silenceRange(0.5, 1)
+    store().setCurrentTime(0.6)
+
+    await renderPreview()
+    await play()
+    expect(last(doubles.media.audios).volume).toBe(0)
+
+    store().setIsPlaying(false)
+    await settle(FRAME_MS)
+    store().seekTo(1.2)
+    await play()
+    expect(last(doubles.media.audios).volume).toBe(1)
+  })
+
   it('leaves a muted track silent while the volume keyframes run', async () => {
     const clip = addClip('clip1', 0, 10)
     store().updateTrack(trackId(), { muted: true })

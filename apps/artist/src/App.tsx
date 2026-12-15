@@ -298,7 +298,7 @@ function App() {
       />
 
       {/* Toolbar */}
-      <Toolbar onShowShortcuts={() => setShowShortcuts(true)} />
+      <Toolbar onShowShortcuts={() => setShowShortcuts(true)} onNotify={showNotification} />
 
       {/* Main content */}
       <main className={styles.main}>
