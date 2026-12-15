@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MediaLibrarySidebar } from './MediaLibrarySidebar';
 import * as confirmModule from './confirmAction';
-import { resetStoreForTest } from '../test/fixtures/projectStore';
+import { resetStoreForTest, store } from '../test/fixtures/projectStore';
 
 // The library's children reach for IndexedDB, the project file reader and the
 // media probe on mount; the App suites replace the same four modules.
@@ -21,10 +21,11 @@ beforeEach(() => {
 /**
  * The sidebar with its required props, any of which a test can override.
  *
- * Four of them are pure pass-throughs the sidebar has no behaviour of its own
+ * Five of them are pure pass-throughs the sidebar has no behaviour of its own
  * for — the picker's confirm-open report, the uploader's project-file handoff,
- * its notice channel (ESCSUITE-142) and the autosave's `clearSession`
- * (ESCSUITE-307) — and every case below needs them filled in.
+ * its notice channel (ESCSUITE-142), the autosave's `clearSession`
+ * (ESCSUITE-307) and the open session question (ESCSUITE-618) — and every case
+ * below needs them filled in.
  */
 const renderSidebar = (overrides: Partial<ComponentProps<typeof MediaLibrarySidebar>> = {}) =>
   render(
@@ -35,6 +36,7 @@ const renderSidebar = (overrides: Partial<ComponentProps<typeof MediaLibrarySide
       onProjectFile={vi.fn()}
       showNotification={vi.fn()}
       clearSession={vi.fn()}
+      sessionDecisionPending={false}
       {...overrides}
     />
   );
@@ -129,5 +131,17 @@ describe('MediaLibrarySidebar', () => {
     } finally {
       confirm.mockRestore();
     }
+  });
+
+  // ESCSUITE-618: the sample offer waits for the startup session question.
+  it("holds the empty library's sample offer back while its caller's session question is open", () => {
+    store().resetProject();
+    const view = renderSidebar({ sessionDecisionPending: true });
+    expect(screen.getByText('No media uploaded yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try a sample project' })).not.toBeInTheDocument();
+    view.unmount();
+
+    renderSidebar({ sessionDecisionPending: false });
+    expect(screen.getByRole('button', { name: 'Try a sample project' })).toBeInTheDocument();
   });
 });

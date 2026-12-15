@@ -671,6 +671,9 @@ export interface TrimOrigin {
 }
 
 // Store state types
+/** How the built-in sample project went onto the timeline (`placeSampleProject`, ESCSUITE-618). */
+export type SamplePlacement = 'placed' | 'placed-without-caption';
+
 export interface EditorState {
   // Project
   project: Project;
@@ -784,10 +787,12 @@ export interface EditorState {
   /**
    * Place the built-in sample project (ESCSUITE-611) around `source`, the
    * sample's file, already added to the library: the clip, a caption, a Redact
-   * box and a marker, as one undo step. `false`, writing nothing, when the
-   * editor already holds other work (see `sampleProjectFields`).
+   * box and a marker, as one undo step. `'placed-without-caption'` when the
+   * Captions track is locked, which takes no caption (ESCSUITE-618); `false`,
+   * writing nothing, when the editor already holds other work (see
+   * `sampleProjectFields`).
    */
-  placeSampleProject: (source: SourceVideo) => boolean;
+  placeSampleProject: (source: SourceVideo) => SamplePlacement | false;
   /**
    * Permanently remove a batch of sources whose bytes are already gone from
    * storage — NOT undoable (ESCSUITE-149).
