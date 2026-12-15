@@ -210,10 +210,6 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
     assertNetworkSilence(tracker)
   })
 
-  // ESCSUITE-600: a user's pause or seek mid-recording stops the recording and
-  // places the clip as Stop does, so speech after it never lands out of step
-  // with the picture; the preview's own stop at the end of the timeline does
-  // not stop it.
   test('an editor embedded by a page that does not allow the microphone says so and does not ask', async ({ page }) => {
     // A host page that frames the editor and withholds the microphone from it
     // (served from the editor's own origin, as host-embedding.spec.ts does).
