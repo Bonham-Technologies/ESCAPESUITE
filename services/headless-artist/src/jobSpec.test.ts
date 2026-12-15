@@ -332,6 +332,38 @@ describe('parseJobSpec', () => {
     )
   })
 
+  // ESCSUITE-609: a size the file must land at or under, from which the bitrates follow.
+  it.each([
+    ['mp4', 10_000_000],
+    ['webm', 25_000_000],
+    ['mp4', 100_000],
+    ['webm', 4_000_000_000],
+  ])('keeps a %s job\'s fitUnderBytes of %s', (format, fitUnderBytes) => {
+    const spec = parseJobSpec(validSpec({ options: { format, fitUnderBytes } }))
+    expect(spec.options.fitUnderBytes).toBe(fitUnderBytes)
+    expect(collectUnknownKeys(validSpec({ options: { format, fitUnderBytes } }))).toEqual([])
+  })
+
+  it('leaves fitUnderBytes unset when a job does not ask for one, as every job before it did', () => {
+    const spec = parseJobSpec(validSpec({ options: { format: 'mp4', quality: 'low' } }))
+    expect(spec.options).toEqual({ format: 'mp4', quality: 'low' })
+  })
+
+  it.each([99_999, 4_000_000_001, 10.5, '10000000', null, Number.NaN, -1])(
+    'rejects a fitUnderBytes of %s',
+    (fitUnderBytes) => {
+      expect(() => parseJobSpec(validSpec({ options: { format: 'webm', fitUnderBytes } }))).toThrow(
+        /options\.fitUnderBytes must be a whole number of bytes from 100000 to 4000000000/,
+      )
+    },
+  )
+
+  it('rejects fitUnderBytes for a gif job, which has no bitrate to derive', () => {
+    expect(() => parseJobSpec(validSpec({ options: { format: 'gif', fitUnderBytes: 10_000_000 } }))).toThrow(
+      /options\.fitUnderBytes applies to "mp4" and "webm" only/,
+    )
+  })
+
   // ESCSUITE-312: render a sounded project as a silent mp4 on a Chromium with no AAC encoder,
   // instead of having it refused with AUDIO_CODEC_UNAVAILABLE.
   it.each([true, false])('keeps allowSilentMp4: %s', (allowSilentMp4) => {

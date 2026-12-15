@@ -38,6 +38,7 @@ import {
   // needs it at all).
   ExportError,
   exportErrorCodeOf,
+  projectHasAudio,
   type ExportLogEntry,
 } from './exportTypes';
 import {
@@ -48,6 +49,14 @@ import {
 } from './elementFrames';
 import { extractAndMixAudio } from './audioMixer';
 import { createChunkCollector } from './chunkCollector';
+import {
+  FIT_AUDIO_BITRATES,
+  capSink,
+  exportBitrates,
+  targetSizeExceededError,
+  targetSizeUnreachableError,
+  type CappedSink,
+} from './fitSize';
 import type { ExportSink } from './saveFile';
 import { MEASURING_LOUDNESS, exportLoudness, formatLoudnessSummary } from './loudness';
 
@@ -115,7 +124,6 @@ export async function exportToWebM(
     );
   }
 
-  const { videoBitrate, audioBitrate } = getQualitySettings(options.quality);
   const frameRate = VIDEO_EXPORT_FRAME_RATE;
   const sampleRate = EXPORT_AUDIO_SAMPLE_RATE;
 
@@ -124,12 +132,30 @@ export async function exportToWebM(
   assertExportableLength(calculateTimelineDuration(clips), 'webm', exportLog);
   // And the length that will actually be encoded — a selected range's own — no
   // longer than one channel's mix can hold (ESCSUITE-367).
-  assertExportableLength(
-    options.timeRange ? options.timeRange.end - options.timeRange.start : calculateTimelineDuration(clips),
-    'webm',
-    exportLog,
-    exportedLengthReason
-  );
+  const exportSeconds = options.timeRange
+    ? options.timeRange.end - options.timeRange.start
+    : calculateTimelineDuration(clips);
+  assertExportableLength(exportSeconds, 'webm', exportLog, exportedLengthReason);
+
+  // The bitrates: the Quality preset's, untouched, or — under a file-size target
+  // (ESCSUITE-609) — the ones the target derives, as `exportMP4.ts` does. The
+  // Opus probe below runs after the mix; this one only asks whether Opus exists
+  // at all, so the target knows whether the file will carry sound.
+  const fitTarget = options.fitUnderBytes;
+  let videoBitrate: number;
+  let audioBitrate: number;
+  if (fitTarget === undefined) {
+    ({ videoBitrate, audioBitrate } = getQualitySettings(options.quality));
+  } else {
+    const lowestAudio = FIT_AUDIO_BITRATES.webm[FIT_AUDIO_BITRATES.webm.length - 1];
+    const hasAudio =
+      projectHasAudio(clips, exportTracks, sourceVideos) &&
+      (await isAudioCodecSupported(opusEncoderConfig(sampleRate, EXPORT_AUDIO_CHANNELS, lowestAudio)));
+    const fit = exportBitrates(options, { format: 'webm', seconds: exportSeconds, width, height, hasAudio });
+    if ('fits' in fit) throw targetSizeUnreachableError(fitTarget, fit, width, height, exportLog);
+    ({ videoBitrate, audioBitrate } = fit);
+    log('fit', `Fitting under ${fitTarget} bytes: ${videoBitrate}bps video, ${audioBitrate}bps audio, ~${fit.estimatedBytes} bytes`);
+  }
 
   // Probe VP9, falling back to VP8, at the real output size and bitrate —
   // before loading any media or constructing any encoder (ESCSUITE-29
@@ -138,7 +164,7 @@ export async function exportToWebM(
   // helpers the MP4 H.264 ladder uses, so the probe and the real
   // `configure()` below ask about the exact same configuration.
   const foundVideoConfig = await findSupportedVideoConfig(
-    webMVideoCodecConfigs(width, height, videoBitrate, frameRate)
+    webMVideoCodecConfigs(width, height, videoBitrate, frameRate, fitTarget !== undefined)
   );
   if (!foundVideoConfig) {
     log('codec', 'No supported WebM video codec found (tried VP9, VP8)');
@@ -224,6 +250,10 @@ export async function exportToWebM(
   const openEncoders: Array<VideoEncoder | AudioEncoder> = [];
   let muxerOutput: Output | null = null;
   let frameCount = 0;
+  // Under a file-size target, the sink the muxer writes through, counting how
+  // far it has written (ESCSUITE-609). Absent without a target: the muxer
+  // writes to `sink` itself, exactly as before.
+  const cap: CappedSink | null = fitTarget === undefined ? null : capSink(sink, fitTarget);
 
   const releaseSources = createElementSourceRelease(sources);
 
@@ -235,7 +265,7 @@ export async function exportToWebM(
     // past 2 GiB (ESCSUITE-367).
     const output = new Output({
       format: new WebMOutputFormat(),
-      target: new StreamTarget(sink.writable),
+      target: new StreamTarget((cap ?? sink).writable),
     });
     muxerOutput = output;
 
@@ -415,6 +445,10 @@ export async function exportToWebM(
       // Check for abort at start of each frame
       checkAborted(signal);
 
+      // Past the file-size target (ESCSUITE-609): stop here, by name, before
+      // spending more on a file that will not be kept.
+      if (cap?.exceeded()) throw targetSizeExceededError(fitTarget!, frameIndex, totalFrames, exportLog);
+
       // Check for an encoder error reported since the last frame (ESCSUITE-29:
       // the asynchronous `error:` callback above can fire between frames with
       // nothing else to notice it).
@@ -522,6 +556,10 @@ export async function exportToWebM(
       log('error', `Audio muxer error during finalize: ${(audioEncoderError as Error).message}`);
       throw audioEncoderError;
     }
+
+    // The whole file is written now: one that passed its file-size target is
+    // refused before anything is committed (ESCSUITE-609).
+    if (cap?.exceeded()) throw targetSizeExceededError(fitTarget!, frameCount, totalFrames, exportLog);
 
     // The finished file: committed to the picked file (ESCSUITE-470) before
     // the export says it is complete, so a write the disk refuses at the end
