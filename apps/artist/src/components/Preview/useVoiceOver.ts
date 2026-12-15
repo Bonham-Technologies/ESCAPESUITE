@@ -297,10 +297,28 @@ export function useVoiceOver(): VoiceOver {
       setPhase('recording');
       const { clips, duration } = store.project.timeline;
       if (clips.length > 0 && store.currentTime < duration) store.setIsPlaying(true);
-      // A project opened or started mid-recording ends the recording there.
-      session.unwatch = useEditorStore.subscribe((state) => {
-        if (state.project.id !== session.projectId && phaseRef.current === 'recording') {
+      // The user's pause or seek ends the recording as Stop does (ESCSUITE-600):
+      // what is said after it would no longer line up with the picture. So
+      // does a project opened or started mid-recording.
+      const seekSequence = useEditorStore.getState().seekSequence;
+      session.unwatch = useEditorStore.subscribe((state, previous) => {
+        if (phaseRef.current !== 'recording') return;
+        // Every seek counts itself (`seekTo`, the marker jumps, a project
+        // reset; ESCSUITE-287); the render loop's own position writes do not.
+        if (state.project.id !== session.projectId || state.seekSequence !== seekSequence) {
           stopRecording(session);
+          return;
+        }
+        if (previous.isPlaying && !state.isPlaying) {
+          // A pause: the user's, or the preview's own stop at the end of the
+          // timeline, which writes `isPlaying: false` and then the end time in
+          // the same task. Decide once that task's writes have landed.
+          queueMicrotask(() => {
+            if (phaseRef.current !== 'recording') return;
+            const now = useEditorStore.getState();
+            if (now.currentTime >= now.project.timeline.duration) return;
+            stopRecording(session);
+          });
         }
       });
 

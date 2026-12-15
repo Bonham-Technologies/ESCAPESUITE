@@ -34,6 +34,12 @@ export const NOTHING_RECORDED = 'Nothing was recorded, so no clip was added.';
 export const VOICE_OVER_NOT_SAVED = 'The voice-over could not be saved.';
 export const VOICE_OVER_PROJECT_CHANGED =
   'The project changed while recording, so the voice-over was added to the media library but not to the timeline.';
+/**
+ * Shown while recording (ESCSUITE-600): a pause or a seek ends the recording
+ * as Stop does, so what is said is never placed out of step with the picture.
+ */
+export const VOICE_OVER_TRANSPORT_NOTE =
+  'Pausing playback or moving the playhead stops the recording and keeps it.';
 
 /** The visible reason a microphone request failed. */
 export function voiceOverRefusal(error: unknown, embedded: boolean): string {

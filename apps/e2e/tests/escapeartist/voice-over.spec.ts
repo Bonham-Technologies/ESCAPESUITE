@@ -210,6 +210,88 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
     assertNetworkSilence(tracker)
   })
 
+  // ESCSUITE-600: a user's pause or seek mid-recording stops the recording and
+  // places the clip as Stop does, so speech after it never lands out of step
+  // with the picture; the preview's own stop at the end of the timeline does
+  // not stop it.
+  test('a pause or a seek mid-recording stops it and places the clip as Stop does; the end of the timeline does not', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    await page.goto(ARTIST_URL)
+    await waitForAppReady(page, 'artist')
+    await importMediaAndAddToTimeline(page, {
+      name: 'tone.wav',
+      mimeType: 'audio/wav',
+      buffer: makeToneWav(TONE_SECONDS),
+    })
+    await expect(page.getByText(/^1 clip · 1 track$/)).toBeVisible()
+    const tone = timelineClips(page).filter({ hasText: 'tone.wav' })
+    const note = 'Pausing playback or moving the playhead stops the recording and keeps it.'
+
+    /** Press Record and wait out the countdown; returns when recording started. */
+    async function record(): Promise<number> {
+      await voiceOver(page).getByRole('button', { name: 'Record voice-over' }).click()
+      await expect(voiceOver(page).getByRole('status')).toHaveText(/^Recording voice-over /, { timeout: 6_000 })
+      return Date.now()
+    }
+
+    await test.step('Space pauses the preview and stops the recording, which lands at the start position', async () => {
+      await page.locator('body').press('ArrowRight')
+      await page.locator('body').press('ArrowRight')
+      await expect.poll(() => playheadSeconds(page)).toBeCloseTo(START, 2)
+      const startedAt = await record()
+      const stop = voiceOver(page).getByRole('button', { name: 'Stop voice-over' })
+      await expect(voiceOver(page).getByText(note)).toBeVisible()
+      await expect(stop).toHaveAccessibleDescription(note)
+      await page.waitForTimeout(Math.max(0, 1_500 - (Date.now() - startedAt)))
+      await page.locator('body').press('Space')
+      const recordedFor = (Date.now() - startedAt) / 1000
+
+      await expect(page.getByText(/^2 clips · 2 tracks$/)).toBeVisible({ timeout: 30_000 })
+      await expect(voiceOver(page).getByRole('button', { name: 'Record voice-over' })).toBeEnabled()
+      await expect(voiceOver(page).getByText(note)).toBeHidden()
+      const stored = (await storedVoiceOvers(page)).find((v) => v.name === 'Voice-over 1.webm')!
+      expect(stored.duration).toBeGreaterThan(recordedFor - 0.6)
+      expect(stored.duration).toBeLessThan(recordedFor + 0.6)
+      const recorded = (await clipSpans(page, await pixelsPerSecond(tone, TONE_SECONDS))).find((span) => span.start > 1)!
+      expect(recorded.start).toBeCloseTo(START, 1)
+      // The preview stayed paused.
+      const pausedAt = await playheadSeconds(page)
+      await page.waitForTimeout(500)
+      expect(await playheadSeconds(page)).toBe(pausedAt)
+    })
+
+    await test.step('the end of the timeline does not stop the recording; a click on the ruler does', async () => {
+      // Six seconds in: the 8 s timeline ends two seconds into the recording.
+      const from = TONE_SECONDS - 2
+      await page.locator('body').press('End')
+      await page.locator('body').press('ArrowLeft')
+      await page.locator('body').press('ArrowLeft')
+      await expect.poll(() => playheadSeconds(page)).toBeCloseTo(from, 2)
+      const startedAt = await record()
+      await expect.poll(() => playheadSeconds(page), { timeout: 5_000 }).toBeCloseTo(TONE_SECONDS, 1)
+      await page.waitForTimeout(1_000)
+      await expect(voiceOver(page).getByRole('status')).toHaveText(/^Recording voice-over /)
+      await expect(voiceOver(page).getByRole('button', { name: 'Stop voice-over' })).toBeVisible()
+
+      const ruler = (await page.getByRole('group', { name: 'Timeline ruler' }).boundingBox())!
+      await page.mouse.click(ruler.x + 4, ruler.y + ruler.height / 2)
+      const recordedFor = (Date.now() - startedAt) / 1000
+      expect(recordedFor).toBeGreaterThan(2.5)
+
+      await expect(page.getByText(/^3 clips · \d tracks$/)).toBeVisible({ timeout: 30_000 })
+      await expect(voiceOver(page).getByRole('button', { name: 'Record voice-over' })).toBeEnabled()
+      const stored = (await storedVoiceOvers(page)).find((v) => v.name === 'Voice-over 2.webm')!
+      expect(stored.duration).toBeGreaterThan(recordedFor - 0.6)
+      expect(stored.duration).toBeLessThan(recordedFor + 0.6)
+      const spans = await clipSpans(page, await pixelsPerSecond(tone, TONE_SECONDS))
+      const recorded = spans.find((span) => span.start > from - 0.5)!
+      expect(recorded.start).toBeCloseTo(from, 1)
+      expect(await playheadSeconds(page)).toBeLessThan(1)
+    })
+  })
+
   test('an editor embedded by a page that does not allow the microphone says so and does not ask', async ({ page }) => {
     // A host page that frames the editor and withholds the microphone from it
     // (served from the editor's own origin, as host-embedding.spec.ts does).
