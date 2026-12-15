@@ -51,7 +51,7 @@
  * Plain ESM with no dependencies, so `node --test` can test it and the build
  * can import it.
  */
-import { APACHE_NOT_FOUND_HEADERS, NOT_FOUND_PAGE, escapeRegex, modelAnswer, normalizePath, pcre } from './server-headers.mjs'
+import { APACHE_NOT_FOUND_HEADERS, NOT_FOUND_PAGE, escapeRegex, matchesPath, modelAnswer, normalizePath, pcre } from './server-headers.mjs'
 
 /**
  * Rewrites a regex source so a JavaScript RegExp reads `.` and `$` as another
@@ -146,6 +146,15 @@ export function engineMatches(server) {
     }
     return compiled(pcre(match), true).test(path)
   }
+}
+
+/**
+ * Whether every engine reads `path` as the model does: printable ASCII, no
+ * control character, NUL or non-ASCII byte. There the model's own matching
+ * (`matchesPath`) is the oracle, independent of the regexes the configs carry.
+ */
+export function enginesAgreeOn(path) {
+  return typeof path === 'string' && /^[\x20-\x7e]*$/.test(path)
 }
 
 /** What `serverPath` answers for a path the server refuses with 400 Bad Request. */
@@ -593,6 +602,10 @@ export function conformancePaths(files = []) {
     '/craft/index.html', '/craft/foo', '/craft/foo/bar?x=1', '/craft/nope.js', '/craftsmanship', '/artist',
     '/artist?video=x&title=t', '/artist/', '/artist/nope', '/artist/nope.png', '/artist/sw.js',
     '/artist/decodeWorker-nope.js',
+    // Where an anchor, an escape or the extension test decides: a longer extension, a dot the regex
+    // must not read as any character, a dot in a segment before the last, and an extension with a
+    // digit (ESCSUITE-624).
+    '/artist/sw.jsx', '/craft/sw.jsx', '/sw-js', '/craft/sw-js', '/craft/a.b/c', '/artist/clip.mp4',
     // Percent-encoded.
     '/%63raft/', '/c%72aft', '/c%72aft?video=x', '/craft%2F', '/%2Fcraft/', '/%61rtist/%73w.js', '/%61ssets/nope.js',
     // Doubled slashes.
@@ -623,10 +636,13 @@ export function conformancePaths(files = []) {
  * What the model says `server` must answer: Vercel's response for the path
  * that server normalizes the request to (`serverPath`: Caddy drops the
  * trailing slash of a last `.` or `..` segment and a `..` above the root),
- * with each rule matched as that server's regex engine matches the regex the
- * generator writes for it (`engineMatches`: a line feed, carriage return or
- * non-ASCII letter can change a route or a `Cache-Control`, never the scope,
- * whose prefixes hold no `.` or `$`), and these known differences:
+ * each rule matched by the model's own `matchesPath` on a printable-ASCII path
+ * (`enginesAgreeOn`). On any other path each rule is matched as that server's
+ * regex engine matches the regex the generator writes for it
+ * (`engineMatches`: a line feed, carriage return or non-ASCII letter can
+ * change a route or a `Cache-Control`, never the scope, whose prefixes hold no
+ * `.` or `$`); `serverConfigProblems` checks those regexes against
+ * `matchesPath` on the printable-ASCII paths. The known differences:
  *
  * - a refused path (REFUSED_400): Caddy and Apache answer 400 with none of
  *   the config's headers; nginx answers 400 with the headers its maps give an
@@ -637,17 +653,16 @@ export function conformancePaths(files = []) {
  * - Apache answers a 404 with `/404.html`'s APACHE_NOT_FOUND_HEADERS.
  */
 export function expectedResponse(server, plans, path, query, isFile) {
-  const matches = engineMatches(server)
   const served = normalized(server, path)
   if (served === REFUSED_400) {
-    const headers = server === 'nginx' ? modelAnswer(plans, '', '', () => false, matches).headers : []
+    const headers = server === 'nginx' ? modelAnswer(plans, '', '', () => false).headers : []
     return { status: 400, location: null, file: null, headers }
   }
-  const notFoundHeaders = () => modelAnswer(plans, NOT_FOUND_PAGE, '', isFile, matches).headers
+  const notFoundHeaders = () => modelAnswer(plans, NOT_FOUND_PAGE, '', isFile).headers
   if (served === REFUSED_404) {
     return { status: 404, location: null, file: isFile(NOT_FOUND_PAGE) ? NOT_FOUND_PAGE : null, headers: notFoundHeaders() }
   }
-  const want = modelAnswer(plans, served, query, isFile, matches)
+  const want = modelAnswer(plans, served, query, isFile, enginesAgreeOn(served) ? matchesPath : engineMatches(server))
   if (server === 'caddy' && want.status === 404 && served.includes('\0')) return { ...want, status: 500, file: null }
   if (server !== 'apache' || want.status !== 404) return want
   const page = new Map(notFoundHeaders().map(([n, v]) => [n.toLowerCase(), v]))
@@ -658,6 +673,38 @@ export function expectedResponse(server, plans, path, query, isFile) {
   return { ...want, headers }
 }
 
+/** Every rule of the plan: each header's, each redirect's and each rewrite's match, with what it is for. */
+function planRules({ headers: plan, routing }) {
+  return [
+    ...plan.headers.flatMap((header) => header.rules.map(({ match, from }) => ({ match, what: `${header.name} from ${from}` }))),
+    ...routing.redirects.map(({ match, destination }) => ({ match, what: `the redirect to ${destination}` })),
+    ...routing.rewrites.map(({ match, destination }) => ({ match, what: `the rewrite to ${destination}` })),
+  ]
+}
+
+/**
+ * Where a server's regex for a rule (`engineMatches`, from the regexes the
+ * generator writes) covers a printable-ASCII path differently from the
+ * model's `matchesPath`: the check that keeps the engine model, used for the
+ * other paths, tied to the plan rather than to the generator's own output.
+ */
+function engineProblems(plans, paths) {
+  const problems = []
+  const rules = planRules(plans)
+  for (const server of Object.keys(READERS)) {
+    const matches = engineMatches(server)
+    for (const url of paths) {
+      const served = serverPath(server, url.split('?')[0])
+      if (!enginesAgreeOn(served)) continue
+      for (const { match, what } of rules) {
+        const want = matchesPath(match, served)
+        if (matches(match, served) !== want) problems.push(`${server} ${url}: the regex for ${what} ${want ? 'misses' : 'matches'} ${served}`)
+      }
+    }
+  }
+  return problems
+}
+
 const sortHeaders = (headers) => headers.map(([n, v]) => `${n.toLowerCase()}: ${v}`).sort()
 
 /**
@@ -666,7 +713,7 @@ const sortHeaders = (headers) => headers.map(([n, v]) => `${n.toLowerCase()}: ${
  * and `isDirectory` describe the served directory; a path may carry a query.
  */
 export function serverConfigProblems(plans, configs, { isFile, isDirectory, paths }) {
-  const problems = []
+  const problems = [...engineProblems(plans, paths)]
   for (const [server, read] of Object.entries(READERS)) {
     if (configs[server] === undefined) {
       problems.push(`${server}: no config`)

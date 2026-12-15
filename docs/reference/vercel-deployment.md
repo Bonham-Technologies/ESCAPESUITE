@@ -272,7 +272,10 @@ build served without these headers is unaffected.
   `$uri` (the hub's CSP and the default `Cache-Control`), Caddy's and Apache's none. The
   read-back matches each regex as its server's engine does (`engineRegex()`), answers each refusal
   as its server does, and `conformancePaths()` checks every one of these classes; the configs
-  themselves are unchanged.
+  themselves are unchanged. The expected answers stay independent of the generator's regexes: on
+  a printable-ASCII path the model's own `matchesPath()` decides, and only the other paths use the
+  engine model (`engineMatches()`, built from those regexes), which `serverConfigProblems()` holds
+  to `matchesPath()` on every printable-ASCII conformance path, rule by rule.
 - **The emitters refuse what they cannot express exactly**: overlapping rules for one header,
   `has`/`missing` conditions, path parameters, and characters a server would read as syntax
   (`%` or `"` for Apache, `$` or `"` for nginx, `{` for Caddy). A `vercel.json` change that needs
