@@ -1186,6 +1186,17 @@ export interface ExportOptions {
    * setting or a hand-built job spec carrying any other number is off.
    */
   loudnessTarget?: -14 | -16 | -23;
+  /**
+   * WebM and MP4 only: fit the file under this many bytes (ESCSUITE-609). The
+   * bitrates then come from the length, the output size and the sound
+   * (`core/fitSize.ts`), `quality` is not read, and the encoder is asked for
+   * constant bitrate. A target that cannot fit at the resolution is refused
+   * before any work (`TARGET_SIZE_UNREACHABLE`), and a file that passes it is
+   * stopped and never committed (`TARGET_SIZE_EXCEEDED`). Absent keeps the
+   * Quality preset's bitrates exactly as before. Read a stored value through
+   * `fitUnderBytesOrOff`.
+   */
+  fitUnderBytes?: number;
 }
 
 export interface ExportProgress {

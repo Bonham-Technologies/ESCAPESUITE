@@ -451,6 +451,34 @@ describe('runJob (real Chromium)', () => {
     expect(await fs.readdir(workDir)).toEqual([])
   }, RENDER_TIMEOUT_MS)
 
+  // ESCSUITE-609: `options.fitUnderBytes` reaches the bundle's exporter, the delivered file lands
+  // at or under it, and a target the output size cannot meet comes back as a coded failure that
+  // crosses the page boundary as `OUTPUT_SIZE_UNSUPPORTED` does, with nothing delivered.
+  it('renders under a file-size target, and refuses one the output size cannot meet', async () => {
+    const target = 100_000
+    const fitted = makeSpec('e2e-fit')
+    fitted.options = { format: 'webm', quality: 'medium', fitUnderBytes: target }
+
+    const ok = await runJob(fitted, { bundlePath: BUNDLE, workDir, versions: VERSIONS, log: quiet })
+
+    expect(ok.ok).toBe(true)
+    const bytes = await fs.readFile(path.join(outDir, 'e2e-fit.webm'))
+    expect(bytes.byteLength).toBeGreaterThan(0)
+    expect(bytes.byteLength).toBeLessThanOrEqual(target)
+
+    // One second at 1440x1080 needs about 0.2 MB at the lowest bitrate VP9 keeps a picture at.
+    const unreachable = makeSpec('e2e-fit-1080p')
+    unreachable.options = { format: 'webm', quality: 'medium', resolution: '1080p', fitUnderBytes: target }
+
+    const refused = await runJob(unreachable, { bundlePath: BUNDLE, workDir, versions: VERSIONS, log: quiet })
+
+    expect(refused.ok).toBe(false)
+    expect(refused.code).toBe('TARGET_SIZE_UNREACHABLE')
+    expect(refused.error).toMatch(/^0\.1 MB is too small for this export at 1440×1080: it needs at least [\d.]+ MB\./)
+    await expect(fs.access(path.join(outDir, 'e2e-fit-1080p.webm'))).rejects.toThrow()
+    expect(await fs.readdir(workDir)).toEqual([])
+  }, RENDER_TIMEOUT_MS)
+
   // ESCSUITE-312: the reference image's Linux Chromium has no AAC encoder (Chromium's AAC is a
   // platform codec on macOS and Windows). An mp4 job whose source carries an audio track used to
   // come back `ok: true` with a silent file; now the bundle — having read the WAV's headers and

@@ -86,6 +86,7 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | GIF Export (`src/core/exportGIF.ts`, `src/core/gifEncoder.ts`, `src/core/exportTypes.ts`) | [`gif-export.md`](docs/reference/gif-export.md) |
 | Export Dialog Browser Support (`src/components/Export/ExportDialog.tsx`, `src/core/exportTypes.ts`) | [`export-dialog-browser-support.md`](docs/reference/export-dialog-browser-support.md) |
 | Export Loudness (`src/core/loudness.ts`) (ESCSUITE-292) | [`export-loudness.md`](docs/reference/export-loudness.md) |
+| Export file size: the estimate and File size targets (`src/core/fitSize.ts`, ESCSUITE-609) | [`export-file-size.md`](docs/reference/export-file-size.md) |
 | Black Flash Prevention (`src/core/elementFrames.ts`, `src/core/canvasRenderer.ts`) | [`black-flash-prevention.md`](docs/reference/black-flash-prevention.md) |
 | Responsive Inspector (`src/app/InspectorSidebar.tsx`, `src/app/MobileInspectorToggle.tsx`, `src/App.module.css`) | [`responsive-inspector.md`](docs/reference/responsive-inspector.md) |
 | Audio Waveform Visibility (`src/components/Timeline/AudioWaveform.tsx`) | [`audio-waveform-visibility.md`](docs/reference/audio-waveform-visibility.md) |
