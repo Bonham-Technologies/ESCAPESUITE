@@ -62,7 +62,7 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
  * enumerates the cascade's arms, so add a key here when you bind one.
  */
 export const BOUND_SINGLE_KEYS: readonly string[] = [
-  'v', 'c', 'b', 's', 'k', 'm', 'i', 'o', '+', '=', '-', '?', 'Delete', 'Backspace', 'Escape',
+  'v', 'c', 'b', 's', 'k', 'l', 'm', 'i', 'o', '+', '=', '-', '?', 'Delete', 'Backspace', 'Escape',
 ];
 
 /**
@@ -392,6 +392,17 @@ export function useAppKeyboardShortcuts({
         e.preventDefault();
         setKeyframePanelOpen(!keyframePanelOpen);
         showNotification(keyframePanelOpen ? 'Keyframe panel closed' : 'Keyframe panel opened', 'info');
+        return;
+      }
+
+      // L = Toggle loop playback (ESCSUITE-597). Read and written through the
+      // store, like the playhead: the Toolbar button owns the same flag, and a
+      // subscription here would re-render the app on every toggle.
+      if (e.key === 'l' && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        const { loopPlayback, setLoopPlayback } = useEditorStore.getState();
+        setLoopPlayback(!loopPlayback);
+        showNotification(loopPlayback ? 'Loop Off' : 'Loop On', 'info');
         return;
       }
 
