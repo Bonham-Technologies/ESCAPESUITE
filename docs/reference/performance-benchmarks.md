@@ -263,3 +263,20 @@ balanced save/restore, one composite per animation frame) are asserted exactly. 
 lands, re-measure and lower the ceiling; never raise one without saying, in the PR, why the
 new cost is correct.** A test that pins a *finding* rather than a target says so in its
 comment, with the assertion to flip when the finding is fixed.
+
+## Speech model transcription speed (ESCSUITE-607)
+
+Not a `pnpm perf` benchmark: an asserting test. `apps/e2e/tests/speech-model/ten-minutes.spec.ts`
+(the `timing-chromium` project of `playwright.speech-model.config.ts`, `retries: 0`) imports 600 s
+of speech (the 11 s JFK clip looped with 1 s gaps, mono 16 kHz), chooses the Whisper base model
+folder and clicks "Transcribe to captions". It fails unless the captions arrive in under 600 s,
+the ticket's "faster than real time" bar, and it records the time as the `transcription-seconds`
+annotation and a console line. CI runs it in the `speech-model` job on every PR and push.
+
+| Where | Date | Time for 600 s | Times real time |
+|---|---|---|---|
+| Shared 4-core development container (local, load 3 to 5, other builds running) | 2026-12-15 | 183.9 s | 3.3x |
+| CI runner (`ubuntu-latest`, `speech-model` job) | to be added from the first CI run | | |
+
+Record the CI figure here from the job's `transcription-seconds` annotation; re-measure when the
+model, `onnxruntime-web` or the decoder changes.

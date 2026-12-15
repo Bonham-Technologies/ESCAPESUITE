@@ -149,7 +149,7 @@ describe('LIMITATIONS', () => {
     const entry = LIMITATIONS.find((l) => l.id === 'transcribe-captions')!
     const body = entry.body.join(' ')
     expect(entry.title).toBe(
-      'Transcribe to captions: only where the browser has on-device speech recognition, and in real time'
+      'Transcribe to captions: with your browser’s on-device recognition, or with a speech model folder you bring'
     )
     expect(body).toMatch(/Transcribing makes no network request of its own/)
     expect(body).toMatch(/sends no audio or captions anywhere/)
@@ -185,6 +185,40 @@ describe('LIMITATIONS', () => {
     // It follows the Float controls entry it refers back to.
     const ids = LIMITATIONS.map((l) => l.id)
     expect(ids.indexOf('speaker-notes')).toBe(ids.indexOf('float-controls') + 1)
+  })
+
+  // ESCSUITE-607: the speech model folder, with every file and its SHA-256
+  // (scripts/speech-model-docs.test.mjs checks them against ARTIST's manifest).
+  it('names the speech model folder, its six files with their SHA-256, and that nothing is downloaded', () => {
+    const entry = LIMITATIONS.find((l) => l.id === 'transcribe-captions')!
+    const body = entry.body.join(' ')
+    expect(body).toMatch(/Speech model…/)
+    expect(body).toMatch(/Firefox and Safari included, with no network/)
+    expect(body).toMatch(/ESCAPEARTIST does not include the model and never downloads it/)
+    expect(body).toMatch(/size and SHA-256/)
+    for (const name of [
+      'config.json',
+      'generation_config.json',
+      'vocab.json',
+      'encoder_model_quantized.onnx',
+      'decoder_model_merged_quantized.onnx',
+      'ort-wasm-simd-threaded.wasm',
+    ]) {
+      expect(body).toMatch(new RegExp(`${name.replace(/\./g, '\\.')} \\(SHA-256 [0-9a-f]{64}\\)`))
+    }
+    expect(body).toMatch(/licence stated on its model card or package page/)
+    expect(body).toMatch(/Air-gapped deployment guide/)
+    expect(entry.sources.map((s) => s.href)).toEqual(
+      expect.arrayContaining([REPO_FILE_URL + 'docs/user/offline.md', REPO_FILE_URL + 'apps/artist/src/core/speechModel/manifest.json'])
+    )
+    expect(entry.sources.some((s) => s.label === 'ESCSUITE-607')).toBe(true)
+    // The real-time limit is the browser recogniser's, not the folder's.
+    expect(body).toMatch(/With your browser’s recognition, it listens in real time/)
+  })
+
+  it('says the air-gapped computer can transcribe with a speech model folder', () => {
+    const body = LIMITATIONS.find((l) => l.id === 'air-gapped')!.body.join(' ')
+    expect(body).toMatch(/Transcribe to captions works with no network, in any browser, once you bring a speech model folder/)
   })
 
   it('does not say ESCAPEARTIST picks where the language pack comes from', () => {
