@@ -10,16 +10,19 @@
  *   pnpm test:scripts
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 
+import { BRAND_ICONS } from './brand-icons.mjs';
+
 import {
   BUILD_ID_MESSAGE,
   OFFLINE_APPS,
   buildIdFor,
+  copyBrandIcons,
   injectOfflineBlock,
   killSwitchMain,
   manifestFor,
@@ -140,6 +143,19 @@ test('injectOfflineBlock: goes right after the title, and a second run replaces 
   assert.throws(() => injectOfflineBlock('<html></html>', { manifestHref: '/m', script: '' }), /<title>/);
 });
 
+test('injectOfflineBlock: with an icon base, links the favicon.ico and apple-touch icon inside the block (ESCSUITE-613)', () => {
+  const once = injectOfflineBlock(page('Craft'), { manifestHref: '/craft/manifest.webmanifest', iconBase: '/craft/', script: 'run()' });
+  const block = once.slice(once.indexOf('<!-- escapesuite-offline:start -->'), once.indexOf('<!-- escapesuite-offline:end -->'));
+  assert.ok(block.includes('<link rel="icon" href="/craft/favicon.ico" sizes="32x32" />'));
+  assert.ok(block.includes('<link rel="apple-touch-icon" href="/craft/apple-touch-icon.png" />'));
+  // The page's own SVG favicon stays where it was, outside the block.
+  assert.ok(once.indexOf(FAVICON) < once.indexOf('<!-- escapesuite-offline:start -->'));
+  // A second run, or a kill-switch run, replaces the links rather than adding more.
+  const killed = injectOfflineBlock(once, { manifestHref: '/craft/manifest.webmanifest', iconBase: '/craft/', script: '' });
+  assert.equal(killed.split('favicon.ico').length - 1, 1);
+  assert.equal(killed.split('apple-touch-icon.png').length - 1, 1);
+});
+
 test('manifestFor: installable shape, scoped to the app, with its own icon and colour', () => {
   const manifest = manifestFor(CRAFT, page('Craft'));
   assert.equal(manifest.name, 'ESCAPECRAFT');
@@ -150,6 +166,9 @@ test('manifestFor: installable shape, scoped to the app, with its own icon and c
   assert.equal(manifest.description, 'Records & edits.');
   assert.deepEqual(manifest.icons, [
     { src: '/craft/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+    { src: '/craft/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/craft/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/craft/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ]);
 });
 
@@ -167,11 +186,15 @@ test('writeOfflineSupport: a worker, manifest and icon per app, and every page r
     assert.ok(worker.includes(`"buildId":"${buildId}"`), `${app}: build id baked in`);
     assert.ok(worker.includes(`"cachePrefix":"escapesuite-offline-${app}-"`));
     assert.ok(precache.includes(`${scope}manifest.webmanifest`));
+    // ESCSUITE-613: every icon is precached, so it shows with no connection.
+    for (const { file } of BRAND_ICONS) assert.ok(precache.includes(`${scope}${file}`), `${app}: ${file} precached`);
     assert.ok(precache.every((path) => path.startsWith(scope) && !path.startsWith('/_vercel')));
     assert.match(readFileSync(join(dist, dir, 'icon.svg'), 'utf8'), /^<svg /);
     JSON.parse(readFileSync(join(dist, dir, 'manifest.webmanifest'), 'utf8'));
     const html = readFileSync(join(dist, dir, 'index.html'), 'utf8');
     assert.ok(html.includes(`<link rel="manifest" href="${scope}manifest.webmanifest" />`));
+    assert.ok(html.includes(`<link rel="icon" href="${scope}favicon.ico" sizes="32x32" />`));
+    assert.ok(html.includes(`<link rel="apple-touch-icon" href="${scope}apple-touch-icon.png" />`));
     assert.ok(html.includes('navigator.serviceWorker.register('));
     assert.ok(html.includes(`"workerUrl":"${scope}sw.js"`));
     // The page knows its own build, so its "Updated" note can tell whether
@@ -205,7 +228,24 @@ test('writeOfflineSupport kill switch: workers that unregister, and no page regi
     const html = readFileSync(join(dist, dir, 'index.html'), 'utf8');
     assert.ok(!html.includes('serviceWorker'), `${dir || 'hub'}: registers nothing`);
     assert.ok(html.includes('rel="manifest"'));
+    // The pages still link the icons, so the kill switch writes them too (ESCSUITE-613).
+    assert.ok(html.includes('rel="apple-touch-icon"'));
+    for (const { file } of BRAND_ICONS) assert.ok(existsSync(join(dist, dir, file)), `${dir || 'hub'}: ${file}`);
   }
+});
+
+test('writeOfflineSupport kill switch on a fresh dist/: the icons are written, though nothing is precached (ESCSUITE-613)', () => {
+  const dist = makeDist();
+  writeOfflineSupport(dist, vercelConfig.rewrites, { killSwitch: true });
+  for (const dir of ['', 'craft', 'artist']) {
+    for (const { file } of BRAND_ICONS) assert.ok(existsSync(join(dist, dir, file)), `${dir || 'hub'}: ${file}`);
+  }
+});
+
+test('copyBrandIcons: refuses an icon set with a file missing', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'offline-icons-'));
+  tmpDirs.push(empty);
+  assert.throws(() => copyBrandIcons(empty, empty), /generate-icons/);
 });
 
 test('writeOfflineSupport: refuses a dist/ with an app missing', () => {
