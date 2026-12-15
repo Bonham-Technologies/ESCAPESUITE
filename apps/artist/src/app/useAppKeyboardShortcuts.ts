@@ -16,9 +16,11 @@
 // fourth), so `App` calls this hook seventh.
 //
 // The deps array is the one the effect carried inline, character for
-// character. It lists `clips.length` while the Ctrl+B branch reads
-// `clips.find` — a known staleness, carried deliberately, which is why `clips`
-// arrives whole while the dependency stays the count.
+// character. It lists `clips.length`, which is all the Ctrl+E and Shift+E
+// branches read. Ctrl+B does not read the `clips` prop: it looks the clip up in
+// `useEditorStore.getState().project.timeline.clips` at keypress time, so a
+// trim, move or retime that leaves the count alone cannot make it split a
+// clip as it was before the edit (ESCSUITE-593).
 //
 // The playhead is read through `useEditorStore.getState().currentTime` in four
 // branches rather than subscribed to. That is load-bearing: a `currentTime`
@@ -117,7 +119,7 @@ export interface AppKeyboardShortcutsDeps {
   handleLoadProject: () => void | Promise<void>;
   /** Save the playhead's frame as a PNG: Shift+E (ESCSUITE-568). Gated on `clips.length`, like Ctrl+E. */
   handleExportFrame: () => void | Promise<void>;
-  /** The timeline's clips: the count gates Ctrl+E, and Ctrl+B looks one up. */
+  /** The timeline's clips: only the count is read (it gates Ctrl+E and Shift+E); Ctrl+B reads the store at keypress time. */
   clips: Clip[];
   handleZoomIn: () => void;
   handleZoomOut: () => void;
@@ -437,7 +439,7 @@ export function useAppKeyboardShortcuts({
           showNotification('Track is locked', 'info');
           return;
         }
-        const clip = clips.find(c => c.id === selectedClipId);
+        const clip = useEditorStore.getState().project.timeline.clips.find(c => c.id === selectedClipId);
         if (clip) {
           const splitTime = useEditorStore.getState().currentTime - clip.timelinePosition;
           if (splitTime > 0 && splitTime < clip.duration) {
@@ -550,7 +552,7 @@ export function useAppKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are carried verbatim from the inline effect (see the header): `clips.length` rather than `clips`, and `setShowExport` / `setShowShortcuts` (App's useState setters, stable) left out. In App the Ctrl+B read is not stale in practice: `handleSaveProject` depends on `project`, so the listener already rebinds on every edit
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are carried verbatim from the inline effect (see the header): `clips.length` rather than `clips` (the effect reads only the count; Ctrl+B reads the store at keypress time), and `setShowExport` / `setShowShortcuts` (App's useState setters, stable) left out
   }, [
     canUndo, canRedo, undo, redo, selectedClipId, removeClipFromTimeline, rippleDeleteClip, activeTool,
     duplicateClip, handleSaveProject, handleLoadProject, handleExportFrame, clips.length,
