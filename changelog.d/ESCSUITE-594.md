@@ -1,1 +1,1 @@
-- Fixed: converting a take to MP4 waited forever when its webcam file was empty or truncated and the browser neither loaded nor rejected it; the wait now ends after 15 seconds and the MP4 is written without the camera, with the usual notice (ESCSUITE-594).
+- Fixed: converting a take to MP4 could wait forever when the browser never finished loading its webcam file, reporting neither success nor failure; the wait now ends after 15 seconds and the MP4 is written without the camera, with the usual notice (ESCSUITE-594).

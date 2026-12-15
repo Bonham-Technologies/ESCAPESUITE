@@ -943,8 +943,9 @@ describe('converter', () => {
       expect(composite.onCompanionSkipped).toHaveBeenCalledTimes(1)
     })
 
-    // ESCSUITE-594: a companion the browser neither loads nor rejects (zero
-    // length, truncated) fires neither event, and the wait used to be forever.
+    // ESCSUITE-594: a camera load that never reports either outcome. Chromium
+    // fires `error` for an empty or header-truncated blob, so this state is not
+    // one a real file produces on demand; the wait used to be forever.
     it('gives up on a camera part that neither loads nor errors, and writes the screen alone', async () => {
       vi.useFakeTimers()
       try {
@@ -977,6 +978,25 @@ describe('converter', () => {
         await composite.promise
         expect(vi.getTimerCount()).toBe(0)
         expect(composite.onCompanionSkipped).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('clears the load timer when the screen part fails before the camera is awaited', async () => {
+      vi.useFakeTimers()
+      try {
+        const promise = convertToMP4(SOURCE, () => {}, undefined, {
+          companion: { blob: COMPANION, placement: PLACEMENT, startOffset: 0 },
+        })
+        promise.catch(() => {})
+        const [screen] = getVideoDoubles()
+        screen.fireError()
+        await expect(promise).rejects.toThrow('Failed to load video')
+        // Zero-delay work the rejection queued drains here; the 15 s bound must
+        // not be left behind with it.
+        await settle()
+        expect(vi.getTimerCount()).toBe(0)
       } finally {
         vi.useRealTimers()
       }

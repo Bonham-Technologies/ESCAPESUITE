@@ -1115,6 +1115,10 @@ export async function convertToMP4(
   // track (the mix is on the primary), and nothing should be able to make a
   // noise out of a conversion.
   let companion: CompanionLoad | null = null;
+  // The bound on the camera header read (ESCSUITE-594), kept out here so the
+  // `finally` can clear it on the paths that leave before the read is awaited
+  // (the screen part failing to load, or refused for no picture or duration).
+  let companionLoadTimer: ReturnType<typeof setTimeout> | undefined;
   if (composite) {
     const companionVideo = document.createElement('video');
     companionVideo.playsInline = true;
@@ -1125,18 +1129,20 @@ export async function convertToMP4(
       video: companionVideo,
       url: companionUrl,
       loaded: new Promise<Error | null>((resolve) => {
-        // A zero-length or truncated blob can leave the element neither loaded
-        // nor errored, so the wait is bounded (ESCSUITE-594). The timer is
-        // cleared however the wait ends.
-        const timer = setTimeout(() => {
+        // Nothing else bounds this wait: an element that never reports either
+        // outcome would hold the conversion forever, so it is bounded
+        // (ESCSUITE-594). In Chromium an empty or header-truncated blob does
+        // fire `error`; the timer is for the load that simply never finishes.
+        // It is cleared however the wait ends, and by the `finally` below.
+        companionLoadTimer = setTimeout(() => {
           resolve(new Error('Timed out loading the webcam track'));
         }, COMPANION_LOAD_TIMEOUT_MS);
         companionVideo.onloadedmetadata = () => {
-          clearTimeout(timer);
+          clearTimeout(companionLoadTimer);
           resolve(null);
         };
         companionVideo.onerror = () => {
-          clearTimeout(timer);
+          clearTimeout(companionLoadTimer);
           resolve(new Error('Failed to load the webcam track'));
         };
         companionVideo.src = companionUrl;
@@ -1375,6 +1381,7 @@ export async function convertToMP4(
     throw encoders.translate(error);
   } finally {
     URL.revokeObjectURL(videoUrl);
+    clearTimeout(companionLoadTimer);
     if (companion) {
       URL.revokeObjectURL(companion.url);
     }
