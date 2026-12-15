@@ -77,7 +77,8 @@ pnpm build:intranet      # dist/ and dist-server/
 - **Check the running server.** From a checkout with the same build:
 
   ```bash
-  pnpm verify-headers https://intranet.example/ --dist dist
+  pnpm verify-headers \
+    https://intranet.example/ --dist dist
   ```
 
   It exits non-zero, naming the problem, if any app page, service worker, slashless redirect or
