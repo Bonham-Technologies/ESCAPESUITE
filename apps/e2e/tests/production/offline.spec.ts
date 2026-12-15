@@ -8,6 +8,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { importMediaAndAddToTimeline, openExportDialog, exportButtonName } from '../../utils/artist'
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
+import { distFlavour } from '../../utils/distFlavour'
 
 /**
  * ESCSUITE-469: after the first visit, each hosted app loads with no
@@ -138,7 +139,15 @@ test.describe('Hosted apps work offline after the first visit (ESCSUITE-469)', (
     )
     await page.reload()
     await waitForAppReady(page, 'plan')
-    await expect.poll(() => responses.some(({ url }) => url.includes('/_vercel/insights/'))).toBe(true)
+    if (distFlavour(DIST) === 'hosted') {
+      await expect.poll(() => responses.some(({ url }) => url.includes('/_vercel/insights/'))).toBe(true)
+    } else {
+      // The intranet build has no analytics (ESCSUITE-608): its hub's own
+      // files still come from the worker, and nothing asks for `/_vercel/`.
+      await expect.poll(() => responses.some(({ url }) => url.includes('/assets/'))).toBe(true)
+      await page.waitForTimeout(1000)
+      expect(responses.filter(({ url }) => url.includes('/_vercel/')).map(({ url }) => url)).toEqual([])
+    }
 
     for (const { url, fromServiceWorker } of responses) {
       if (url.includes('/_vercel/')) expect(fromServiceWorker, url).toBe(false)
