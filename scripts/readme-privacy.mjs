@@ -93,8 +93,9 @@ export function offlinePolicies(extras) {
 export function analyticsEntry(limitations) {
   const start = limitations.indexOf("id: 'hosted-analytics'")
   if (start === -1) return ''
-  const end = limitations.indexOf('sources:', start)
-  return limitations.slice(start, end === -1 ? undefined : end)
+  // Up to its own `sources:`, and never past the next entry's `id:`.
+  const ends = [limitations.indexOf('sources:', start), limitations.indexOf('id: ', start + 1)].filter((i) => i !== -1)
+  return limitations.slice(start, ends.length > 0 ? Math.min(...ends) : undefined)
 }
 
 /** The README line that holds the privacy claims, or undefined. */
@@ -118,7 +119,9 @@ export function readmePrivacyProblems(readme, sources) {
   }
 
   readme.split('\n').forEach((text, i) => {
-    if (/\b(?:leaves?|leaving) your (?:machine|computer|device|browser)\b/i.test(text) && !text.includes(MEDIA_CLAIM) && text !== line) {
+    // Only the two scoped claims themselves are exempt, not the rest of their lines.
+    const rest = text.replace(MEDIA_CLAIM, '').replace(PRIVACY_CLAIMS[0], '')
+    if (/\b(?:leaves?|leaving) your (?:machine|computer|device|browser)\b/i.test(rest)) {
       problems.push(`README line ${i + 1} says something leaves or does not leave your machine outside the two scoped claims`)
     }
     if (/\banonymous/i.test(text)) {

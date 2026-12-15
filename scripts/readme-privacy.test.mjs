@@ -91,6 +91,21 @@ test('a broad "leaves your machine" claim elsewhere is caught', () => {
   }
 })
 
+test('a broad claim added beside either scoped claim is caught', () => {
+  for (const scoped of [PRIVACY_CLAIMS[0], MEDIA_CLAIM]) {
+    const extra = broken(scoped, `${scoped} Nothing else leaves your machine either.`)
+    assertCaught(readmePrivacyProblems(extra, sources), /leaves or does not leave your machine outside/)
+  }
+})
+
+test('the hosted-analytics entry stops at the next entry when it has no sources', () => {
+  const noSources = sources.limitations.replace(/(id: 'hosted-analytics'[\s\S]*?)sources:/, '$1refs:')
+  assert.notEqual(noSources, sources.limitations)
+  const entry = analyticsEntry(noSources)
+  assert.ok(entry.includes('a page view'), 'the entry is found')
+  assert.ok(!entry.includes('network-readout'), 'the next entry is not part of it')
+})
+
 test('"anonymous" anywhere in the README is caught', () => {
   const extra = broken('page-view and event records', 'anonymous page-view and event records')
   assertCaught(readmePrivacyProblems(extra, sources), /anonymous/)
