@@ -1,0 +1,158 @@
+/**
+ * Keeps the README's privacy line true (ESCSUITE-560). The checks live in
+ * `scripts/readme-privacy.mjs`; here they run on the real README and sources,
+ * and on copies broken on purpose, to show each one bites.
+ *
+ * Node's built-in runner, no dependencies:
+ *
+ *   pnpm test:scripts
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { OFFLINE_CSP_EXTRA } from './offline-csp.mjs'
+import {
+  CHECK_LINK,
+  MEDIA_CLAIM,
+  PRIVACY_CLAIMS,
+  RECORDS_LINK,
+  THREAT_MODEL_ROW,
+  analyticsEntry,
+  privacyLine,
+  readSources,
+  readmePrivacyProblems,
+} from './readme-privacy.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const readme = readFileSync(join(root, 'README.md'), 'utf8')
+const sources = readSources(root)
+
+/** `readme` with `from` replaced once; fails the test if `from` is missing. */
+function broken(from, to, text = readme) {
+  assert.ok(text.includes(from), `fixture text is in the README: ${from}`)
+  return text.replace(from, to)
+}
+
+/** The problems, asserting at least one matches `pattern`. */
+function assertCaught(problems, pattern) {
+  assert.ok(
+    problems.some((p) => pattern.test(p)),
+    `expected a problem matching ${pattern}, got: ${JSON.stringify(problems)}`,
+  )
+}
+
+test('the README and its sources pass every privacy check', () => {
+  assert.deepEqual(readmePrivacyProblems(readme, sources), [])
+})
+
+test('the privacy line keeps the media claim and adds the scoped network claims', () => {
+  const line = privacyLine(readme)
+  assert.ok(line, 'the README has a privacy line')
+  for (const claim of PRIVACY_CLAIMS) assert.ok(line.includes(claim), claim)
+  assert.ok(readme.includes(MEDIA_CLAIM), 'README line 10 keeps its media claim')
+})
+
+test('the old unscoped wording is caught', () => {
+  const old =
+    "What it can't do yet, what the hosted site sends, and how to check for yourself that nothing leaves your machine: [Known limitations](https://escapesuite.tech/limitations)."
+  const problems = readmePrivacyProblems(broken(privacyLine(readme), old), sources)
+  assertCaught(problems, /no privacy line/)
+  assertCaught(problems, /leaves or does not leave your machine outside/)
+})
+
+test('each claim dropped from the line is caught', () => {
+  for (const claim of PRIVACY_CLAIMS) {
+    const problems = readmePrivacyProblems(broken(claim, 'X'), sources)
+    assert.ok(problems.length > 0, `dropping "${claim}" is caught`)
+  }
+  // A broadened claim reads as a dropped one: "page views" alone, or "anywhere".
+  assertCaught(
+    readmePrivacyProblems(broken('page-view and event records', 'page views'), sources),
+    /no longer says "which serves its pages and receives its page-view and event records/,
+  )
+})
+
+test('a link without its anchor is caught', () => {
+  for (const [link, anchor] of [
+    [CHECK_LINK, /does not link .*#check-it-yourself/],
+    [RECORDS_LINK, /does not link .*#hosted-analytics/],
+  ]) {
+    const problems = readmePrivacyProblems(broken(`](${link})`, '](https://escapesuite.tech/limitations#x)'), sources)
+    assertCaught(problems, anchor)
+  }
+})
+
+test('a broad "leaves your machine" claim elsewhere is caught', () => {
+  const extra = broken('## ', 'Nothing leaves your machine, ever.\n\n## ')
+  assertCaught(readmePrivacyProblems(extra, sources), /leaves or does not leave your machine outside/)
+})
+
+test('"anonymous" anywhere in the README is caught', () => {
+  const extra = broken('page-view and event records', 'anonymous page-view and event records')
+  assertCaught(readmePrivacyProblems(extra, sources), /anonymous/)
+})
+
+test('a renamed Check it yourself heading is caught', () => {
+  const page = sources.limitationsPage.replace('id="check-it-yourself"', 'id="verify"')
+  assert.notEqual(page, sources.limitationsPage)
+  assertCaught(readmePrivacyProblems(readme, { ...sources, limitationsPage: page }), /check-it-yourself/)
+})
+
+test('a Limitations page that stops giving entries their ids is caught', () => {
+  const page = sources.limitationsPage.replace('id={limitation.id}', '')
+  assert.notEqual(page, sources.limitationsPage)
+  assertCaught(readmePrivacyProblems(readme, { ...sources, limitationsPage: page }), /#hosted-analytics would not land/)
+})
+
+test('a threat model that drops its hosted-site row is caught', () => {
+  const threatModel = sources.threatModel.replace(THREAT_MODEL_ROW, '| The hosted site talks to its CDN. |')
+  assert.notEqual(threatModel, sources.threatModel)
+  assertCaught(readmePrivacyProblems(readme, { ...sources, threatModel }), /THREAT-MODEL\.md no longer has the row/)
+})
+
+test('each offline build has a policy, and one that admits a network source is caught', () => {
+  assert.deepEqual(Object.keys(sources.offlinePolicies), Object.keys(OFFLINE_CSP_EXTRA))
+  for (const app of Object.keys(OFFLINE_CSP_EXTRA)) {
+    // offlineCsp() itself refuses a network source, so break the built policy text.
+    const offline = { ...sources.offlinePolicies, [app]: `${sources.offlinePolicies[app]}; img-src https://cdn.example.com` }
+    assertCaught(
+      readmePrivacyProblems(readme, { ...sources, offlinePolicies: offline }),
+      new RegExp(`offline ${app} policy admits img-src https://cdn`),
+    )
+  }
+})
+
+test("'unsafe-inline' outside style-src is caught", () => {
+  const csp = { ...sources.csp, 'script-src': [...sources.csp['script-src'], "'unsafe-inline'"] }
+  assertCaught(readmePrivacyProblems(readme, { ...sources, csp }), /script-src allows 'unsafe-inline'/)
+})
+
+test('a hosted CSP that allows another host is caught', () => {
+  for (const directive of ['connect-src', 'img-src', 'script-src', 'default-src']) {
+    const csp = { ...sources.csp, [directive]: [...sources.csp[directive], 'https://cdn.example.com'] }
+    assertCaught(readmePrivacyProblems(readme, { ...sources, csp }), new RegExp(`${directive} allows https://cdn`))
+  }
+  const scheme = { ...sources.csp, 'media-src': [...sources.csp['media-src'], 'https:'] }
+  assertCaught(readmePrivacyProblems(readme, { ...sources, csp: scheme }), /media-src allows https:/)
+  const { 'connect-src': _, ...noConnect } = sources.csp
+  assertCaught(readmePrivacyProblems(readme, { ...sources, csp: noConnect }), /no connect-src/)
+})
+
+test('a hosted-analytics entry that stops backing the line is caught', () => {
+  const entry = analyticsEntry(sources.limitations)
+  assert.ok(entry.includes('a page view'), 'the entry is found')
+  for (const [from, to] of [
+    ['a named event', 'an event'],
+    ['on escapesuite.tech itself', 'on our analytics provider'],
+    ['makes no network requests', 'makes few network requests'],
+    ['a page view', 'a visit'],
+  ]) {
+    const limitations = sources.limitations.replace(from, to)
+    assert.notEqual(limitations, sources.limitations, from)
+    assertCaught(readmePrivacyProblems(readme, { ...sources, limitations }), new RegExp(`no longer says "${from}"`))
+  }
+  const gone = sources.limitations.replace("id: 'hosted-analytics'", "id: 'hosted-stats'")
+  assertCaught(readmePrivacyProblems(readme, { ...sources, limitations: gone }), /no hosted-analytics entry/)
+})
