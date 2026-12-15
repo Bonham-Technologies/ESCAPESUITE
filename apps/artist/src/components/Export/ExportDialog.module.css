@@ -218,6 +218,23 @@
   color: var(--text-muted);
 }
 
+/* An action inside a message, such as the File size refusal's offer of a
+   lower resolution (ESCSUITE-609). */
+.inlineButton {
+  margin-left: var(--spacing-xs);
+  padding: 2px var(--spacing-sm);
+  background: var(--bg-tertiary);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.inlineButton:hover {
+  background: var(--bg-hover);
+}
+
 .checkbox {
   display: flex;
   align-items: center;
