@@ -143,6 +143,8 @@ Every change must pass CI before it merges. A [nightly run](.github/workflows/ni
 
 What it can't do yet, and how to check the network claims yourself: [Known limitations](https://escapesuite.tech/limitations).
 
+Who decides what ships, what the AI agents that write most of the code do, and which gates every change passes: [How this is built](docs/HOW-IT-IS-BUILT.md).
+
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and PR guidelines.
