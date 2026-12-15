@@ -71,15 +71,18 @@
  * - Caddy: one `header` directive per rule, with a named `path_regexp`
  *   matcher; the default value's matcher is the negation of the others (Go's
  *   regexp has no lookahead). Caddy decodes and cleans the path before
- *   `path_regexp` matches it, and `file_server` cleans it too. The headers
+ *   `path_regexp` matches it, and `file_server` cleans it too; its cleaning
+ *   drops the trailing slash of a last `.` or `..` segment (`/craft/.` is
+ *   `/craft`, so its redirect). The headers
  *   are repeated in `handle_errors`, so error responses carry them whatever
  *   Caddy does with headers set earlier.
  * - Apache: `Header always set` in `<LocationMatch>` sections, not wrapped in
  *   `<IfModule>` (without mod_headers the config must fail to load, not run
  *   without headers). Apache normalizes the path before `<LocationMatch>` and
  *   mod_rewrite see it, and `AllowEncodedSlashes Off` (its default, stated)
- *   answers any path with `%2F` in it with the 404 page, under that page's
- *   headers, where the model would decode it. The other known difference:
+ *   answers a path that still holds `%2F` once its dot segments are resolved
+ *   with the 404 page, under that page's headers, where the model would
+ *   decode it. The other known difference:
  *   Apache answers a 404 through an internal redirect to `/404.html`, and
  *   sends that path's headers. Every path's security headers are the same
  *   as `/404.html`'s wherever a 404 can happen (the app rewrites leave none

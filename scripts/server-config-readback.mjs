@@ -14,10 +14,11 @@
  * Apache httpd 2.4.58 serving a real build (see docs/reference/vercel-deployment.md,
  * "Self-hosted server configs"):
  *
- * Each first normalizes the request path as its server does (`normalizePath`:
- * percent-decoded, slashes merged, dot segments resolved), so the paths that
- * spell an app's path another way (`/%63raft/`, `//craft/`, `/x/../craft/`)
- * are checked as the server answers them (ESCSUITE-619).
+ * Each first normalizes the request path as its server does (`serverPath`:
+ * percent-decoded, slashes merged, dot segments resolved, with Caddy's and
+ * Apache's differences), so the paths that spell an app's path another way
+ * (`/%63raft/`, `//craft/`, `/x/../craft/`) are checked as the server answers
+ * them (ESCSUITE-619).
  *
  * - nginx: regex locations in order, else `location /`; `try_files` tries
  *   each file, then `=404`; `error_page 404` serves `/404.html`; all of it on
@@ -35,8 +36,8 @@
  * - Apache: `RewriteRule`s in order with their `RewriteCond`s; the request's
  *   own path picks the `<LocationMatch>` headers, except on a 404, which
  *   `ErrorDocument` answers by internal redirect to `/404.html`, with that
- *   path's headers. `AllowEncodedSlashes Off` is required: a path with `%2F`
- *   is such a 404.
+ *   path's headers. `AllowEncodedSlashes Off` is required: a path that still
+ *   holds `%2F` once its dot segments are resolved is such a 404.
  *
  * Plain ESM with no dependencies, so `node --test` can test it and the build
  * can import it.
@@ -54,11 +55,49 @@ function regex(source, insensitive = false) {
   return new RegExp(text, flags)
 }
 
-/** The normalized form of a request path (`normalizePath`); throws on one that has none. */
+/** What `serverPath` answers for a path Apache refuses because it still holds an encoded slash. */
+export const ENCODED_SLASH = Symbol('encoded slash')
+
+/**
+ * The path `server` routes a request by and picks its headers by, from the
+ * path as sent; null where the read-back does not model the answer (nginx's
+ * 400s). Checked against nginx 1.24, Caddy 2.6.2 and Apache 2.4.58:
+ *
+ * - nginx: `normalizePath`. `/craft/.` is `/craft/`.
+ * - Caddy: the same, except that Go's `path.Clean` keeps a trailing slash only
+ *   where the decoded path ends in one, so `/craft/.` is `/craft` (its 308).
+ * - Apache: decodes only unreserved characters (so `%2e` and `%63` but not
+ *   `%2F`), merges slashes and resolves dot segments, then answers a path that
+ *   still holds `%2F` with a 404 (`AllowEncodedSlashes Off`; ENCODED_SLASH)
+ *   and decodes the rest: `/x%2Fy/../craft/` is `/craft/`, `/craft%2F` a 404.
+ */
+export function serverPath(server, raw) {
+  if (server === 'apache') {
+    if (typeof raw !== 'string' || /%(?![0-9A-Fa-f]{2})/.test(raw) || /%00/.test(raw)) return null
+    const unreserved = raw.replace(/%([0-9A-Fa-f]{2})/g, (escape, hex) => {
+      const char = String.fromCharCode(Number.parseInt(hex, 16))
+      return /^[A-Za-z0-9._~-]$/.test(char) ? char : escape
+    })
+    // Escaping "%" keeps the remaining %XX encoded through normalizePath's segment handling.
+    const segments = normalizePath(unreserved.replace(/%/g, '%25'))
+    if (segments === null) return null
+    return /%2f/i.test(segments) ? ENCODED_SLASH : normalizePath(segments)
+  }
+  const path = normalizePath(raw)
+  if (server !== 'caddy' || path === null || path === '/' || !path.endsWith('/')) return path
+  return /(\/|%2f)$/i.test(raw) ? path : path.slice(0, -1)
+}
+
+/** `serverPath`, throwing on a path the read-back does not model. */
 function normalized(server, path) {
-  const result = normalizePath(path)
+  const result = serverPath(server, path)
   if (result === null) throw new Error(`${server}: ${JSON.stringify(path)} leaves the root or is not valid percent-encoding, which the read-back does not model`)
   return result
+}
+
+/** The model's answer for a path `serverPath` already normalized (its "%" escaped so it is not decoded twice). */
+function modelFor(plans, path, query, isFile) {
+  return modelResponse(plans, path.replace(/%/g, '%25'), query, isFile)
 }
 
 /** The lines of `text` without blank lines and whole-line comments, each with its 1-based number. */
@@ -282,7 +321,8 @@ export function readCaddy(text) {
   return {
     respond(requestPath, query, { isFile, isDirectory }) {
       // Go decodes the path (an encoded "/" included), and Caddy cleans it before path_regexp matches it
-      // (slashes merged, dot segments resolved); the file matcher and file_server join it to the root cleaned.
+      // (slashes merged, dot segments resolved, a trailing slash kept only if the decoded path has one);
+      // the file matcher and file_server join it to the root cleaned.
       const ctx = {
         path: normalized('caddy', requestPath),
         query,
@@ -378,14 +418,14 @@ export function readApache(text) {
   }
   return {
     respond(requestPath, query, { isFile }) {
-      // AllowEncodedSlashes Off: a %2F anywhere in the path is a 404, answered by ErrorDocument.
-      if (/%2f/i.test(requestPath)) {
+      // Apache resolves dot segments and merges slashes before it decodes %2F; AllowEncodedSlashes Off
+      // answers a %2F still left with a 404, by ErrorDocument. Otherwise mod_rewrite, the -f test on
+      // %{REQUEST_URI} and <LocationMatch> see the decoded, normalized path.
+      const path = normalized('apache', requestPath)
+      if (path === ENCODED_SLASH) {
         const page = errorDocument && isFile(errorDocument) ? errorDocument : null
         return { status: 404, location: null, file: page, headers: headersFor(errorDocument ?? requestPath) }
       }
-      // Otherwise Apache decodes the path, merges slashes and resolves dot segments before
-      // mod_rewrite, the -f test on %{REQUEST_URI} and <LocationMatch> see it.
-      const path = normalized('apache', requestPath)
       const ctx = { path, isFile }
       let served = path
       for (const rule of rules) {
@@ -426,23 +466,29 @@ export function conformancePaths(files = []) {
     // Dot segments, encoded or not, some leaving one scope for another.
     '/x/../craft/', '/craft/./', '/%2e/craft/', '/craft/%2e%2e/', '/craft/%2E%2E/artist/', '/artist/%2e%2e/craft/',
     '/craft/..%2fartist/', '/assets/%2e%2e/craft/', '/craft/foo/../sw.js', '/artist/../sw.js',
+    // A last "." or ".." segment (Caddy drops the trailing slash nginx and Apache keep), and an
+    // encoded slash a ".." removes before Apache sees it.
+    '/craft/.', '/artist/%2e', '/craft/foo/..', '/sw.js/.', '/x%2Fy/../craft/',
   ]
   return [...new Set([...fixed, ...files])]
 }
 
 /**
- * What the model says `server` must answer: Vercel's response for the
- * normalized path, except for Apache's two known differences. Apache refuses
- * an encoded slash (`AllowEncodedSlashes Off`) with its 404 page, which is
- * then all it can serve, under that page's own headers; and it answers a 404
- * with `/404.html`'s APACHE_NOT_FOUND_HEADERS.
+ * What the model says `server` must answer: Vercel's response for the path
+ * that server normalizes the request to (`serverPath`: Caddy drops the
+ * trailing slash of a last `.` or `..` segment), except for Apache's two known
+ * differences. Apache refuses a path that still holds an encoded slash after
+ * its dot segments are resolved (`AllowEncodedSlashes Off`) with its 404
+ * page, under that page's own headers; and it answers a 404 with
+ * `/404.html`'s APACHE_NOT_FOUND_HEADERS.
  */
 export function expectedResponse(server, plans, path, query, isFile) {
-  if (server === 'apache' && /%2f/i.test(path)) {
+  const served = normalized(server, path)
+  if (served === ENCODED_SLASH) {
     const page = modelResponse(plans, NOT_FOUND_PAGE, '', isFile)
     return { status: 404, location: null, file: isFile(NOT_FOUND_PAGE) ? NOT_FOUND_PAGE : null, headers: page.headers }
   }
-  const want = modelResponse(plans, path, query, isFile)
+  const want = modelFor(plans, served, query, isFile)
   if (server !== 'apache' || want.status !== 404) return want
   const page = new Map(modelResponse(plans, NOT_FOUND_PAGE, '', isFile).headers.map(([n, v]) => [n.toLowerCase(), v]))
   const keep = APACHE_NOT_FOUND_HEADERS.map((name) => name.toLowerCase())

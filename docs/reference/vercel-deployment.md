@@ -251,7 +251,8 @@ build served without these headers is unaffected.
   key on `$uri`, read once by a server-level `set` before `try_files` or `error_page` change it
   (nginx keeps a map's value for the request); ESCSUITE-608 keyed them on `$request_uri`, the
   path as sent, so those spellings got another scope's headers. Caddy cleans the path before
-  `path_regexp` matches it. Apache normalizes before `<LocationMatch>` and mod_rewrite, and the
+  `path_regexp` matches it, keeping a trailing slash only where the decoded path has one
+  (`/craft/.` is `/craft`, so it redirects to `/craft/`). Apache normalizes before `<LocationMatch>` and mod_rewrite, and the
   config states `AllowEncodedSlashes Off`. The read-back models each server's normalization and
   `conformancePaths()` adds percent-encoded, doubled-slash and dot-segment spellings, some
   climbing from one scope into another; a map on `$request_uri` fails it.
@@ -263,9 +264,10 @@ build served without these headers is unaffected.
   answers 404 with the hub's policy, so Vercel does not. The model and the configs answer the
   normalized path; how Vercel answers `/%63raft/` or `/x/../craft/` is not modelled. Apache
   serves a 404 through `ErrorDocument` as an internal request for `/404.html`, so a miss gets that
-  page's `Cache-Control` (`APACHE_NOT_FOUND_HEADERS`), and it answers any path holding `%2F` with
-  that 404 page under that page's headers, where nginx and Caddy decode it (the read-back and
-  the tests model both).
+  page's `Cache-Control` (`APACHE_NOT_FOUND_HEADERS`), and it answers a path that still holds `%2F`
+  once its dot segments are resolved (`/craft%2F`, not `/x%2Fy/../craft/`) with that 404 page
+  under that page's headers, where nginx and Caddy decode it (the read-back's `serverPath()` and
+  the tests model both, and Caddy's trailing slash above).
 - **Checked with real servers.** nginx 1.24.0, Caddy 2.6.2 and Apache 2.4.58 served a real
   `pnpm build:intranet` output with its emitted configs, and every built file, route, redirect
   and miss answered with the status, `Location`, file and headers `modelResponse()` gives

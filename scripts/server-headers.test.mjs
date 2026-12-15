@@ -36,7 +36,7 @@ import {
   serverPlans,
   writeServerConfigs,
 } from './server-headers.mjs'
-import { READERS, conformancePaths, readApache, readCaddy, readNginx, serverConfigProblems } from './server-config-readback.mjs'
+import { ENCODED_SLASH, READERS, conformancePaths, readApache, readCaddy, readNginx, serverConfigProblems, serverPath } from './server-config-readback.mjs'
 import { headersFor, hostedCspFor } from '../apps/e2e/scripts/serve-dist.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -143,6 +143,24 @@ test('normalizePath decodes, merges slashes and resolves dot segments, as nginx 
   for (const [raw, want] of Object.entries(cases)) assert.equal(normalizePath(raw), want, raw)
   // What nginx answers 400 instead.
   for (const raw of ['/..', '/craft/../..', '/%2e%2e/craft/', '/craft%2', '/craft%zz', '/a%00b', 'craft/']) assert.equal(normalizePath(raw), null, raw)
+})
+
+test('serverPath: Caddy drops the trailing slash of a last dot segment; Apache resolves dot segments before it refuses %2F', () => {
+  for (const [raw, nginx, caddy, apache] of [
+    ['/craft/.', '/craft/', '/craft', '/craft/'],
+    ['/craft/foo/..', '/craft/', '/craft', '/craft/'],
+    ['/artist/%2e', '/artist/', '/artist', '/artist/'],
+    ['/craft/./', '/craft/', '/craft/', '/craft/'],
+    ['/craft%2F', '/craft/', '/craft/', ENCODED_SLASH],
+    ['/craft/..%2fartist/', '/artist/', '/artist/', ENCODED_SLASH],
+    ['/x%2Fy/../craft/', '/x/craft/', '/x/craft/', '/craft/'],
+    ['/%63raft/%2e%2e/artist/', '/artist/', '/artist/', '/artist/'],
+    ['/craft/%252e%252e/', '/craft/%2e%2e/', '/craft/%2e%2e/', '/craft/%2e%2e/'],
+    ['/', '/', '/', '/'],
+  ]) {
+    assert.deepEqual(['nginx', 'caddy', 'apache'].map((server) => serverPath(server, raw)), [nginx, caddy, apache], raw)
+  }
+  for (const raw of ['/..', '/%2e%2e/', '/craft%zz', '/a%00b']) assert.equal(serverPath('apache', raw), null, raw)
 })
 
 test("each page is served only with its own scope's headers, however its path is spelled", () => {
