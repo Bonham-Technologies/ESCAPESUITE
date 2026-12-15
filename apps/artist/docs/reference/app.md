@@ -290,10 +290,10 @@ in the restore hook's "two tabs restored together after a browser crash" case.
 
 **The store selectors stay in `App.tsx` on purpose.** Each hook takes what it needs as plain
 parameters rather than subscribing for itself, so the whole subscription set is readable in one
-place and every hook is testable without a store. `clips` is the one selector that has to stay
-a live array rather than a count: `useAppKeyboardShortcuts`' Ctrl+B (split) branch calls
-`clips.find(...)`, while `useProjectActions`' `clipCount` and the header's `canExport` only
-ever want `clips.length`.
+place and every hook is testable without a store. `useAppKeyboardShortcuts` still takes `clips`
+whole but reads only its `length`, as `useProjectActions`' `clipCount` and the header's
+`canExport` do: since ESCSUITE-593 its Ctrl+B (split) branch looks the clip up in
+`useEditorStore.getState()` at keypress time rather than in the `clips` it closed over.
 
 **The keyboard cascade's 42 deps re-bind the listener, and that is fine — measured, not
 assumed.** Every change to one of the 42 values `useAppKeyboardShortcuts` closes over tears the
