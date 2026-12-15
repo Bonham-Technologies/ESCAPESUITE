@@ -21,7 +21,7 @@
  */
 
 import { createRequire } from 'node:module'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -112,11 +112,14 @@ async function waitForPreviewFrame(page, timeout = 8000) {
   }
 }
 
-/** The suite's mark (the hub's favicon) at 240x240. */
-const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="240" height="240">
-<rect width="32" height="32" fill="#f3f0e8"/>
-<path d="M3 10V3h7M22 3h7v7M29 22v7h-7M10 29H3v-7" fill="none" stroke="#0f6b70" stroke-width="3"/>
-<rect x="10" y="10" width="12" height="12" fill="#0f6b70"/></svg>`
+/**
+ * The suite's mark at 240x240, from its one source drawing (ESCSUITE-613), so
+ * the thumbnail is the same mark as every app's favicon.
+ */
+const MARK_SVG = readFileSync(join(repoRoot, 'packages', 'shared', 'brand', 'escapesuite-mark.svg'), 'utf8').replace(
+  'width="512" height="512"',
+  'width="240" height="240"'
+)
 
 async function main() {
   const browser = await chromium.launch({
