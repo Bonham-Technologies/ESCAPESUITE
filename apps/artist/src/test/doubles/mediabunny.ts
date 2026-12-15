@@ -79,6 +79,12 @@ export interface MediabunnyState {
   addError: Error | null
   /** Limits `addError` to one track kind; null refuses both. */
   addErrorKind: 'video' | 'audio' | null
+  /**
+   * Bytes each `add()` writes through a stream target, one after the other, as
+   * the real muxer writes packets as they come (ESCSUITE-609's size cap reads
+   * them). 0, the default, writes nothing until finalize.
+   */
+  bytesPerAdd: number
 }
 
 const state: MediabunnyState = {
@@ -98,6 +104,7 @@ const state: MediabunnyState = {
   lateWrites: 0,
   addError: null,
   addErrorKind: null,
+  bytesPerAdd: 0,
 }
 
 export class BufferTargetDouble {
@@ -159,6 +166,7 @@ export class PacketSourceDouble {
     // After the gate, so a held add can be refused once it resumes.
     if (state.addError && (state.addErrorKind ?? this.kind) === this.kind) throw state.addError
     this.packets.push({ packet, meta })
+    if (state.bytesPerAdd > 0) await this.output?.writeThrough(state.bytesPerAdd)
   })
 
   constructor(kind: 'video' | 'audio', codec: string) {
@@ -183,6 +191,18 @@ export class OutputDouble {
    * (`mediabunny/dist/modules/src/output.js`).
    */
   state: 'pending' | 'started' | 'canceled' | 'finalizing' | 'finalized' = 'pending'
+
+  /** The stream target's one writer, taken at the first write (`bytesPerAdd`, then finalize). */
+  private streamWriter: WritableStreamDefaultWriter<{ type: 'write'; data: Uint8Array; position: number }> | null = null
+  private written = 0
+
+  /** Append `byteLength` bytes through a stream target; nothing for a buffer target. */
+  async writeThrough(byteLength: number): Promise<void> {
+    if (!(this.target instanceof StreamTargetDouble)) return
+    this.streamWriter ??= this.target.writable.getWriter()
+    await this.streamWriter.write({ type: 'write', data: new Uint8Array(byteLength), position: this.written })
+    this.written += byteLength
+  }
 
   constructor(options: { format: OutputFormatDouble; target: BufferTargetDouble | StreamTargetDouble }) {
     this.format = options.format
@@ -244,9 +264,9 @@ export class OutputDouble {
     }
     if (state.producesBuffer) {
       if (this.target instanceof StreamTargetDouble) {
-        const writer = this.target.writable.getWriter()
-        await writer.write({ type: 'write', data: new Uint8Array(state.finalizedByteLength), position: 0 })
-        await writer.close()
+        this.streamWriter ??= this.target.writable.getWriter()
+        await this.streamWriter.write({ type: 'write', data: new Uint8Array(state.finalizedByteLength), position: 0 })
+        await this.streamWriter.close()
       } else {
         this.target.buffer = new ArrayBuffer(state.finalizedByteLength)
       }
@@ -346,4 +366,5 @@ export function resetMediabunnyDouble(): void {
   state.lateWrites = 0
   state.addError = null
   state.addErrorKind = null
+  state.bytesPerAdd = 0
 }
