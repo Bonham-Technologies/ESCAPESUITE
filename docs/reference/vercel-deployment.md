@@ -160,9 +160,21 @@ the server sends) and `apps/e2e/tests/production/hosted-csp.spec.ts` (each of `/
 lists every inline script's hash with no `'unsafe-inline'`, and an injected inline script is
 refused).
 
+**ARTIST adds `'wasm-unsafe-eval'` (ESCSUITE-607).** ARTIST's speech model engine compiles the
+onnxruntime-web WebAssembly binary the user brings in their own model folder
+(`apps/artist/docs/reference/on-device-transcription.md`). The worker that compiles it is served
+from `/artist/`, so the artist route's policy governs it, and compiling WebAssembly needs
+`'wasm-unsafe-eval'` in `script-src`. `HOSTED_CSP_EXTRA` in `scripts/hosted-csp.mjs` adds that one
+keyword to the artist scope only: it allows WebAssembly compilation and nothing else (no JavaScript
+`eval`, no new source, no network), and the binary arrives as bytes read from the picked files, not
+by URL. The hub and CRAFT policies are byte for byte what they were (`scripts/security-headers.test.mjs`
+pins all three; `hosted-csp.spec.ts` proves WebAssembly compiles on `/artist/` only and that no
+policy allows `'unsafe-eval'`). No `.wasm` file is deployed. The offline ARTIST file adds the same keyword
+(`OFFLINE_CSP_EXTRA`, `scripts/offline-csp.mjs`).
+
 To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
 (`www.` only redirects to the apex, so query the apex or add `-L`)
-shows `script-src 'self' 'sha256-…' 'sha256-…' blob:`.
+shows `script-src 'self' 'sha256-…' 'sha256-…' blob:` (on `/artist/`, followed by `'wasm-unsafe-eval'`).
 
 ### Connection-Allowlist on CRAFT and ARTIST (ESCSUITE-512)
 

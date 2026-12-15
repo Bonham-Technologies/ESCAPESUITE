@@ -9,6 +9,7 @@ import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-moc
 import { waitForAppReady } from '../../utils/ready'
 import { installSpeechStub, stubRecord, transcribeButton } from '../../utils/speechStub'
 import { installTranslatorStub, translateButton, translatorRecord } from '../../utils/translatorStub'
+import { JFK_PHRASE, captionText, speechWav, transcribeWithModel, useSpeechModel } from '../../utils/speechModel'
 
 /**
  * ESCSUITE-531: the offline files on a machine with no network at all
@@ -33,6 +34,14 @@ import { installTranslatorStub, translateButton, translatorRecord } from '../../
  * neither API (see those files), so what is pinned is the app's half. Whether
  * a real Chrome can be given its models without a network is the browser's
  * business; docs/user/offline.md says what is and is not documented.
+ *
+ * 4. ESCSUITE-607 (`@speech-model`): with a speech model folder chosen,
+ *    "Transcribe to captions" makes real captions from real speech, from disk,
+ *    with the network off. This test needs the model folder
+ *    (`scripts/speech-model-fixture.mjs`), so only
+ *    `playwright.speech-model.config.ts` runs it; the standalone config skips
+ *    it. The same check in Firefox and WebKit is
+ *    `tests/speech-model/cross-browser.spec.ts`.
  *
  * Chromium only: the standalone config runs Chromium alone in CI, and
  * Playwright's WebKit cannot store a recorded Blob in IndexedDB (ESCSUITE-258).
@@ -208,6 +217,22 @@ test.describe('Air-gapped: the offline files with the network off', () => {
     await expect(page.getByText('Translating English to Spanish is not available in this browser.')).toBeVisible({ timeout: 15_000 })
     expect((await translatorRecord(page)).created, 'no model was asked for').toEqual([])
     await expect(page.getByText(/^3 clips · 2 tracks$/)).toBeVisible()
+
+    expect(offDisk, 'a request left disk while offline').toEqual([])
+  })
+
+  test('with a speech model folder, Transcribe to captions makes captions from disk with the network off (ESCSUITE-607)', { tag: '@speech-model' }, async ({ page, context }) => {
+    test.setTimeout(300_000)
+    const offDisk = trackOffDisk(context)
+    await page.goto(`${ARTIST_FILE}?suppressRestore=1`)
+    expect(page.url().startsWith('file://')).toBe(true)
+    await waitForAppReady(page, 'artist')
+    expect(await page.evaluate(() => navigator.onLine), 'the browser reports itself offline').toBe(false)
+    await importMediaAndAddToTimeline(page, { name: 'jfk.wav', mimeType: 'audio/wav', buffer: speechWav() })
+
+    await useSpeechModel(page)
+    await transcribeWithModel(page)
+    expect(await captionText(page)).toMatch(JFK_PHRASE)
 
     expect(offDisk, 'a request left disk while offline').toEqual([])
   })

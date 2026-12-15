@@ -65,6 +65,22 @@ for (const [app, policy] of APP_POLICIES) {
   });
 }
 
+test("each app's extra sources are exactly what its runtime needs", () => {
+  // ESCSUITE-607: ARTIST's speech model runtime compiles WebAssembly the user
+  // brings in their model folder, which needs 'wasm-unsafe-eval' (never
+  // 'unsafe-eval'). CRAFT is unchanged.
+  assert.deepEqual(JSON.parse(JSON.stringify(OFFLINE_CSP_EXTRA)), {
+    craft: { 'script-src': ['blob:', 'data:'] },
+    artist: { 'worker-src': ['blob:'], 'connect-src': ['data:', 'blob:'], 'script-src': ["'wasm-unsafe-eval'"] },
+  });
+  const directives = (app) => new Map(parseCsp(offlineCsp({ scriptHashes: [HASH], extra: OFFLINE_CSP_EXTRA[app] })).map(({ name, sources }) => [name, sources]));
+  assert.deepEqual(directives('artist').get('script-src'), [HASH, "'wasm-unsafe-eval'"]);
+  assert.deepEqual(directives('craft').get('script-src'), [HASH, 'blob:', 'data:']);
+  for (const app of Object.keys(OFFLINE_CSP_EXTRA)) {
+    for (const sources of directives(app).values()) assert.ok(!sources.includes("'unsafe-eval'"), `${app} allows 'unsafe-eval'`);
+  }
+});
+
 test('networkSources flags every network scheme, host, wildcard and self', () => {
   const leaky = [
     'connect-src https:',
@@ -130,7 +146,11 @@ test('injectOfflineCsp adds one policy after <meta charset>, before every script
   assert.equal(scripts.length, 3);
   assert.deepEqual(scripts.map((s) => s.executable), [true, false, true]);
   const scriptSrc = parseCsp(metas[0].policy).find((d) => d.name === 'script-src').sources;
-  assert.deepEqual(scriptSrc, [scriptHash('window.a=1'), scriptHash('const s="<script><\\/script>";window.b=s')]);
+  assert.deepEqual(scriptSrc, [
+    scriptHash('window.a=1'),
+    scriptHash('const s="<script><\\/script>";window.b=s'),
+    "'wasm-unsafe-eval'",
+  ]);
   assert.ok(parseCsp(metas[0].policy).some((d) => d.name === 'worker-src' && d.sources.join(' ') === 'blob:'));
   assert.deepEqual(networkSources(metas[0].policy), []);
 });

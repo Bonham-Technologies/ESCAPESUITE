@@ -220,7 +220,10 @@ read the tag in the first lines. What the policy allows:
   WebSocket, font, frame and plug-in.
 - `script-src`: the file's own inline scripts, named by their SHA-256 hashes (not
   `'unsafe-inline'`). ESCAPECRAFT also allows `blob:` and `data:` here, for the audio-capture
-  module it creates in the page.
+  module it creates in the page. ESCAPEARTIST also allows `'wasm-unsafe-eval'`, so it can compile
+  the WebAssembly speech runtime you bring in your own speech model folder (see
+  `docs/user/offline.md`); it allows no JavaScript `eval` and no source, and the file itself
+  carries no WebAssembly.
 - `worker-src blob:` (ESCAPEARTIST): the video decode worker, which is inside the file.
 - `connect-src data: blob:` (ESCAPEARTIST): a `?video=` address that carries the video itself.
   A `?video=` address on a server is refused, and the editor says so.

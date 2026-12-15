@@ -69,3 +69,7 @@ tmpclaude-*
 AGENTS.md
 # TypeScript incremental build state (`tsc -b`); never committed
 *.tsbuildinfo
+
+# Speech model fixture for the @speech-model e2e suite, assembled by
+# apps/e2e/scripts/speech-model-fixture.mjs; never committed (ESCSUITE-607)
+apps/e2e/.speech-model/

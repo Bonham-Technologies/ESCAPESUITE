@@ -127,6 +127,30 @@ That tiny zero-dependency server mirrors `vercel.json`'s rewrites; `npx serve`
 cannot — `serve -s` sends `/craft/` and `/artist/` to the ROOT `index.html`, and
 a `serve` config with rewrites fixes those two but then 404s on `/`.
 
+## Speech Model Tests (ESCSUITE-607)
+
+`tests/speech-model/` and the specs tagged `@speech-model` need the real Whisper base
+model folder, which is never in the repository. Assemble it in the gitignored
+`apps/e2e/.speech-model/` first; every file is checked against the SHA-256 in
+`apps/artist/src/core/speechModel/manifest.json`:
+
+```bash
+node apps/e2e/scripts/speech-model-fixture.mjs              # download (about 80 MB) and verify
+node apps/e2e/scripts/speech-model-fixture.mjs --from DIR   # copy a folder you carried instead
+node apps/e2e/scripts/speech-model-fixture.mjs --check      # verify only
+pnpm build:deploy && pnpm build:standalone                  # from the monorepo root
+pnpm exec playwright test --config=playwright.speech-model.config.ts --project=production-chromium
+```
+
+`playwright.speech-model.config.ts` greps `@speech-model` and has five projects:
+`standalone-chromium` (the offline file, `air-gapped.spec.ts`), `production-chromium`,
+`production-firefox` and `production-webkit` (`serve-dist` on port 5190, transcribing with the
+network off, plus the network-silence check in Chromium) and `timing-chromium` (ten minutes of
+speech in under ten minutes, `retries: 0`). Its global setup fails at once when the folder is
+incomplete. The normal, standalone and production configs skip these specs (`grepInvert` and
+`tests/speech-model/` ignored), and `changed-specs` never hands them to the cross-browser job:
+CI runs them in the `speech-model` job (`docs/reference/ci-cd-pipeline.md`).
+
 ## Performance Benchmarks
 
 `tests/perf/` measures; it asserts nothing. A CPU-speed threshold would fail on a

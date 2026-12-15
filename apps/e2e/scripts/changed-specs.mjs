@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url'
 const E2E_PREFIX = 'apps/e2e/'
 const TESTS_PREFIX = 'apps/e2e/tests/'
 // Mirrors `baseIgnore` in playwright.config.ts: these run under other configs.
-const IGNORED_DIRS = ['standalone', 'production', 'perf']
+const IGNORED_DIRS = ['standalone', 'production', 'perf', 'speech-model']
 const SAFE_PATH = /^[A-Za-z0-9._/-]+$/
 const AXE_IMPORT = /utils\/accessibility['"]|@axe-core\/playwright/
 

@@ -18,13 +18,14 @@
  *   pnpm test:scripts
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { scriptHash } from './offline-csp.mjs';
 import {
+  HOSTED_CSP_EXTRA,
   buildOutputProblems,
   hostedCsp,
   hostedCspPolicies,
@@ -212,6 +213,30 @@ test("no hosted script-src allows 'unsafe-inline' (ESCSUITE-543)", () => {
   );
 });
 
+/** The hosted policy before ESCSUITE-607, with `hash` in its script-src. */
+const policyBefore607 = (hashes) =>
+  `default-src 'self'; script-src 'self' ${hashes.join(' ')} blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; ` +
+  "connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; " +
+  "media-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self';";
+
+test("only ARTIST's scope adds a source, 'wasm-unsafe-eval' for its speech model runtime (ESCSUITE-607)", () => {
+  // The speech model engine compiles the onnxruntime-web WebAssembly binary the
+  // user brings in their model folder. The worker that does it is served from
+  // /artist/, so it gets the artist policy; compiling WebAssembly needs
+  // 'wasm-unsafe-eval' in script-src. It allows no JavaScript eval and no source.
+  assert.deepEqual(JSON.parse(JSON.stringify(HOSTED_CSP_EXTRA)), { artist: { 'script-src': ["'wasm-unsafe-eval'"] } });
+  assert.equal(hostedCsp([EXAMPLE_HASH]), policyBefore607([EXAMPLE_HASH]), 'no extra: the policy is unchanged');
+  const artist = hostedCsp([EXAMPLE_HASH], HOSTED_CSP_EXTRA.artist);
+  assert.equal(parseCsp(artist).get('script-src'), `'self' ${EXAMPLE_HASH} blob: 'wasm-unsafe-eval'`);
+  assert.equal(
+    artist,
+    policyBefore607([EXAMPLE_HASH]).replace(' blob:; style-src', " blob: 'wasm-unsafe-eval'; style-src"),
+    'every other directive is the same'
+  );
+  assert.ok(!artist.includes("'unsafe-eval'"));
+  assert.throws(() => hostedCsp([], { 'script-src-elem': ["'self'"] }), /unknown directive in extra: script-src-elem/);
+});
+
 /** A small built site: hub pages, CRAFT and ARTIST, each with its own scripts. */
 function fixtureDist() {
   const dir = mkdtempSync(join(tmpdir(), 'escsuite-543-'));
@@ -246,6 +271,14 @@ test('each scope hashes exactly its own pages\' executable inline scripts (ESCSU
     assert.ok(!byName.craft.hashes.includes(scriptHash('{"@type":"WebApplication"}')));
     assert.ok(!byName.hub.policy.includes('craftBundle'));
     for (const { policy } of Object.values(byName)) assert.ok(!policy.includes("'unsafe-inline' blob:"));
+    // ESCSUITE-607: the hub and CRAFT policies are byte for byte what they were;
+    // ARTIST's gains 'wasm-unsafe-eval' and nothing else.
+    assert.equal(byName.hub.policy, policyBefore607(byName.hub.hashes));
+    assert.equal(byName.craft.policy, policyBefore607(byName.craft.hashes));
+    assert.equal(
+      byName.artist.policy,
+      policyBefore607(byName.artist.hashes).replace(' blob:; style-src', " blob: 'wasm-unsafe-eval'; style-src")
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -326,6 +359,17 @@ test(
   { skip: existsSync(join(builtOutput, 'config.json')) ? false : 'no .vercel/output: run pnpm build:deploy first' },
   () => {
     assert.deepEqual(buildOutputProblems(builtOutput), []);
+    // ESCSUITE-607: the speech model runtime comes from the user's own folder,
+    // never from the deployment, so no WebAssembly binary is deployed.
+    const wasm = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) walk(join(dir, entry.name));
+        else if (entry.name.endsWith('.wasm')) wasm.push(join(dir, entry.name));
+      }
+    };
+    walk(join(builtOutput, 'static'));
+    assert.deepEqual(wasm, [], 'a .wasm file is deployed');
     const distDir = join(here, '..', 'dist');
     if (existsSync(distDir)) {
       // The deployed copy is the dist/ the e2e suite tests.
