@@ -122,6 +122,21 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     expect([...doc.querySelectorAll('ol.chapters button')].map((b) => b.textContent)).toEqual(['0:00 Intro', '0:02 Demo'])
   })
 
+  it('leaves out of the transcript the captions a silenced range removed (ESCSUITE-612)', async () => {
+    store().addCaptionCues([{ start: 8, end: 9, text: 'my password is hunter2' }], style)
+    expect(store().silenceRange(7.5, 9.5)).toMatchObject({ kind: 'silenced', removedCaptions: 1 })
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
+    fireEvent.click(playerPage())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+
+    await waitFor(() => expect(clicked).toHaveLength(2))
+    const html = await clicked[1].blob.text()
+    expect(html).not.toContain('hunter2')
+    const lines = [...parse(html).querySelectorAll('ol.transcript .cue')].map((cue) => cue.textContent)
+    expect(lines).toEqual(['Before the section', 'In <the> section'])
+  })
+
   it('names both files so the browser keeps the names the page points at', async () => {
     // A download or a folder takes no `/`, `:`, `"`… in a name: the browser
     // would rename the video, and the page would look for a file not there.
