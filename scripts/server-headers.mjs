@@ -13,7 +13,8 @@
  * back (`scripts/server-config-readback.mjs`): every path's status, redirect
  * target and headers must be the ones this model says Vercel would send.
  *
- * The model, in Vercel's order:
+ * The model, in Vercel's order, for the request path normalized
+ * (`normalizePath`: percent-decoded, slashes merged, dot segments resolved):
  *
  * 1. a `redirects` entry whose source matches answers with its status and
  *    destination, the request's query string kept;
@@ -22,19 +23,28 @@
  *    if that file exists;
  * 4. anything else is `404.html` with status 404.
  *
- * Every response, redirects and 404s included, carries the headers of the
- * request's own path (Vercel itself sends `vercel.json`'s headers on no
+ * Every response, redirects and 404s included, carries the headers of that
+ * same normalized path (Vercel itself sends `vercel.json`'s headers on no
  * redirect; on one, they cost nothing): each `vercel.json` `headers` entry whose source matches,
  * the CSP of the scope that owns the path, and Vercel's platform default
  * `Cache-Control: public, max-age=0, must-revalidate` where no entry sets one
  * (what escapesuite.tech sends on its pages, though `vercel.json` never says
  * so).
  *
- * Two deliberate differences from Vercel: paths match case-insensitively
+ * What the configs guarantee: on each server one path picks both the file and
+ * the headers, so a page is sent with the headers of the scope its path is in,
+ * however the path is spelled: in another case, percent-encoded, with doubled
+ * slashes or with dot segments (`/%63raft/`, `//craft/`, `/x/../craft/` and
+ * `/craft%2F` are ESCAPECRAFT under CRAFT's headers; `/craft/%2e%2e/` is the
+ * hub under the hub's). `server-config-readback.mjs` models each server's
+ * normalization and `conformancePaths` checks such spellings (ESCSUITE-619).
+ *
+ * Deliberate differences from Vercel: paths match case-insensitively
  * everywhere (escapesuite.tech answers `/CRAFT/` with its 404 page; these
  * configs serve CRAFT there, under CRAFT's own headers, so a host on a
- * case-insensitive filesystem can never serve an app outside its headers), and
- * the sources are read as Vercel reads them, `.` included as a literal dot.
+ * case-insensitive filesystem cannot serve an app outside its headers);
+ * every rule applies to the normalized path; and the sources are read as
+ * Vercel reads them, `.` included as a literal dot.
  *
  * The emitters refuse what they cannot express exactly, so a new `vercel.json`
  * entry either reaches all three configs or stops the build:
@@ -50,22 +60,35 @@
  *
  * Per server (each file's own comments say how to install it):
  *
- * - nginx: every header is one `map` from the request path (taken from
- *   `$request_uri`, so a 404 or a rewrite keeps the original path's headers)
- *   and one server-level `add_header … always`. No location sets a header: an
- *   `add_header` inside a location makes nginx drop every inherited one there.
+ * - nginx: every header is one `map` from the request path and one
+ *   server-level `add_header … always`. The path is `$uri`, the normalized one
+ *   location matching uses (never `$request_uri`, the path as sent, which let
+ *   `/%63raft/` take the hub's headers), read once by a server-level `set`
+ *   before `try_files` or `error_page` change it; nginx caches a map's value
+ *   for the request, so a 404 or a rewrite keeps the original path's
+ *   headers. No location sets a header: an `add_header` inside a location
+ *   makes nginx drop every inherited one there.
  * - Caddy: one `header` directive per rule, with a named `path_regexp`
  *   matcher; the default value's matcher is the negation of the others (Go's
- *   regexp has no lookahead). The headers are repeated in `handle_errors`, so
- *   error responses carry them whatever Caddy does with headers set earlier.
+ *   regexp has no lookahead). Caddy decodes and cleans the path before
+ *   `path_regexp` matches it, and `file_server` cleans it too; its cleaning
+ *   drops the trailing slash of a last `.` or `..` segment (`/craft/.` is
+ *   `/craft`, so its redirect). The headers
+ *   are repeated in `handle_errors`, so error responses carry them whatever
+ *   Caddy does with headers set earlier.
  * - Apache: `Header always set` in `<LocationMatch>` sections, not wrapped in
  *   `<IfModule>` (without mod_headers the config must fail to load, not run
- *   without headers). One known difference: Apache answers a 404 through an
- *   internal redirect to `/404.html`, and sends that path's headers. Every
- *   path's security headers are the same as `/404.html`'s wherever a 404 can
- *   happen (the app rewrites leave none under `/craft/` or `/artist/`), so
- *   only `Cache-Control` differs: a missing `/assets/…` file is not cached
- *   for a year (`APACHE_NOT_FOUND_HEADERS`).
+ *   without headers). Apache normalizes the path before `<LocationMatch>` and
+ *   mod_rewrite see it, and `AllowEncodedSlashes Off` (its default, stated)
+ *   answers a path that still holds `%2F` once its dot segments are resolved
+ *   with the 404 page, under that page's headers, where the model would
+ *   decode it. The other known difference:
+ *   Apache answers a 404 through an internal redirect to `/404.html`, and
+ *   sends that path's headers. Every path's security headers are the same
+ *   as `/404.html`'s wherever a 404 can happen (the app rewrites leave none
+ *   under `/craft/` or `/artist/`), so only `Cache-Control` differs: a
+ *   missing `/assets/…` file is not cached for a year
+ *   (`APACHE_NOT_FOUND_HEADERS`).
  *
  * Plain ESM with no dependencies, so `node --test` can test it and the build
  * can import it.
@@ -136,6 +159,32 @@ export function matchesPath(match, path) {
     default:
       throw new Error(`unknown match kind ${match.kind}`)
   }
+}
+
+/**
+ * The path a request names once spelling is taken out of it, as nginx computes
+ * `$uri` for location matching (ESCSUITE-619): every `%XX` decoded (an encoded
+ * `/` or `.` included), repeated slashes merged and `.` and `..` segments
+ * resolved, a trailing slash kept. `/%63raft/`, `//craft/`, `/x/../craft/`
+ * and `/craft%2F` are all `/craft/`; `/craft/%2e%2e/` is `/`. Returns null for
+ * what nginx refuses with 400 instead: a `%` without two hex digits after it,
+ * an encoded NUL, or a `..` above the root.
+ */
+export function normalizePath(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('/') || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
+  const decoded = raw.replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)))
+  if (decoded.includes('\0')) return null
+  const segments = decoded.split('/').slice(1)
+  const kept = []
+  for (const segment of segments) {
+    if (segment === '..') {
+      if (kept.length === 0) return null
+      kept.pop()
+    } else if (segment !== '.' && segment !== '') kept.push(segment)
+  }
+  const last = segments[segments.length - 1]
+  const trailing = kept.length > 0 && (last === '' || last === '.' || last === '..')
+  return `/${kept.join('/')}${trailing ? '/' : ''}`
 }
 
 /** Whether two exact/prefix matches can cover the same path. */
@@ -281,11 +330,16 @@ export function routingPlan(vercelConfig) {
 }
 
 /**
- * What the model answers for `path` (no query string) with `query` (without
- * its `?`, possibly empty): `{ status, location, file, headers }`. `isFile`
- * says whether a path names a file in the served directory.
+ * What the model answers for `requestPath` (no query string) with `query`
+ * (without its `?`, possibly empty): `{ status, location, file, headers }`.
+ * `isFile` says whether a path names a file in the served directory. The
+ * request path is normalized first (`normalizePath`), and that one path picks
+ * both the headers and the response; a path that does not normalize (nginx's
+ * 400) throws.
  */
-export function modelResponse({ headers: plan, routing }, path, query, isFile) {
+export function modelResponse({ headers: plan, routing }, requestPath, query, isFile) {
+  const path = normalizePath(requestPath)
+  if (path === null) throw new Error(`${JSON.stringify(requestPath)} is not a path the model answers: it leaves the root or is not valid percent-encoding`)
   const headers = expectedHeaders(plan, path)
   for (const redirect of routing.redirects) {
     if (matchesPath(redirect.match, path)) {
@@ -360,9 +414,16 @@ export function nginxConfig({ headers: plan, routing }, { root = DEFAULT_ROOT } 
         'nginx drop all of these there. Do not add `expires`: it sends a second Cache-Control.'
     ),
     '',
-    '# The request path without its query string, before any rewrite or error page.',
-    'map $request_uri $escapesuite_path {',
-    '    "~^(?<escapesuite_request_path>[^?]*)" $escapesuite_request_path;',
+    comment(
+      'The path nginx matches locations against ($uri: percent-decoded, slashes merged, dot\n' +
+        'segments resolved), so a page is sent with the headers of the path that chose it however\n' +
+        'that path is spelled. The server block reads it first, before try_files or error_page\n' +
+        'change $uri; nginx keeps a map\'s value for the whole request, so a rewrite or a 404 keeps\n' +
+        'the headers of the path asked for. Do not key these maps on $request_uri: it is the path\n' +
+        'as sent, and /%63raft/ or /x/../craft/ would get the hub\'s headers on ESCAPECRAFT.'
+    ),
+    'map $uri $escapesuite_path {',
+    '    default $uri;',
     '}',
   ]
   const variables = new Set()
@@ -388,6 +449,7 @@ export function nginxConfig({ headers: plan, routing }, { root = DEFAULT_ROOT } 
     `    root ${root};`,
     '    absolute_redirect off;',
     `    error_page 404 ${NOT_FOUND_PAGE};`,
+    '    set $escapesuite_path_read $escapesuite_path;',
     ''
   )
   for (const header of plan.headers) lines.push(`    add_header ${header.name} ${nginxVariable(header.name)} always;`)
@@ -539,6 +601,8 @@ export function apacheConfig({ headers: plan, routing }, { root = DEFAULT_ROOT }
     '    DirectoryIndex disabled',
     '</Directory>',
     `ErrorDocument 404 ${NOT_FOUND_PAGE}`,
+    '# Apache\'s default, stated: a path with an encoded slash (%2F) is a 404, never routed.',
+    'AllowEncodedSlashes Off',
     '',
     'RewriteEngine On',
   ]
