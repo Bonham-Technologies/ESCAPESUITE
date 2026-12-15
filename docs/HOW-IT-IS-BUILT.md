@@ -28,11 +28,12 @@ evidence from one product.
   change, makes the smallest change that meets the ticket, runs the full test suite and opens
   a pull request that lists each acceptance criterion and how it was checked.
 - **Reviewer.** A separate agent that reads the builder's diff against the ticket, not the
-  builder's reasoning, and blocks what is wrong.
+  builder's reasoning, and fixes or blocks what is wrong.
 - **QC.** A further check, on a different model, for the riskier changes: anything in the
   maintainer-merge categories below, security headers, CI and build config, and large diffs.
-  Before any of those is built, its plan goes to a critic on a model other than the one that
-  wrote it.
+  Before work starts on a change that needs the maintainer's merge, a security, CI or build
+  change, or a multi-part feature, its plan goes to a critic on a model other than the one
+  that wrote it.
 - **Dependabot triage.** Reads each dependency update's release notes, aligns every other
   place the same package is pinned, and merges routine updates once CI passes; major versions
   also go through the reviewer and QC.
@@ -48,8 +49,8 @@ evidence from one product.
   [CI pipeline](reference/ci-cd-pipeline.md): lint with no warnings allowed, type checks, unit
   tests with coverage, production builds, the offline single-file builds and their end-to-end
   tests, the full end-to-end suite in Chromium, the end-to-end specs the pull request adds or
-  changes in Firefox and WebKit as well, and a deployment whose served security headers are
-  checked. A summary job, `ci-status`, is the one required check, and `main`'s branch rules
+  changes in Firefox and WebKit as well, and, for pull requests from the project's own
+  branches, a deployment whose served security headers are checked. A summary job, `ci-status`, is the one required check, and `main`'s branch rules
   refuse a merge without it.
 - **Tested against what it merges into.** A pull request merges only when `ci-status` passed
   on its latest commit and that commit is up to date with `main`.
@@ -62,7 +63,7 @@ evidence from one product.
 - **The nightly run.** A [nightly run](../.github/workflows/nightly.yml) on `main` adds what
   is too slow for every pull request: the full end-to-end suite in Chromium, Firefox and
   WebKit, and longer randomised tests. A red nightly counts as a red `main`.
-- **`main` stays green.** Every agent run starts by checking `main`. If an agent's merge
+- **`main` stays green.** Every builder, Dependabot and steward run starts by checking `main`. If an agent's merge
   turned it red, the agent reverts that pull request (a revert needs green CI, no review) and
   reopens the ticket with the failure. If `main` is red for any other reason, the agent files a
   top-priority ticket and merges nothing else in that run.
@@ -87,7 +88,7 @@ maintainer's own merge, whatever else has passed:
 These need the maintainer's decision first, either a merge or an approval of the exact scope
 before the work starts: privacy wording, brand changes, new capabilities outside the
 product's scope, changes to CI workflows that are not locked down, and changes to the agents'
-own setup.
+other rules.
 
 Pull requests from outside contributors are the maintainer's alone: an agent never merges,
 labels or comments on one.
@@ -105,7 +106,7 @@ As of commit [`ec83b3a`](https://github.com/Bonham-Technologies/ESCAPESUITE/comm
 | of which, dependency updates opened by Dependabot | 175 |
 | of which, the merged commit carries a `Co-authored-by: Claude` trailer | 577 |
 | Reverts on `main` | 4 (0.4 per hundred pull requests) |
-| Test files | 717: 489 unit, component and property, 195 end-to-end, 33 script |
+| Test files | 717: 489 unit, component and property, 184 end-to-end, 44 script |
 | Lowest coverage floor across packages | 99% of lines, 93% of branches |
 <!-- how-it-is-built:figures:end -->
 

@@ -76,6 +76,9 @@ export const BANNED = [
 /** Tracked test files: unit, component, property, end-to-end and script tests. */
 export const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|mjs|js)$/;
 
+/** Node tests of the repo's scripts: root `scripts/` and the e2e package's own `apps/e2e/scripts/`. */
+export const isScriptTest = (path) => /^(apps\/e2e\/)?scripts\//.test(path);
+
 function git(root, args) {
   return execFileSync('git', args, {
     cwd: root,
@@ -149,8 +152,8 @@ export function collectFigures(root, rev) {
 
   const files = git(root, ['ls-tree', '-r', '--name-only', sha]).split('\n').filter(Boolean);
   const tests = files.filter((f) => TEST_FILE.test(f));
-  const e2e = tests.filter((f) => f.startsWith('apps/e2e/')).length;
-  const scripts = tests.filter((f) => f.startsWith('scripts/')).length;
+  const scripts = tests.filter(isScriptTest).length;
+  const e2e = tests.filter((f) => f.startsWith('apps/e2e/') && !isScriptTest(f)).length;
 
   const floors = [];
   const fileSet = new Set(files);

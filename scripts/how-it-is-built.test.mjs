@@ -93,6 +93,7 @@ before(() => {
       'packages/demo/src/x.test.ts': '',
       'packages/nocov/package.json': JSON.stringify({ scripts: { test: 'vitest' } }),
       'apps/e2e/tests/a.spec.ts': '',
+      'apps/e2e/scripts/w.test.mjs': '',
       'scripts/y.test.mjs': '',
       'scripts/y.mjs': '',
     },
@@ -136,10 +137,10 @@ describe('collectFigures on a fixture repository', () => {
       dependabotPrs: 2,
       claudePrs: 1,
       reverts: 2,
-      testFiles: 5,
+      testFiles: 6,
       unitTestFiles: 2,
       e2eTestFiles: 2,
-      scriptTestFiles: 1,
+      scriptTestFiles: 2,
       lineFloor: 99.5,
       branchFloor: 93,
     });
@@ -147,7 +148,7 @@ describe('collectFigures on a fixture repository', () => {
 
   test('reads the tree at the commit it is given, not the working tree', () => {
     const before = collectFigures(repo, `${stamp}~1`);
-    assert.equal(before.testFiles, 4);
+    assert.equal(before.testFiles, 5);
     assert.equal(before.prs, 6);
   });
 
