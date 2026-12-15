@@ -30,6 +30,13 @@ interface MediaLibrarySidebarProps {
    * project with no source and no clip (ESCSUITE-307).
    */
   clearSession: () => void;
+  /**
+   * Passed straight to `VideoLibrary`: the startup session question is still
+   * open (App's `!sessionRestored`, the flag the ESCAPECRAFT hand-off waits on
+   * too). The library holds back "Try a sample project" until it is settled
+   * (ESCSUITE-618). Required, so a caller cannot leave the offer ungated.
+   */
+  sessionDecisionPending: boolean;
 }
 
 /**
@@ -47,6 +54,7 @@ export function MediaLibrarySidebar({
   onProjectFile,
   showNotification,
   clearSession,
+  sessionDecisionPending,
 }: MediaLibrarySidebarProps) {
   return (
     <aside className={`${styles.sidebar} ${collapsed ? styles.sidebarCollapsed : ''}`}>
@@ -77,7 +85,11 @@ export function MediaLibrarySidebar({
           </div>
 
           <div className={styles.libraryContainer}>
-            <VideoLibrary showNotification={showNotification} clearSession={clearSession} />
+            <VideoLibrary
+              showNotification={showNotification}
+              clearSession={clearSession}
+              sessionDecisionPending={sessionDecisionPending}
+            />
           </div>
         </>
       )}

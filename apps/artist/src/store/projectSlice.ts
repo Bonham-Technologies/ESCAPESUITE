@@ -147,7 +147,9 @@ export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice>
     const fields = sampleProjectFields(get(), source);
     if (!fields) return false;
     set(fields);
-    return true;
+    // ESCSUITE-618: a locked Captions track takes no caption.
+    const placed = fields.project?.timeline.clips.some((clip) => clip.overlayType === 'text');
+    return placed ? 'placed' : 'placed-without-caption';
   },
 
   // ESCSUITE-149: a storage clear (per-item Remove, Clear Unused or Clear
