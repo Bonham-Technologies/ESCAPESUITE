@@ -91,6 +91,11 @@ describe('checkCaptions (ESCSUITE-569)', () => {
     expect(rules([cue(0, 2, 'one', 't1'), cue(1, 3, 'uno', 't2')])).toEqual([])
   })
 
+  it('never writes a minute as 0:60.00 in the overlap message (ESCSUITE-603)', () => {
+    const found = checkCaptions([cue(59.996, 66, 'one'), cue(62, 70, 'two')])
+    expect(found[0].message).toBe('Overlaps the caption at 1:00.00 on the same track.')
+  })
+
   it('names the overlapped caption by its time as the panel writes it', () => {
     const found = checkCaptions([cue(60, 66, 'one'), cue(65.5, 70, 'two')])
     expect(found.map((f) => f.message)).toEqual(['Overlaps the caption at 1:00.00 on the same track.'])

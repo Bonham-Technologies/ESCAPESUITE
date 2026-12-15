@@ -14,6 +14,7 @@
 // A finding is advice: nothing here blocks an export.
 import type { Clip, Track } from '../store/types';
 import type { CaptionCue } from './captions';
+import { clockTime } from '../utils/clockTime';
 
 /** Most characters a viewer reads per second (Netflix, adult programs). */
 export const MAX_CHARS_PER_SECOND = 20;
@@ -48,11 +49,7 @@ export interface CaptionFinding {
 const length = (text: string) => [...text].length;
 
 /** A timeline time as `m:ss.cc`, as the panel's rows and the "Remove silences" list write it. */
-export function cueClock(t: number): string {
-  const ms = Math.round(t * 1000);
-  const minutes = Math.floor(ms / 60_000);
-  return `${minutes}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}`;
-}
+export const cueClock = clockTime;
 
 /**
  * A flagged rate to one decimal, never shown at or under the limit: 41
