@@ -1,5 +1,6 @@
 // The "Record voice-over" row under the preview's transport (ESCSUITE-515).
 // Props-free: everything it shows comes from `useVoiceOver`.
+import { VOICE_OVER_TRANSPORT_NOTE } from '../../core/voiceOver';
 import { useVoiceOver } from './useVoiceOver';
 import styles from './VoiceOverControl.module.css';
 
@@ -47,6 +48,7 @@ export function VoiceOverControl() {
           className={`${styles.recordButton} ${styles.stopButton}`}
           onClick={voiceOver.stop}
           disabled={phase === 'saving'}
+          aria-describedby={phase === 'recording' ? 'voice-over-transport-note' : undefined}
         >
           {phase === 'countdown' ? 'Cancel voice-over' : 'Stop voice-over'}
         </button>
@@ -83,6 +85,14 @@ export function VoiceOverControl() {
           ? 'To hear the timeline while you record, wear headphones and untick this.'
           : 'Wear headphones, or the microphone will record the timeline too.'}
       </span>
+
+      {/* ESCSUITE-600: a pause or a seek ends the recording, so say so while
+          it runs, here and as the Stop button's description. */}
+      {phase === 'recording' && (
+        <span id="voice-over-transport-note" className={styles.note}>
+          {VOICE_OVER_TRANSPORT_NOTE}
+        </span>
+      )}
 
       {live && (
         <meter className={styles.meter} aria-label="Microphone level" min={0} max={1} value={voiceOver.level} />

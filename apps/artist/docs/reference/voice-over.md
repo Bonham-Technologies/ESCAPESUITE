@@ -24,21 +24,59 @@ microphone will record the timeline too."
    countdown ends on.
 3. At 0 the start position is the playhead (`currentTime`), a `MediaRecorder` starts, and the
    preview plays from the playhead, silent unless the user unticked the mute. The status reads
-   "Recording voice-over 0:02"; the button **Stop voice-over**. The loop is suspended while
-   recording (`loopSuspended`, as Remove silences' Play does) so playback never jumps back under
-   the recording, and the preview's own stop at the end of the timeline does not stop the
-   recording. An empty timeline records without playing.
+   "Recording voice-over 0:02"; the button **Stop voice-over**, described by a note shown only
+   while recording: "Pausing playback or moving the playhead stops the recording and keeps it."
+   The loop is suspended while recording (`loopSuspended`, as Remove silences' Play does) so
+   playback never jumps back under the recording, and the preview's own stop at the end of the
+   timeline does not stop the recording: the microphone keeps recording over the still picture
+   until Stop, a seek or another project. An empty timeline records without playing.
 4. **Stop** stops the recorder and playback, gives the preview its sound and its loop back, closes
    the microphone, and imports the recording. A recorder that stops on its own (the microphone
    unplugged mid-recording) ends the same way, keeping what it recorded. Opening or starting
    another project mid-recording stops it too: the recording goes into the media library but not
    onto the timeline (its position meant the other project), and the row says so.
-   Pausing the preview mid-recording does not stop the recording: what is said after the pause is
-   still placed as recorded, after the start position.
+   A pause or a seek mid-recording ends it the same way (ESCSUITE-600): see below.
 
 The microphone picker and the checkbox are frozen from the press until the recording is saved.
 The status span exists only while it has something to say: the app's notice is the page's one
 standing status region.
+
+## A pause or a seek ends the recording (ESCSUITE-600)
+
+The clip lands at the start position and plays on from there, so it only lines up with the
+picture if the preview played straight on while it was recorded. A pause or a seek mid-recording
+therefore stops the recording exactly as **Stop** does: the clip is placed at the start position
+for the length recorded so far, the preview stays paused, and the playhead stays where the seek
+put it. Nothing is lost and nothing is blocked; the note under the row says so while recording.
+
+Chosen over disabling the transport and seeking while recording: the playhead is moved from many
+places (below), and a block would have to be added to each, present and future, while one watch on
+the store catches them all. It also matches the convention of recording software, where Space
+stops a recording.
+
+The watch is one `useEditorStore.subscribe` in `useVoiceOver.ts`, from the start of recording to
+its end:
+
+- **A seek** is any change of the store's `seekSequence` (ESCSUITE-287). `seekTo`, the marker
+  jumps and a project reset each count one; the render loop's own position writes
+  (`setCurrentTime`) do not, so playback never looks like a seek, and a seek to the time the store
+  already holds still counts. A project change stops it too, as before.
+- **A pause** is `isPlaying` going from true to false. The preview's own stop at the end of the
+  timeline also does that, writing `isPlaying: false` and *then* the end time in the same task, so
+  the watch decides in a microtask, once that task's writes have landed: a playhead at or past the
+  timeline's end is the preview's own stop and the recording goes on; anywhere else it is the
+  user's pause and the recording stops. The loop's other stop (no clip left to play) writes the
+  end time the same way.
+
+What that covers: Space and the transport's play/pause button; the transport's step, start and
+end buttons and their keys (←, →, Home, End); a click or drag on the ruler, the timeline or its
+playhead; the marker jumps (Shift+M, Ctrl+M or Cmd+M); the inspector's "Go to clip";
+the keyframe panel's clip preview scrub; Check captions' and Remove silences' "Go to" and "Play";
+and opening or starting another project. After the timeline's end, Play is disabled (the playhead
+is at the end), so only a seek or Stop ends the recording.
+
+During the countdown nothing changes: a play is undone at once and a seek is allowed, and the
+start position is the playhead the countdown ends on.
 
 ## Where the recording goes
 
@@ -105,8 +143,15 @@ network-silence tracker, and the hosted path is `tests/production/network-silenc
   remembered device and the default fall-back.
 - `src/components/Preview/VoiceOverControl.test.tsx`: the countdown, the start position, the
   muted, loop-suspended playing preview, the import, one undo, cancel, leaving mid-way, each
-  reason and the picker.
+  reason and the picker; and (ESCSUITE-600) Space, the pause button, ←, →, Home, End, a plain
+  seek, a seek to the same time, a marker jump each stopping and placing the recording, the
+  loop's own position writes and its stop at the end of the timeline not stopping it, a seek
+  after that end stopping it, leaving mid-recording not stopping the recorder twice, and the note
+  while recording.
 - `PreviewPlayer.playback.test.tsx`: `previewMuted` silences clips at start and as they begin.
 - `apps/e2e/tests/escapeartist/voice-over.spec.ts`: Chromium's fake microphone; the clip's
   position and length, undo and redo, reload, the network, an axe audit of the row idle and
   recording, and an embedded editor's reason.
+- `apps/e2e/tests/regressions/ESCSUITE-600.spec.ts`: Space mid-recording stopping it with the
+  clip at the start position for the length recorded, the end of the timeline not stopping it,
+  and a ruler click then stopping it.
