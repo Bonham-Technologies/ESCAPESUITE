@@ -36,7 +36,23 @@ differences between browsers.
 - **Resolution** of the exported video.
 - **Audio loudness**: Off, or a target for streaming, podcasts or broadcast. Every export's loudness
   is measured either way.
+- **File size**: aim a WebM or MP4 at a size (see below).
 - For a GIF, its frame rate.
+
+The dialog shows the expected size of a WebM or MP4 before you export. With a **Quality** setting
+it is an upper guide: simple footage often comes out smaller.
+
+## Export to fit a size
+
+For an email, a ticket system or any other upload limit, choose **File size** under
+**Advanced options**, then **Under 10 MB**, **Under 25 MB**, **Under 100 MB**, or **Custom…** to
+type your own size in MB (1 MB = 1,000,000 bytes). The editor then picks the quality itself, so
+**Quality** is turned off, and the expected size reads "under" your target.
+
+If the size is too small for the chosen resolution, the dialog says so before anything is
+encoded and offers the largest lower resolution that fits; otherwise choose a larger size or a
+shorter section. It never saves a file that is too big: an export that runs past the size is
+stopped and nothing is saved. File size is not offered for GIF.
 
 ## Export a section
 

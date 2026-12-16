@@ -1,0 +1,1 @@
+- Added: the Exporting your video guide explains exporting to fit a file size (ESCSUITE-620).
