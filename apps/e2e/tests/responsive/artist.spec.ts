@@ -8,6 +8,7 @@ import {
   openExportAdvancedOptions,
   inspector,
   mobileInspectorToggle,
+  mediaLibraryToggle,
   openMobileInspector,
   exportButtonName,
 } from '../../utils/artist'
@@ -54,9 +55,10 @@ test.describe('ESCAPEARTIST Tablet Layout', () => {
   })
 
   test('panels fit within tablet width', async ({ page }) => {
-    // 768px is below the 900px breakpoint, so the inspector starts shut
-    // (ESCSUITE-345): open it to measure it.
+    // 768px is below the 900px breakpoint, so the inspector and the media
+    // library start shut (ESCSUITE-345, ESCSUITE-630): open both to measure them.
     await openMobileInspector(page)
+    await mediaLibraryToggle(page).click()
     const mediaSidebar = page.locator('aside').filter({ has: page.locator('#media-library-title') })
 
     for (const panel of [mediaSidebar, inspector(page)]) {
@@ -78,9 +80,10 @@ test.describe('ESCAPEARTIST Panel Auto-Collapse', () => {
     // this text.
     await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
 
-    // `App.module.css`'s `@media (max-width: 900px)` rule hides the
-    // sidebar's expanded header text, shrinking it to a 40px strip.
+    // Below the breakpoint the library starts collapsed to its 40px strip
+    // (ESCSUITE-630), so its header text is not drawn, and the toggle says so.
     await expect(page.getByText('Media Library')).toBeHidden()
+    await expect(mediaLibraryToggle(page)).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('media sidebar expanded above breakpoint', async ({ page }) => {
@@ -89,6 +92,68 @@ test.describe('ESCAPEARTIST Panel Auto-Collapse', () => {
     await waitForAppReady(page, 'artist')
 
     await expect(page.getByText('Media Library')).toBeVisible()
+  })
+})
+
+// ESCSUITE-630: at 900px or less the media library used to be shrunk to a 40px
+// strip by the stylesheet whatever its state, so its toggle said "Collapse"
+// with aria-expanded="true" over a library nobody could see, and the uploader
+// and "Try a sample project" had a 0x0 box: no click path to any media at a
+// half-screen desktop window or a phone. Below the breakpoint it now starts
+// collapsed and its toggle opens it as an overlay, like the inspector's.
+test.describe('ESCAPEARTIST Media library at narrow widths (ESCSUITE-630)', () => {
+  for (const viewport of [
+    { width: 800, height: 800 },
+    { width: 375, height: 667 },
+  ]) {
+    test(`the toggle opens the library and its sample project at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.goto('http://localhost:5175')
+      await waitForAppReady(page, 'artist')
+      await expect(page.getByRole('button', { name: 'Export video' })).toBeInViewport()
+
+      const toggle = mediaLibraryToggle(page)
+      const offer = page.getByRole('button', { name: 'Try a sample project' })
+      const dropZone = page.getByText('Drop media or click to browse')
+
+      // Shut, and says so.
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(toggle).toHaveAccessibleName('Expand media library sidebar')
+      await expect(offer).not.toBeVisible()
+      await expect(dropZone).not.toBeVisible()
+
+      // Open: the uploader and the offer are on screen, and the toggle says so.
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(toggle).toHaveAccessibleName('Collapse media library sidebar')
+      await expect(dropZone).toBeInViewport()
+      await expect(offer).toBeInViewport()
+      const box = (await offer.boundingBox())!
+      expect(box.width).toBeGreaterThan(0)
+      expect(box.height).toBeGreaterThan(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+
+      // The click path works end to end.
+      await offer.click()
+      await expect(page.getByText(/^3 clips · 3 tracks$/)).toBeVisible({ timeout: 60_000 })
+
+      // And it closes again.
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(toggle).toHaveAccessibleName('Expand media library sidebar')
+      await expect(dropZone).not.toBeVisible()
+    })
+  }
+
+  test('the library stays open and expanded above the breakpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.goto('http://localhost:5175')
+    await waitForAppReady(page, 'artist')
+
+    const toggle = mediaLibraryToggle(page)
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveAccessibleName('Collapse media library sidebar')
+    await expect(page.getByRole('button', { name: 'Try a sample project' })).toBeInViewport()
   })
 })
 
