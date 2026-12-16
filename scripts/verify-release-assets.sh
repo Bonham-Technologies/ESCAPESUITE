@@ -9,7 +9,8 @@
 #      build-provenance attestation from this repository (gh attestation
 #      verify), and, when the release carries the bundle, is also verified
 #      against it (gh attestation verify --bundle);
-#   4. every build (*.html, *.tgz) has an SPDX SBOM attestation over its digest,
+#   4. every build (*.html, *.tgz), the offline docs file (ESCAPESUITE-docs-*.html)
+#      excepted, has an SPDX SBOM attestation over its digest,
 #      and every build but a -latest.html alias has its <name>.spdx.json on the
 #      release, while every .spdx.json there names a build (ESCSUITE-430).
 # A release may carry at most one *.intoto.jsonl. Exits non-zero if any check

@@ -1,0 +1,1 @@
+- Changed: the release notes and the verification guide now name the offline docs file wherever they describe the offline files, and say it has no SBOM (ESCSUITE-604).
