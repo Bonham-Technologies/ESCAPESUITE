@@ -173,6 +173,16 @@ export function inspector(page: ArtistScope) {
 }
 
 /**
+ * The media library's collapse button (`MediaLibrarySidebar`). Its name says
+ * what a click does: "Expand media library sidebar" while the library is shut,
+ * "Collapse media library sidebar" while it is open. Below the 900px
+ * breakpoint the library starts shut and opens as an overlay (ESCSUITE-630).
+ */
+export function mediaLibraryToggle(page: ArtistScope) {
+  return page.getByRole('button', { name: /^(Expand|Collapse) media library sidebar$/ })
+}
+
+/**
  * The floating inspector toggle (`MobileInspectorToggle`), shown only below
  * the 900px breakpoint. Its accessible name says what a click does: "Show
  * inspector" while the slide-out panel is shut, "Hide inspector" while open.
