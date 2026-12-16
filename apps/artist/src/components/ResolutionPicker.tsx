@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import { useEditorStore } from '../store/projectStore';
 import { RESOLUTION_PRESET_LABELS, RESOLUTION_PRESETS, type ResolutionPresetKey } from '../store/types';
@@ -135,7 +136,11 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
         </select>
       </div>
 
-      {showConfirm && pendingResolution && (
+      {/* Portalled to the body: below the 900px breakpoint the media library
+          that holds this picker is a fixed panel with its own z-index
+          (ESCSUITE-630), and an overlay left inside it would be stacked under
+          the inspector's slide-out and the floating inspector toggle. */}
+      {showConfirm && pendingResolution && createPortal(
         <div className={styles.confirmOverlay} data-testid="resolution-change-confirm">
           <div
             ref={dialogRef}
@@ -168,7 +173,8 @@ export function ResolutionPicker({ onConfirmOpenChange }: ResolutionPickerProps)
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -24,8 +24,13 @@ import { distFlavour } from '../../utils/distFlavour'
  *   rather than committed because Vercel publishes that script under no
  *   licence (`@vercel/analytics`, which is MIT, only injects it and does not
  *   ship it), and this is how Vercel's own e2e suite for the package gets it
- *   (`apps/nextjs/e2e/utils.ts` in vercel/analytics). An unreachable CDN fails
- *   the suite rather than skipping it;
+ *   (`apps/nextjs/e2e/utils.ts` in vercel/analytics). When the script cannot
+ *   be had for want of the network or the CDN (a network error, or HTTP 403,
+ *   408, 429 or 5xx: CI runners have met a 403 from that CDN), the cases are
+ *   skipped with the reason and a CI warning, since an outage at Vercel says
+ *   nothing about this code; the `beforeSend` and mount unit tests still hold
+ *   the hook (ESCSUITE-626). Any other answer that is not 2xx (a 404, say),
+ *   and a script that no longer offers `beforeSend`, still fail;
  * - the script skips automated browsers (`navigator.webdriver`), so an init
  *   script reports `false` there, which is all it checks besides a "Headless"
  *   user agent (the Desktop Chrome device's has none);
@@ -38,8 +43,8 @@ import { distFlavour } from '../../utils/distFlavour'
  * ESCSUITE-608: on the intranet build (`pnpm build:intranet`) each case runs
  * the same steps and proves the opposite: the insights script is never asked
  * for and no record is sent, because the build has no analytics runtime. That
- * branch needs no CDN script, and CI, which builds only the hosted flavour,
- * never runs it (`utils/distFlavour.ts`).
+ * branch needs no CDN script; PR CI builds only the hosted flavour, and the
+ * Nightly runs it on the intranet build (ESCSUITE-631, `utils/distFlavour.ts`).
  */
 
 const ORIGIN = 'http://localhost:5190'
@@ -59,30 +64,60 @@ test.beforeAll(async ({ playwright }) => {
   // The intranet build never asks for the script, so it needs no copy.
   if (INTRANET) return
   const request = await playwright.request.newContext()
-  let lastError = ''
+  /** Why the last attempt got no script: Vercel's side or the network's. */
+  let unavailable = ''
   try {
     for (let attempt = 1; attempt <= 3 && !insightsScript; attempt++) {
+      let status: number
+      let body: string
       try {
         const response = await request.get(INSIGHTS_SCRIPT_URL, { timeout: 15_000 })
-        const body = await response.text()
-        // The script must still offer the hook this suite exercises, or the
-        // test would be proving something about a different script.
-        if (response.ok() && body.includes('beforeSend')) {
-          insightsScript = body
-        } else {
-          lastError = `HTTP ${response.status()}, ${body.length} bytes, no beforeSend hook`
-        }
+        status = response.status()
+        body = await response.text()
       } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error)
+        const message = error instanceof Error ? error.message : String(error)
+        // The first line only: Playwright appends its call log to the message.
+        unavailable = `network error: ${message.split('\n')[0]}`
+        continue
       }
+      // An outage or a block by the CDN: worth another try, then a skip.
+      if (status === 403 || status === 408 || status === 429 || status >= 500) {
+        unavailable = `HTTP ${status}, ${body.length} bytes`
+        continue
+      }
+      // Any other answer that is not 2xx (a 404 or 410: the script moved or
+      // is gone) needs a fix here, so it fails rather than skips.
+      if (status < 200 || status > 299) {
+        throw new Error(
+          `Vercel's insights script from ${INSIGHTS_SCRIPT_URL} answered HTTP ${status} ` +
+            `(${body.length} bytes)`
+        )
+      }
+      // The script must still offer the hook this suite exercises, or the
+      // test would be proving something about a different script. That is a
+      // finding, not an outage, so it fails rather than skips.
+      if (!body.includes('beforeSend')) {
+        throw new Error(
+          `Vercel's insights script from ${INSIGHTS_SCRIPT_URL} (HTTP ${status}, ` +
+            `${body.length} bytes) has no beforeSend hook`
+        )
+      }
+      insightsScript = body
     }
   } finally {
     await request.dispose()
   }
   if (!insightsScript) {
-    throw new Error(
-      `Could not fetch Vercel's insights script from ${INSIGHTS_SCRIPT_URL}: ${lastError}`
-    )
+    const reason =
+      `Could not fetch Vercel's insights script from ${INSIGHTS_SCRIPT_URL} ` +
+      `(${unavailable}), so the analytics records could not be checked end to end`
+    // A workflow command, so the skip shows on the CI run's summary. Its
+    // message is one line, with `%` and line breaks escaped as GitHub reads them.
+    if (process.env.GITHUB_ACTIONS) {
+      const message = reason.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+      console.log(`::warning title=analytics-strip-query skipped::${message}`)
+    }
+    test.skip(true, reason)
   }
 })
 

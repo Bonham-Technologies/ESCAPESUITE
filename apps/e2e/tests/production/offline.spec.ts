@@ -9,6 +9,7 @@ import { importMediaAndAddToTimeline, openExportDialog, exportButtonName } from 
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
 import { distFlavour } from '../../utils/distFlavour'
+import { waitForWorker } from '../../utils/serviceWorker'
 
 /**
  * ESCSUITE-469: after the first visit, each hosted app loads with no
@@ -27,21 +28,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(here, '../../../..')
 const DIST = join(REPO_ROOT, 'dist')
 const WEBM_FIXTURE = resolve(here, '../../fixtures/av/tone-gap.webm')
-
-/** Waits until `scope`'s own worker (not the hub's, for an app) has activated. */
-async function waitForWorker(page: Page, origin: string, scope: string): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async (scopeUrl) => {
-          const registration = await navigator.serviceWorker.getRegistration(scopeUrl)
-          if (!registration || registration.scope !== scopeUrl) return null
-          return registration.active?.state ?? null
-        }, origin + scope),
-      { timeout: 60_000, message: `the ${scope} service worker never activated` }
-    )
-    .toBe('activated')
-}
 
 /** Every URL in every Cache Storage cache this origin holds, by cache name. */
 async function cachedUrls(page: Page): Promise<Record<string, string[]>> {

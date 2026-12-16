@@ -6,7 +6,9 @@ name: Nightly
 #   PR CI runs Chromium only), with @nightly-tagged specs included;
 # - the ESCSUITE-350 resource soak at 200 cycles and 30 reloads (PR CI: 25 and 10);
 # - the ESCSUITE-349 timeline property tests at 5,000 runs (PR CI: 200 on a fixed
-#   seed) on a seed drawn from the run id, printed in the log and the job summary.
+#   seed) on a seed drawn from the run id, printed in the log and the job summary;
+# - the air-gapped journey on the offline builds, and the production-layout suite on the
+#   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only).
 #
 # Informational for PRs: `ci-status` (ci.yml) never depends on this workflow. A red
 # nightly counts as a red main for autopilot's "Main must stay green" (see
@@ -35,7 +37,8 @@ env:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    # Expected 40-60 min; double that before calling it hung.
+    # Expected 45-65 min (ESCSUITE-631 added the intranet build and suite, ~5 min); double that
+    # before calling it hung.
     timeout-minutes: 120
 
     steps:
@@ -199,6 +202,24 @@ jobs:
         if: ${{ !cancelled() && steps.standalone-build.outcome == 'success' }}
         working-directory: apps/e2e
         run: pnpm exec playwright test --config=playwright.standalone.config.ts tests/standalone/air-gapped.spec.ts --output=test-results/air-gapped --reporter=list
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+
+      # ESCSUITE-631: the intranet build (docs/user/offline.md): `pnpm build:intranet`, no
+      # analytics, then the production-layout suite on it, where network-silence.spec.ts fails on
+      # any request that is not a same-origin static file. ci.yml runs that suite on the hosted
+      # build only. After the air-gapped step, because build:intranet rebuilds apps/*/dist over
+      # the offline builds. Chromium only; PULSE_SERVER keeps it off the sink, as above.
+      - name: Build the intranet flavour (no analytics)
+        id: intranet-build
+        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
+        run: pnpm build:intranet
+
+      - name: Run the production-layout suite on the intranet build
+        if: ${{ !cancelled() && steps.intranet-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.production.config.ts --project=chromium --output=test-results/intranet --reporter=list
         env:
           CI: true
           PULSE_SERVER: unix:/nonexistent/pulse-native

@@ -43,6 +43,9 @@ vi.mock('../../utils/analytics', () => ({
 const style = captionStyleFor({ width: 1920, height: 1080 })
 const playerPage = () => screen.getByRole('checkbox', { name: 'Player page' })
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
+// ESCSUITE-632: the quick export's accessible name says what it exports after its words.
+const QUICK_DOWNLOAD_WEBM = 'Download WebM, Medium, no size limit'
+const QUICK_EXPORT_WEBM = 'Export WebM…, Medium, no size limit'
 
 /** An exporter that writes `bytes` through the sink it is handed, or returns them as a Blob without one. */
 const exportsBytes = (bytes: number[]) => async (...args: unknown[]) => {
@@ -95,7 +98,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     expect(playerPage()).not.toBeChecked()
     expect(screen.getByText(/Also writes Talk\.html beside the video/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+    fireEvent.click(screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM }))
 
     await waitFor(() => expect(clicked).toHaveLength(1))
     expect(clicked[0].name).toBe('Talk.webm')
@@ -128,7 +131,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
     fireEvent.click(playerPage())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+    fireEvent.click(screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM }))
 
     await waitFor(() => expect(clicked).toHaveLength(2))
     const html = await clicked[1].blob.text()
@@ -144,7 +147,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
     fireEvent.click(playerPage())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+    fireEvent.click(screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM }))
 
     await waitFor(() => expect(clicked).toHaveLength(2))
     expect(clicked.map((c) => c.name)).toEqual(['Q1_Q2_ _Review_.webm', 'Q1_Q2_ _Review_.html'])
@@ -179,9 +182,9 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
     it('writes both files into the folder picked, under free names, and downloads nothing', async () => {
       render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
       fireEvent.click(playerPage())
-      expect(screen.getAllByRole('button', { name: 'Export WebM…' }).length).toBeGreaterThan(0)
+      expect(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM }).length).toBeGreaterThan(0)
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Export WebM…' })[0])
+      fireEvent.click(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM })[0])
 
       await waitFor(() =>
         expect(screen.getAllByText('Export complete! Saved Talk-2.webm and Talk-2.html.').length).toBeGreaterThan(0)
@@ -207,7 +210,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
       render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
       fireEvent.click(playerPage())
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Export WebM…' })[0])
+      fireEvent.click(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM })[0])
 
       await waitFor(() =>
         expect((window as unknown as { showDirectoryPicker: ReturnType<typeof vi.fn> }).showDirectoryPicker).toHaveBeenCalled()
@@ -222,7 +225,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
       render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
       fireEvent.click(playerPage())
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Export WebM…' })[0])
+      fireEvent.click(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM })[0])
 
       await waitFor(() => expect(clicked.map((c) => c.name)).toEqual(['Talk.webm', 'Talk.html']))
     })
@@ -232,7 +235,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
       render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
       fireEvent.click(playerPage())
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Export WebM…' })[0])
+      fireEvent.click(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM })[0])
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: Could not choose where to save: No access.')
       expect(mockExportToWebM).not.toHaveBeenCalled()
@@ -249,7 +252,7 @@ describe('ExportDialog: the player page (ESCSUITE-564)', () => {
         return real(name, options)
       })
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Export WebM…' })[0])
+      fireEvent.click(screen.getAllByRole('button', { name: QUICK_EXPORT_WEBM })[0])
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'Export failed: Could not write "Talk-2.html": permission to write to it was taken away.'
