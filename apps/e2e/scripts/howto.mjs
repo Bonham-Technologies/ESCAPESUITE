@@ -1,0 +1,350 @@
+/**
+ * The deterministic half of the how-to video pipeline (ESCSUITE-596).
+ *
+ * A how-to video is recorded by ESCAPECRAFT from a real tab of the app being
+ * shown, finished as an ESCAPEARTIST project committed beside its spec
+ * (`apps/e2e/howto/<id>/project.json`) and rendered by the headless ARTIST kit.
+ * The spec (`apps/e2e/howto/<id>.howto.ts`) does the browser work; everything
+ * here is plain data in, data out, so it is unit-tested in `howto.test.mjs`:
+ *
+ * - `stepOffsets` reads CRAFT's marks (one at the start, one per step) and
+ *   says how far each step landed from its planned time;
+ * - `shiftProject` moves each call-out, highlight, caption and zoom by its
+ *   step's offset, on a copy, and refuses a shift that would overlap, reorder
+ *   or leave the take;
+ * - `trimTake` starts the take clip at the first mark;
+ * - `checkTake` and `checkAnchors` refuse a take that is missing, empty or the
+ *   wrong size, and a control that moved since the project was authored;
+ * - `buildManifest` and `buildJob` write the headless kit's input, and
+ *   `buildBundle` a `.veditor` of the finished project to open in ARTIST.
+ *
+ * The committed project is never written to: every function returns a copy.
+ * See `docs/reference/howto-videos.md`.
+ */
+
+/** The title the demo tab takes just before CRAFT asks to share a tab. */
+export const HOWTO_TARGET_TITLE = 'ESCAPESUITE-HOWTO-TARGET'
+
+/**
+ * Chromium's launch arguments for a how-to run: exactly one, which picks the
+ * tab whose title holds HOWTO_TARGET_TITLE when CRAFT calls getDisplayMedia,
+ * in place of the person who would pick it in the share dialog. The take is
+ * a real capture of that tab; nothing stands in for the screen or a device.
+ */
+export const HOWTO_LAUNCH_ARGS = [`--auto-select-tab-capture-source-by-title=${HOWTO_TARGET_TITLE}`]
+
+/** The port `serve-dist.mjs` serves the combined `dist/` on for a how-to run. */
+export const HOWTO_PORT = 5196
+
+/** The most a step may land from its planned time, in seconds. */
+export const MAX_STEP_DRIFT = 1.0
+
+/** Slack for sums of decimals, in seconds. */
+const EPSILON = 1e-6
+
+/** The four properties Zoom to region keyframes. */
+const ZOOM_PROPERTIES = ['x', 'y', 'scaleX', 'scaleY']
+
+const clone = (value) => JSON.parse(JSON.stringify(value))
+const round = (value) => Math.round(value * 1e6) / 1e6
+const seconds = (value) => `${value.toFixed(2)} s`
+
+function takeClipOf(project, callouts) {
+  const take = project.timeline.clips.find((clip) => clip.id === callouts.take.clipId)
+  if (!take) throw new Error(`the project has no take clip "${callouts.take.clipId}"`)
+  return take
+}
+
+/**
+ * How far each step landed from its plan. `marks` are CRAFT's, in seconds
+ * from the take's start: the first is made as the demo starts (time 0 of the
+ * finished video), then one as each step begins. Returns the first mark and,
+ * per step id, `(mark - first mark) - at`; the implicit step `start` is 0.
+ */
+export function stepOffsets(steps, marks, maxDrift = MAX_STEP_DRIFT) {
+  if (!Array.isArray(marks) || marks.length === 0) {
+    throw new Error('the take has no marks: CRAFT records one at the start and one per step')
+  }
+  for (let i = 1; i < steps.length; i++) {
+    if (!(steps[i].at > steps[i - 1].at)) {
+      throw new Error(`the plan's steps are out of order: "${steps[i].id}" is not after "${steps[i - 1].id}"`)
+    }
+  }
+  if (marks.length !== steps.length + 1) {
+    throw new Error(`expected ${steps.length + 1} marks (the start and one per step), got ${marks.length}`)
+  }
+  for (let i = 1; i < marks.length; i++) {
+    if (!(marks[i] > marks[i - 1])) throw new Error(`the marks are out of order at mark ${i + 1} (${marks[i]} s)`)
+  }
+  const m0 = marks[0]
+  const offsets = { start: 0 }
+  steps.forEach((step, i) => {
+    const offset = round(marks[i + 1] - m0 - step.at)
+    if (Math.abs(offset) > maxDrift + EPSILON) {
+      throw new Error(
+        `step "${step.id}" landed ${seconds(Math.abs(offset))} ${offset > 0 ? 'late' : 'early'} (planned at ${seconds(step.at)}, more than ${maxDrift} s off)`
+      )
+    }
+    offsets[step.id] = offset
+  })
+  return { m0, offsets }
+}
+
+/**
+ * A copy of `project` with each anchored clip, and each zoom's keyframes on
+ * the take clip, moved by its step's offset. Refuses a clip no step anchors,
+ * a clip or zoom shifted outside the take, and clips on one track that would
+ * overlap or change order.
+ */
+export function shiftProject(project, callouts, offsets) {
+  const out = clone(project)
+  const take = takeClipOf(out, callouts)
+  const length = take.duration
+  const offsetOf = (step, what) => {
+    if (!(step in offsets)) throw new Error(`${what} is anchored to step "${step}", which has no offset`)
+    return offsets[step]
+  }
+
+  const authored = new Map(project.timeline.clips.map((clip) => [clip.id, clip.timelinePosition]))
+  for (const clip of out.timeline.clips) {
+    if (clip.id === take.id) continue
+    const step = callouts.items[clip.id]
+    if (step === undefined) throw new Error(`clip "${clip.id}" is anchored to no step (add it to callouts.json's items)`)
+    clip.timelinePosition = round(clip.timelinePosition + offsetOf(step, `clip "${clip.id}"`))
+    if (clip.timelinePosition < -EPSILON || clip.timelinePosition + clip.duration > length + EPSILON) {
+      throw new Error(
+        `clip "${clip.id}" would sit outside the take (${seconds(clip.timelinePosition)} to ${seconds(clip.timelinePosition + clip.duration)} of ${seconds(length)})`
+      )
+    }
+  }
+
+  const byTrack = new Map()
+  for (const clip of out.timeline.clips) {
+    if (!byTrack.has(clip.trackId)) byTrack.set(clip.trackId, [])
+    byTrack.get(clip.trackId).push(clip)
+  }
+  for (const clips of byTrack.values()) {
+    clips.sort((a, b) => authored.get(a.id) - authored.get(b.id))
+    for (let i = 1; i < clips.length; i++) {
+      const [a, b] = [clips[i - 1], clips[i]]
+      if (a.timelinePosition + a.duration > b.timelinePosition + EPSILON) {
+        throw new Error(`clips "${a.id}" and "${b.id}" would overlap or swap on track "${a.trackId}"`)
+      }
+    }
+  }
+
+  for (const zoom of callouts.zooms ?? []) {
+    const offset = offsetOf(zoom.step, 'a zoom')
+    const end = zoom.start + zoom.settings.transition * 2 + zoom.settings.hold
+    if (zoom.start + offset < -EPSILON || end + offset > length + EPSILON) {
+      throw new Error(`the zoom at ${seconds(zoom.start)} would run outside the take`)
+    }
+    for (const property of ZOOM_PROPERTIES) {
+      const track = take.animation?.keyframes?.[property]
+      if (!track) throw new Error(`the take clip has no ${property} keyframes for the zoom at ${seconds(zoom.start)}`)
+      for (const keyframe of track) {
+        if (keyframe.time >= zoom.start - EPSILON && keyframe.time <= end + EPSILON) {
+          keyframe.time = round(keyframe.time + offset)
+        }
+      }
+      for (let i = 1; i < track.length; i++) {
+        if (!(track[i].time > track[i - 1].time)) {
+          throw new Error(`the zoom at ${seconds(zoom.start)} would reorder the take's ${property} keyframes`)
+        }
+      }
+    }
+  }
+  return out
+}
+
+/** A copy of `project` whose take clip starts at the first mark `m0`. */
+export function trimTake(project, callouts, m0, takeDuration) {
+  const out = clone(project)
+  const take = takeClipOf(out, callouts)
+  if (m0 + take.duration > takeDuration + EPSILON) {
+    throw new Error(
+      `the take is too short: ${seconds(takeDuration)} recorded, the video needs ${seconds(take.duration)} after the first mark at ${seconds(m0)}`
+    )
+  }
+  take.startTime = round(m0)
+  take.endTime = round(m0 + take.duration)
+  return out
+}
+
+/** Refuses a take that is missing, empty, has no length or is not the expected size. */
+export function checkTake(take, expected) {
+  if (!take) throw new Error('CRAFT saved no take')
+  if (!(take.size > 0)) throw new Error('the take is empty (0 bytes)')
+  if (take.width !== expected.width || take.height !== expected.height) {
+    throw new Error(`the take is ${take.width}x${take.height}, expected ${expected.width}x${expected.height}`)
+  }
+  if (!(take.duration > 0)) throw new Error('the take has no length')
+}
+
+/**
+ * A control's box in page pixels, padded, as an ARTIST shape: centre and size,
+ * 0 to 1 of the frame. `frame` is the viewport; a fraction of the page is the
+ * same fraction of the take, whatever size Chromium records it at.
+ */
+export function highlightGeometry(box, padding, frame) {
+  return {
+    x: round((box.x + box.width / 2) / frame.width),
+    y: round((box.y + box.height / 2) / frame.height),
+    width: round((box.width + padding * 2) / frame.width),
+    height: round((box.height + padding * 2) / frame.height),
+  }
+}
+
+/**
+ * Take pixels per page pixel. The demo tab is laid out at `callouts.viewport`
+ * (page pixels, where Playwright measures controls); the take is recorded at
+ * `callouts.take`, the project's size, which a zoom region is measured in.
+ * The how-to config lays the demo out at 1920x1080, the size CRAFT asks
+ * Chromium for, so this is 1: a smaller tab is recorded at 1x or scaled up to
+ * the size asked for from one take to the next, and a take of a size the plan
+ * does not name is refused (`checkTake`).
+ */
+export function takeScale(callouts) {
+  const sx = callouts.take.width / callouts.viewport.width
+  const sy = callouts.take.height / callouts.viewport.height
+  if (!(sx > 0) || Math.abs(sx - sy) > 1e-9) {
+    throw new Error(`the take (${callouts.take.width}x${callouts.take.height}) is not the viewport (${callouts.viewport.width}x${callouts.viewport.height}) scaled evenly`)
+  }
+  return sx
+}
+
+const scaled = (box, k) => ({ x: box.x * k, y: box.y * k, width: box.width * k, height: box.height * k })
+
+const contains = (outer, inner) =>
+  inner.x >= outer.x - EPSILON &&
+  inner.y >= outer.y - EPSILON &&
+  inner.x + inner.width <= outer.x + outer.width + EPSILON &&
+  inner.y + inner.height <= outer.y + outer.height + EPSILON
+
+/**
+ * Refuses a control (an anchor) the run measured somewhere other than its
+ * committed box, naming the new box so callouts.json and project.json can be
+ * updated, and a zoom whose region no longer holds its control.
+ */
+export function checkAnchors(callouts, measured) {
+  const problems = []
+  for (const anchor of callouts.anchors) {
+    const box = measured[anchor.id]
+    if (!box) {
+      problems.push(`"${anchor.id}" was not measured`)
+      continue
+    }
+    const moved = ['x', 'y', 'width', 'height'].some((k) => Math.abs(box[k] - anchor.box[k]) > anchor.tolerance)
+    if (moved) {
+      problems.push(`"${anchor.id}" moved: committed ${JSON.stringify(anchor.box)}, measured ${JSON.stringify(box)}`)
+    }
+  }
+  const k = takeScale(callouts)
+  for (const zoom of callouts.zooms ?? []) {
+    const box = measured[zoom.anchor]
+    if (box && !contains(zoom.region, scaled(box, k))) {
+      problems.push(`the zoom at ${seconds(zoom.start)} (region ${JSON.stringify(zoom.region)}) does not hold "${zoom.anchor}"`)
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`the UI changed since this video was authored:\n- ${problems.join('\n- ')}\nSee docs/reference/howto-videos.md, "When the UI changes".`)
+  }
+}
+
+/** Refuses a callouts.json that does not match its project. */
+export function checkCallouts(project, callouts) {
+  const take = takeClipOf(project, callouts)
+  takeScale(callouts)
+  if (project.resolution.width !== callouts.take.width || project.resolution.height !== callouts.take.height) {
+    throw new Error(`the project is ${project.resolution.width}x${project.resolution.height}, the take ${callouts.take.width}x${callouts.take.height}`)
+  }
+  if (take.sourceVideoId !== callouts.take.sourceId) {
+    throw new Error(`the take clip uses source "${take.sourceVideoId}", callouts.json names "${callouts.take.sourceId}"`)
+  }
+  const stepIds = new Set(['start', ...callouts.steps.map((s) => s.id)])
+  const anchors = new Map(callouts.anchors.map((a) => [a.id, a]))
+  for (const anchor of callouts.anchors) {
+    if (!stepIds.has(anchor.step)) throw new Error(`anchor "${anchor.id}" names unknown step "${anchor.step}"`)
+  }
+  for (const [clipId, step] of Object.entries(callouts.items)) {
+    if (!project.timeline.clips.some((c) => c.id === clipId)) throw new Error(`items names unknown clip "${clipId}"`)
+    if (!stepIds.has(step)) throw new Error(`clip "${clipId}" names unknown step "${step}"`)
+  }
+  for (const [clipId, { anchor, padding }] of Object.entries(callouts.highlights ?? {})) {
+    const clip = project.timeline.clips.find((c) => c.id === clipId)
+    const box = anchors.get(anchor)?.box
+    if (!clip?.shapeData || !box) throw new Error(`highlight "${clipId}" names no shape clip or no anchor "${anchor}"`)
+    const want = highlightGeometry(box, padding, callouts.viewport)
+    const off = ['x', 'y', 'width', 'height'].some((k) => Math.abs(clip.shapeData[k] - want[k]) > 1e-4)
+    if (off) {
+      throw new Error(`highlight "${clipId}" does not frame "${anchor}": expected ${JSON.stringify(want)}`)
+    }
+  }
+  for (const zoom of callouts.zooms ?? []) {
+    if (!stepIds.has(zoom.step)) throw new Error(`a zoom names unknown step "${zoom.step}"`)
+    if (!anchors.has(zoom.anchor)) throw new Error(`a zoom names unknown anchor "${zoom.anchor}"`)
+  }
+}
+
+/** The headless kit's manifest: the project inline and the take as its one source. */
+export function buildManifest(project, callouts, takeFile) {
+  return {
+    project,
+    sources: [
+      { id: callouts.take.sourceId, file: takeFile, mimeType: 'video/webm', name: takeFile.split('/').pop() },
+    ],
+  }
+}
+
+/**
+ * The finished project as a version 1 `.veditor`, which ESCAPEARTIST's
+ * File > Open Project reads: one JSON document, the take base64 inside it.
+ * `takeBytes` is the downloaded take (a Buffer or Uint8Array).
+ */
+export function buildBundle(project, callouts, takeBytes) {
+  return {
+    version: 1,
+    project,
+    videos: [
+      {
+        id: callouts.take.sourceId,
+        name: 'take.webm',
+        mimeType: 'video/webm',
+        data: Buffer.from(takeBytes).toString('base64'),
+      },
+    ],
+  }
+}
+
+/**
+ * The headless kit's job: WebM (Linux Chromium has no AAC encoder, and the
+ * take carries an audio track), at the project's own size, into `outDir`.
+ */
+export function buildJob(jobId, manifestPath, outDir) {
+  return {
+    jobId,
+    input: { manifest: { path: manifestPath } },
+    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    output: { sink: 'volume', config: { dir: outDir } },
+  }
+}
+
+/**
+ * Every check and transform a run makes, in order: the take, the anchors, the
+ * step offsets, the shift and the trim. Returns the project to render and the
+ * kit's manifest and job; the caller writes them under `outDir`.
+ */
+export function prepareRender({ project, callouts, marks, take, measured, takeFile, outDir }) {
+  checkCallouts(project, callouts)
+  checkTake(take, callouts.take)
+  checkAnchors(callouts, measured)
+  const { m0, offsets } = stepOffsets(callouts.steps, marks)
+  const rendered = trimTake(shiftProject(project, callouts, offsets), callouts, m0, take.duration)
+  return {
+    project: rendered,
+    offsets,
+    m0,
+    manifest: buildManifest(rendered, callouts, takeFile),
+    job: buildJob(callouts.id, `${outDir}/manifest.json`, outDir),
+  }
+}
