@@ -1,0 +1,1 @@
+- Added: tests that pin the docs pages' crawlable links, per-page title, description and canonical, and sitemap dates in the pre-rendered hub (ESCSUITE-605, ESCSUITE-606).

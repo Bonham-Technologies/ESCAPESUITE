@@ -72,6 +72,17 @@ describe('Limitations', () => {
     )
   })
 
+  // ESCSUITE-614: the offline build's policy admits no network source
+  // (scripts/offline-csp.mjs), so a video address on a server is refused before
+  // any request is made (apps/e2e/tests/standalone/offline-csp.spec.ts). The
+  // recipe names no exception to "no requests at all".
+  it('says the offline build makes no requests at all, with no video-address exception', () => {
+    renderPage()
+    const section = screen.getByRole('heading', { level: 2, name: 'Check it yourself' }).closest('section') as HTMLElement
+    expect(within(section).getByText(/The offline build\s+should make no requests at all\./)).toBeInTheDocument()
+    expect(section).not.toHaveTextContent(/unless you gave ESCAPEARTIST a video address/)
+  })
+
   // ESCSUITE-513: the threat model maps each claim on this page to the control
   // and the test behind it, so the page links to it.
   it('links to the threat model on GitHub', () => {

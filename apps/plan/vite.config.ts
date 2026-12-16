@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
+import { analyticsSwitch } from '../../scripts/analytics-switch.mjs'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
 import {
@@ -77,7 +78,16 @@ export default defineConfig({
   // The year the footer's pre-rendered copyright line names (ESCSUITE-555):
   // the client bundle and the pre-render bundle are built together, so both
   // render the same year, and `CopyrightYear` moves it on in the browser.
-  define: { __BUILD_YEAR__: JSON.stringify(new Date().getFullYear()) },
+  define: {
+    __BUILD_YEAR__: JSON.stringify(new Date().getFullYear()),
+    // As in ESCAPECRAFT's and ESCAPEARTIST's configs: both fold to literals, so
+    // `ANALYTICS_ENABLED` (`@escapesuite/shared/config`) is a constant and the
+    // intranet build (`VITE_ANALYTICS=off`, ESCSUITE-608) drops the
+    // `@vercel/analytics` runtime from the hub's bundle. Not in
+    // `vitest.config.ts`, so the tests can still stub both.
+    'import.meta.env.VITE_BUILD_MODE': JSON.stringify(process.env.VITE_BUILD_MODE || 'saas'),
+    'import.meta.env.VITE_ANALYTICS': JSON.stringify(analyticsSwitch()),
+  },
   plugins: [
     react(),
     // `virtual:user-docs`, the /docs pages (ESCSUITE-558). In both builds: the
