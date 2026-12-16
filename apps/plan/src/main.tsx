@@ -24,7 +24,7 @@ const app = (
       </ErrorBoundary>
     </BrowserRouter>
     {/*
-      `GatedAnalytics` carries the same `isSaaSMode()` gate `bootstrapApp()` applies for
+      `GatedAnalytics` carries the same `ANALYTICS_ENABLED` gate `bootstrapApp()` applies for
       ESCAPECRAFT and ESCAPEARTIST — mounted directly here (rather than via `bootstrapApp()`
       itself) only because that helper has no hook for the `<BrowserRouter>` wrapper above.
       See `apps/plan/src/components/GatedAnalytics.tsx`. It renders no element, so the

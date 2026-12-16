@@ -1,0 +1,1 @@
+- Fixed: the `pnpm build:intranet` read-back now reports a Caddy or Apache header matcher that overlaps another for the same header (so the value sent would depend on their order), and its conformance paths catch a service-worker rule that lost its end anchor; the unused "every other path" regex is gone from the generator (ESCSUITE-625).

@@ -560,6 +560,27 @@ describe('renderProject — sound', () => {
     expect(headerProbe).toHaveBeenCalledTimes(1)
   })
 
+  it('probes AAC at the lowest rate a file-size target picks, the probe exportToMP4 runs under one (ESCSUITE-609)', async () => {
+    installAudioEncoder(false)
+    const input = soundedInput()
+    input.options = { ...input.options, fitUnderBytes: 10_000_000 }
+
+    await expect(renderProject(input)).rejects.toMatchObject({ code: 'AUDIO_CODEC_UNAVAILABLE' })
+    expect(probedConfigs).toEqual([
+      { codec: 'mp4a.40.2', sampleRate: EXPORT_AUDIO_SAMPLE_RATE, numberOfChannels: EXPORT_AUDIO_CHANNELS, bitrate: 96_000 },
+    ])
+  })
+
+  it('passes a file-size target through to the exporter (ESCSUITE-609)', async () => {
+    installAudioEncoder(true)
+    const input = soundedInput('webm')
+    input.options = { ...input.options, fitUnderBytes: 10_000_000 }
+
+    await renderProject(input)
+
+    expect(exportToWebM.mock.calls[0][2]).toMatchObject({ fitUnderBytes: 10_000_000 })
+  })
+
   it('reads a Blob source\'s headers as well as an ArrayBuffer\'s', async () => {
     installAudioEncoder(false)
 
