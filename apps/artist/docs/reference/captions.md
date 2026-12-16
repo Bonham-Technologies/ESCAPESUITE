@@ -194,6 +194,9 @@ holds that a caption is drawn while its cue is up and not a frame before or afte
   export. Tests: `core/captionCheck.test.ts`, `components/CaptionCheckDialog.test.tsx`,
   `components/Export/ExportDialog.captions.test.tsx` and the e2e
   `apps/e2e/tests/escapeartist/caption-check.spec.ts`.
+- **Silence In–Out range** (ESCSUITE-612) removes every cue wholly inside the range from every
+  caption track, and keeps and selects a cue across its edge, in the same undo step that silences
+  the range; see `silence-range.md`.
 - **Fuzz.** `core/captions.fuzz.test.ts` (house harness): 1000 byte mutations per format, decoded
   non-fatally; every input parses or is a `CaptionParseError`, every parse is a valid cue list whose
   serialization reads back as the same cues — exactly for WebVTT unless a cue holds a `-->` (written

@@ -31,12 +31,26 @@ import {
   modelResponse,
   nginxConfig,
   normalizePath,
+  parseScopes,
+  pcre,
   routingPlan,
   serverConfigs,
   serverPlans,
   writeServerConfigs,
 } from './server-headers.mjs'
-import { ENCODED_SLASH, READERS, conformancePaths, readApache, readCaddy, readNginx, serverConfigProblems, serverPath } from './server-config-readback.mjs'
+import {
+  READERS,
+  REFUSED_400,
+  REFUSED_404,
+  conformancePaths,
+  engineRegex,
+  expectedResponse,
+  readApache,
+  readCaddy,
+  readNginx,
+  serverConfigProblems,
+  serverPath,
+} from './server-config-readback.mjs'
 import { headersFor, hostedCspFor } from '../apps/e2e/scripts/serve-dist.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -99,6 +113,7 @@ const fs = fsOf(dist)
 const plans = serverPlans(vercelConfig, dist)
 const configs = serverConfigs(plans)
 const header = (response, name) => response.headers.find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1]
+const scopeOf = (response) => header(response, 'Content-Security-Policy')
 
 test('all three configs answer every path as the model says Vercel does', () => {
   assert.deepEqual(serverConfigProblems(plans, configs, { ...fs, paths: conformancePaths(fs.files) }), [])
@@ -151,8 +166,8 @@ test('serverPath: Caddy drops the trailing slash of a last dot segment; Apache r
     ['/craft/foo/..', '/craft/', '/craft', '/craft/'],
     ['/artist/%2e', '/artist/', '/artist', '/artist/'],
     ['/craft/./', '/craft/', '/craft/', '/craft/'],
-    ['/craft%2F', '/craft/', '/craft/', ENCODED_SLASH],
-    ['/craft/..%2fartist/', '/artist/', '/artist/', ENCODED_SLASH],
+    ['/craft%2F', '/craft/', '/craft/', REFUSED_404],
+    ['/craft/..%2fartist/', '/artist/', '/artist/', REFUSED_404],
     ['/x%2Fy/../craft/', '/x/craft/', '/x/craft/', '/craft/'],
     ['/%63raft/%2e%2e/artist/', '/artist/', '/artist/', '/artist/'],
     ['/craft/%252e%252e/', '/craft/%2e%2e/', '/craft/%2e%2e/', '/craft/%2e%2e/'],
@@ -160,7 +175,87 @@ test('serverPath: Caddy drops the trailing slash of a last dot segment; Apache r
   ]) {
     assert.deepEqual(['nginx', 'caddy', 'apache'].map((server) => serverPath(server, raw)), [nginx, caddy, apache], raw)
   }
-  for (const raw of ['/..', '/%2e%2e/', '/craft%zz', '/a%00b']) assert.equal(serverPath('apache', raw), null, raw)
+})
+
+test('serverPath: a path above the root, an encoded NUL or a stray % is refused, except where Caddy accepts it (ESCSUITE-624)', () => {
+  for (const [raw, nginx, caddy, apache] of [
+    ['/..', REFUSED_400, '/', REFUSED_400],
+    ['/../craft/', REFUSED_400, '/craft/', REFUSED_400],
+    ['/%2e%2e/craft/', REFUSED_400, '/craft/', REFUSED_400],
+    ['/craft/../..', REFUSED_400, '/', REFUSED_400],
+    ['/x/../../craft/sw.js', REFUSED_400, '/craft/sw.js', REFUSED_400],
+    // Apache sees no ".." segment until it decodes the %2F, and then refuses the %2F.
+    ['/craft/..%2f..%2fartist/', REFUSED_400, '/artist/', REFUSED_404],
+    ['/craft/%00', REFUSED_400, '/craft/\0', REFUSED_404],
+    ['/craft%zz', REFUSED_400, REFUSED_400, REFUSED_400],
+    ['/%2', REFUSED_400, REFUSED_400, REFUSED_400],
+    ['/craft/%0Afoo', '/craft/\nfoo', '/craft/\nfoo', '/craft/\nfoo'],
+  ]) {
+    assert.deepEqual(['nginx', 'caddy', 'apache'].map((server) => serverPath(server, raw)), [nginx, caddy, apache], raw)
+  }
+  for (const server of ['nginx', 'caddy', 'apache']) assert.equal(serverPath(server, 'craft/'), null, 'not a request path')
+})
+
+test("engineRegex reads `.`, `$` and case as each server's engine does", () => {
+  const on = (server, source, path) => engineRegex(server, source).test(path)
+  // nginx's PCRE: `$` also matches before a final line feed; `.` matches neither a line feed nor, in Caddy, one.
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '(?i)^/craft$', '/craft\n')), [true, false, false])
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '^/craft/.+$', '/craft/\nfoo')), [false, false, true])
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '^/craft/.+$', '/craft/x\r')), [true, true, true])
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '\\.[A-Za-z0-9]+$', '/x.js\r')), [false, false, false])
+  // A `.` inside a character class, or escaped, stays literal.
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '^/[.]x\\.y$', '/.x.y')), [true, true, true])
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '^/[.]x\\.y$', '/ax.y')), [false, false, false])
+  // Go folds case by Unicode: "\u017f" (the long s, bytes C5 BF) is an "s" there, and nowhere else.
+  assert.deepEqual(['nginx', 'caddy', 'apache'].map((s) => on(s, '(?i)^/artist/', '/arti\xc5\xbft/')), [false, true, false])
+  assert.throws(() => engineRegex('lighttpd', '^/'), /no regex engine/)
+  assert.throws(() => engineRegex('nginx', '^/[a'), /unclosed character class/)
+})
+
+test("the servers' answers to control characters, NUL and paths above the root, as nginx, Caddy and Apache gave them (ESCSUITE-624)", () => {
+  const answer = (server, url) => {
+    const [path, query = ''] = url.split('?')
+    const got = READERS[server](configs[server]).respond(path, query, fs)
+    assert.deepEqual(got, expectedResponse(server, plans, path, query, fs.isFile), `${server} ${url}: read-back and model`)
+    return { status: got.status, at: got.location ?? got.file, csp: scopeOf(got), allowlist: header(got, 'Connection-Allowlist'), cache: header(got, 'Cache-Control') }
+  }
+  const hub = scopeOf(modelResponse(plans, '/', '', fs.isFile))
+  const craft = scopeOf(modelResponse(plans, '/craft/', '', fs.isFile))
+  const artist = scopeOf(modelResponse(plans, '/artist/', '', fs.isFile))
+  const page = PLATFORM_DEFAULT_HEADERS['Cache-Control']
+  // nginx's `$` matches before the final line feed: the slashless redirect, under the hub's headers.
+  assert.deepEqual(answer('nginx', '/craft%0A'), { status: 308, at: '/craft/', csp: hub, allowlist: undefined, cache: page })
+  assert.deepEqual(answer('caddy', '/craft%0A').status, 404)
+  assert.deepEqual(answer('apache', '/craft%0A').status, 404)
+  // ...and its service worker's no-cache, on ARTIST's page.
+  assert.deepEqual(answer('nginx', '/artist/sw.js%0A'), { status: 200, at: '/artist/index.html', csp: artist, allowlist: '(response-origin)', cache: 'no-cache' })
+  // A line feed stops `.` in nginx and Caddy, not in Apache: the app's page, or its redirect, both under its headers.
+  for (const url of ['/craft/%0Afoo', '/craft/%0A', '/craft/a%0Ab/c']) {
+    for (const server of ['nginx', 'caddy']) {
+      assert.deepEqual(answer(server, url), { status: 200, at: '/craft/index.html', csp: craft, allowlist: '(response-origin)', cache: page }, `${server} ${url}`)
+    }
+    assert.deepEqual(answer('apache', url), { status: 307, at: '/craft/', csp: craft, allowlist: '(response-origin)', cache: page }, `apache ${url}`)
+  }
+  assert.deepEqual(answer('nginx', '/artist/%0D%0Ax').at, '/artist/index.html')
+  assert.deepEqual(answer('apache', '/artist/%0D%0Ax').at, '/artist/')
+  // Above the root: nginx refuses under its maps' empty-path headers, Apache with none, Caddy clamps to the root.
+  for (const url of ['/%2e%2e/', '/craft/../../']) {
+    assert.deepEqual(answer('nginx', url), { status: 400, at: null, csp: hub, allowlist: undefined, cache: page }, url)
+    assert.deepEqual(answer('apache', url), { status: 400, at: null, csp: undefined, allowlist: undefined, cache: undefined }, url)
+    assert.deepEqual(answer('caddy', url), { status: 200, at: '/index.html', csp: hub, allowlist: undefined, cache: page }, url)
+  }
+  assert.equal(answer('caddy', '/%2e%2e/craft/').at, '/craft/index.html')
+  assert.equal(header(READERS.nginx(configs.nginx).respond('/..', '', fs), 'Strict-Transport-Security'), undefined, 'no map matches the empty $uri')
+  // An encoded NUL: nginx 400, Apache its 404 page, Caddy a character like any other (a 500 where it reaches file_server).
+  assert.equal(answer('nginx', '/craft/%00').status, 400)
+  assert.deepEqual(answer('apache', '/craft/%00'), { status: 404, at: '/404.html', csp: hub, allowlist: undefined, cache: page })
+  assert.deepEqual(answer('caddy', '/craft/%00'), { status: 307, at: '/craft/', csp: craft, allowlist: '(response-origin)', cache: page })
+  assert.deepEqual(answer('caddy', '/craft%00'), { status: 500, at: null, csp: hub, allowlist: undefined, cache: page })
+  // A stray %: every server's 400, Caddy's and Apache's before any of the config runs.
+  assert.deepEqual(answer('caddy', '/craft%zz'), { status: 400, at: null, csp: undefined, allowlist: undefined, cache: undefined })
+  // Caddy folds "\u017f" to "s": ARTIST's page under ARTIST's headers, where the others answer 404 under the hub's.
+  assert.deepEqual(answer('caddy', '/arti%C5%BFt/'), { status: 200, at: '/artist/index.html', csp: artist, allowlist: '(response-origin)', cache: page })
+  for (const server of ['nginx', 'apache']) assert.deepEqual(answer(server, '/arti%C5%BFt/').status, 404, server)
 })
 
 test("each page is served only with its own scope's headers, however its path is spelled", () => {
@@ -245,6 +340,34 @@ test('the read-back catches a config that differs from the model', () => {
   assert.ok(problems.some((p) => p.startsWith('nginx ') && p.includes('x-frame-options: DENY')), 'nginx')
   assert.ok(problems.some((p) => p.startsWith('caddy ') && p.includes('referrer-policy: no-referrer')), 'caddy')
   assert.ok(problems.some((p) => p.startsWith('apache ') && p.includes('connection-allowlist')), 'apache')
+})
+
+test('the read-back catches a widened or unanchored header matcher (ESCSUITE-625)', () => {
+  const paths = conformancePaths(fs.files)
+  const tampered = (server, from, to) => {
+    assert.ok(configs[server].includes(from), from)
+    return serverConfigProblems(plans, { ...configs, [server]: configs[server].replace(from, to) }, { ...fs, paths })
+  }
+  // A Caddy or Apache matcher widened past its scope also matches where the default does, which then wins only by
+  // order: on /craft (a redirect), and for Caddy's error headers on /craftsmanship (a miss).
+  for (const [server, from, to, url] of [
+    ['caddy', '@escapesuite_h7_0 path_regexp (?i)^/craft/', '@escapesuite_h7_0 path_regexp (?i)^/craf', '/craft'],
+    ['caddy', '@escapesuite_error_h7_0 path_regexp (?i)^/craft/', '@escapesuite_error_h7_0 path_regexp (?i)^/craf', '/craftsmanship'],
+    ['apache', '<LocationMatch "(?i)^/craft/">\n    Header always set Content-Security-Policy', '<LocationMatch "(?i)^/craf">\n    Header always set Content-Security-Policy', '/craft'],
+  ]) {
+    const problems = tampered(server, from, to)
+    assert.ok(problems.some((p) => p.startsWith(`${server} ${url}: `) && p.includes('depends on their order')), `${server}: ${to}`)
+  }
+  // nginx's service-worker rule without its `$` also covers /artist/sw.jsx.
+  const problems = tampered('nginx', '"~*^/artist/sw\\.js$"', '"~*^/artist/sw\\.js"')
+  assert.ok(problems.some((p) => p.startsWith('nginx /artist/sw.jsx: ') && p.includes('cache-control')))
+})
+
+test('pcre() writes no regex for the scopes\' "every other path" kind: its value is each header\'s fallback (ESCSUITE-625)', () => {
+  const rest = parseScopes().find(({ match }) => match.kind === 'rest')
+  assert.ok(rest, 'the hub scope is the rest of the site')
+  assert.throws(() => pcre(rest.match), /unknown match kind rest/)
+  assert.ok(plans.headers.headers.every((header) => header.rules.every(({ match }) => match.kind !== 'rest')))
 })
 
 test('the read-back refuses what would silently drop headers', () => {
