@@ -18,6 +18,7 @@ import { pruneSelection } from './selectionPrune';
 import { cutEditorBlock, cutHeldByLock, cutTimeRanges, linkedRows, normaliseRanges, rowsToMove } from './rippleRanges';
 import { isSaneTransformWrite } from './transformGuard';
 import { redactionHolds } from './redaction';
+import { silenceTimeRange } from './silenceRange';
 import { isExtendableClip } from './extendableClip';
 import { overlapsSpan, startsAtOrAfter } from './timelineSnapping';
 import { canHaveSpeed, clipSpeed, clipTimelineLength, isValidClipSpeed, sourceTimeAt, speedGroup } from './clipSpeed';
@@ -28,7 +29,7 @@ import {
   strokeForPlacement,
 } from '../utils/overlayPlacement';
 
-export type ClipSlice = Pick<EditorState, 'addClipToTimeline' | 'placeTakeOnTimeline' | 'removeClipFromTimeline' | 'rippleDeleteClip' | 'removeTimeRanges' | 'shiftClipsAfter' | 'updateClip' | 'trimClip' | 'splitClip' | 'unlinkClip' | 'setClipSpeed' | 'moveClipToTrack' | 'setClipTimelinePosition' | 'updateClipTransform' | 'updateClipBlendMode' | 'updateClipEffects' | 'updateClipTransition' | 'updateClipAnimation' | 'duplicateClip' | 'recalculateTimelineDuration'>;
+export type ClipSlice = Pick<EditorState, 'addClipToTimeline' | 'placeTakeOnTimeline' | 'removeClipFromTimeline' | 'rippleDeleteClip' | 'removeTimeRanges' | 'silenceRange' | 'shiftClipsAfter' | 'updateClip' | 'trimClip' | 'splitClip' | 'unlinkClip' | 'setClipSpeed' | 'moveClipToTrack' | 'setClipTimelinePosition' | 'updateClipTransform' | 'updateClipBlendMode' | 'updateClipEffects' | 'updateClipTransition' | 'updateClipAnimation' | 'duplicateClip' | 'recalculateTimelineDuration'>;
 
 /**
  * How near a linked clip's edge a cut may fall and still count as falling on
@@ -497,6 +498,36 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
       };
     });
     return true;
+  },
+
+  silenceRange: (start, end) => {
+    const { clips, tracks } = get().project.timeline;
+    const result = silenceTimeRange(clips, tracks, get().sourceVideos, { start, end });
+    if (result.kind !== 'silenced') return result;
+    const { clips: newClips, ...summary } = result;
+    set((state) => {
+      // The cues that cross an edge still hold words from inside the range:
+      // selected, so the inspector shows the first one to edit.
+      const flagged = summary.flaggedCaptionIds;
+      const selection =
+        flagged.length > 0
+          ? { selectedClipId: flagged[0], selectedClipIds: new Set(flagged) }
+          : pruneSelection(newClips, state.selectedClipId, state.selectedClipIds);
+      return {
+        project: {
+          ...state.project,
+          modified: Date.now(),
+          timeline: {
+            ...state.project.timeline,
+            clips: newClips,
+            duration: calculateTimelineDuration(newClips),
+          },
+        },
+        ...selection,
+        history: pushToHistory(state),
+      };
+    });
+    return summary;
   },
 
   // Shift all clips on a track that are after a certain time by a delta amount.

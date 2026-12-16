@@ -83,6 +83,7 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ['+'], description: 'Zoom In' },
       { keys: ['-'], description: 'Zoom Out' },
       { keys: ['S'], description: 'Toggle Snapping' },
+      { keys: ['L'], description: 'Toggle Loop Playback' },
       { keys: ['M'], description: 'Add Marker' },
       { keys: ['Shift', 'M'], description: 'Go to Next Marker' },
       { keys: [MOD, 'M'], description: 'Go to Previous Marker' },

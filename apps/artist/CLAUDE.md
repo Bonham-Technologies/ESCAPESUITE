@@ -61,6 +61,7 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | Linked clips (`src/store/linkedClips.ts`) | [`linked-clips.md`](docs/reference/linked-clips.md) |
 | Clip speed (`src/store/clipSpeed.ts`, ESCSUITE-471) | [`clip-speed.md`](docs/reference/clip-speed.md) |
 | Remove silences (`src/core/silenceDetection.ts`, `src/store/rippleRanges.ts`, ESCSUITE-403) | [`remove-silences.md`](docs/reference/remove-silences.md) |
+| Silence In–Out range (`src/store/silenceRange.ts`, ESCSUITE-612) | [`silence-range.md`](docs/reference/silence-range.md) |
 | Build Configuration | [`build-configuration.md`](docs/reference/build-configuration.md) |
 | Overlay System | [`overlay-system.md`](docs/reference/overlay-system.md) |
 | Captions (`src/core/captions.ts`, ESCSUITE-293; Check captions, `src/core/captionCheck.ts`, ESCSUITE-569) and the export dialog's YouTube chapters (`src/utils/youtubeChapters.ts`, ESCSUITE-472) | [`captions.md`](docs/reference/captions.md) |
