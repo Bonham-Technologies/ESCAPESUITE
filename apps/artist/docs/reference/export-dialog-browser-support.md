@@ -68,6 +68,12 @@ predicate at all**:
   probe says otherwise. The effect's `cancelled` flag is the ESCSUITE-98 run-identity shape:
   closing the dialog before a probe resolves, then reopening it before the stale one settles, must
   not let the stale answer overwrite the fresh one.
+
+  **Under a File size target both probes take a third argument** (ESCSUITE-609):
+  `{ videoBitrate }`, the bitrate the target derives for that format, so the dialog asks about the
+  rate the exporter will configure, `bitrateMode: 'constant'` rungs first. The dialog adds the two
+  derived bitrates to the effect's dependencies; without a target the probes are called with two
+  arguments exactly as before. See [`export-file-size.md`](export-file-size.md).
 - **GIF has no support predicate** (ESCSUITE-34). `gifenc` is pure JavaScript and a 2D canvas is
   the only browser capability `exportGIF.ts` uses, so there is nothing to probe and nothing to
   check at the exporter's door either — `exportGIF.ts` has no capability guard at all, which is

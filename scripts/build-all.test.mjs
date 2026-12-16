@@ -23,7 +23,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 
-import { checkAppDist, isNonEmptyFile, notFoundHeadProblems, verifyDistLayout } from './build-all.mjs';
+import {
+  buildEnv,
+  checkAppDist,
+  isNonEmptyFile,
+  notFoundHeadProblems,
+  parseBuildArgs,
+  verifyDistLayout,
+  writeAndCheckServerConfigs,
+} from './build-all.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -324,6 +332,10 @@ function runEntryGuardFrom(dirName) {
   // hashes with offline-csp.mjs.
   cpSync(join(here, 'hosted-csp.mjs'), join(scripts, 'hosted-csp.mjs'));
   cpSync(join(here, 'offline-csp.mjs'), join(scripts, 'offline-csp.mjs'));
+  // ...and the intranet build's checks and server configs (ESCSUITE-608).
+  for (const file of ['intranet-build.mjs', 'server-headers.mjs', 'server-config-readback.mjs']) {
+    cpSync(join(here, file), join(scripts, file));
+  }
   // offline.mjs copies the mark's icons, listed in brand-icons.mjs (ESCSUITE-613).
   cpSync(join(here, 'brand-icons.mjs'), join(scripts, 'brand-icons.mjs'));
   try {
@@ -346,4 +358,43 @@ test('entry guard: build-all.mjs runs when invoked from a path with no space (co
 
 test('entry guard: build-all.mjs runs when invoked from a path containing a space', () => {
   assert.match(runEntryGuardFrom('with space'), /Building ESCAPE Suite for production/);
+});
+
+// ESCSUITE-608: `pnpm build:intranet` is `build-all.mjs --intranet`.
+test('parseBuildArgs: no argument is the hosted build, --intranet the intranet one', () => {
+  assert.deepEqual(parseBuildArgs([]), { intranet: false });
+  assert.deepEqual(parseBuildArgs(['--intranet']), { intranet: true });
+});
+
+test('parseBuildArgs: an unknown argument stops the build rather than building the hosted site', () => {
+  assert.throws(() => parseBuildArgs(['--intranett']), /unknown argument "--intranett"/);
+  assert.throws(() => parseBuildArgs(['intranet']), /unknown argument/);
+});
+
+test('buildEnv: the intranet build compiles the apps with VITE_ANALYTICS=off, the hosted one leaves the environment alone', () => {
+  const env = { PATH: '/bin', VITE_ANALYTICS: 'on' };
+  assert.equal(buildEnv({ intranet: true }, env).VITE_ANALYTICS, 'off');
+  assert.equal(buildEnv({ intranet: true }, env).PATH, '/bin');
+  assert.equal(buildEnv({ intranet: false }, env), env);
+});
+
+test('writeAndCheckServerConfigs: writes dist-server/ and reads it back clean for a site with the real layout', () => {
+  const dist = makeTmpDir();
+  const out = join(makeTmpDir(), 'dist-server');
+  const vercel = JSON.parse(readFileSync(join(here, '..', 'vercel.json'), 'utf8'));
+  const files = {
+    'index.html': '<script>hub()</script>',
+    '404.html': '<script>nf()</script>',
+    'craft/index.html': '<script>craft()</script>',
+    'artist/index.html': '<script>artist()</script>',
+  };
+  for (const { destination } of vercel.rewrites) files[destination.slice(1)] ??= '<p>route</p>';
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dist, file)), { recursive: true });
+    writeFileSync(join(dist, file), text);
+  }
+  assert.deepEqual(writeAndCheckServerConfigs(dist, out, vercel), []);
+  for (const file of ['nginx.conf', 'Caddyfile', 'apache.conf']) assert.ok(isNonEmptyFile(join(out, file)), file);
+  // A vercel.json the configs cannot express stops the build.
+  assert.throws(() => writeAndCheckServerConfigs(dist, out, { ...vercel, cleanUrls: true }), /cleanUrls/);
 });

@@ -39,7 +39,8 @@ const { mockAnalytics } = vi.hoisted(() => ({
 vi.mock('../../utils/analytics', () => ({ analytics: mockAnalytics }))
 
 // ESCSUITE-498: where the picker may open, the buttons say Export, not Download.
-const primaryExport = () => screen.getByRole('button', { name: 'Export WebM…' })
+// ESCSUITE-632: its accessible name goes on to say what it exports.
+const primaryExport = () => screen.getByRole('button', { name: 'Export WebM…, Medium, no size limit' })
 const picker = () => (window as unknown as { showSaveFilePicker: ReturnType<typeof vi.fn> }).showSaveFilePicker
 
 /** An exporter that writes `bytes` through the sink it is handed, as the muxer does. */
@@ -275,7 +276,7 @@ describe('ExportDialog: saving to a picked file (ESCSUITE-470)', () => {
         expect(exportNames()).toEqual(['Download WebM'])
 
         // The click does what the words say: no picker, a download.
-        fireEvent.click(screen.getByRole('button', { name: 'Download WebM' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Download WebM, Medium, no size limit' }))
         await waitFor(() => expect(clickedLinks).toHaveLength(1))
         expect(clickedLinks[0].download).toBe('Test Project.webm')
         expect(picker()).not.toHaveBeenCalled()

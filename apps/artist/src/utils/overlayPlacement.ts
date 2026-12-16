@@ -42,20 +42,25 @@ export const DEFAULT_OVERLAY_PADDING = 20;
  */
 export const OVERLAY_MARGIN_FRACTION = DEFAULT_OVERLAY_PADDING / COMPOSITOR_MAX_WIDTH;
 
+/** ESCAPECRAFT's `OVERLAY_CORNER_RADIUS`: the corner in pixels at the compositor's cap. */
+export const OVERLAY_CORNER_RADIUS = 8;
+
 /**
- * ESCAPECRAFT's rounded-rectangle corner, as a fraction of the frame's width.
+ * ESCAPECRAFT's rounded-rectangle corner, as a fraction of a frame at the cap.
+ * Only a frame wider than the cap reads it that way: see `overlayCornerRadiusFor`.
  *
  * The live preview rounds the camera's corners by a flat `OVERLAY_CORNER_RADIUS`
  * (8 px), because `Compositor`'s canvas is always at or below
  * `COMPOSITOR_MAX_WIDTH` — `drawOverlay` itself just takes the radius off the
  * geometry it is handed (`apps/craft/src/core/overlayGeometry.ts`), and the
  * offline composite scales that same 8 px by `scaleToFrame` for a capture
- * wider than the cap (ESCSUITE-144), so what the user saw is 8/1280 of the
- * frame either way. Stored as a fraction for the same reason the inset is
+ * wider than the cap (ESCSUITE-144), so on a capture at or above the cap what
+ * the user saw is 8/1280 of the frame either way. Below the cap it is a flat
+ * 8 px, not this fraction (ESCSUITE-601). Stored as a fraction for the same reason the inset is
  * one: ARTIST has a resolution-change dialog, and a pixel count would
  * silently restyle the corners of a clip the user never touched.
  */
-export const OVERLAY_CORNER_RADIUS_FRACTION = 8 / COMPOSITOR_MAX_WIDTH;
+export const OVERLAY_CORNER_RADIUS_FRACTION = OVERLAY_CORNER_RADIUS / COMPOSITOR_MAX_WIDTH;
 
 /**
  * ESCAPECRAFT's border weight at the compositor's cap, as a fraction of a
@@ -103,6 +108,23 @@ export function overlayMarginFor(frameWidth: number): number {
   return frameWidth <= COMPOSITOR_MAX_WIDTH
     ? DEFAULT_OVERLAY_PADDING
     : frameWidth * OVERLAY_MARGIN_FRACTION;
+}
+
+/**
+ * The rounded-rectangle corner, in the recording's own pixels, for a recording
+ * this wide: craft's `scaleToFrame(OVERLAY_CORNER_RADIUS, width)` — a flat 8 px
+ * at or below `COMPOSITOR_MAX_WIDTH`, proportional above it (ESCSUITE-601).
+ *
+ * The same two arms as `overlayMarginFor`, for the same reason: a 640-wide
+ * capture was previewed at 640 with 8 px corners and composited the same way,
+ * so reading the corner as a fraction of the frame at every width gave it half
+ * the radius the recording had. A frame with no width answers the flat 8 px,
+ * as craft's guard does.
+ */
+export function overlayCornerRadiusFor(frameWidth: number): number {
+  return frameWidth <= COMPOSITOR_MAX_WIDTH
+    ? OVERLAY_CORNER_RADIUS
+    : frameWidth * OVERLAY_CORNER_RADIUS_FRACTION;
 }
 
 /**
@@ -273,12 +295,13 @@ export function overlayPlacementToTransform(
  * A `'rectangle'` placement becomes a `'rounded'` mask whose radius is stored as
  * a **fraction of the clip's shorter drawn side**, because that is the unit
  * `ClipMask.radius` is in. The conversion is
- * `(frame.width x OVERLAY_CORNER_RADIUS_FRACTION) / min(box.width, box.height)`,
- * which reproduces ESCAPECRAFT's 8 px at the compositor's 1280 cap and 12 px on
- * a 1080p project — and comes out to the *same fraction* at both, since the
- * radius and the box scale with the frame together. That is the property a
- * stored pixel count would have lost the moment a user opened the
- * resolution-change dialog.
+ * `overlayCornerRadiusFor(recorded width) x frame.scale / min(box.width,
+ * box.height)`: ESCAPECRAFT's flat 8 px below its 1280 cap and proportional
+ * above it, in the recording's own pixels, drawn at the fit scale
+ * (ESCSUITE-601; the inset and border follow the same rule, ESCSUITE-559).
+ * It is 12 px on a 1920-wide take and 8 px on a 640-wide one. Stored as a
+ * fraction of the box, it survives the resolution-change dialog, which a
+ * stored pixel count would not.
  *
  * The three arguments are `overlayPlacementToTransform`'s, in its order, and for
  * the same reasons: `frame` is the rectangle the camera sat in a corner **of**
@@ -287,13 +310,16 @@ export function overlayPlacementToTransform(
  */
 export function maskForPlacement(
   placement: OverlayPlacement,
-  frame: PixelSize,
+  frame: DrawnSize,
   partSize: PixelSize
 ): ClipMask {
   if (placement.shape === 'circle') return { kind: 'circle' };
 
   const box = overlayBoxFor(placement, frame.width, partSize);
-  const radiusInFramePixels = frame.width * OVERLAY_CORNER_RADIUS_FRACTION;
+  // Craft's corner in the recording's own pixels (flat below the cap,
+  // ESCSUITE-601), drawn `frame.scale` times as large like the picture is.
+  const frameScale = frameScaleOf(frame);
+  const radiusInFramePixels = overlayCornerRadiusFor(frame.width / frameScale) * frameScale;
   return {
     kind: 'rounded',
     radius: radiusInFramePixels / Math.min(box.width, box.height),
@@ -313,9 +339,8 @@ export function maskForPlacement(
  * silently.
  *
  * It does take the two **widths**, because unlike the mask's radius the border's
- * weight does not cancel. The radius is a fraction of the clip's drawn box and
- * both its numerator and that box scale with the frame, so the frame's width
- * drops out. Nothing drops out here: craft's 3 px is 3 px of the frame the live
+ * weight does not cancel. The radius is stored as a fraction of the clip's
+ * drawn box, so the project's width never enters it. Nothing drops out here: craft's 3 px is 3 px of the frame the live
  * preview was capped to — `Compositor`'s canvas never exceeds
  * `COMPOSITOR_MAX_WIDTH` — and craft's offline composite reproduces that same
  * scaling via `scaleToFrame` rather than a second cap (ESCSUITE-144), while
