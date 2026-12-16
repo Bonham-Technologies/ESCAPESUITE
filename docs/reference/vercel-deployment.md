@@ -231,7 +231,10 @@ build served without these headers is unaffected.
   exists; else `404.html` with 404.
 - **Drift is pinned by reading the configs back.** `scripts/server-config-readback.mjs` interprets
   each emitted file (strictly: an unknown line, an `add_header` inside an nginx `location`,
-  `expires` or `<IfModule>` throws) and answers every path the way that server would.
+  `expires` or `<IfModule>` throws) and answers every path the way that server would. A path on
+  which two Caddy matchers or Apache `<LocationMatch>` sections in one list set the same header is
+  reported too (ESCSUITE-625): the generator keeps them disjoint, so the value never depends on
+  their order.
   `scripts/server-headers.test.mjs` compares its answers with `modelResponse()` over every built
   file and a fixed list of routes, redirects and misses, compares the model with
   `apps/e2e/scripts/serve-dist.mjs`'s headers, and proves a header added to `vercel.json` reaches
