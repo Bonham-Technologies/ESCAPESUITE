@@ -758,6 +758,14 @@ export interface MP4SupportProbe {
   audioReason?: string;
 }
 
+/**
+ * How long the conversion waits for the webcam companion's header before it
+ * gives up and writes the screen alone (ESCSUITE-594). Generous: a healthy
+ * header lands in well under a second; this only ends a wait that would
+ * otherwise never end.
+ */
+export const COMPANION_LOAD_TIMEOUT_MS = 15_000;
+
 export const MP4_NO_WEBCODECS_REASON =
   'This browser cannot convert to MP4 — it needs the WebCodecs API (Chrome or Edge).';
 export const MP4_NO_H264_REASON =
@@ -1107,6 +1115,10 @@ export async function convertToMP4(
   // track (the mix is on the primary), and nothing should be able to make a
   // noise out of a conversion.
   let companion: CompanionLoad | null = null;
+  // The bound on the camera header read (ESCSUITE-594), kept out here so the
+  // `finally` can clear it on the paths that leave before the read is awaited
+  // (the screen part failing to load, or refused for no picture or duration).
+  let companionLoadTimer: ReturnType<typeof setTimeout> | undefined;
   if (composite) {
     const companionVideo = document.createElement('video');
     companionVideo.playsInline = true;
@@ -1117,8 +1129,22 @@ export async function convertToMP4(
       video: companionVideo,
       url: companionUrl,
       loaded: new Promise<Error | null>((resolve) => {
-        companionVideo.onloadedmetadata = () => resolve(null);
-        companionVideo.onerror = () => resolve(new Error('Failed to load the webcam track'));
+        // Nothing else bounds this wait: an element that never reports either
+        // outcome would hold the conversion forever, so it is bounded
+        // (ESCSUITE-594). In Chromium an empty or header-truncated blob does
+        // fire `error`; the timer is for the load that simply never finishes.
+        // It is cleared however the wait ends, and by the `finally` below.
+        companionLoadTimer = setTimeout(() => {
+          resolve(new Error('Timed out loading the webcam track'));
+        }, COMPANION_LOAD_TIMEOUT_MS);
+        companionVideo.onloadedmetadata = () => {
+          clearTimeout(companionLoadTimer);
+          resolve(null);
+        };
+        companionVideo.onerror = () => {
+          clearTimeout(companionLoadTimer);
+          resolve(new Error('Failed to load the webcam track'));
+        };
         companionVideo.src = companionUrl;
       }),
       placement: composite.companion.placement,
@@ -1355,6 +1381,7 @@ export async function convertToMP4(
     throw encoders.translate(error);
   } finally {
     URL.revokeObjectURL(videoUrl);
+    clearTimeout(companionLoadTimer);
     if (companion) {
       URL.revokeObjectURL(companion.url);
     }

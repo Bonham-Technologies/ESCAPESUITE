@@ -61,6 +61,7 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | Linked clips (`src/store/linkedClips.ts`) | [`linked-clips.md`](docs/reference/linked-clips.md) |
 | Clip speed (`src/store/clipSpeed.ts`, ESCSUITE-471) | [`clip-speed.md`](docs/reference/clip-speed.md) |
 | Remove silences (`src/core/silenceDetection.ts`, `src/store/rippleRanges.ts`, ESCSUITE-403) | [`remove-silences.md`](docs/reference/remove-silences.md) |
+| Silence In–Out range (`src/store/silenceRange.ts`, ESCSUITE-612) | [`silence-range.md`](docs/reference/silence-range.md) |
 | Build Configuration | [`build-configuration.md`](docs/reference/build-configuration.md) |
 | Overlay System | [`overlay-system.md`](docs/reference/overlay-system.md) |
 | Captions (`src/core/captions.ts`, ESCSUITE-293; Check captions, `src/core/captionCheck.ts`, ESCSUITE-569) and the export dialog's YouTube chapters (`src/utils/youtubeChapters.ts`, ESCSUITE-472) | [`captions.md`](docs/reference/captions.md) |
@@ -96,4 +97,5 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | Seek index repair at import (ESCSUITE-305) | [`seek-index-repair-at-import.md`](docs/reference/seek-index-repair-at-import.md) |
 | Keyboard shortcuts (ESCSUITE-247) | [`keyboard-shortcuts.md`](docs/reference/keyboard-shortcuts.md) |
 | Theme colour tokens and their contrast (`src/styles/index.css`, ESCSUITE-421) | [`theme-colours.md`](docs/reference/theme-colours.md) |
+| The built-in sample project (`src/core/sampleProject.ts`, `src/store/sampleProject.ts`, ESCSUITE-611) | [`sample-project.md`](docs/reference/sample-project.md) |
 | Import rows, the refusal notice and the metadata deadline (ESCSUITE-249) | [`import-rows-the-refusal-notice-and-the-metadata-deadline.md`](docs/reference/import-rows-the-refusal-notice-and-the-metadata-deadline.md) |

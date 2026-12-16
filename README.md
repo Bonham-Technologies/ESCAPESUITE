@@ -96,11 +96,14 @@ No environment variables are required to build or run anything in this repo.
 
 ```bash
 pnpm build:deploy        # Combined build for deployment, outputs to /dist
+pnpm build:intranet      # The same without analytics, plus nginx/Caddy/Apache configs in /dist-server
 ```
 
 `pnpm build:deploy` produces a static `dist/` directory (ESCAPEPLAN at the root, ESCAPECRAFT at `/craft/`, ESCAPEARTIST at `/artist/`) that you can deploy to any static host — Vercel, Netlify, GitHub Pages, S3, or a plain web server.
 
 The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile shares one origin (Firefox and Safari are not tested, so assume the same there), so open only files you trust in the profile that holds your offline recordings (see [the shared `file://` origin](docs/user/offline.md#the-shared-file-origin)).
+
+For your own web server, `pnpm build:intranet` writes the same `dist/` with no analytics code, and in `dist-server/` a configuration for nginx, Caddy or Apache that sends the hosted site's security headers; `pnpm verify-headers https://<your host>/ --dist dist` checks the running server ([the combined build on an internal static host](docs/user/offline.md#the-combined-build-on-an-internal-static-host)).
 
 What each privacy claim rests on, what checks it, and what it does not defend against (including that a host other than Vercel sends none of the hosted site's security headers unless you configure them) is in the [threat model](docs/THREAT-MODEL.md).
 
@@ -133,7 +136,7 @@ pnpm test:e2e             # Playwright E2E tests (Chromium)
 
 Every change must pass CI before it merges. A [nightly run](.github/workflows/nightly.yml) adds what is too slow for every change: the end-to-end suite in Chromium, Firefox and WebKit (some specs are Chromium-only), and longer randomised runs.
 
-- **It talks only to its own site.** [`network-silence.spec.ts`](apps/e2e/tests/production/network-silence.spec.ts) records, edits and exports in the hosted build and fails on any request to another host, apart from one allow-listed analytics host.
+- **It talks only to its own address.** [`network-silence.spec.ts`](apps/e2e/tests/production/network-silence.spec.ts) records, edits and exports in the hosted build and fails on any request to another host but one, the host of Vercel's analytics debug script, which the site's own Content-Security-Policy refuses, so nothing loads from it. The site's own address serves its pages and receives its page-view and event records (under `/_vercel/insights/`).
 - **Whole tasks work end to end.** The [journey specs](apps/e2e/tests/journeys/) walk whole tasks in Chromium: record in ESCAPECRAFT, edit the take in ESCAPEARTIST and export it; or cut a pause out of a recording, save, reopen and export.
 - **The code is tested.** Every app and library package must keep at least 99% line coverage and 93% branch coverage, or CI fails; the [coverage policy](docs/reference/coverage-policy.md) has each package's floors.
 - **Edits and bad files don't break it.** [Property tests](apps/artist/src/store/__tests__/timelineInvariants.property.test.ts) check the timeline's rules hold after random sequences of edits, and seeded [fuzz tests](apps/artist/src/test/fuzz.ts) feed broken project files, captions and render jobs to the parsers that read them, which must accept each one or refuse it by name.
