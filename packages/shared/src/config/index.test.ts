@@ -3,6 +3,7 @@ import {
   isEmbedded,
   isFileOrigin,
   BUILD_MODE,
+  ANALYTICS_ENABLED,
   appVersionLabel,
   limitationsUrl,
   docsUrl,
@@ -38,6 +39,44 @@ describe('build mode', () => {
     expect(config.BUILD_MODE).toBe('standalone')
     expect(config.isSaaSMode()).toBe(false)
     expect(config.isStandaloneMode()).toBe(true)
+  })
+})
+
+// ESCSUITE-608: the intranet build (`pnpm build:intranet`) sets
+// VITE_ANALYTICS=off. Unset or empty means on, because Vercel's build never
+// sets it.
+describe('the analytics switch (ESCSUITE-608)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('is on when VITE_ANALYTICS is unset', () => {
+    expect(ANALYTICS_ENABLED).toBe(true)
+  })
+
+  it.each([
+    ['', true],
+    ['on', true],
+    ['off', false],
+  ])('VITE_ANALYTICS=%j turns analytics %s in the hosted build', async (value, enabled) => {
+    vi.stubEnv('VITE_ANALYTICS', value)
+    vi.resetModules()
+    const config = await import('./index')
+
+    expect(config.ANALYTICS_ENABLED).toBe(enabled)
+    // The switch changes nothing else: the layout, links and labels stay hosted.
+    expect(config.isSaaSMode()).toBe(true)
+    expect(config.docsUrl('offline')).toBe('/docs/offline')
+  })
+
+  it('is off in the standalone build whatever VITE_ANALYTICS says', async () => {
+    vi.stubEnv('VITE_BUILD_MODE', 'standalone')
+    vi.stubEnv('VITE_ANALYTICS', 'on')
+    vi.resetModules()
+    const config = await import('./index')
+
+    expect(config.ANALYTICS_ENABLED).toBe(false)
   })
 })
 

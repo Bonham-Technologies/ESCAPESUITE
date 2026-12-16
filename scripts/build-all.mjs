@@ -21,6 +21,15 @@
  * `scripts/hosted-csp.mjs`). That Build Output API directory is what Vercel
  * deploys; `vercel.json`'s headers, redirects and rewrites still apply to it.
  *
+ * `--intranet` (`pnpm build:intranet`, ESCSUITE-608) builds the same `dist/`
+ * for a team's own internal web server instead: the apps are compiled with
+ * `VITE_ANALYTICS=off`, so no analytics runtime is in any page (checked by
+ * `scripts/intranet-build.mjs` before anything else is written), no
+ * `.vercel/output/` is written, and `dist-server/` gets ready-made nginx, Caddy
+ * and Apache configurations with the same headers, redirects and rewrites as
+ * the hosted site (`scripts/server-headers.mjs`), read back path by path
+ * (`scripts/server-config-readback.mjs`) before the build reports success.
+ *
  * Every one of these outputs is mandatory. `turbo build --filter=<pkg>` exits
  * 0 even when the filtered package has no `build` task at all ("0 successful,
  * 0 total"), so a rename, a package split, or a task moved in `turbo.json`
@@ -44,11 +53,15 @@ import {
   statSync,
   realpathSync,
   readFileSync,
+  readdirSync,
 } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
-import { buildOutputProblems, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
+import { buildOutputProblems, htmlFiles, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
+import { analyticsRuntimeProblems } from './intranet-build.mjs';
+import { writeServerConfigs } from './server-headers.mjs';
+import { conformancePaths, serverConfigProblems } from './server-config-readback.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -195,6 +208,60 @@ export function notFoundHeadProblems(notFoundHtml, homeHtml) {
 }
 
 /**
+ * The build's options from its command-line arguments: `{ intranet }`.
+ * Throws on anything it does not know, so a typo never builds the hosted site
+ * (analytics included) for a host that asked for the intranet one.
+ */
+export function parseBuildArgs(argv) {
+  const options = { intranet: false };
+  for (const arg of argv) {
+    if (arg === '--intranet') options.intranet = true;
+    else throw new Error(`unknown argument ${JSON.stringify(arg)}: the only option is --intranet`);
+  }
+  return options;
+}
+
+/** The environment the app builds run in: `VITE_ANALYTICS=off` for the intranet build. */
+export function buildEnv({ intranet }, env = process.env) {
+  return intranet ? { ...env, VITE_ANALYTICS: 'off' } : env;
+}
+
+/** Every file under `dir` as a served path (`/a/b.js`), sorted. */
+function servedFiles(dir) {
+  const found = [];
+  const walk = (current, prefix) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(join(current, entry.name), `${prefix}${entry.name}/`);
+      else if (entry.isFile()) found.push(`/${prefix}${entry.name}`);
+    }
+  };
+  walk(dir, '');
+  return found.sort();
+}
+
+/**
+ * Write `dist-server/` for the built site in `distDir` and read it back:
+ * returns every way the written configs would answer a path differently from
+ * the hosted model, or `[]`.
+ */
+export function writeAndCheckServerConfigs(distDir, outDir, vercelConfig) {
+  const { plans, configs } = writeServerConfigs(distDir, outDir, vercelConfig);
+  const stat = (path) => {
+    try {
+      return statSync(join(distDir, decodeURIComponent(path)));
+    } catch {
+      return null;
+    }
+  };
+  const problems = serverConfigProblems(plans, configs, {
+    isFile: (path) => Boolean(stat(path)?.isFile()),
+    isDirectory: (path) => Boolean(stat(path)?.isDirectory()),
+    paths: conformancePaths(servedFiles(distDir)),
+  });
+  return problems;
+}
+
+/**
  * True when this file was executed, false when a test imported it.
  *
  * `import.meta.url` is already realpath'd, so argv[1] has to be too — otherwise
@@ -224,12 +291,25 @@ if (isDirectRun()) {
 }
 
 function main() {
+  let options;
+  try {
+    options = parseBuildArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+  const { intranet } = options;
   const distDir = join(root, 'dist');
   const buildOutputDir = join(root, '.vercel', 'output');
+  const serverConfigDir = join(root, 'dist-server');
   const appsDir = join(root, 'apps');
   const failures = [];
 
-  console.log('🏗️  Building ESCAPE Suite for production...\n');
+  console.log(
+    intranet
+      ? '🏗️  Building ESCAPE Suite for an internal web server (no analytics)...\n'
+      : '🏗️  Building ESCAPE Suite for production...\n'
+  );
 
   // Clean dist directory
   if (existsSync(distDir)) {
@@ -242,13 +322,17 @@ function main() {
   // writes is removed: under `vercel build` the directory also holds the
   // CLI's own builds.json, which `vercel deploy --prebuilt` checks.
   removeBuildOutput(buildOutputDir);
+  // Server configs from an earlier intranet build carry that build's script
+  // hashes, so they never sit beside another build's dist/ (ESCSUITE-608).
+  rmSync(serverConfigDir, { recursive: true, force: true });
 
   // Build all apps using Turbo
   console.log('📦 Building all apps with Turbo...\n');
   try {
     execSync('pnpm turbo build --filter=@escapesuite/plan --filter=@escapesuite/craft --filter=@escapesuite/artist', {
       cwd: root,
-      stdio: 'inherit'
+      stdio: 'inherit',
+      env: buildEnv(options),
     });
   } catch (error) {
     console.error('❌ Build failed');
@@ -344,6 +428,30 @@ function main() {
           : 'dist/404.html has the home page\'s head.';
     console.error(`\n❌ Build failed: ${reason}`);
     process.exit(1);
+  }
+
+  if (intranet) {
+    // ESCSUITE-608: no analytics runtime in any page, then the server configs,
+    // read back before the build reports success.
+    const analytics = analyticsRuntimeProblems(distDir);
+    if (analytics.length > 0) {
+      console.error(`\n❌ Build failed: the intranet build still carries analytics:\n   - ${analytics.join('\n   - ')}`);
+      process.exit(1);
+    }
+    console.log(`\n🔒 Writing dist-server/ (nginx, Caddy, Apache) from vercel.json and ${htmlFiles(distDir).length} built pages...`);
+    let problems;
+    try {
+      problems = writeAndCheckServerConfigs(distDir, serverConfigDir, JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')));
+    } catch (error) {
+      problems = [error.message];
+    }
+    if (problems.length > 0) {
+      rmSync(serverConfigDir, { recursive: true, force: true });
+      console.error(`\n❌ Build failed: the server configs would not serve what the hosted site does:\n   - ${problems.slice(0, 40).join('\n   - ')}`);
+      process.exit(1);
+    }
+    console.log('\n✅ Build complete! Output in dist/ (no analytics) and dist-server/ (see docs/user/offline.md)\n');
+    return;
   }
 
   // The hosted Content-Security-Policy (ESCSUITE-543): computed from the built

@@ -30,6 +30,13 @@ export const ARTIST_FIXTURE_MP4 = resolvePath(
 const EXPORT_FORMAT_LABELS = { webm: 'WebM', mp4: 'MP4', gif: 'GIF' } as const
 
 /**
+ * What the quick export's accessible name says after its words (ESCSUITE-632):
+ * "Download WebM, Medium, no size limit", apart from the Advanced
+ * options button's plain "Download WebM".
+ */
+export const QUICK_EXPORT_NAME_SETTINGS = 'Medium, no size limit'
+
+/**
  * The accessible name of the export dialog's WebM, MP4 or GIF button
  * (ESCSUITE-498), in either of its wordings: "Download WebM" where the export
  * downloads (Firefox, Safari, and the e2e configs' Chromium, which launches
@@ -37,11 +44,15 @@ const EXPORT_FORMAT_LABELS = { webm: 'WebM', mp4: 'MP4', gif: 'GIF' } as const
  * opens the save picker (Chromium with the picker, as the ESCSUITE-470 spec's
  * stand-in gives it). Leave out `format` to match any of the three.
  *
+ * It matches the quick export above Advanced options too, whose name goes on
+ * with {@link QUICK_EXPORT_NAME_SETTINGS} (ESCSUITE-632), so with Advanced
+ * options open `.first()` is the quick export and `.last()` the Advanced one.
+ *
  * A spec that means one wording asserts it with the plain string instead.
  */
 export function exportButtonName(format?: keyof typeof EXPORT_FORMAT_LABELS): RegExp {
   const label = format ? EXPORT_FORMAT_LABELS[format] : `(?:${Object.values(EXPORT_FORMAT_LABELS).join('|')})`
-  return new RegExp(`^(?:Download ${label}|Export ${label}…)$`)
+  return new RegExp(`^(?:Download ${label}|Export ${label}…)(?:, ${QUICK_EXPORT_NAME_SETTINGS})?$`)
 }
 
 /**
@@ -159,6 +170,16 @@ export function keyframePanel(page: ArtistScope) {
 /** The clip inspector's sidebar. */
 export function inspector(page: ArtistScope) {
   return page.locator('aside[aria-labelledby="inspector-title"]')
+}
+
+/**
+ * The media library's collapse button (`MediaLibrarySidebar`). Its name says
+ * what a click does: "Expand media library sidebar" while the library is shut,
+ * "Collapse media library sidebar" while it is open. Below the 900px
+ * breakpoint the library starts shut and opens as an overlay (ESCSUITE-630).
+ */
+export function mediaLibraryToggle(page: ArtistScope) {
+  return page.getByRole('button', { name: /^(Expand|Collapse) media library sidebar$/ })
 }
 
 /**

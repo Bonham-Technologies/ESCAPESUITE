@@ -1,0 +1,1 @@
+- Changed: the Known limitations page, the README's "How we know it works" and the Docs index now say only what the code proves about the network: the offline build makes no requests at all, a video address included, and the hosted site's analytics records go to its own address; a check keeps the Docs index from claiming that nothing at all leaves your device (ESCSUITE-614).

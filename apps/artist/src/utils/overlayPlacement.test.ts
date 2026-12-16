@@ -333,6 +333,42 @@ describe('maskForPlacement', () => {
     expect(maskPathFor('rounded', mask.radius, 0, 0, 480, 360)).toMatchObject({ radius: 12 })
   })
 
+  // ESCSUITE-601: craft draws a flat 8 px below its 1280 cap (`scaleToFrame`),
+  // proportional above it; the fit scale then enlarges the picture and the
+  // corner with it. The radius used to be 8/1280 of the frame at every width.
+  it.each([
+    // [recorded width, fit scale, radius drawn in canvas pixels]
+    [640, 1, 8],
+    [1000, 1, 8],
+    [1280, 1, 8],
+    [1920, 1, 12],
+    [640, 3, 24],
+    [1000, 1.92, 15.36],
+    [2560, 0.75, 12],
+  ])('draws a %ipx capture fitted at %s with a %spx corner', (recordedWidth, scale, corner) => {
+    const placement: OverlayPlacement = { position: 'bottom-right', size: 0.2, shape: 'rectangle' }
+    const frame = {
+      width: recordedWidth * scale,
+      height: ((recordedWidth * 9) / 16) * scale,
+      scale,
+    }
+    const camera = { width: 1280, height: 720 }
+
+    const mask = maskForPlacement(placement, frame, camera)
+
+    const box = { width: frame.width * placement.size, height: (frame.width * placement.size * 9) / 16 }
+    expect(mask.radius! * Math.min(box.width, box.height)).toBeCloseTo(corner, 10)
+  })
+
+  it('leaves a frame with no scale at its own pixels', () => {
+    const placement: OverlayPlacement = { position: 'bottom-right', size: 0.2, shape: 'rectangle' }
+
+    const mask = maskForPlacement(placement, { width: 640, height: 360 }, { width: 640, height: 360 })
+
+    // 128 x 72 box, flat 8 px: not the 4 px that 8/1280 of 640 gave.
+    expect(maskPathFor('rounded', mask.radius, 0, 0, 128, 72)).toMatchObject({ radius: 8 })
+  })
+
   it('falls back to the compositor 16:9 box for a part with no dimensions', () => {
     const placement: OverlayPlacement = { position: 'top-left', size: 0.2, shape: 'rectangle' }
 

@@ -1,8 +1,10 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
+import { distFlavour } from '../../utils/distFlavour'
 import {
   blockedAttempts,
   loadImage,
+  onlyThisSiteSummary,
   openNetworkReadout,
   openSiteList,
   requestCount,
@@ -22,10 +24,17 @@ import {
  * the way Vercel's does, and the view is answered here too: both are real
  * same-origin requests the page makes, which is what the readout must count
  * and name. (`analytics-strip-query.spec.ts` drives Vercel's real script.)
+ *
+ * ESCSUITE-608: the intranet build (`pnpm build:intranet`) never asks for the
+ * script. CRAFT's and ARTIST's pages carry their code inline, so there the
+ * readout starts at "0 requests" and names no analytics at all
+ * (`utils/distFlavour.ts`; CI builds only the hosted flavour).
  */
 
 const ORIGIN = 'http://localhost:5190'
+const INTRANET = distFlavour() === 'intranet'
 const HOST = 'localhost:5190'
+const ONLY_THIS_SITE = onlyThisSiteSummary({ allowNone: INTRANET })
 
 /** `.invalid` never resolves (RFC 2606); anything that did get out is aborted anyway. */
 const REMOTE = 'example.invalid'
@@ -44,7 +53,7 @@ for (const app of ['craft', 'artist'] as const) {
   test.describe(`Hosted ${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEARTIST'} network readout (ESCSUITE-529)`, () => {
     test.beforeEach(async ({ context, page }) => {
       await standInAnalytics(context)
-      const viewSent = page.waitForRequest(`${ORIGIN}/_vercel/insights/view`)
+      const viewSent = INTRANET ? null : page.waitForRequest(`${ORIGIN}/_vercel/insights/view`)
       await page.goto(`${ORIGIN}/${app}/`)
       await waitForAppReady(page, app)
       await viewSent
@@ -52,19 +61,29 @@ for (const app of ['craft', 'artist'] as const) {
 
     test('counts the requests since load by site, analytics named, and updates live', async ({ page }) => {
       const dialog = await openNetworkReadout(page, app)
-      await expect(requestSummary(dialog)).toHaveText(/^This session: \d+ requests?, all to this site$/)
-      const list = await openSiteList(dialog)
-      // The analytics script and its page view at least, each counted and named.
-      await expect(list.getByRole('listitem')).toHaveCount(1)
-      await expect(list.getByRole('listitem')).toHaveText(
-        new RegExp(`^${HOST} \\(this site\\): \\d+ requests, (?:[2-9]|\\d{2,}) of them Vercel Web Analytics$`)
-      )
+      if (INTRANET) {
+        // No analytics, and the page's code is inline: nothing since load.
+        await expect(requestSummary(dialog)).toHaveText('This session: 0 requests')
+      } else {
+        await expect(requestSummary(dialog)).toHaveText(/^This session: \d+ requests?, all to this site$/)
+        const list = await openSiteList(dialog)
+        // The analytics script and its page view at least, each counted and named.
+        await expect(list.getByRole('listitem')).toHaveCount(1)
+        await expect(list.getByRole('listitem')).toHaveText(
+          new RegExp(`^${HOST} \\(this site\\): \\d+ requests, (?:[2-9]|\\d{2,}) of them Vercel Web Analytics$`)
+        )
+      }
 
       // Live: a request made while the sheet is open moves the count.
       const before = await requestCount(dialog)
       await page.evaluate(() => fetch('./?escsuite-529-probe').then((response) => response.text()))
       await expect.poll(() => requestCount(dialog)).toBe(before + 1)
       await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      if (INTRANET) {
+        // The probe, and no analytics named.
+        const list = await openSiteList(dialog)
+        await expect(list.getByRole('listitem')).toHaveText([`${HOST} (this site): 1 request`])
+      }
     })
 
     test('a blocked cross-origin fetch raises "Blocked attempts" and names the host', async ({ page }) => {
@@ -81,11 +100,16 @@ for (const app of ['craft', 'artist'] as const) {
       await expect(dialog.getByText(/^Blocked attempts: /)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
       // Refused by the policy, it never became a request.
       expect(await requestCount(dialog)).toBe(before)
-      await expect(requestSummary(dialog)).toHaveText(/all to this site$/)
+      await expect(requestSummary(dialog)).toHaveText(ONLY_THIS_SITE)
     })
 
     test('a blocked image load is a blocked attempt, not a request', async ({ page }) => {
       const dialog = await openNetworkReadout(page, app)
+      if (INTRANET) {
+        // One request to this site first, so the list by site exists to check.
+        await page.evaluate(() => fetch('./?escsuite-608-probe').then((response) => response.text()))
+        await expect.poll(() => requestCount(dialog)).toBe(1)
+      }
       await expect(blockedAttempts(dialog)).toHaveText('Blocked attempts: 0')
       const before = await requestCount(dialog)
 
@@ -184,7 +208,7 @@ for (const app of ['craft', 'artist'] as const) {
 
     const dialog = await openNetworkReadout(page, app)
     await expect(blockedAttempts(dialog)).toHaveText(`Blocked attempts: 1 (${REMOTE})`)
-    await expect(requestSummary(dialog)).toHaveText(/^This session: \d+ requests?, all to this site$/)
+    await expect(requestSummary(dialog)).toHaveText(ONLY_THIS_SITE)
   })
 }
 

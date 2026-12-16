@@ -1,0 +1,1 @@
+- ESCAPEARTIST: Ctrl+B (split at the playhead) now reads the selected clip as it is when the key is pressed. Splits already landed in the right place after a trim, move or retime, because the app rebuilt its shortcut listener after every edit; they no longer depend on that, and a unit test and an e2e spec pin it (ESCSUITE-593).
