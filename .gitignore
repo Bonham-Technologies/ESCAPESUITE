@@ -71,3 +71,6 @@ tmpclaude-*
 AGENTS.md
 # TypeScript incremental build state (`tsc -b`); never committed
 *.tsbuildinfo
+
+# How-to video runs: takes, rendered projects and videos (ESCSUITE-596)
+apps/e2e/howto-out/

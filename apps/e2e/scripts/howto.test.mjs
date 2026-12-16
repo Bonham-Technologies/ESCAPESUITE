@@ -1,0 +1,393 @@
+/**
+ * Unit tests for `howto.mjs` (ESCSUITE-596): the deterministic half of the
+ * how-to video pipeline — the step offsets read from CRAFT's marks, the
+ * shifted copy of the committed ARTIST project, the take checks, the anchor
+ * drift report and the job the headless kit renders — plus the never-mock
+ * guard on the config that records the take.
+ *
+ * Node's built-in runner, no dependencies:
+ *
+ *   pnpm --filter @escapesuite/e2e run test:scripts
+ */
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import {
+  HOWTO_LAUNCH_ARGS,
+  HOWTO_TARGET_TITLE,
+  MAX_STEP_DRIFT,
+  buildBundle,
+  buildJob,
+  buildManifest,
+  checkAnchors,
+  checkCallouts,
+  checkTake,
+  highlightGeometry,
+  prepareRender,
+  shiftProject,
+  stepOffsets,
+  takeScale,
+  trimTake,
+} from './howto.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const e2eRoot = join(here, '..')
+const howtoDir = join(e2eRoot, 'howto')
+
+/** A small project in ARTIST's format: a take, a caption track and a call-out track. */
+function fixture() {
+  const clip = (id, trackId, timelinePosition, duration, extra = {}) => ({
+    id,
+    sourceVideoId: '',
+    name: id,
+    startTime: 0,
+    endTime: duration,
+    duration,
+    trackId,
+    timelinePosition,
+    blendMode: 'normal',
+    transform: { x: 0.5, y: 0.5, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, scaleLocked: true },
+    effects: { blur: 0 },
+    transition: { type: 'none', duration: 0.5 },
+    ...extra,
+  })
+  const keyframes = (values) =>
+    values.map(([time, value, easing]) => ({ time, value, easing }))
+  const project = {
+    id: 'p',
+    name: 'p',
+    created: 0,
+    modified: 0,
+    resolution: { width: 1280, height: 720 },
+    timeline: {
+      tracks: [
+        { id: 'v', name: 'Take', index: 0, visible: true, locked: false, muted: false, volume: 1, height: 64 },
+        { id: 'c', name: 'Call-outs', index: 1, visible: true, locked: false, muted: false, volume: 1, height: 64 },
+        { id: 'cap', name: 'Captions', index: 2, visible: true, locked: false, muted: false, volume: 1, height: 64, kind: 'captions' },
+      ],
+      clips: [
+        clip('take', 'v', 0, 10, {
+          sourceVideoId: 'take',
+          animation: {
+            in: { type: 'none', duration: 0.5, easing: 'ease-out' },
+            out: { type: 'none', duration: 0.5, easing: 'ease-in' },
+            keyframes: {
+              x: keyframes([[5, 0.5, 'ease-in-out'], [5.5, 0.1, 'linear'], [7.5, 0.1, 'ease-in-out'], [8, 0.5, 'linear']]),
+              y: keyframes([[5, 0.5, 'ease-in-out'], [5.5, 0.2, 'linear'], [7.5, 0.2, 'ease-in-out'], [8, 0.5, 'linear']]),
+              scaleX: keyframes([[5, 1, 'ease-in-out'], [5.5, 3, 'linear'], [7.5, 3, 'ease-in-out'], [8, 1, 'linear']]),
+              scaleY: keyframes([[5, 1, 'ease-in-out'], [5.5, 3, 'linear'], [7.5, 3, 'ease-in-out'], [8, 1, 'linear']]),
+            },
+          },
+        }),
+        clip('cap-1', 'cap', 0.2, 2, { overlayType: 'text', textData: { text: 'One' } }),
+        clip('cap-2', 'cap', 2.5, 2, { overlayType: 'text', textData: { text: 'Two' } }),
+        clip('label', 'c', 2, 3, { overlayType: 'text', textData: { text: 'Label' } }),
+      ],
+      textOverlays: [],
+      shapeOverlays: [],
+      duration: 10,
+    },
+  }
+  const callouts = {
+    id: 'demo',
+    demoPath: '/artist/',
+    viewport: { width: 1280, height: 720 },
+    take: { clipId: 'take', sourceId: 'take', width: 1280, height: 720 },
+    steps: [
+      { id: 'one', at: 2 },
+      { id: 'two', at: 5 },
+    ],
+    anchors: [
+      { id: 'button', step: 'one', role: 'button', name: 'Go', box: { x: 100, y: 100, width: 40, height: 20 }, tolerance: 4 },
+    ],
+    items: { 'cap-1': 'start', 'cap-2': 'one', label: 'one' },
+    highlights: {},
+    zooms: [
+      {
+        step: 'two',
+        start: 5,
+        region: { x: 0, y: 0, width: 640, height: 360 },
+        settings: { hold: 2, transition: 0.5, easing: 'ease-in-out' },
+        anchor: 'button',
+      },
+    ],
+  }
+  return { project, callouts }
+}
+
+const clipById = (project, id) => project.timeline.clips.find((c) => c.id === id)
+
+// --- Never mock a recording ------------------------------------------------
+
+const FAKE_MEDIA = /use-fake-(ui|device)-for-media-stream/
+
+test('the how-to config launches Chromium with exactly the tab title flag, and no fake media', async () => {
+  const { default: config } = await import('../playwright.howto.config.ts')
+  const configs = [config.use, ...(config.projects ?? []).map((p) => p.use ?? {})]
+  for (const use of configs) {
+    const args = use?.launchOptions?.args
+    if (args === undefined) continue
+    assert.deepEqual(args, [`--auto-select-tab-capture-source-by-title=${HOWTO_TARGET_TITLE}`])
+    for (const arg of args) assert.doesNotMatch(arg, FAKE_MEDIA)
+  }
+  assert.deepEqual(config.use.launchOptions.args, HOWTO_LAUNCH_ARGS)
+  assert.equal(config.use.launchOptions.headless, false, 'tab capture needs a headed browser')
+  assert.deepEqual(config.use.viewport, { width: 1920, height: 1080 })
+  assert.equal(config.use.deviceScaleFactor, 1)
+  assert.equal(config.testDir, './howto')
+  assert.equal(config.testMatch, '*.howto.ts')
+})
+
+test('no how-to source mentions a fake media flag', () => {
+  const files = [
+    join(here, 'howto.mjs'),
+    join(e2eRoot, 'playwright.howto.config.ts'),
+    ...readdirSync(howtoDir)
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => join(howtoDir, name)),
+  ]
+  assert.ok(files.some((file) => file.endsWith('.howto.ts')), 'no how-to spec found')
+  for (const file of files) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /use-fake-/, `${file} must not use a fake media flag`)
+  }
+})
+
+// --- Step offsets from CRAFT's marks ----------------------------------------
+
+test('step offsets: the first mark is the start, each step is measured from it', () => {
+  const { callouts } = fixture()
+  const { m0, offsets } = stepOffsets(callouts.steps, [1.25, 3.4, 6.15])
+  assert.equal(m0, 1.25)
+  assert.equal(offsets.start, 0)
+  assert.ok(Math.abs(offsets.one - 0.15) < 1e-9)
+  assert.ok(Math.abs(offsets.two - -0.1) < 1e-9)
+})
+
+test('step offsets: a missing, extra or out-of-order mark is refused', () => {
+  const { callouts } = fixture()
+  assert.throws(() => stepOffsets(callouts.steps, [1, 3]), /3 marks.*got 2/)
+  assert.throws(() => stepOffsets(callouts.steps, [1, 3, 6, 7]), /3 marks.*got 4/)
+  assert.throws(() => stepOffsets(callouts.steps, [1, 6, 3]), /out of order/)
+  assert.throws(() => stepOffsets(callouts.steps, undefined), /no marks/)
+})
+
+test(`step offsets: a step more than ${MAX_STEP_DRIFT} s off its plan is refused`, () => {
+  const { callouts } = fixture()
+  assert.throws(() => stepOffsets(callouts.steps, [1, 4.2, 6]), /"one".*1\.20 s/)
+  // Exactly at the limit is accepted.
+  assert.doesNotThrow(() => stepOffsets(callouts.steps, [1, 4, 6]))
+})
+
+test('step offsets: steps must be planned in order', () => {
+  assert.throws(() => stepOffsets([{ id: 'a', at: 3 }, { id: 'b', at: 2 }], [0, 3, 2]), /plan.*order/)
+})
+
+// --- The shifted copy of the project ----------------------------------------
+
+test('shiftProject moves each clip and the zoom by its step offset, on a copy', () => {
+  const { project, callouts } = fixture()
+  const before = JSON.stringify(project)
+  const shifted = shiftProject(project, callouts, { start: 0, one: 0.25, two: -0.4 })
+  assert.equal(JSON.stringify(project), before, 'the committed project is never changed')
+  assert.equal(clipById(shifted, 'cap-1').timelinePosition, 0.2)
+  assert.equal(clipById(shifted, 'cap-2').timelinePosition, 2.75)
+  assert.equal(clipById(shifted, 'label').timelinePosition, 2.25)
+  const take = clipById(shifted, 'take')
+  assert.equal(take.timelinePosition, 0)
+  assert.deepEqual(
+    take.animation.keyframes.x.map((k) => k.time),
+    [4.6, 5.1, 7.1, 7.6]
+  )
+  assert.deepEqual(
+    take.animation.keyframes.scaleY.map((k) => +k.value),
+    [1, 3, 3, 1]
+  )
+})
+
+test('shiftProject refuses clips that would overlap or swap on a track', () => {
+  const { project, callouts } = fixture()
+  // cap-1 ends at 2.2, cap-2 starts at 2.5: a -0.4 s shift of step one overlaps them.
+  assert.throws(() => shiftProject(project, callouts, { start: 0, one: -0.4, two: 0 }), /"cap-1".*"cap-2".*overlap/)
+})
+
+test('shiftProject refuses a clip or a zoom shifted out of the take', () => {
+  const { project, callouts } = fixture()
+  callouts.items['cap-1'] = 'one'
+  assert.throws(() => shiftProject(project, callouts, { start: 0, one: -0.3, two: 0 }), /"cap-1".*outside the take/)
+  const again = fixture()
+  assert.throws(() => shiftProject(again.project, again.callouts, { start: 0, one: 0, two: 2.5 }), /zoom.*outside the take/)
+})
+
+test('shiftProject refuses a clip that no step anchors', () => {
+  const { project, callouts } = fixture()
+  delete callouts.items.label
+  assert.throws(() => shiftProject(project, callouts, { start: 0, one: 0, two: 0 }), /"label".*no step/)
+})
+
+// --- The take ---------------------------------------------------------------
+
+test('trimTake starts the take clip at the first mark, on a copy', () => {
+  const { project, callouts } = fixture()
+  const trimmed = trimTake(project, callouts, 1.5, 12)
+  const take = clipById(trimmed, 'take')
+  assert.equal(take.startTime, 1.5)
+  assert.equal(take.endTime, 11.5)
+  assert.equal(take.duration, 10)
+  assert.equal(clipById(project, 'take').startTime, 0)
+})
+
+test('trimTake refuses a take too short for the project', () => {
+  const { project, callouts } = fixture()
+  assert.throws(() => trimTake(project, callouts, 1.5, 11), /too short/)
+})
+
+test('checkTake refuses a missing, empty or wrong-size take', () => {
+  const expected = { width: 1280, height: 720 }
+  assert.throws(() => checkTake(undefined, expected), /no take/)
+  assert.throws(() => checkTake({ size: 0, width: 1280, height: 720, duration: 5 }, expected), /empty/)
+  assert.throws(() => checkTake({ size: 10, width: 1920, height: 1080, duration: 5 }, expected), /1920x1080.*1280x720/)
+  assert.throws(() => checkTake({ size: 10, width: 1280, height: 720, duration: 0 }, expected), /no length/)
+  assert.doesNotThrow(() => checkTake({ size: 10, width: 1280, height: 720, duration: 5 }, expected))
+})
+
+// --- Anchors ------------------------------------------------------------------
+
+test('checkAnchors accepts controls within tolerance and reports moved ones with their new boxes', () => {
+  const { callouts } = fixture()
+  assert.doesNotThrow(() => checkAnchors(callouts, { button: { x: 103, y: 98, width: 40, height: 20 } }))
+  assert.throws(
+    () => checkAnchors(callouts, { button: { x: 300, y: 100, width: 40, height: 20 } }),
+    /"button" moved.*"x":300/s
+  )
+  assert.throws(() => checkAnchors(callouts, {}), /"button" was not measured/)
+})
+
+test('checkAnchors refuses a zoom region that no longer holds its control', () => {
+  const { callouts } = fixture()
+  callouts.anchors[0].box = { x: 620, y: 100, width: 40, height: 20 }
+  assert.throws(
+    () => checkAnchors(callouts, { button: { x: 620, y: 100, width: 40, height: 20 } }),
+    /zoom.*does not hold "button"/
+  )
+})
+
+test('takeScale is take pixels per page pixel, and refuses an uneven scale', () => {
+  const { callouts } = fixture()
+  assert.equal(takeScale(callouts), 1)
+  callouts.take = { ...callouts.take, width: 1920, height: 1080 }
+  assert.equal(takeScale(callouts), 1.5)
+  callouts.take.height = 1000
+  assert.throws(() => takeScale(callouts), /not the viewport.*scaled evenly/)
+})
+
+test('checkAnchors compares a zoom region in take pixels with the control scaled from page pixels', () => {
+  const { callouts } = fixture()
+  callouts.take = { ...callouts.take, width: 1920, height: 1080 }
+  // The button at page x 100..140 is take x 150..210: inside a region from 0 to 960.
+  assert.doesNotThrow(() => checkAnchors(callouts, { button: callouts.anchors[0].box }))
+  callouts.zooms[0].region = { x: 180, y: 0, width: 640, height: 360 }
+  assert.throws(() => checkAnchors(callouts, { button: callouts.anchors[0].box }), /does not hold "button"/)
+})
+
+test('checkCallouts refuses a project that is not the take\'s size', () => {
+  const { project, callouts } = fixture()
+  project.resolution = { width: 1920, height: 1080 }
+  assert.throws(() => checkCallouts(project, callouts), /project is 1920x1080, the take 1280x720/)
+})
+
+test('highlightGeometry pads the box and puts it in the frame as ARTIST shapes are: centre and size, 0 to 1', () => {
+  assert.deepEqual(highlightGeometry({ x: 100, y: 200, width: 40, height: 20 }, 10, { width: 1000, height: 500 }), {
+    x: 0.12,
+    y: 0.42,
+    width: 0.06,
+    height: 0.08,
+  })
+})
+
+test('checkCallouts refuses a highlight whose shape no longer frames its anchor', () => {
+  const { project, callouts } = fixture()
+  project.timeline.clips.push({
+    ...clipById(project, 'label'),
+    id: 'hl',
+    trackId: 'c',
+    timelinePosition: 6,
+    overlayType: 'shape',
+    textData: undefined,
+    shapeData: { type: 'rectangle', ...highlightGeometry(callouts.anchors[0].box, 6, { width: 1280, height: 720 }) },
+  })
+  callouts.items.hl = 'two'
+  callouts.highlights.hl = { anchor: 'button', padding: 6 }
+  assert.doesNotThrow(() => checkCallouts(project, callouts))
+  callouts.highlights.hl.padding = 12
+  assert.throws(() => checkCallouts(project, callouts), /"hl".*does not frame "button"/)
+})
+
+// --- The render job ---------------------------------------------------------
+
+test('buildManifest names the take as a webm source and embeds the project', () => {
+  const { project, callouts } = fixture()
+  const manifest = buildManifest(project, callouts, '/out/take.webm')
+  assert.equal(manifest.project, project)
+  assert.deepEqual(manifest.sources, [{ id: 'take', file: '/out/take.webm', mimeType: 'video/webm', name: 'take.webm' }])
+})
+
+test('buildBundle is a version 1 .veditor ESCAPEARTIST opens: the project and the take, base64', () => {
+  const { project, callouts } = fixture()
+  const bundle = buildBundle(project, callouts, Buffer.from('webm bytes'))
+  assert.equal(bundle.version, 1)
+  assert.equal(bundle.project, project)
+  assert.deepEqual(bundle.videos, [
+    { id: 'take', name: 'take.webm', mimeType: 'video/webm', data: Buffer.from('webm bytes').toString('base64') },
+  ])
+})
+
+test('buildJob renders webm at the project size into the output folder', () => {
+  assert.deepEqual(buildJob('demo', '/out/demo/manifest.json', '/out/demo'), {
+    jobId: 'demo',
+    input: { manifest: { path: '/out/demo/manifest.json' } },
+    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    output: { sink: 'volume', config: { dir: '/out/demo' } },
+  })
+})
+
+test('prepareRender shifts, trims and checks in one go, and never touches the committed project', () => {
+  const { project, callouts } = fixture()
+  const before = JSON.stringify(project)
+  const result = prepareRender({
+    project,
+    callouts,
+    marks: [1, 3.1, 6.05],
+    take: { size: 100, width: 1280, height: 720, duration: 12 },
+    measured: { button: { x: 100, y: 100, width: 40, height: 20 } },
+    takeFile: '/out/demo/take.webm',
+    outDir: '/out/demo',
+  })
+  assert.equal(JSON.stringify(project), before)
+  assert.equal(clipById(result.project, 'take').startTime, 1)
+  assert.equal(clipById(result.project, 'cap-2').timelinePosition, 2.6)
+  assert.equal(result.manifest.project, result.project)
+  assert.equal(result.job.jobId, 'demo')
+  assert.ok(Math.abs(result.offsets.two - 0.05) < 1e-9)
+})
+
+// --- The committed how-to videos --------------------------------------------
+
+test('every committed how-to video is consistent: anchors, items, highlights and zooms', () => {
+  const videos = readdirSync(howtoDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+  assert.ok(videos.length > 0, 'no how-to video folders')
+  for (const video of videos) {
+    const dir = join(howtoDir, video.name)
+    const { project } = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8'))
+    const callouts = JSON.parse(readFileSync(join(dir, 'callouts.json'), 'utf8'))
+    assert.equal(callouts.id, video.name)
+    assert.doesNotThrow(() => checkCallouts(project, callouts), video.name)
+    // The committed project, unshifted, passes every check a run makes.
+    const zero = Object.fromEntries([['start', 0], ...callouts.steps.map((s) => [s.id, 0])])
+    assert.doesNotThrow(() => shiftProject(project, callouts, zero), video.name)
+    const measured = Object.fromEntries(callouts.anchors.map((a) => [a.id, a.box]))
+    assert.doesNotThrow(() => checkAnchors(callouts, measured), video.name)
+    assert.ok(readdirSync(howtoDir).includes(`${video.name}.howto.ts`), `${video.name} has no spec`)
+  }
+})
