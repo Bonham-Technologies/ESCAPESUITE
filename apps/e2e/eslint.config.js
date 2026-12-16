@@ -10,6 +10,7 @@ export default defineConfig([
     'test-results',
     'perf-results',
     'av-drift-results',
+    'howto-out',
     'coverage',
   ]),
   {
