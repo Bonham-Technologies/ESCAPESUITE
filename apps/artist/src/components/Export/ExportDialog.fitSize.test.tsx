@@ -360,6 +360,10 @@ describe('ExportDialog — the quick export and a File size limit (ESCSUITE-632)
   const QUICK_FULL = 'Export Full Video, WebM, Medium, no size limit'
   const LIMIT_REASON =
     'File size is set, and the quick export has no size limit. Export with the button under Advanced options, which keeps to it, or set File size to No limit.'
+  // With a section, the button under Advanced options exports the section, so
+  // the line must not send Export Full Video there.
+  const LIMIT_REASON_SECTION =
+    'File size is set, and the quick export has no size limit. The button under Advanced options keeps to it and exports the section. To export the full video, set File size to No limit.'
   const quickExport = () => screen.getByRole('button', { name: QUICK })
   const advancedWebM = () => screen.getByRole('button', { name: 'Download WebM' })
   const describedBy = (element: HTMLElement) =>
@@ -501,8 +505,11 @@ describe('ExportDialog — the quick export and a File size limit (ESCSUITE-632)
     fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
     for (const button of [section(), full()]) {
       expect(button).toBeDisabled()
-      expect(describedBy(button)).toContain(LIMIT_REASON)
+      expect(describedBy(button)).toContain(LIMIT_REASON_SECTION)
+      expect(button).toHaveAttribute('title', LIMIT_REASON_SECTION)
     }
+    expect(screen.getByText(LIMIT_REASON_SECTION)).toBeVisible()
+    expect(screen.queryByText(LIMIT_REASON)).toBeNull()
 
     fireEvent.change(fileSize(), { target: { value: 'off' } })
     fireEvent.click(section())

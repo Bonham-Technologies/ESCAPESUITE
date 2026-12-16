@@ -176,6 +176,13 @@ const QUICK_EXPORT_NOTE =
  */
 const QUICK_EXPORT_LIMIT_REASON =
   'File size is set, and the quick export has no size limit. Export with the button under Advanced options, which keeps to it, or set File size to No limit.';
+/**
+ * The same with In and Out points set: the button under Advanced options then
+ * exports the section, so the full video has no way to keep to the limit and
+ * the line says so rather than sending Export Full Video there.
+ */
+const QUICK_EXPORT_LIMIT_REASON_SECTION =
+  'File size is set, and the quick export has no size limit. The button under Advanced options keeps to it and exports the section. To export the full video, set File size to No limit.';
 const QUICK_LIMIT_REASON_ID = 'export-quick-limit-reason';
 
 /** The ids an `aria-describedby` lists, or none. */
@@ -715,7 +722,9 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   // for nothing there.
   const quickLimitReason =
     advancedOptions.format !== 'gif' && (advancedOptions.fitUnderBytes !== undefined || fitCustom)
-      ? QUICK_EXPORT_LIMIT_REASON
+      ? shownRange
+        ? QUICK_EXPORT_LIMIT_REASON_SECTION
+        : QUICK_EXPORT_LIMIT_REASON
       : null;
 
   const advancedBlockedReason =

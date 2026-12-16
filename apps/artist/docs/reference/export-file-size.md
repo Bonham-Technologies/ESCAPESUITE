@@ -99,8 +99,10 @@ Without a target nothing changes: the exporters configure the preset bitrates wi
   ("Download WebM, Medium, no size limit"), so none shares a name with the Advanced button, and a
   line under them says it on screen. While a size is chosen for WebM or MP4 (a listed size, or
   Custom… even before a valid size is typed) they are disabled, pointing with `aria-describedby`
-  at a line that sends the user to the Advanced button or to No limit. GIF has no target, so a
-  size left over from WebM or MP4 does not turn them off.
+  at a line that sends the user to the Advanced button or to No limit. With In and Out points
+  set the Advanced button exports the section, so there the line says it keeps to the limit for
+  the section and that the full video needs No limit. GIF has no target, so a size left over
+  from WebM or MP4 does not turn them off.
 
 ## Headless
 
@@ -121,6 +123,6 @@ retry writes the same bytes. See [`headless-render-bundle.md`](headless-render-b
   bitrate it is given, with dense stereo sound. "Low" at 720p lands within 15% of its estimate,
   and a 1.5 MB target refused at 1080p, then taken at the offered preset, lands under 1.5 MB and
   within 15% of its plan. Measured in Chromium and Firefox; WebKit runs in CI's cross-browser job.
-  Its ESCSUITE-632 tests export with every enabled button under "Under 10 MB" (each lands under it
-  or its name says it has no limit) and check that a refused target leaves no enabled button with
-  the refused one's name.
+- `apps/e2e/tests/regressions/ESCSUITE-632.spec.ts`: on the same fixture, exports with every
+  enabled button under "Under 10 MB" (each lands under it or its name says it has no limit) and
+  checks that a refused target leaves no enabled button with the refused one's name.
