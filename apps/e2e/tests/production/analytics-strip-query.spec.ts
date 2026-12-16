@@ -43,8 +43,8 @@ import { distFlavour } from '../../utils/distFlavour'
  * ESCSUITE-608: on the intranet build (`pnpm build:intranet`) each case runs
  * the same steps and proves the opposite: the insights script is never asked
  * for and no record is sent, because the build has no analytics runtime. That
- * branch needs no CDN script, and CI, which builds only the hosted flavour,
- * never runs it (`utils/distFlavour.ts`).
+ * branch needs no CDN script; PR CI builds only the hosted flavour, and the
+ * Nightly runs it on the intranet build (ESCSUITE-631, `utils/distFlavour.ts`).
  */
 
 const ORIGIN = 'http://localhost:5190'

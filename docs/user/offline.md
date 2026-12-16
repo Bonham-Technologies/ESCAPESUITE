@@ -114,8 +114,8 @@ pnpm build:intranet      # dist/ and dist-server/
   `apps/e2e/tests/production/network-silence.spec.ts` records in ESCAPECRAFT, hands the take to
   ESCAPEARTIST with "Open in Editor", edits and exports, and fails on any request that is not a
   same-origin GET of a file the server has. The service worker and hand-off specs pass on it too
-  (`pnpm test:e2e:production` after `pnpm build:intranet`). CI builds only the hosted flavour, so
-  this proof is run by hand, not on every change.
+  (`pnpm test:e2e:production` after `pnpm build:intranet`). The Nightly workflow builds this
+  flavour and runs that suite on it every day; pull requests run it on the hosted build only.
 - **The hub's text still describes the hosted site.** Its "Known limitations" page and privacy
   wording mention Vercel Web Analytics, which this build does not have.
 
