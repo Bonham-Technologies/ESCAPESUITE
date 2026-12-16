@@ -93,7 +93,14 @@ Without a target nothing changes: the exporters configure the preset bitrates wi
 - The "Try WebM Instead" and "Try MP4 Instead" buttons re-export with the same advanced
   settings, the target included, so the other format is held to it too; after
   `TARGET_SIZE_EXCEEDED` the message on screen says nothing was saved.
-- The primary Download WebM button has no target, as it has no Quality choice.
+- **The quick export** (ESCSUITE-632): the buttons above Advanced options (Download WebM, or
+  Export Section and Export Full Video) always export WebM at Medium quality and the project's
+  size with no target (`QUICK_EXPORT_OPTIONS`). Their accessible names say so after their words
+  ("Download WebM, Medium, no size limit"), so none shares a name with the Advanced button, and a
+  line under them says it on screen. While a size is chosen for WebM or MP4 (a listed size, or
+  Custom… even before a valid size is typed) they are disabled, pointing with `aria-describedby`
+  at a line that sends the user to the Advanced button or to No limit. GIF has no target, so a
+  size left over from WebM or MP4 does not turn them off.
 
 ## Headless
 
@@ -107,9 +114,13 @@ retry writes the same bytes. See [`headless-render-bundle.md`](headless-render-b
 - `src/core/fitSize.test.ts`: the model, the plan, the refusal, the offer, the errors, `capSink`.
 - `src/core/export.fitSize.test.ts`: both exporters under a target, the legacy path, the cap in
   the frame loop and after `finalize()`, the code surviving a muxer failure.
-- `src/components/Export/ExportDialog.fitSize.test.tsx`: the dialog.
+- `src/components/Export/ExportDialog.fitSize.test.tsx`: the dialog, and the quick export beside a
+  target (ESCSUITE-632).
 - `apps/e2e/tests/export/fit-size.spec.ts`: the real export, against
   `apps/e2e/fixtures/fit-size/busy-zoom.webm`, footage generated (`make-fixture.sh`) to spend the
   bitrate it is given, with dense stereo sound. "Low" at 720p lands within 15% of its estimate,
   and a 1.5 MB target refused at 1080p, then taken at the offered preset, lands under 1.5 MB and
   within 15% of its plan. Measured in Chromium and Firefox; WebKit runs in CI's cross-browser job.
+  Its ESCSUITE-632 tests export with every enabled button under "Under 10 MB" (each lands under it
+  or its name says it has no limit) and check that a refused target leaves no enabled button with
+  the refused one's name.

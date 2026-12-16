@@ -347,12 +347,172 @@ describe('ExportDialog — File size (ESCSUITE-609)', () => {
     expect(optionsOf(mockExportToWebM).fitUnderBytes).toBeUndefined()
   })
 
-  it('leaves the primary download without a target', async () => {
+})
+
+// ESCSUITE-632: the quick export beside Advanced options exports WebM at
+// Medium quality and the project's size with no size limit, whatever Advanced
+// holds. Its name says so, so it never shares the advanced button's name, and
+// while a File size limit is chosen it is off and says why: a click on it
+// would ignore the limit.
+describe('ExportDialog — the quick export and a File size limit (ESCSUITE-632)', () => {
+  const QUICK = 'Download WebM, Medium, no size limit'
+  const QUICK_SECTION = /^Export Section \(0:01 - 0:04\), WebM, Medium, no size limit$/
+  const QUICK_FULL = 'Export Full Video, WebM, Medium, no size limit'
+  const LIMIT_REASON =
+    'File size is set, and the quick export has no size limit. Export with the button under Advanced options, which keeps to it, or set File size to No limit.'
+  const quickExport = () => screen.getByRole('button', { name: QUICK })
+  const advancedWebM = () => screen.getByRole('button', { name: 'Download WebM' })
+  const describedBy = (element: HTMLElement) =>
+    (element.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+
+  let originalAnchorClick: () => void
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    originalAnchorClick = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = () => {}
+    mockExportToWebM.mockReset()
+    mockExportToWebM.mockResolvedValue(exported(new Blob()))
+    mockExportToMP4.mockReset()
+    mockExportToMP4.mockResolvedValue(exported(new Blob()))
+    mockIsMP4ExportSupported.mockReset()
+    mockIsMP4ExportSupported.mockResolvedValue({ video: true, audio: true })
+    mockIsWebMExportSupported.mockReset()
+    mockIsWebMExportSupported.mockResolvedValue({ video: true, audio: true })
+    mockGetSetting.mockResolvedValue(undefined)
+    resetStoreForTest()
+    store().setProject({ ...store().project, name: 'Talk' })
+    addClip('clip1', 0, 30)
+  })
+
+  afterEach(() => {
+    HTMLAnchorElement.prototype.click = originalAnchorClick
+  })
+
+  it('names the quick export by what it exports, apart from the advanced button', async () => {
+    await openAdvanced()
+
+    const names = screen
+      .getAllByRole('button', { name: /^Download (WebM|MP4|GIF)/ })
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+    expect(names).toEqual([QUICK, 'Download WebM'])
+    // The words on screen stay short; the name starts with them.
+    expect(quickExport()).toHaveTextContent(/^Download WebM$/)
+    expect(screen.getByText(/^Quick export: WebM at Medium quality and the project’s size, with no size limit\./)).toBeVisible()
+  })
+
+  it('passes the quick button its fixed options, whatever Advanced holds', async () => {
+    await openAdvanced()
+    fireEvent.change(quality(), { target: { value: 'high' } })
+    fireEvent.change(resolution(), { target: { value: '720p' } })
+
+    fireEvent.click(quickExport())
+    await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+    const quick = optionsOf(mockExportToWebM)
+    expect(quick).toMatchObject({ format: 'webm', quality: 'medium', resolution: 'project' })
+    expect(quick.fitUnderBytes).toBeUndefined()
+    expect(quick.loudnessTarget).toBeUndefined()
+  })
+
+  it('passes the advanced button Advanced’s own settings', async () => {
+    await openAdvanced()
+    fireEvent.change(quality(), { target: { value: 'high' } })
+    fireEvent.change(resolution(), { target: { value: '720p' } })
+
+    fireEvent.click(advancedWebM())
+    await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+    expect(optionsOf(mockExportToWebM)).toMatchObject({ format: 'webm', quality: 'high', resolution: '720p' })
+  })
+
+  it('turns the quick export off while a size is chosen, says why, and the advanced button keeps to it', async () => {
     await openAdvanced()
     fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
 
-    fireEvent.click(screen.getAllByRole('button', { name: /download webm/i })[0])
+    expect(quickExport()).toBeDisabled()
+    expect(quickExport()).toHaveAttribute('title', LIMIT_REASON)
+    expect(screen.getByText(LIMIT_REASON)).toBeVisible()
+    expect(describedBy(quickExport())).toContain(LIMIT_REASON)
+
+    // Back to No limit and on again: the quick export is on, with nothing to explain.
+    fireEvent.change(fileSize(), { target: { value: 'off' } })
+    expect(quickExport()).toBeEnabled()
+    expect(screen.queryByText(LIMIT_REASON)).toBeNull()
+    fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
+
+    fireEvent.click(quickExport())
+    expect(advancedWebM()).toBeEnabled()
+    fireEvent.click(advancedWebM())
     await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+    expect(optionsOf(mockExportToWebM)).toMatchObject({ format: 'webm', fitUnderBytes: 10 * MB })
+  })
+
+  it('keeps it off for a Custom size not yet typed', async () => {
+    await openAdvanced()
+    fireEvent.change(fileSize(), { target: { value: 'custom' } })
+    expect(quickExport()).toBeDisabled()
+  })
+
+  it('keeps it off for a limit restored from the last export', async () => {
+    mockGetSetting.mockResolvedValue({ format: 'mp4', quality: 'medium', resolution: 'project', fitUnderBytes: 25 * MB })
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
+
+    await waitFor(() => expect(fileSize().value).toBe(String(25 * MB)))
+    expect(quickExport()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Download MP4' })).toBeEnabled()
+  })
+
+  it('leaves no enabled button with the name of the one a refused size turned off', async () => {
+    await openAdvanced()
+    fireEvent.change(fileSize(), { target: { value: 'custom' } })
+    fireEvent.change(customField(), { target: { value: '1' } })
+
+    expect(screen.getByTestId('export-fit-refusal')).toHaveTextContent(/^1 MB is too small for this export at 1920×1080/)
+    const refused = advancedWebM()
+    expect(refused).toBeDisabled()
+    const sameName = screen.getAllByRole('button', { name: 'Download WebM' })
+    expect(sameName).toEqual([refused])
+    expect(quickExport()).toBeDisabled()
+  })
+
+  it('leaves GIF’s quick export alone: GIF has no size limit to ignore', async () => {
+    await openAdvanced()
+    fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
+    fireEvent.click(screen.getByRole('radio', { name: /gif/i }))
+
+    expect(quickExport()).toBeEnabled()
+    expect(screen.queryByText(LIMIT_REASON)).toBeNull()
+  })
+
+  it('does the same for the section and full-video buttons', async () => {
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} timeRange={{ start: 1, end: 4 }} />)
+    await settle()
+    const section = () => screen.getByRole('button', { name: QUICK_SECTION })
+    const full = () => screen.getByRole('button', { name: QUICK_FULL })
+    expect(section()).toHaveTextContent(/^Export Section \(0:01 - 0:04\)$/)
+    expect(full()).toHaveTextContent(/^Export Full Video$/)
+    expect(section()).toBeEnabled()
+    expect(full()).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /advanced options/i }))
+    fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
+    for (const button of [section(), full()]) {
+      expect(button).toBeDisabled()
+      expect(describedBy(button)).toContain(LIMIT_REASON)
+    }
+
+    fireEvent.change(fileSize(), { target: { value: 'off' } })
+    fireEvent.click(section())
+    await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+    expect(optionsOf(mockExportToWebM)).toMatchObject({
+      format: 'webm',
+      quality: 'medium',
+      resolution: 'project',
+      timeRange: { start: 1, end: 4 },
+    })
     expect(optionsOf(mockExportToWebM).fitUnderBytes).toBeUndefined()
   })
 })

@@ -176,3 +176,61 @@ for (const format of ['webm', 'mp4'] as const) {
     })
   })
 }
+
+/**
+ * ESCSUITE-632: the quick export above Advanced options exports WebM at Medium quality and the
+ * project's size, with no size limit. Beside a File size limit no button may start an export that
+ * ignores it unless its name says there is no limit, and no two export buttons share a name.
+ */
+test.describe('the quick export beside a File size limit (ESCSUITE-632)', () => {
+  const LIMIT_MB = 10
+  const exportButtons = (page: Page) => dialog(page).getByRole('button', { name: exportButtonName() })
+  /** The buttons' names: an `aria-label` where one is set, else the words on them. */
+  const namesOf = (buttons: Locator) =>
+    buttons.evaluateAll((elements) => elements.map((el) => el.getAttribute('aria-label') ?? el.textContent ?? ''))
+
+  test(`under ${LIMIT_MB} MB, each enabled button keeps to it or says it has no limit`, async ({ page }) => {
+    await loadFixture(page)
+    await chooseFormat(page, 'webm')
+    await fileSize(page).selectOption({ label: `Under ${LIMIT_MB} MB` })
+    await expect(estimate(page)).toContainText(`under ${LIMIT_MB} MB`)
+
+    const names = await namesOf(exportButtons(page))
+    expect(names).toHaveLength(2)
+    expect(new Set(names).size).toBe(names.length)
+
+    let exportedUnderLimit = 0
+    for (const name of names) {
+      const button = dialog(page).getByRole('button', { name, exact: true })
+      if (!(await button.isEnabled())) continue
+      if (name.includes('no size limit')) continue
+      const download = page.waitForEvent('download', { timeout: 240_000 })
+      await button.click()
+      const path = await (await download).path()
+      expect(path).not.toBeNull()
+      await expect(dialog(page).getByText('Export complete!').first()).toBeVisible({ timeout: 30_000 })
+      expect((await readFile(path!)).byteLength).toBeLessThanOrEqual(LIMIT_MB * 1_000_000)
+      exportedUnderLimit += 1
+    }
+    // The Advanced button is the one that keeps to the limit; it must have run.
+    expect(exportedUnderLimit).toBe(1)
+  })
+
+  test('while a size is refused, no enabled button shares the refused one’s name', async ({ page }) => {
+    await loadFixture(page)
+    await chooseFormat(page, 'webm')
+    await dialog(page).getByLabel('Resolution').selectOption('project')
+    await fileSize(page).selectOption('custom')
+    await dialog(page).getByLabel('Under (MB)').fill('1')
+    await expect(dialog(page).getByTestId('export-fit-refusal')).toContainText(
+      '1 MB is too small for this export at 1920×1080'
+    )
+
+    const refused = advancedExport(page, 'webm')
+    await expect(refused).toBeDisabled()
+    const [refusedName] = await namesOf(refused)
+    const sameName = dialog(page).getByRole('button', { name: refusedName, exact: true })
+    await expect(sameName).toHaveCount(1)
+    for (const button of await exportButtons(page).all()) await expect(button).toBeDisabled()
+  })
+})
