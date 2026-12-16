@@ -562,8 +562,13 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `release.yml`'s `mark-per-package-releases-not-latest` (`contents: write`) and, since
   ESCSUITE-562, its `release` (`contents: write` and `pull-requests: write` for the changesets step).
   `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write.
-- **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
-  `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+- **Pinned actions.** Every `uses:` outside this repository names a version tag that
+  `.github/workflows/actions.lock` locks to a commit (BORG-198, see **Dependabot** above), or a
+  full commit SHA with a `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+  Today every one is a locked tag; Scorecard's Pinned-Dependencies check reads only the `uses:`
+  line, so it counts most of them as unpinned. Why they stay tags for now, and the list:
+  [`scorecard.md`'s Pinned dependencies](scorecard.md#pinned-dependencies) (follow-up
+  ESCSUITE-645).
 - **Secrets on pull requests.** In `ci.yml` only `deploy` reads secrets (`VERCEL_TOKEN`, and the
   optional `VERCEL_AUTOMATION_BYPASS_SECRET` for the live CSP check, ESCSUITE-550). It runs
   behind the `production` (push to `main`) or `preview` Environment, and only for a push or

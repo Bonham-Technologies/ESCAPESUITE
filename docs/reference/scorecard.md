@@ -146,7 +146,7 @@ reason for the difference.
   fixed: the one runtime dependency, `playwright`, is an exact version (`1.66.0`), and its only
   dependency, `playwright-core`, is pinned exactly by it; `--ignore-scripts` runs no install
   scripts. The ranges in that `package.json` stay out of the image: devDependencies by
-  `--omit=dev`, and the optional `@aws-sdk/client-s3` (`^3.x`) by `--omit=optional`. Someone who
+  `--omit=dev`, and the optional `@aws-sdk/client-s3` (a `^3` range) by `--omit=optional`. Someone who
   drops `--omit=optional` to use the s3 sink, as the Dockerfile explains, installs that SDK from
   a range.
 - **The deploy job's npm command: why not, left for the owner.** `.github/workflows/ci.yml`'s
