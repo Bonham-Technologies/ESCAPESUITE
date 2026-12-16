@@ -63,7 +63,8 @@ in Chromium's share dialog. The run gives the demo tab that title just before re
 The take is a real capture of that tab. Chromium's fake-device flags would replace the screen with
 a test pattern, and they are never used. `scripts/howto.test.mjs` imports the config and checks its
 launch arguments are exactly that one flag. It also checks that no how-to source mentions a fake
-media flag.
+media flag, or swaps the page's capture for a stand-in from inside the page (`addInitScript`, a
+replaced `getDisplayMedia`, a canvas `captureStream`).
 
 A run that cannot record fails. It never falls back to anything else, and it fails when:
 
@@ -72,7 +73,7 @@ A run that cannot record fails. It never falls back to anything else, and it fai
 - a mark is missing or out of order;
 - a step lands more than 1 s off its plan;
 - a shift would make clips overlap, change order or leave the take;
-- a control has moved;
+- a control has moved, or is gone, renamed or no longer unique (this stops the run at its step);
 - the kit does not deliver a video of the expected size and length.
 
 **Why the page is 1920x1080.** CRAFT asks Chromium for a 1920x1080 capture. A smaller tab was
@@ -91,6 +92,9 @@ was recorded at 1920x1080 every time. So the demo page, the take and the project
 
 A step's `at` is seconds after the first mark, which becomes time 0 of the video. At each step
 the run waits until its time, marks it in CRAFT, measures that step's anchors and runs the action.
+A mark is a click event dispatched on CRAFT's **Mark this moment** button, so CRAFT's own handler
+records it, exactly as a person's click would. It is dispatched rather than clicked through
+Playwright's actionability wait, which can hold a click for hundreds of milliseconds.
 Each clip listed in `items` moves by its step's offset (measured mark minus plan). So does each
 zoom's four keyframes on the take clip. A clip on step `start` does not move. The shifted copy is
 written only to `howto-out/`.

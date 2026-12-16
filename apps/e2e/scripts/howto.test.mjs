@@ -140,17 +140,39 @@ test('the how-to config launches Chromium with exactly the tab title flag, and n
   assert.equal(config.testMatch, '*.howto.ts')
 })
 
+// A take is faked as easily from inside the page as with a flag: a script run
+// before the app loads that swaps getDisplayMedia for a canvas or a file's
+// stream. No how-to source may do either.
+const PAGE_MOCK = /addInitScript|captureStream|getDisplayMedia\s*=|defineProperty\([^)]*getDisplayMedia|\bmockDisplay/
+
+const howtoSources = () => [
+  join(here, 'howto.mjs'),
+  join(e2eRoot, 'playwright.howto.config.ts'),
+  ...readdirSync(howtoDir, { recursive: true })
+    .map(String)
+    .filter((name) => /\.(ts|mts|js|mjs)$/.test(name))
+    .map((name) => join(howtoDir, name)),
+]
+
 test('no how-to source mentions a fake media flag', () => {
-  const files = [
-    join(here, 'howto.mjs'),
-    join(e2eRoot, 'playwright.howto.config.ts'),
-    ...readdirSync(howtoDir)
-      .filter((name) => name.endsWith('.ts'))
-      .map((name) => join(howtoDir, name)),
-  ]
+  const files = howtoSources()
   assert.ok(files.some((file) => file.endsWith('.howto.ts')), 'no how-to spec found')
   for (const file of files) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /use-fake-/, `${file} must not use a fake media flag`)
+  }
+})
+
+test('no how-to source swaps the page\'s capture for a stand-in', () => {
+  // The guard itself catches the usual ways of doing it.
+  for (const mock of [
+    "await context.addInitScript(() => {})",
+    "navigator.mediaDevices.getDisplayMedia = async () => canvas.captureStream()",
+    "Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: fake })",
+  ]) {
+    assert.match(mock, PAGE_MOCK)
+  }
+  for (const file of howtoSources()) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), PAGE_MOCK, `${file} must record the real tab`)
   }
 })
 

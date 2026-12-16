@@ -153,17 +153,31 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
   // animation frames, which can put a mark hundreds of milliseconds after the
   // moment it stands for.
   const markNow = () => mark.dispatchEvent('click')
+  const measured: Record<string, Box> = {}
+  // A control that is gone, renamed or no longer unique stops the run here,
+  // naming it, instead of leaving the step's action to wait out the timeout.
+  const measure = async (stepId: string) => {
+    for (const anchor of callouts.anchors.filter((a) => a.step === stepId)) {
+      const role = anchor.role as Parameters<Page['getByRole']>[0]
+      let box: Box | null
+      try {
+        box = await demo.getByRole(role, { name: anchor.name, exact: true }).boundingBox({ timeout: 5_000 })
+      } catch (error) {
+        throw new Error(
+          `the UI changed since this video was authored: "${anchor.id}" (${anchor.role} "${anchor.name}") was not found once at step "${stepId}" (${(error as Error).message.split('\n')[0]}). See docs/reference/howto-videos.md, "When the UI changes".`,
+          { cause: error }
+        )
+      }
+      if (box) measured[anchor.id] = box
+    }
+  }
   const t0 = Date.now()
   await markNow()
-  const measured: Record<string, Box> = {}
+  await measure('start')
   for (const step of callouts.steps) {
     await sleepUntil(t0 + step.at * 1000)
     await markNow()
-    for (const anchor of callouts.anchors.filter((a) => a.step === step.id)) {
-      const role = anchor.role as Parameters<Page['getByRole']>[0]
-      const box = await demo.getByRole(role, { name: anchor.name, exact: true }).boundingBox()
-      if (box) measured[anchor.id] = box
-    }
+    await measure(step.id)
     await video.actions[step.id](demo)
   }
   await sleepUntil(t0 + (length + 0.75) * 1000)
