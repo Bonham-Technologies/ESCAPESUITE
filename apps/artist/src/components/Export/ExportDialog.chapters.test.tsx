@@ -185,7 +185,7 @@ describe('ExportDialog — Chapters row (ESCSUITE-472)', () => {
     store().setOutPoint(50)
     render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
 
-    const full = screen.getByRole('button', { name: 'Export Full Video' })
+    const full = screen.getByRole('button', { name: 'Export Full Video, WebM, Medium, no size limit' })
     await waitFor(() => expect(full).toBeEnabled())
     fireEvent.click(full)
     await waitFor(() => expect(mockExportToWebM).toHaveBeenCalled())

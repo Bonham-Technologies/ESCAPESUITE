@@ -30,6 +30,13 @@ export const ARTIST_FIXTURE_MP4 = resolvePath(
 const EXPORT_FORMAT_LABELS = { webm: 'WebM', mp4: 'MP4', gif: 'GIF' } as const
 
 /**
+ * What the quick export's accessible name says after its words (ESCSUITE-632):
+ * "Download WebM, Medium, no size limit", apart from the Advanced
+ * options button's plain "Download WebM".
+ */
+export const QUICK_EXPORT_NAME_SETTINGS = 'Medium, no size limit'
+
+/**
  * The accessible name of the export dialog's WebM, MP4 or GIF button
  * (ESCSUITE-498), in either of its wordings: "Download WebM" where the export
  * downloads (Firefox, Safari, and the e2e configs' Chromium, which launches
@@ -37,11 +44,15 @@ const EXPORT_FORMAT_LABELS = { webm: 'WebM', mp4: 'MP4', gif: 'GIF' } as const
  * opens the save picker (Chromium with the picker, as the ESCSUITE-470 spec's
  * stand-in gives it). Leave out `format` to match any of the three.
  *
+ * It matches the quick export above Advanced options too, whose name goes on
+ * with {@link QUICK_EXPORT_NAME_SETTINGS} (ESCSUITE-632), so with Advanced
+ * options open `.first()` is the quick export and `.last()` the Advanced one.
+ *
  * A spec that means one wording asserts it with the plain string instead.
  */
 export function exportButtonName(format?: keyof typeof EXPORT_FORMAT_LABELS): RegExp {
   const label = format ? EXPORT_FORMAT_LABELS[format] : `(?:${Object.values(EXPORT_FORMAT_LABELS).join('|')})`
-  return new RegExp(`^(?:Download ${label}|Export ${label}…)$`)
+  return new RegExp(`^(?:Download ${label}|Export ${label}…)(?:, ${QUICK_EXPORT_NAME_SETTINGS})?$`)
 }
 
 /**

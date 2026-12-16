@@ -160,6 +160,37 @@ const LENGTH_REASON_ID = 'export-length-reason';
 const FULL_LENGTH_REASON_ID = 'export-full-length-reason';
 const CHAPTERS_EMPTY_ID = 'export-chapters-empty';
 
+/**
+ * The quick export: the buttons above Advanced options export these, whatever
+ * Advanced holds (ESCSUITE-632). Each one's accessible name says so after its
+ * visible words, so it never shares a name with the advanced button, and a
+ * line under them says it on screen.
+ */
+const QUICK_EXPORT_OPTIONS = { format: 'webm', quality: 'medium', resolution: 'project' } as const;
+const QUICK_EXPORT_NAME_SETTINGS = 'Medium, no size limit';
+const QUICK_EXPORT_NOTE =
+  'Quick export: WebM at Medium quality and the project’s size, with no size limit. Advanced options exports with its own settings.';
+/**
+ * Why the quick export is off while a File size limit is chosen: a click on it
+ * would ignore the limit (ESCSUITE-632).
+ */
+const QUICK_EXPORT_LIMIT_REASON =
+  'File size is set, and the quick export has no size limit. Export with the button under Advanced options, which keeps to it, or set File size to No limit.';
+/**
+ * The same with In and Out points set: the button under Advanced options then
+ * exports the section, so the full video has no way to keep to the limit and
+ * the line says so rather than sending Export Full Video there.
+ */
+const QUICK_EXPORT_LIMIT_REASON_SECTION =
+  'File size is set, and the quick export has no size limit. The button under Advanced options keeps to it and exports the section. To export the full video, set File size to No limit.';
+const QUICK_LIMIT_REASON_ID = 'export-quick-limit-reason';
+
+/** The ids an `aria-describedby` lists, or none. */
+function describedByIds(...ids: (string | false | null | undefined)[]): string | undefined {
+  const listed = ids.filter((id): id is string => typeof id === 'string' && id !== '');
+  return listed.length > 0 ? listed.join(' ') : undefined;
+}
+
 /** A section wholly past the timeline's end has no chapters (ESCSUITE-519). */
 const NO_CHAPTERS: YoutubeChapters = { chapters: [], text: '', warnings: [] };
 
@@ -179,7 +210,8 @@ function lengthNoticeText(reason: string): string {
  * The words on an export button (ESCSUITE-498): "Export WebM…" where a click
  * opens the save picker (`mayPickSaveFile`), whose ellipsis says a dialog
  * follows; "Download WebM" where the export downloads. Its accessible name is
- * the same words.
+ * the same words, and the quick export's goes on to say what it exports
+ * (ESCSUITE-632).
  */
 function exportButtonLabel(format: 'WebM' | 'MP4' | 'GIF', pickerMayOpen: boolean): string {
   return pickerMayOpen ? `Export ${format}…` : `Download ${format}`;
@@ -684,6 +716,17 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       ? CUSTOM_FIT_RANGE_REASON
       : null;
 
+  // ESCSUITE-632: the quick export has no size limit, so it is off while one
+  // is chosen for a video format, a Custom size not yet typed included. GIF
+  // has no limit (ESCSUITE-609), so a value left over from WebM or MP4 counts
+  // for nothing there.
+  const quickLimitReason =
+    advancedOptions.format !== 'gif' && (advancedOptions.fitUnderBytes !== undefined || fitCustom)
+      ? shownRange
+        ? QUICK_EXPORT_LIMIT_REASON_SECTION
+        : QUICK_EXPORT_LIMIT_REASON
+      : null;
+
   const advancedBlockedReason =
     lengthReason ??
     (effectiveAdvancedFormat === 'webm' ? webmBlockedReason : null) ??
@@ -758,7 +801,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     // re-export included, so the other format is held to it too (ESCSUITE-609).
     const settingsOptions: ExportOptions = useAdvanced
       ? { ...advancedOptions, timeRange: effectiveTimeRange }
-      : { format: 'webm', quality: 'medium', resolution: 'project', timeRange: effectiveTimeRange };
+      : { ...QUICK_EXPORT_OPTIONS, timeRange: effectiveTimeRange };
 
     const requestedFormat = formatOverride || settingsOptions.format;
     // GIF needs no WebCodecs, so it never falls back; MP4 still does.
@@ -1276,24 +1319,28 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                     <button
                       className={styles.primaryExportButton}
                       onClick={() => handleExport(undefined, false)}
-                      disabled={clips.length === 0 || !webmSupported || lengthReason !== null}
-                      title={lengthReason ?? webmBlockedReason ?? undefined}
-                      aria-describedby={lengthReason !== null ? LENGTH_REASON_ID : undefined}
+                      disabled={clips.length === 0 || !webmSupported || lengthReason !== null || quickLimitReason !== null}
+                      title={lengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                      aria-label={`Export Section (${formatTime(shownRange.start)} - ${formatTime(shownRange.end)}), WebM, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                      aria-describedby={describedByIds(
+                        lengthReason !== null && LENGTH_REASON_ID,
+                        quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                      )}
                     >
                       Export Section ({formatTime(shownRange.start)} - {formatTime(shownRange.end)})
                     </button>
                     <button
                       className={styles.primaryExportButton}
                       onClick={() => handleExport(undefined, false, true)}
-                      disabled={clips.length === 0 || !webmSupported || fullLengthReason !== null}
-                      title={fullLengthReason ?? webmBlockedReason ?? undefined}
-                      aria-describedby={
+                      disabled={clips.length === 0 || !webmSupported || fullLengthReason !== null || quickLimitReason !== null}
+                      title={fullLengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                      aria-label={`Export Full Video, WebM, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                      aria-describedby={describedByIds(
                         fullLengthNotice !== null
                           ? FULL_LENGTH_REASON_ID
-                          : fullLengthReason !== null
-                            ? LENGTH_REASON_ID
-                            : undefined
-                      }
+                          : fullLengthReason !== null && LENGTH_REASON_ID,
+                        quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                      )}
                       style={{ background: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                     >
                       Export Full Video
@@ -1303,14 +1350,25 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                   <button
                     className={styles.primaryExportButton}
                     onClick={() => handleExport(undefined, false)}
-                    disabled={clips.length === 0 || !webmSupported || lengthReason !== null}
-                    title={lengthReason ?? webmBlockedReason ?? undefined}
-                    aria-describedby={lengthReason !== null ? LENGTH_REASON_ID : undefined}
+                    disabled={clips.length === 0 || !webmSupported || lengthReason !== null || quickLimitReason !== null}
+                    title={lengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                    aria-label={`${exportButtonLabel('WebM', videoPickerMayOpen)}, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                    aria-describedby={describedByIds(
+                      lengthReason !== null && LENGTH_REASON_ID,
+                      quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                    )}
                   >
                     {exportButtonLabel('WebM', videoPickerMayOpen)}
                   </button>
                 )}
+                <span className={styles.fieldHint}>{QUICK_EXPORT_NOTE}</span>
               </div>
+
+              {quickLimitReason !== null && (
+                <div className={styles.summary} id={QUICK_LIMIT_REASON_ID}>
+                  {quickLimitReason}
+                </div>
+              )}
 
               {/* ESCSUITE-564: an HTML page beside the video that plays it with
                   its captions, chapters and transcript, from a folder. */}
