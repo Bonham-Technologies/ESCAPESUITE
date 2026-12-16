@@ -8,6 +8,8 @@ dist/
 apps/plan/dist-docs/
 # Vercel Build Output API directory written by pnpm build:deploy (ESCSUITE-543)
 .vercel/
+# nginx, Caddy and Apache configs written by pnpm build:intranet (ESCSUITE-608)
+dist-server/
 *.local
 
 # Turbo

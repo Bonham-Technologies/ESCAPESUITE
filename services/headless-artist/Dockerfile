@@ -1,9 +1,24 @@
 # Reference image for the headless ARTIST render kit.
 #
-# The base image already carries the exact Chromium build Playwright 1.65.2 expects, plus the
+# The base image already carries the exact Chromium build Playwright 1.66.0 expects, plus the
 # OS libraries and the fonts text overlays render with — so nothing is downloaded at build or
-# render time. The kit assembler fails the build if this tag ever drifts from the pinned
-# Playwright version.
+# render time.
+#
+# The base image is pinned by tag AND digest. The tag names the Playwright version whose browser
+# the image carries; the sha256 digest (of the tag's multi-arch index) makes every rebuild start
+# from the same image, even if the tag is pushed again. The kit assembler
+# (scripts/dockerfile-from.mjs) fails the build unless the tag matches the pinned Playwright
+# version and a well-formed digest follows it. Dependabot has no docker ecosystem configured, so
+# a Playwright bump moves both by hand: change the tag, then read the new tag's index digest from
+# the registry and paste it after the `@`:
+#
+#   curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble
+#
+# and take the `docker-content-digest` header.
+#
+# Docker pulls by the digest alone, so a digest left over from the old tag would still build the
+# old image. CI's kit-docker job is the guard: it renders a job inside the built image, which
+# fails when the browser there is not the build the installed Playwright looks for.
 #
 # `dist/` must exist before you build: it is git-ignored, so in a repo checkout assemble it
 # first. From an unpacked kit tarball there is nothing to assemble — `dist/` is already there
@@ -33,7 +48,7 @@
 #
 #   docker run --rm -p 127.0.0.1:8787:8787 -v "$PWD/out:/out" headless-artist serve --host 0.0.0.0
 #
-FROM mcr.microsoft.com/playwright:v1.65.2-noble
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
 
 # The base image ships no init. Installed as root, before USER drops privileges.
 #

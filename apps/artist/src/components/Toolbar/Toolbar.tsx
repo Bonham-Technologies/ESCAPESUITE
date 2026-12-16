@@ -4,13 +4,17 @@ import { anyClipOnLockedTrack } from '../../store/trackLock';
 import { formatTimecode } from '../../utils/timeUtils';
 import { chordLabel, chordSpoken, currentShortcutPlatform } from '../../utils/shortcutKeys';
 import type { ToolType } from '../../store/types';
+import type { ShowNotification } from '../../app/useNotification';
+import { silenceRangeMessage } from './silenceRangeMessage';
 import styles from './Toolbar.module.css';
 
 interface ToolbarProps {
   onShowShortcuts: () => void;
+  /** Says what "Silence In–Out range" did (ESCSUITE-612). */
+  onNotify?: ShowNotification;
 }
 
-export function Toolbar({ onShowShortcuts }: ToolbarProps) {
+export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
   const activeTool = useEditorStore((state) => state.activeTool);
   const setActiveTool = useEditorStore((state) => state.setActiveTool);
   const snapEnabled = useEditorStore((state) => state.snapEnabled);
@@ -24,6 +28,7 @@ export function Toolbar({ onShowShortcuts }: ToolbarProps) {
   const setInPoint = useEditorStore((state) => state.setInPoint);
   const setOutPoint = useEditorStore((state) => state.setOutPoint);
   const clearInOutPoints = useEditorStore((state) => state.clearInOutPoints);
+  const silenceRange = useEditorStore((state) => state.silenceRange);
   const undo = useEditorStore((state) => state.undo);
   const redo = useEditorStore((state) => state.redo);
   const canUndo = useEditorStore((state) => state.canUndo);
@@ -60,6 +65,14 @@ export function Toolbar({ onShowShortcuts }: ToolbarProps) {
   const handleAddMarker = useCallback(() => {
     addMarker(useEditorStore.getState().currentTime);
   }, [addMarker]);
+
+  // "Silence In–Out range" (ESCSUITE-612): one undo step that silences every
+  // track between the points and takes the captions said there out
+  // (`store/silenceRange.ts`). Offered only while both points are set.
+  const handleSilenceRange = useCallback((start: number, end: number) => {
+    const { message, type } = silenceRangeMessage(silenceRange(start, end));
+    onNotify?.(message, type);
+  }, [silenceRange, onNotify]);
 
   // A named region landmark (ESCSUITE-415): the toolbar sits between the
   // header (banner) and <main>, so without one a screen-reader user moving by
@@ -225,6 +238,21 @@ export function Toolbar({ onShowShortcuts }: ToolbarProps) {
               <path d="M17 4v16M17 4L7 12l10 8" />
             </svg>
           </button>
+          {inPoint !== null && outPoint !== null && outPoint > inPoint && (
+            <button
+              className={`${styles.toolButton} ${styles.toggleButton}`}
+              onClick={() => handleSilenceRange(inPoint, outPoint)}
+              title="Silence In–Out range: silence every track between the in and out points and remove the captions said there"
+              aria-label="Silence In–Out range"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+              Silence
+            </button>
+          )}
           {(inPoint !== null || outPoint !== null) && (
             <button
               className={styles.toolButton}

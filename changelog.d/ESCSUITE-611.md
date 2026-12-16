@@ -1,0 +1,1 @@
+- Added: ESCAPEARTIST's empty Media Library offers "Try a sample project", which makes a five-second clip in the browser (a still where the browser cannot encode video) and places it with a caption, a Redact box and a marker in one undoable step, with no download, offline build included (ESCSUITE-611).

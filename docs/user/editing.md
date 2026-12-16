@@ -15,6 +15,11 @@ More on the editor:
 - Or drop video, image and audio files on the **Media Library**'s drop zone, or click it to
   browse. They appear in the Media Library, and you can drag them onto the timeline. Caption files
   (`.srt`, `.vtt`) go onto the Captions track instead ([Captions](captions.md)).
+- Or, with nothing to import yet, press **Try a sample project** in the empty Media Library. It
+  makes a five-second clip in your browser (a still picture where the browser cannot make video)
+  and puts it on the timeline with a caption, a Redact box over a made-up account number and a
+  marker. Nothing is downloaded, so it works offline too. One Undo takes it off the timeline; the
+  clip stays in the Media Library until you remove it.
 
 ## The timeline
 
@@ -39,6 +44,20 @@ style.
 Blur softens a region, but blurred text can often be read back. For passwords, keys and personal
 details, use **Redact**, which draws a solid box; see
 [Known limitations](https://escapesuite.tech/limitations#blur-is-not-redaction).
+
+## Silence what was said
+
+If someone read a password, a key or a customer's name aloud, set the in and out points around
+it (**I** and **O**) and press **Silence** in the toolbar's Section group (**Silence In–Out
+range**). Every track goes silent between the two points, in the preview and in every export, and
+the captions inside that stretch are removed, so the [offline player page](export.md)'s transcript
+and the caption files leave them out too. A caption that runs past either point still holds the
+words said inside the range: it is kept and selected, so you can edit or delete it. The silenced
+part of each clip is named "(silenced)" on the timeline, and one undo puts everything back.
+
+This takes the words out of what you export. Your saved project (`.veditor`) still holds the
+original, unsilenced sound, as it still holds the picture under a Redact box; share the export,
+not the project.
 
 ## Change a clip
 

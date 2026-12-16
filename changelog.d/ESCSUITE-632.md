@@ -1,0 +1,1 @@
+- Fixed: the export dialog's quick WebM, Export Section and Export Full Video buttons are turned off while a File size limit is chosen, instead of exporting with no limit, and their names now say what they export (WebM, Medium, no size limit), so no two export buttons share a name (ESCSUITE-632).

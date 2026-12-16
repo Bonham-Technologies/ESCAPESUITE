@@ -1,0 +1,1 @@
+- Added: the user guide mentions "Try a sample project" on the Getting started and Editing pages (ESCSUITE-617).

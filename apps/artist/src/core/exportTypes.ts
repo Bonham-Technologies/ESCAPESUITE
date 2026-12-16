@@ -281,12 +281,22 @@ export class ExportError extends Error {
  *   The loaders read every clip on the timeline — in or out of the exported
  *   range, hidden tracks included — so a byteless source used only by such a
  *   clip refuses the whole export.
+ * - `TARGET_SIZE_UNREACHABLE`: an export asked to fit under a file size
+ *   (`ExportOptions.fitUnderBytes`, ESCSUITE-609) that its length cannot fit
+ *   at its resolution: the video bitrate left would be under the encoder's
+ *   floor. Refused before any work, by `fitSize.ts`'s
+ *   `targetSizeUnreachableError`.
+ * - `TARGET_SIZE_EXCEEDED`: such an export whose encoder wrote past the target
+ *   anyway. The exporter stops it there and never commits the file
+ *   (`targetSizeExceededError`).
  */
 export type ExportErrorCode =
   | 'OUTPUT_SIZE_UNSUPPORTED'
   | 'AUDIO_CODEC_UNAVAILABLE'
   | 'SOURCE_NOT_SEEKABLE'
-  | 'SOURCE_MISSING';
+  | 'SOURCE_MISSING'
+  | 'TARGET_SIZE_UNREACHABLE'
+  | 'TARGET_SIZE_EXCEEDED';
 
 /**
  * The refusal of a clip whose source has no stored bytes (ESCSUITE-330),
@@ -430,12 +440,27 @@ export function webMVideoCodecConfigs(
   width: number,
   height: number,
   videoBitrate: number,
-  frameRate: number
+  frameRate: number,
+  constantBitrate = false
 ): VideoEncoderConfig[] {
-  return [
+  const ladder: VideoEncoderConfig[] = [
     { codec: 'vp09.00.10.08', width, height, bitrate: videoBitrate, framerate: frameRate, latencyMode: 'quality' },
     { codec: 'vp8', width, height, bitrate: videoBitrate, framerate: frameRate, latencyMode: 'quality' },
   ];
+  return constantBitrate ? withConstantBitrateFirst(ladder) : ladder;
+}
+
+/**
+ * An export that fits under a file size (ESCSUITE-609) asks for constant
+ * bitrate first: libvpx's variable-rate control overshot a 5 s VP9 export by
+ * 30–60% in Chromium and Firefox (measured 2026-12-15), where constant landed
+ * within 7%. Every rung is asked with `bitrateMode: 'constant'` first, then the
+ * whole ladder again as it was, so a browser that refuses constant still
+ * exports (the size cap then holds the line). Without a target the ladder is
+ * left exactly as it was.
+ */
+function withConstantBitrateFirst(ladder: VideoEncoderConfig[]): VideoEncoderConfig[] {
+  return [...ladder.map((config) => ({ ...config, bitrateMode: 'constant' as const })), ...ladder];
 }
 
 /**
@@ -694,6 +719,17 @@ export function hasWebMEncodeGlobals(): boolean {
 }
 
 /**
+ * What the dialog's probes ask about under a file-size target (ESCSUITE-609):
+ * the video bitrate the target derives, at constant bitrate first — the very
+ * ladder `exportToWebM`/`exportToMP4` will configure from — so the dialog and
+ * the exporter cannot disagree on support. Absent without a target, when the
+ * probes ask their one representative question as before.
+ */
+export interface FitProbe {
+  videoBitrate: number;
+}
+
+/**
  * Check whether WebM export is possible, and whether it will have sound — the
  * exact shape {@link isMP4ExportSupported} answers, and since ESCSUITE-175 the
  * exact set of questions too.
@@ -718,13 +754,16 @@ export function hasWebMEncodeGlobals(): boolean {
  */
 export async function isWebMExportSupported(
   width: number,
-  height: number
+  height: number,
+  fit?: FitProbe
 ): Promise<ExportFormatSupport> {
   if (!hasWebMEncodeGlobals()) {
     return { video: false, audio: false };
   }
   const found = await findSupportedVideoConfig(
-    webMVideoCodecConfigs(width, height, EXPORT_PROBE_BITRATE, EXPORT_PROBE_FRAMERATE)
+    fit
+      ? webMVideoCodecConfigs(width, height, fit.videoBitrate, EXPORT_PROBE_FRAMERATE, true)
+      : webMVideoCodecConfigs(width, height, EXPORT_PROBE_BITRATE, EXPORT_PROBE_FRAMERATE)
   );
   const audio = await isAudioCodecSupported(
     opusEncoderConfig(EXPORT_AUDIO_SAMPLE_RATE, EXPORT_AUDIO_CHANNELS, AUDIO_PROBE_BITRATE)
@@ -748,7 +787,8 @@ export function mp4VideoCodecConfigs(
   width: number,
   height: number,
   videoBitrate: number,
-  frameRate: number
+  frameRate: number,
+  constantBitrate = false
 ): VideoEncoderConfig[] {
   const codecs = [
     'avc1.640028', // High Profile Level 4.0 - best quality (up to 1080p30)
@@ -772,7 +812,7 @@ export function mp4VideoCodecConfigs(
       });
     }
   }
-  return configs;
+  return constantBitrate ? withConstantBitrateFirst(configs) : configs;
 }
 
 /** AAC-LC, the one audio codec the MP4 exporter writes. */
@@ -857,18 +897,22 @@ export interface ExportFormatSupport {
  */
 export async function isMP4ExportSupported(
   width: number,
-  height: number
+  height: number,
+  fit?: FitProbe
 ): Promise<ExportFormatSupport> {
   if (!hasMP4EncodeGlobals()) {
     return { video: false, audio: false };
   }
+  const bitrate = fit?.videoBitrate ?? EXPORT_PROBE_BITRATE;
   const found = await findSupportedVideoConfig(
-    mp4VideoCodecConfigs(width, height, EXPORT_PROBE_BITRATE, EXPORT_PROBE_FRAMERATE)
+    fit
+      ? mp4VideoCodecConfigs(width, height, bitrate, EXPORT_PROBE_FRAMERATE, true)
+      : mp4VideoCodecConfigs(width, height, bitrate, EXPORT_PROBE_FRAMERATE)
   );
   // The reference probe only on refusal (ESCSUITE-237): one video probe and one
   // audio probe per preset change on the success path, as before.
   const outputSizeReason = found === null
-    ? await mp4OutputSizeRefusal(width, height, EXPORT_PROBE_BITRATE, EXPORT_PROBE_FRAMERATE)
+    ? await mp4OutputSizeRefusal(width, height, bitrate, EXPORT_PROBE_FRAMERATE)
     : undefined;
   const audio = await isAudioCodecSupported(
     aacEncoderConfig(EXPORT_AUDIO_SAMPLE_RATE, EXPORT_AUDIO_CHANNELS, AUDIO_PROBE_BITRATE)

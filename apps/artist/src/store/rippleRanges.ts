@@ -305,23 +305,12 @@ export function cutTimeRanges(
       continue;
     }
     changed = true;
-    const extendable = isExtendableClip(clip, sourceVideos.find((v) => v.id === clip.sourceVideoId));
     pieces.forEach((piece, i) => {
-      const start = piece.start - from;
-      const end = piece.end - from;
-      const copy = i === 0 ? { ...clip } : { ...cloneClip(clip), id: uuidv4() };
-      const cut: Clip = {
-        ...copy,
-        // A sped clip's piece is `speed` times as long in its source (ESCSUITE-471).
-        ...(extendable ? { startTime: 0, endTime: end - start } : { startTime: sourceTimeAt(clip, start), endTime: sourceTimeAt(clip, end) }),
-        duration: end - start,
+      const cut = clipPiece(clip, sourceVideos, piece.start - from, piece.end - from, {
         timelinePosition: piece.start - removedBefore(ranges, piece.start),
-        ...(clip.animation ? { animation: pieceAnimation(clip.animation, start, end, clip.duration) } : {}),
-        // A transition plays at a clip's end (`getActiveTransition`), and
-        // every piece but the last now ends where the next one starts: one
-        // that kept it played a fade or wipe at every cut (ESCSUITE-482).
-        ...(i < pieces.length - 1 ? { transition: { ...DEFAULT_TRANSITION } } : {}),
-      };
+        keepId: i === 0,
+        last: i === pieces.length - 1,
+      });
       placed.push({ clip: cut, slot: slotAt(ranges, piece.start) });
     });
   }
@@ -343,6 +332,39 @@ export function cutTimeRanges(
     }
     return { ...clip, linkGroupId: id };
   });
+}
+
+/**
+ * The piece of `clip` from `start` to `end` seconds into it (timeline seconds,
+ * measured from the clip's start), placed at `timelinePosition`: a window on
+ * the same source at the same offset, with its animation trimmed to it
+ * (`pieceAnimation`). `keepId` keeps the clip's id (so a selection of it
+ * survives); otherwise the piece is a deep copy with a new one. Only the
+ * `last` piece keeps the clip's transition, which plays at the clip's end;
+ * the others get none, so no join plays one (ESCSUITE-482). Used by
+ * `cutTimeRanges` and by "Silence In–Out range" (`silenceRange.ts`).
+ */
+export function clipPiece(
+  clip: Clip,
+  sourceVideos: readonly SourceVideo[],
+  start: number,
+  end: number,
+  { timelinePosition, keepId, last }: { timelinePosition: number; keepId: boolean; last: boolean }
+): Clip {
+  const extendable = isExtendableClip(clip, sourceVideos.find((v) => v.id === clip.sourceVideoId));
+  const copy = keepId ? { ...clip } : { ...cloneClip(clip), id: uuidv4() };
+  return {
+    ...copy,
+    // A sped clip's piece is `speed` times as long in its source (ESCSUITE-471).
+    ...(extendable ? { startTime: 0, endTime: end - start } : { startTime: sourceTimeAt(clip, start), endTime: sourceTimeAt(clip, end) }),
+    duration: end - start,
+    timelinePosition,
+    ...(clip.animation ? { animation: pieceAnimation(clip.animation, start, end, clip.duration) } : {}),
+    // A transition plays at a clip's end (`getActiveTransition`), and every
+    // piece but the last now ends where the next one starts: one that kept it
+    // played a fade or wipe at every cut (ESCSUITE-482).
+    ...(last ? {} : { transition: { ...DEFAULT_TRANSITION } }),
+  };
 }
 
 /**
