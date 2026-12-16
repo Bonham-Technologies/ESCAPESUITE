@@ -14,6 +14,7 @@ import {
 import { cutHeldByLock, leftBehind } from '../store/rippleRanges';
 import { count, leftBehindText } from './leftBehindText';
 import { chordLabel, currentShortcutPlatform } from '../utils/shortcutKeys';
+import { clockTime as clock } from '../utils/clockTime';
 import styles from './SilenceDialog.module.css';
 
 interface SilenceDialogProps {
@@ -33,13 +34,6 @@ const FIELDS: { key: keyof SilenceOptions; label: string; hint: string; min: num
 ];
 
 const seconds = (s: number) => `${s.toFixed(2)} s`;
-
-/** A timeline time as `m:ss.cc`, rounded to the millisecond first so 5.1 reads 0:05.10. */
-function clock(t: number): string {
-  const ms = Math.round(t * 1000);
-  const minutes = Math.floor(ms / 60_000);
-  return `${minutes}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}`;
-}
 
 /**
  * How many pauses the list draws at a time (ESCSUITE-487). Each row is three

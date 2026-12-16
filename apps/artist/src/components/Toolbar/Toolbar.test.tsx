@@ -225,6 +225,51 @@ describe('Toolbar', () => {
     })
   })
 
+  describe('Silence In–Out range (ESCSUITE-612)', () => {
+    const silenceButton = () => screen.queryByRole('button', { name: 'Silence In–Out range' })
+
+    it('is offered only while both points are set', () => {
+      addClip('clip1', 0, 5)
+      renderToolbar()
+      expect(silenceButton()).not.toBeInTheDocument()
+      store().setInPoint(1)
+      expect(silenceButton()).not.toBeInTheDocument()
+      store().setOutPoint(2)
+      expect(silenceButton()).toBeInTheDocument()
+    })
+
+    it('silences the range as one undo step and says what it did', async () => {
+      const user = userEvent.setup()
+      addClip('clip1', 0, 5)
+      store().setInPoint(1)
+      store().setOutPoint(2)
+      const onNotify = vi.fn()
+      render(<Toolbar onShowShortcuts={vi.fn()} onNotify={onNotify} />)
+      const steps = store().history.past.length
+
+      await user.click(silenceButton()!)
+
+      expect(store().project.timeline.clips.map((c) => c.name).sort()).toEqual(['clip1', 'clip1', 'clip1 (silenced)'])
+      expect(store().history.past).toHaveLength(steps + 1)
+      expect(onNotify).toHaveBeenCalledWith('Silenced 00:01.000–00:02.000.', 'success')
+    })
+
+    it('says why when a locked track holds it back', async () => {
+      const user = userEvent.setup()
+      addClip('clip1', 0, 5)
+      store().updateTrack(store().project.timeline.tracks[0].id, { locked: true })
+      store().setInPoint(1)
+      store().setOutPoint(2)
+      const onNotify = vi.fn()
+      render(<Toolbar onShowShortcuts={vi.fn()} onNotify={onNotify} />)
+
+      await user.click(silenceButton()!)
+
+      expect(onNotify).toHaveBeenCalledWith('Nothing was silenced: unlock Track 1 first.', 'error')
+      expect(store().project.timeline.clips).toHaveLength(1)
+    })
+  })
+
   describe('multi-selection actions', () => {
     it('hides the group until more than one clip is selected', () => {
       addClip('clip1', 0, 2)

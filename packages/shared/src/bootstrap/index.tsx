@@ -3,7 +3,7 @@
 import { StrictMode, type ComponentType, type ErrorInfo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
-import { BUILD_MODE } from '../config'
+import { ANALYTICS_ENABLED } from '../config'
 import { analyticsBeforeSend } from '../analytics/beforeSend'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { startNetworkWatch } from '../network/networkWatch'
@@ -27,13 +27,14 @@ export interface BootstrapConfig {
 /**
  * Bootstrap an ESCAPE Suite app.
  *
- * Analytics are only mounted in hosted (saas) builds — standalone builds run
- * fully offline and must make no network requests. As in `../analytics`, the
- * gate compares `BUILD_MODE` rather than calling `isSaaSMode()` so the bundler
- * can fold it: with the branch dead, `<Analytics />` is unreferenced and the
- * `@vercel/analytics` runtime — the script injector that would fetch
- * `va.vercel-scripts.com` — is dropped from the standalone bundle rather than
- * shipped inert. `<Analytics />` sits outside the `ErrorBoundary` so a crash
+ * Analytics are only mounted in hosted (saas) builds with analytics on —
+ * standalone builds run fully offline and must make no network requests, and
+ * the intranet build (`VITE_ANALYTICS=off`, ESCSUITE-608) ships none. As in
+ * `../analytics`, the gate reads the `ANALYTICS_ENABLED` constant rather than
+ * calling `isSaaSMode()` so the bundler can fold it: with the branch dead,
+ * `<Analytics />` is unreferenced and the `@vercel/analytics` runtime — the
+ * script injector that would fetch `va.vercel-scripts.com` — is dropped from
+ * those bundles rather than shipped inert. `<Analytics />` sits outside the `ErrorBoundary` so a crash
  * in `App` cannot also take it down. That placement is deliberately
  * one-sided: Analytics is not itself guarded by anything, so a throw from
  * `<Analytics />` is uncaught and blanks the page — the one render path at
@@ -65,7 +66,7 @@ export function bootstrapApp(config: BootstrapConfig): void {
       <ErrorBoundary onError={onError}>
         <App />
       </ErrorBoundary>
-      {BUILD_MODE === 'saas' && <Analytics beforeSend={analyticsBeforeSend} />}
+      {ANALYTICS_ENABLED && <Analytics beforeSend={analyticsBeforeSend} />}
     </StrictMode>
   )
 }

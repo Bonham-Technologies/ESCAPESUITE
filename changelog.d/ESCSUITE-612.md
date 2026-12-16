@@ -1,0 +1,1 @@
+- Added: ESCAPEARTIST's "Silence In–Out range" silences every track between the in and out points, in the preview and every export, and removes the captions said there, in one undoable step (ESCSUITE-612).

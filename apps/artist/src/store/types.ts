@@ -12,6 +12,7 @@ import type {
 
 import type { CaptionCue, CaptionStyle } from '../core/captions'
 import type { TimeRange } from '../core/silenceDetection'
+import type { SilenceRangeSummary } from './silenceRange'
 
 // Re-export shared types
 export type { MediaType, MediaSource, WaveformPeak, SourceVideo, RecordingRole, OverlayPlacement }
@@ -671,6 +672,9 @@ export interface TrimOrigin {
 }
 
 // Store state types
+/** How the built-in sample project went onto the timeline (`placeSampleProject`, ESCSUITE-618). */
+export type SamplePlacement = 'placed' | 'placed-without-caption';
+
 export interface EditorState {
   // Project
   project: Project;
@@ -782,6 +786,15 @@ export interface EditorState {
   // Actions - Source videos
   addSourceVideo: (video: SourceVideo) => void;
   /**
+   * Place the built-in sample project (ESCSUITE-611) around `source`, the
+   * sample's file, already added to the library: the clip, a caption, a Redact
+   * box and a marker, as one undo step. `'placed-without-caption'` when the
+   * Captions track is locked, which takes no caption (ESCSUITE-618); `false`,
+   * writing nothing, when the editor already holds other work (see
+   * `sampleProjectFields`).
+   */
+  placeSampleProject: (source: SourceVideo) => SamplePlacement | false;
+  /**
    * Permanently remove a batch of sources whose bytes are already gone from
    * storage — NOT undoable (ESCSUITE-149).
    *
@@ -876,6 +889,16 @@ export interface EditorState {
    * take's, and any row linked to one, stays put. Still one undo step, markers and points included.
    */
   removeTimeRanges: (clipId: string, ranges: readonly TimeRange[], moveEverything?: boolean) => boolean;
+  /**
+   * "Silence In–Out range" (ESCSUITE-612), as one undo step: every media clip
+   * with sound that `start`–`end` (timeline seconds) crosses, on every track,
+   * is cut at the range's edges and the piece inside made silent (one volume
+   * keyframe of 0); every caption cue wholly inside the range is removed, and
+   * the cues that cross an edge are kept and selected for the user to edit.
+   * Refused whole, writing nothing, when a clip it would change is on a locked
+   * track. See `store/silenceRange.ts`.
+   */
+  silenceRange: (start: number, end: number) => SilenceRangeSummary;
   /**
    * **A refused write says so** (ESCSUITE-87).
    *
@@ -1179,6 +1202,17 @@ export interface ExportOptions {
    * setting or a hand-built job spec carrying any other number is off.
    */
   loudnessTarget?: -14 | -16 | -23;
+  /**
+   * WebM and MP4 only: fit the file under this many bytes (ESCSUITE-609). The
+   * bitrates then come from the length, the output size and the sound
+   * (`core/fitSize.ts`), `quality` is not read, and the encoder is asked for
+   * constant bitrate. A target that cannot fit at the resolution is refused
+   * before any work (`TARGET_SIZE_UNREACHABLE`), and a file that passes it is
+   * stopped and never committed (`TARGET_SIZE_EXCEEDED`). Absent keeps the
+   * Quality preset's bitrates exactly as before. Read a stored value through
+   * `fitUnderBytesOrOff`.
+   */
+  fitUnderBytes?: number;
 }
 
 export interface ExportProgress {

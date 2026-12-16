@@ -14,10 +14,11 @@ import { pruneSelection } from './selectionPrune';
 import { seekFields } from './playbackSlice';
 import { revokeSourceThumbnails, revokeThumbnailUrl } from '../core/storage';
 import { refitClipsToResolution, refitTextClipsToResolution } from '../utils/canvasFit';
+import { sampleProjectFields } from './sampleProject';
 
-export type ProjectSlice = Pick<EditorState, 'project' | 'sourceVideos' | 'setProject' | 'resetProject' | 'setProjectResolution' | 'addSourceVideo' | 'removeSourceVideosPermanently' | 'setSourceThumbnail'>;
+export type ProjectSlice = Pick<EditorState, 'project' | 'sourceVideos' | 'setProject' | 'resetProject' | 'setProjectResolution' | 'addSourceVideo' | 'placeSampleProject' | 'removeSourceVideosPermanently' | 'setSourceThumbnail'>;
 
-export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice> = (set) => ({
+export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice> = (set, get) => ({
   project: createEmptyProject(),
   sourceVideos: [],
 
@@ -139,6 +140,17 @@ export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice>
     history = graftAddedSource(history, video)
     return history === state.history ? { sourceVideos } : { sourceVideos, history }
   }),
+
+  // ESCSUITE-611: the sample's timeline half, one undo step; the file itself
+  // came in through `addSourceVideo` like any import.
+  placeSampleProject: (source: SourceVideo) => {
+    const fields = sampleProjectFields(get(), source);
+    if (!fields) return false;
+    set(fields);
+    // ESCSUITE-618: a locked Captions track takes no caption.
+    const placed = fields.project?.timeline.clips.some((clip) => clip.overlayType === 'text');
+    return placed ? 'placed' : 'placed-without-caption';
+  },
 
   // ESCSUITE-149: a storage clear (per-item Remove, Clear Unused or Clear
   // All, all in `components/VideoUploader.tsx`) deletes the source's bytes

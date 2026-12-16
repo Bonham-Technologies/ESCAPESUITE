@@ -15,6 +15,15 @@ custom event tracking:
   runtime by `apps/e2e/tests/standalone/craft.spec.ts` ("makes no requests off the local
   origin"), which records a real take and then asserts there is no `window.va`, no queue
   and no injected script
+- **`VITE_ANALYTICS=off` builds the hosted layout without it** (ESCSUITE-608): the shared
+  `ANALYTICS_ENABLED` (`packages/shared/src/config`) is `BUILD_MODE === 'saas'` and the switch not
+  `off`, and it gates `trackEvent()`, `bootstrapApp()`'s mount and ESCAPEPLAN's `GatedAnalytics`.
+  Folded at build time like `BUILD_MODE`, so the runtime is dropped, not shipped inert.
+  `pnpm build:intranet` sets it and then fails if any page or script still carries the runtime
+  (`scripts/intranet-build.mjs`, whose markers were found by diffing the two builds: the
+  `va.vercel-scripts.com` host alone is not one, because the network readout names it in every
+  build). The production-layout specs that exercise analytics prove its absence instead when run
+  on that build (`apps/e2e/utils/distFlavour.ts`).
 - **What each record carries: the page's path, never its query or fragment.** Vercel's
   `/_vercel/insights/script.js` posts every page view *and* every custom event with the page
   address. Both mounts (`bootstrapApp()` and ESCAPEPLAN's `GatedAnalytics`) pass the shared

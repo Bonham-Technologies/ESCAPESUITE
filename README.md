@@ -96,11 +96,14 @@ No environment variables are required to build or run anything in this repo.
 
 ```bash
 pnpm build:deploy        # Combined build for deployment, outputs to /dist
+pnpm build:intranet      # The same without analytics, plus nginx/Caddy/Apache configs in /dist-server
 ```
 
 `pnpm build:deploy` produces a static `dist/` directory (ESCAPEPLAN at the root, ESCAPECRAFT at `/craft/`, ESCAPEARTIST at `/artist/`) that you can deploy to any static host — Vercel, Netlify, GitHub Pages, S3, or a plain web server.
 
 The offline build (`pnpm build:standalone`) needs no host at all — it's a single self-contained HTML file per app that you can open directly from disk (`file://`) or hand to someone else. Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile shares one origin (Firefox and Safari are not tested, so assume the same there), so open only files you trust in the profile that holds your offline recordings (see [the shared `file://` origin](docs/user/offline.md#the-shared-file-origin)).
+
+For your own web server, `pnpm build:intranet` writes the same `dist/` with no analytics code, and in `dist-server/` a configuration for nginx, Caddy or Apache that sends the hosted site's security headers; `pnpm verify-headers https://<your host>/ --dist dist` checks the running server ([the combined build on an internal static host](docs/user/offline.md#the-combined-build-on-an-internal-static-host)).
 
 What each privacy claim rests on, what checks it, and what it does not defend against (including that a host other than Vercel sends none of the hosted site's security headers unless you configure them) is in the [threat model](docs/THREAT-MODEL.md).
 
