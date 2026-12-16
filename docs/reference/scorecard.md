@@ -3,7 +3,7 @@
 [OpenSSF Scorecard](https://github.com/ossf/scorecard) checks a repository's supply-chain
 practices (branch rules, pinned dependencies, token permissions, signed releases and so on)
 and scores each check from 0 to 10. It gives an outside reader an independent view of the
-hardening this repository already has: read-only workflow permissions, SHA-pinned actions,
+hardening this repository already has: read-only workflow permissions, actions locked to commits,
 the tag ruleset, CodeQL, SBOMs and build-provenance attestations (ESCSUITE-514).
 
 - Badge: the README's "OpenSSF Scorecard" badge, served by `api.scorecard.dev`.
@@ -66,7 +66,7 @@ moves with every push to `main`. Every row below is from the 2026-12-14 run.
 | Signed-Releases | 10 | was 2. Scored on immutable releases: "1 out of the last 1 releases have a total of 0 signed artifacts and 1 immutable releases". ESCSUITE-563 also attaches the build provenance as a signed artifact (see [Signed releases](#signed-releases)) |
 | Token-Permissions | 10 | was 0: `release.yml` granted `contents: write` at the workflow level; ESCSUITE-562 moved it onto the `release` job. Three jobs keep a job-level write that Scorecard warns on but does not score: `release.yml`'s `release` (the changesets step opens the Version Packages PR and pushes tags) and `mark-per-package-releases-not-latest` (sets `make_latest=false` on the releases it published), and `standalone-release.yml`'s `release` (`contents`, `id-token` and `attestations: write`: creates the umbrella release and signs its attestations). Three more jobs keep a job-level write outside `contents`: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), `standalone-release.yml`'s `comment-pr` (`pull-requests: write`, the PR build comment; unreachable since ESCSUITE-561) and `scorecard.yml`'s `analysis` (`id-token: write`, signs the results it publishes). `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write |
 | Vulnerabilities | 10 | |
-| Pinned-Dependencies | 5 | was 9: "dependency not pinned by hash detected"; follow-up ESCSUITE-602 |
+| Pinned-Dependencies | 5 | was 9: "dependency not pinned by hash detected". ESCSUITE-602 pinned the kit's base image by digest and recorded why the rest stay as they are (see [Pinned dependencies](#pinned-dependencies)); the score should move only a little from that, and the new one is recorded after the next run on `main` |
 | Branch-Protection | 4 | `main` requires PRs, an up-to-date `ci-status` and blocks force pushes and deletion; the rest asks for approving reviewers, which one maintainer can't give (see below) |
 | Contributors | 3 | by nature (see below) |
 | Code-Review | 0 | by nature (see below) |
@@ -122,3 +122,63 @@ code is built, and tend to stay low for a project with one maintainer:
   higher than the others.
 
 Read a low score on these as a fact about the project's size, not as a gap in its hardening.
+
+## Pinned dependencies
+
+What Scorecard's Pinned-Dependencies check named on 2026-12-16 (Scorecard v5.7.0, commit
+`fb1fabe`), and what happened to each item (ESCSUITE-602). That run counted 18 of 70
+GitHub-owned action refs, 16 of 17 third-party action refs, 0 of 1 container images and 0 of 2
+npm commands as pinned. The 34 action refs it already counts are tags too (every
+`actions/setup-node`, `actions/attest-build-provenance`, `actions/attest-sbom`,
+`pnpm/action-setup`, `changesets/action` and `codecov/codecov-action` ref); its output gives no
+reason for the difference.
+
+- **The kit's base image: pinned.** `services/headless-artist/Dockerfile`'s `FROM` now reads
+  `mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd3848…` (the digest of that tag's
+  multi-arch index). `services/headless-artist/scripts/dockerfile-from.mjs` makes the kit
+  assembler refuse a `FROM` without the exact tag for the installed Playwright and a sha256
+  digest; the Dockerfile's header says how to read the digest on a Playwright bump, which is a
+  hand edit because Dependabot has no docker ecosystem configured here.
+- **The kit's npm command: why not.** `services/headless-artist/Dockerfile` runs
+  `npm install --omit=dev --omit=optional --ignore-scripts`. Scorecard asks for an install
+  from a lockfile, and the kit ships none: the image is built from an unpacked kit as well as
+  from a checkout, and the kit's `package.json` is all it carries. What gets installed is still
+  fixed: the one runtime dependency, `playwright`, is an exact version (`1.66.0`), and its only
+  dependency, `playwright-core`, is pinned exactly by it; `--ignore-scripts` runs no install
+  scripts. The ranges in that `package.json` stay out of the image: devDependencies by
+  `--omit=dev`, and the optional `@aws-sdk/client-s3` (`^3.x`) by `--omit=optional`. Someone who
+  drops `--omit=optional` to use the s3 sink, as the Dockerfile explains, installs that SDK from
+  a range.
+- **The deploy job's npm command: why not, left for the owner.** `.github/workflows/ci.yml`'s
+  `deploy` job runs `npm install -g vercel@68.4.0`. It is version-pinned (the hosted CSP
+  depends on this exact CLI, ESCSUITE-543) but not hash-pinned. It runs only in the production
+  and preview deploy job, so changing how it installs is the owner's call.
+- **53 action refs (52 GitHub-owned, 1 third-party): why not yet.** Every workflow names its
+  actions by version tag, and `.github/workflows/actions.lock` (written by `gh actions-lock`)
+  locks each of those tags to a commit, so each workflow already runs the commit the lockfile
+  records. Scorecard reads only the `uses:` line. Writing SHAs into those lines means
+  regenerating the lockfile with `gh actions-lock`, an owner step (the lockfile is never edited
+  by hand), and touches the deploy and release jobs; ESCSUITE-645 tracks it. The refs, by
+  workflow:
+  - `.github/workflows/ci.yml` (29): `actions/upload-artifact@v7.0.2` ×14,
+    `actions/checkout@v7.0.1` ×10, `actions/cache@v6.1.0` ×3,
+    `actions/download-artifact@v8.0.2` ×1, `actions/github-script@v9.0.0` ×1
+  - `.github/workflows/standalone-release.yml` (8): `actions/checkout@v7.0.1` ×3,
+    `actions/download-artifact@v8.0.2` ×3, `actions/github-script@v9.0.0` ×1,
+    `actions/upload-artifact@v7.0.2` ×1
+  - `.github/workflows/nightly.yml` (5): `actions/upload-artifact@v7.0.2` ×3,
+    `actions/checkout@v7.0.1` ×1, `actions/cache@v6.1.0` ×1
+  - `.github/workflows/perf.yml` (3): `actions/checkout@v7.0.1`, `actions/cache@v6.1.0`,
+    `actions/upload-artifact@v7.0.2`
+  - `.github/workflows/scorecard.yml` (3): `actions/checkout@v7.0.1`,
+    `actions/upload-artifact@v7.0.2`, and the third-party `ossf/scorecard-action@v2.6.0`
+  - `.github/workflows/release.yml` (2): `actions/checkout@v7.0.1`,
+    `actions/github-script@v9.0.0`
+  - `.github/workflows/reproducible-build.yml` (2): `actions/checkout@v7.0.1` ×2
+  - `.github/workflows/dco.yml` (1): `actions/checkout@v7.0.1`
+
+`scripts/scorecard-pinned-dependencies.test.mjs` (`pnpm test:scripts`) keeps this list honest
+without reading line numbers: the kit's `FROM` must carry a sha256 digest, each `npm install`
+in the Dockerfile or a workflow needs an entry here naming its file and exact command, and
+every workflow with an external tag ref must be named here. Whether each action ref is locked
+is `scripts/oss-workflow-hardening.test.mjs`'s check.

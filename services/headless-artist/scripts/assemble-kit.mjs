@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 
 import { withHeadlessBuildLock } from '../../../scripts/headless-build-lock.mjs'
 
+import { assertDockerfileFrom } from './dockerfile-from.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SERVICE_ROOT = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(SERVICE_ROOT, '../..')
@@ -49,24 +51,14 @@ function gitCommit() {
 }
 
 /**
- * The reference Dockerfile pins a Playwright image that ships a matching browser build. If the
- * lockfile moves and the image tag doesn't, the container silently runs a Chromium the driver
- * was never tested against — so refuse to assemble a kit whose Dockerfile has drifted.
+ * The reference Dockerfile pins a Playwright image that ships a matching browser build, by tag
+ * and digest. If the lockfile moves and the image tag doesn't, the container silently runs a
+ * Chromium the driver was never tested against, and without a digest a rebuild can pull a
+ * different image under the same tag — so refuse to assemble a kit whose Dockerfile has either
+ * problem (the rule is scripts/dockerfile-from.mjs).
  */
 function assertDockerfileMatches(playwrightVersion) {
-  const expected = `mcr.microsoft.com/playwright:v${playwrightVersion}-noble`
-  const dockerfile = readFileSync(DOCKERFILE, 'utf8')
-  const match = /^FROM\s+(\S+)/m.exec(dockerfile)
-
-  if (!match) {
-    throw new Error(`${DOCKERFILE} has no FROM line; expected "FROM ${expected}"`)
-  }
-  if (match[1] !== expected) {
-    throw new Error(
-      `Dockerfile base image "${match[1]}" does not match the pinned Playwright ${playwrightVersion}.\n` +
-        `Update the FROM line in ${DOCKERFILE} to:\n  FROM ${expected}`,
-    )
-  }
+  assertDockerfileFrom(readFileSync(DOCKERFILE, 'utf8'), playwrightVersion, DOCKERFILE)
 }
 
 function assemble() {

@@ -15,6 +15,13 @@
   **uid 1001** (not 1000 — that is `ubuntu` in the Playwright base image); and a `volume` job whose output
   directory the process cannot write is refused before Chromium launches (`ensureSinkReady` writes and removes a
   private temp file) — exit 2, or 400 under `serve` — instead of failing delivery after a full render.
+- The Dockerfile's `FROM` pins the Playwright image by tag **and** sha256 digest (the digest of the tag's
+  multi-arch index, ESCSUITE-602), so a rebuild always starts from the same base image. The kit assembler
+  (`scripts/dockerfile-from.mjs`, tested by `scripts/dockerfile-from.test.mjs`) refuses a `FROM` whose tag isn't the
+  one for the installed Playwright or that carries no digest. Dependabot doesn't update Docker images here, so a
+  Playwright bump changes the tag and the digest by hand; the Dockerfile's header has the `curl` that reads the new
+  digest from the registry. Docker pulls by digest alone, so a stale digest would build the old image: CI's
+  `kit-docker` job, which renders inside the built image, is the check that catches it.
 - Drives the same `dist-headless/headless.html` bundle ESCAPEARTIST builds for the browser
   (`window.__renderProject` / `window.__renderProjectToFile` — see `apps/artist/CLAUDE.md`).
 - Scripts: `build` assembles the kit (`dist/cli.js`, `dist/headless.html`, `dist/kit.json`);
