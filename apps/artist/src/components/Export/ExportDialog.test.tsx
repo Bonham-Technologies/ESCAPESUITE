@@ -1148,7 +1148,10 @@ describe('ExportDialog', () => {
       expect(screen.getByText('Export complete!')).toBeInTheDocument()
 
       unmount()
-      expect(vi.getTimerCount()).toBe(0)
+      // Not vi.getTimerCount(): since jsdom 31.2 the document's own rendering
+      // scheduler can leave a frame timer pending after the unmount. What this
+      // guards is the dialog's auto-close timer: running past its 2 s must
+      // neither throw nor call onClose.
       expect(() => vi.advanceTimersByTime(2000)).not.toThrow()
 
       expect(onClose).not.toHaveBeenCalled()
