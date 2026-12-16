@@ -103,6 +103,7 @@ export const NODE_TEST_SUITES: string[] = [
   'src/utils/audioPlacement.test.ts',
   'src/utils/deepClone.test.ts',
   'src/utils/easingOptions.test.ts',
+  'src/utils/howtoProjects.test.ts',
   'src/utils/keyframeClamp.test.ts',
   'src/utils/maskClipPath.test.ts',
   'src/utils/overlayPlacement.test.ts',

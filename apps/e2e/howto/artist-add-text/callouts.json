@@ -1,0 +1,89 @@
+{
+  "id": "artist-add-text",
+  "title": "ESCAPEARTIST: add text to a video",
+  "demoPath": "/artist/",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "take": {
+    "clipId": "take",
+    "sourceId": "take",
+    "width": 1920,
+    "height": 1080
+  },
+  "steps": [
+    {
+      "id": "point",
+      "at": 1
+    },
+    {
+      "id": "add-text",
+      "at": 3.5
+    },
+    {
+      "id": "type-text",
+      "at": 6.5
+    }
+  ],
+  "anchors": [
+    {
+      "id": "add-text-button",
+      "step": "point",
+      "role": "button",
+      "name": "Add Text",
+      "box": {
+        "x": 1645,
+        "y": 225,
+        "width": 121.5,
+        "height": 34
+      },
+      "tolerance": 8
+    },
+    {
+      "id": "text-box",
+      "step": "type-text",
+      "role": "textbox",
+      "name": "Text",
+      "box": {
+        "x": 1637,
+        "y": 288.5,
+        "width": 259,
+        "height": 50
+      },
+      "tolerance": 8
+    }
+  ],
+  "items": {
+    "highlight-add-text": "point",
+    "label-add-text": "point",
+    "label-text-box": "type-text",
+    "caption-1": "start",
+    "caption-2": "add-text",
+    "caption-3": "type-text"
+  },
+  "highlights": {
+    "highlight-add-text": {
+      "anchor": "add-text-button",
+      "padding": 8
+    }
+  },
+  "zooms": [
+    {
+      "step": "type-text",
+      "start": 6,
+      "region": {
+        "x": 1280,
+        "y": 150,
+        "width": 640,
+        "height": 360
+      },
+      "settings": {
+        "hold": 3,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "text-box"
+    }
+  ]
+}

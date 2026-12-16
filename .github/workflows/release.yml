@@ -128,6 +128,10 @@ jobs:
     steps:
       - name: Set make_latest=false on every release this run published
         uses: actions/github-script@v9.0.0
+        env:
+          # Through env, never an expression inside the script, so a quote in a
+          # package name or version is data, not code (ESCSUITE-589).
+          PUBLISHED_PACKAGES: ${{ needs.release.outputs.publishedPackages }}
         with:
           script: |
             // The release the changesets step just created is not always
@@ -135,7 +139,7 @@ jobs:
             // lookup retries while GitHub catches up.
             const ATTEMPTS = 6;
             const RETRY_MS = 10000;
-            const packages = JSON.parse('${{ needs.release.outputs.publishedPackages }}');
+            const packages = JSON.parse(process.env.PUBLISHED_PACKAGES);
 
             async function findRelease(tagName) {
               for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {

@@ -55,6 +55,19 @@
       "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
       "outputs": ["coverage/**"]
     },
+    // The how-to video projects (ESCSUITE-596) live in apps/e2e/howto/ and are
+    // checked by ARTIST's own tests (src/utils/howtoProjects.test.ts), so an edit
+    // to one must not hit a cached ARTIST test run.
+    "@escapesuite/artist#test:run": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../apps/e2e/howto/**"],
+      "outputs": []
+    },
+    "@escapesuite/artist#test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../apps/e2e/howto/**"],
+      "outputs": ["coverage/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true
