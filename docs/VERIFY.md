@@ -21,7 +21,7 @@ release that carries them also carries:
   build, with versions, licences and package URLs, and an **SBOM attestation** that ties it to
   the build's exact bytes. See [step 4](#4-check-the-sbom).
 
-The two offline files are also **reproducible**: build the release's source yourself and you
+The two offline files and the offline docs are also **reproducible**: build the release's source yourself and you
 get the same bytes, so the same SHA-256 as `SHA256SUMS.txt`. See
 [step 6](#6-rebuild-it-yourself).
 
@@ -290,9 +290,9 @@ release's entries for `ESCAPECRAFT-<version>.html`, `ESCAPEARTIST-<version>.html
 apps') and their `-latest.html` copies.
 It prints `match` for each and ends with `Every offline build is byte-for-byte identical.`
 Anything else exits non-zero and names the file that differs. To check by hand instead, run
-`sha256sum apps/craft/dist/index.html apps/artist/dist/index.html` (`shasum -a 256` on macOS)
-and compare with the lines in `SHA256SUMS.txt`: the built `index.html` files are the release
-files under another name. Tags from before this step existed have no
+`sha256sum apps/craft/dist/index.html apps/artist/dist/index.html apps/plan/dist-docs/docs.html`
+(`shasum -a 256` on macOS) and compare with the lines in `SHA256SUMS.txt`: the built files are
+the release files under another name. Tags from before this step existed have no
 `scripts/compare-builds.mjs`, so check those by hand, and CI never rebuilt them. `pnpm install` downloads the dependencies, so this step needs the
 internet. Do it on a connected machine.
 
@@ -336,9 +336,9 @@ internet. Do it on a connected machine.
 Release** runs `scripts/verify-release-assets.sh`, which downloads the
 release and runs both checks above on every asset, then checks every asset against the
 release's `.intoto.jsonl` bundle as well, failing a release that carries none or more than one,
-then that every build has its
+then that every build (the offline docs excepted) has its
 `.spdx.json` and an SBOM attestation (step 4). The job then rebuilds both offline
-files from the new tag and compares them with the release's `SHA256SUMS.txt`, as step 6 does.
+files and the offline docs from the new tag and compares them with the release's `SHA256SUMS.txt`, as step 6 does.
 A red result means users cannot verify that release. Read the job log: it names the file and the check that failed. A transient
 failure (GitHub not serving the new release or attestation yet) passes on a re-run of the
 failed job. If the rebuild comparison fails, the published files do not rebuild from their
