@@ -156,9 +156,11 @@ const EXPORT_NAME = 'Untitled Project.webm'
 
 /**
  * The export dialog's WebM button where a click opens the save picker: it says
- * "Export WebM…", not "Download WebM" (ESCSUITE-498).
+ * "Export WebM…", not "Download WebM" (ESCSUITE-498). Its accessible name goes
+ * on to say what the quick export exports (ESCSUITE-632).
  */
-const exportWebM = (page: Page) => page.getByRole('button', { name: 'Export WebM…', exact: true })
+const exportWebM = (page: Page) =>
+  page.getByRole('button', { name: 'Export WebM…, Medium, no size limit', exact: true })
 
 test.describe('ESCSUITE-470: export and save to a file the user picks', () => {
   test.describe('where the browser can pick a file', () => {
@@ -356,7 +358,9 @@ test.describe('ESCSUITE-470: export and save to a file the user picks', () => {
 
     await page.getByRole('button', { name: 'Export video' }).click()
     // ESCSUITE-498: the button says Download where the export downloads.
-    const downloadWebM = page.getByRole('button', { name: 'Download WebM', exact: true }).first()
+    const downloadWebM = page
+      .getByRole('button', { name: 'Download WebM, Medium, no size limit', exact: true })
+      .first()
     test.skip(!(await downloadWebM.isEnabled()), 'This browser cannot encode WebM here')
     const download = page.waitForEvent('download', { timeout: 90_000 })
     await downloadWebM.click()

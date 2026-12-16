@@ -274,7 +274,7 @@ test.describe('ESCSUITE-564: an offline player page beside the exported video', 
     await page.getByRole('checkbox', { name: 'Player page' }).check()
     let downloads = 0
     page.on('download', () => (downloads += 1))
-    await page.getByRole('button', { name: 'Export WebM…', exact: true }).click()
+    await page.getByRole('button', { name: 'Export WebM…, Medium, no size limit', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Export complete!' })).toContainText(
       'Export complete! Saved Talk.webm and Talk.html.',
       { timeout: 90_000 }
