@@ -1,1 +1,0 @@
-- CI: the release pull request is now refreshed once a night and whenever the Release workflow is run by hand, instead of after every merge to `main`, so it needs one approved CI run rather than one per merge and can reach a green check; merging it still tags and publishes the release (ESCSUITE-575).

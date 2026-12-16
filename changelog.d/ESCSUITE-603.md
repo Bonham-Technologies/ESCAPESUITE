@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST, a time just under a whole minute (such as 59.996 s) read `0:60.00` in the Remove silences list and the Check captions panel; it now reads `1:00.00` (ESCSUITE-603).

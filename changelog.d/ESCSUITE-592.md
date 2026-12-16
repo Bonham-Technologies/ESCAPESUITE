@@ -1,1 +1,0 @@
-- Added: CI scans the commits of every pull request and every push to `main` for leaked secrets with gitleaks (pinned by version and checksum, output redacted), reporting findings without blocking for now (ESCSUITE-592).

@@ -1,1 +1,0 @@
-- Fixed: in ESCAPECRAFT on laptop-height windows such as 1366x768 and 1280x720, finished recordings were pushed below the window with no way to reach them; the sidebar now scrolls so every take and the folder setting stay reachable (ESCSUITE-574).

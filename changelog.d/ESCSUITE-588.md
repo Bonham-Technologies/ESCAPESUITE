@@ -1,1 +1,0 @@
-- Added: every release carries the user guide as one offline HTML file, `ESCAPESUITE-docs-<version>.html`, that opens from disk with no network, and the offline ESCAPECRAFT and ESCAPEARTIST help sheets point to it (ESCSUITE-588).

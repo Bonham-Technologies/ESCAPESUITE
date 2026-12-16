@@ -1,1 +1,0 @@
-- Changed: in ESCAPEARTIST, a recording handed over from ESCAPECRAFT that is not the project's size is now fitted to the canvas, with its webcam in the same corner of the picture, as "Add to timeline" already did; a 1080p take on a 1080p project lands as before (ESCSUITE-559).

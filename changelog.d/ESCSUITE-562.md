@@ -1,1 +1,0 @@
-- Security: the release workflow no longer grants write access to the whole workflow; each of its jobs now declares only the access it needs, as OpenSSF Scorecard's Token-Permissions check asks (ESCSUITE-562).

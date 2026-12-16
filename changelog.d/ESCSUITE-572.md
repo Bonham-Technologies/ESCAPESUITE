@@ -1,1 +1,0 @@
-- Fixed: Holding Shift+E in ESCAPEARTIST no longer repeats Export Frame, and a failed Export Frame no longer leaves an empty PNG behind (ESCSUITE-572).

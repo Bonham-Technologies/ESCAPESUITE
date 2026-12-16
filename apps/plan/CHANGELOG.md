@@ -1,5 +1,35 @@
 # @escapesuite/plan
 
+## 2.23.0
+
+### Minor Changes
+
+- d001aa5: The hub has a Docs section at escapesuite.tech/docs, linked from the top of every page: a getting started guide, and the guide to running ESCAPECRAFT and ESCAPEARTIST on a computer or network with no internet connection.
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- a6dcfac: The Docs section has two new pages: "What stays on your device", which explains in plain words what "nothing leaves your machine" covers and where it stops, and a page of frequently asked questions.
+- a9c7be7: The user guide now comes as one offline file too. Each release lists `ESCAPESUITE-docs-<version>.html` among its downloads: every page of the guide in a single HTML file that opens from disk with no network, with the links between pages working inside the file. The help sheets of the offline ESCAPECRAFT and ESCAPEARTIST files now say where to find it, since their "Full guide" link needs an internet connection.
+- 9fd3a84: Teams that host ESCAPE Suite on their own internal web server can now build it with no analytics code at all: `pnpm build:intranet` gives the hub, ESCAPECRAFT and ESCAPEARTIST on one address, with recording, "Open in Editor", editing, export and offline use after the first visit working as on the hosted site, and nothing sent anywhere but that server. It also writes ready-made nginx, Caddy and Apache settings that send the hosted site's security headers, and `pnpm verify-headers` checks that your server really sends them.
+
+### Patch Changes
+
+- 6685b80: The hub's pages now carry their headings and text in the page itself, so search engines and link previews see them without running JavaScript, and the page shows its content before the app has loaded.
+- eac3560: The footer of escapesuite.tech now has a "More from Bonham Technologies" row that links to the company's other tools, Unvarnish, Corelata and Coglossa, and to bonham.tech. Each opens in a new tab.
+- ec83b3a: The Docs page's link to Known limitations now says exactly what you can check there: what the hosted site sends, and that your recordings never leave your device. It no longer claims that nothing at all leaves your device.
+- 8fd63ef: Marks made while recording now travel further than the first "Open in Editor". A recording saved to a folder also gets a text file beside it listing each mark's time, and adding a recording to the timeline again from ESCAPEARTIST's library brings its marks back as markers, which Undo takes off again with the recording. ESCAPECRAFT's Help and the hub's limitations page say where marks go.
+- 0fa6573: The Privacy Policy now describes the offline build as it works today: it makes no network requests of its own, and a security policy inside each file has the browser refuse any request to a server, including a video address. It also names what that policy does not cover (a link you click, the browser's own traffic such as speech and translation model downloads, and extensions) and links to the Known limitations page. "Last updated" is December 11, 2026.
+- 6fb84ee: ESCAPEARTIST can silence what was said in part of a video. Set the in and out points around it (I and O) and press "Silence" in the toolbar's Section group: every track goes silent between the two points, in the preview and in every export, and the captions said there are removed, so the offline player page's transcript leaves them out too. A caption that runs past either point is kept and selected, so you can edit or delete it. One undo puts everything back. Your saved project still holds the original sound, so share the export, not the project. The Editing guide in the Docs section explains how.
+- 04481bc: ESCAPE Suite has its own mark: four white corner brackets around a square on teal. The hub, ESCAPECRAFT and ESCAPEARTIST now all use it as their browser-tab icon and as the icon when you install them or add them to a phone's home screen, and the hub's header shows it beside the name. The installed apps' icons also work offline.
+- 10fa682: The Known limitations page's "Check it yourself" steps no longer suggest that the offline build contacts a server when you give ESCAPEARTIST a video address: it makes no requests at all, and refuses a video address on a server. The Docs page's link to "What stays on your device" now quotes that page's own promise, that nothing you record or edit leaves your machine, rather than a broader "nothing leaves your machine".
+- 23ab136: The Getting started and Editing guides now point to "Try a sample project", for trying the editor without a recording of your own.
+- ecfcc70: The Exporting your video guide now explains how to export to fit a file size: choosing File size under Advanced options, what happens when the size is too small, and that GIF has no size target.
+- 6938156: The offline guide's "What differs from Vercel" list now says how nginx, Caddy and Apache answer unusual spellings of a path (an encoded slash, a path ending in `.` or `..`, a path above the root, control characters), and that none of them serves a page under another page's headers.
+- Updated dependencies [742c31a]
+- Updated dependencies [dc0e675]
+- Updated dependencies [a9c7be7]
+- Updated dependencies [9fd3a84]
+- Updated dependencies [04481bc]
+  - @escapesuite/shared@1.7.0
+
 ## 2.22.0
 
 ### Patch Changes

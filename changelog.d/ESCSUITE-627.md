@@ -1,1 +1,0 @@
-- Added: a regression spec that records a screen and webcam take, holds the webcam part's load open during an MP4 conversion and checks the conversion still finishes with the screen alone and says the webcam was left out (ESCSUITE-627).

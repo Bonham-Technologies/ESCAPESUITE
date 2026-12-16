@@ -1,1 +1,0 @@
-- Changed: the README's privacy line now says exactly what is true: your recordings and edits never leave your machine, the hosted site talks only to its own address, and the offline file makes no network requests, with links to what each analytics record holds and how to check it yourself (ESCSUITE-560).

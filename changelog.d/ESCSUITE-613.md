@@ -1,1 +1,0 @@
-- Changed: the hub, ESCAPECRAFT and ESCAPEARTIST share one ESCAPE Suite mark as their tab and install icon (with a favicon.ico, an Apple touch icon and 192, 512 and maskable PNG install icons, cached for offline use), and the hub header shows it beside the name (ESCSUITE-613).

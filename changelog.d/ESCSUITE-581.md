@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST on laptop screens such as 1366x768, media library cards cut every ESCAPECRAFT take's name to "Record…" and broke the details under it into lines starting or ending with a stray "·"; the name now uses the card's width over two lines, so the take's date shows, and the details wrap cleanly (ESCSUITE-581).
