@@ -47,6 +47,10 @@ project" are usable there. The element after the sidebar keeps a 40px left margi
 out, so the preview does not shift. Before ESCSUITE-630 the stylesheet hid the uploader and listing
 at these widths whatever the flag said, so the toggle reported an open library nobody could see.
 
+The panel's z-index makes it a stacking context, so anything modal inside it would be stacked with
+it, under the inspector's slide-out and the floating toggle: `ResolutionPicker` therefore portals its
+"Change Resolution" confirm to `document.body`, as `KeyframePanel` does.
+
 Tests: `src/app/useInspectorCollapsed.test.ts` and the "Media library at narrow widths" describe in
 `apps/e2e/tests/responsive/artist.spec.ts` (800x800 and 375x667: open it, load the sample project,
-close it).
+close it; and the resolution confirm clickable with both panels open at 375x667).

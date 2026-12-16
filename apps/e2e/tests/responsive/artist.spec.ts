@@ -145,6 +145,33 @@ test.describe('ESCAPEARTIST Media library at narrow widths (ESCSUITE-630)', () =
     })
   }
 
+  // The library's resolution picker raises its confirm from inside the panel.
+  // With the panel fixed at the inspector's layer, an overlay left in it was
+  // stacked under the inspector's slide-out (and the floating toggle), so at a
+  // phone width its buttons could not be clicked.
+  test('the resolution confirm sits above both open panels at 375x667', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await page.goto('http://localhost:5175')
+    await waitForAppReady(page, 'artist')
+
+    await mediaLibraryToggle(page).click()
+    await openMobileInspector(page)
+    // Wait for its slide-in to end, so it is over the dialog when that opens.
+    await expect
+      .poll(async () => {
+        const box = await inspector(page).boundingBox()
+        return box && Math.round(box.x + box.width)
+      })
+      .toBe(375)
+    await page.getByLabel('Resolution').selectOption('4K')
+
+    const dialog = page.getByRole('dialog', { name: 'Change Resolution' })
+    await expect(dialog).toBeVisible()
+    // A plain click: Playwright refuses it while another element would take it.
+    await dialog.getByRole('button', { name: 'Cancel' }).click({ timeout: 5_000 })
+    await expect(dialog).toBeHidden()
+  })
+
   test('the library stays open and expanded above the breakpoint', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 })
     await page.goto('http://localhost:5175')
