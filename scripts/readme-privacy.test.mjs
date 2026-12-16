@@ -15,11 +15,14 @@ import { test } from 'node:test'
 import { OFFLINE_CSP_EXTRA } from './offline-csp.mjs'
 import {
   CHECK_LINK,
+  DOCS_INDEX,
+  DOCS_INDEX_SCOPED_CLAIMS,
   MEDIA_CLAIM,
   PRIVACY_CLAIMS,
   RECORDS_LINK,
   THREAT_MODEL_ROW,
   analyticsEntry,
+  docsIndexPrivacyProblems,
   privacyLine,
   readSources,
   readmePrivacyProblems,
@@ -172,4 +175,46 @@ test('a hosted-analytics entry that stops backing the line is caught', () => {
   }
   const gone = sources.limitations.replace("id: 'hosted-analytics'", "id: 'hosted-stats'")
   assertCaught(readmePrivacyProblems(readme, { ...sources, limitations: gone }), /no hosted-analytics entry/)
+})
+
+// ESCSUITE-614: the Docs index (docs/user/README.md, the hosted /docs page and
+// the offline guide's first page) gets the same guard as the root README.
+const docsIndex = readFileSync(join(root, DOCS_INDEX), 'utf8')
+
+test('the Docs index makes no broad "nothing leaves your device" claim', () => {
+  assert.deepEqual(docsIndexPrivacyProblems(docsIndex), [])
+  for (const claim of DOCS_INDEX_SCOPED_CLAIMS) {
+    assert.ok(docsIndex.replace(/\s+/g, ' ').includes(claim), `the Docs index still says "${claim}"`)
+  }
+})
+
+test('a broad claim in the Docs index is caught', () => {
+  for (const claim of [
+    'Nothing leaves your device.',
+    'Nothing at all leaves your machine.',
+    'No data ever leaves your computer.',
+    'Nothing leaves the browser.',
+    'nothing\n  leaves your\n  device',
+  ]) {
+    assertCaught(docsIndexPrivacyProblems(`${claim}\n\n${docsIndex}`), /Docs index says/)
+  }
+})
+
+test("the Docs index's old wording is caught", () => {
+  for (const [from, to] of [
+    ['that your recordings never leave your device', 'that nothing leaves your device'],
+    ['"nothing you record or edit leaves your machine"', '"nothing leaves your machine"'],
+  ]) {
+    assert.ok(docsIndex.includes(from), `fixture text is in the Docs index: ${from}`)
+    assertCaught(docsIndexPrivacyProblems(docsIndex.replace(from, to)), /Docs index says/)
+  }
+})
+
+test('a broad claim beside a scoped one in the Docs index is caught', () => {
+  for (const scoped of DOCS_INDEX_SCOPED_CLAIMS) {
+    const at = docsIndex.indexOf(scoped)
+    assert.ok(at !== -1, `the scoped claim is on one line: ${scoped}`)
+    const text = `${docsIndex.slice(0, at + scoped.length)}, and nothing else leaves your device either${docsIndex.slice(at + scoped.length)}`
+    assertCaught(docsIndexPrivacyProblems(text), /Docs index says/)
+  }
 })

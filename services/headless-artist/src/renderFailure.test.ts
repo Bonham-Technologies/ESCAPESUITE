@@ -74,6 +74,12 @@ describe('isPermanentFailure', () => {
     expect(isPermanentFailure(failed({ code: 'SOURCE_MISSING' }))).toBe(true)
   })
 
+  // ESCSUITE-609: a file-size target the output size cannot meet is refused identically on every
+  // retry, and a software encoder that passed it once passes it again.
+  it.each(['TARGET_SIZE_UNREACHABLE', 'TARGET_SIZE_EXCEEDED'])('is true for a file-size target failure, %s', (code) => {
+    expect(isPermanentFailure(failed({ code }))).toBe(true)
+  })
+
   it('is false for a code it does not know', () => {
     expect(isPermanentFailure(failed({ code: 'SOMETHING_ELSE' }))).toBe(false)
   })

@@ -264,3 +264,33 @@ test('docs/VERIFY.md explains the SBOM and how to verify its attestation', () =>
     /gh attestation verify ESCAPEARTIST-[^\s]*\.html -R Bonham-Technologies\/ESCAPESUITE[^\n]*\n?[^\n]*--predicate-type https:\/\/spdx\.dev\/Document\/v2\.3/
   );
 });
+
+// ESCSUITE-604: the offline docs file (ESCSUITE-588) has no SBOM, and the
+// release notes and VERIFY.md name it wherever they speak of the offline files.
+test('the release notes name the offline docs file and exempt it from the SBOM sentence (ESCSUITE-604)', () => {
+  const create = step(job(standaloneReleaseYml, 'release'), /Create release/);
+  const notes = create.match(/--notes "([^\n]*)"/);
+  assert.ok(notes, 'expected the --notes string');
+  assert.ok(notes[1].includes('ESCAPESUITE-docs-<version>.html'), 'notes must name the docs file');
+  assert.doesNotMatch(notes[1], /Each build also has an SPDX SBOM/);
+  assert.match(notes[1], /Each build except the offline docs has an SPDX SBOM/);
+  assert.match(notes[1], /docs file[^.]*no SBOM/i);
+});
+
+test('the rebuild comment and verify script header name the docs exemption (ESCSUITE-604)', () => {
+  assert.match(standaloneReleaseYml, /Rebuilds the two offline files and the offline docs from the release's tag/);
+  assert.match(
+    read('scripts/verify-release-assets.sh'),
+    /4\. every build \(\*\.html, \*\.tgz\), the offline docs file \(ESCAPESUITE-docs-\*\.html\)\n#\s+excepted, has an SPDX/
+  );
+});
+
+test('docs/VERIFY.md counts the offline docs among the reproducible files (ESCSUITE-604)', () => {
+  const doc = read('docs/VERIFY.md');
+  assert.match(doc, /The two offline files and the offline docs are also \*\*reproducible\*\*/);
+  assert.match(doc, /rebuilds both offline\s+files and the offline docs from the new tag/);
+  assert.match(
+    doc,
+    /sha256sum apps\/craft\/dist\/index\.html apps\/artist\/dist\/index\.html apps\/plan\/dist-docs\/docs\.html/
+  );
+});

@@ -63,4 +63,16 @@ describe('GatedAnalytics', () => {
     expect(queryByTestId('vercel-analytics-marker')).toBeNull()
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('mounts nothing when VITE_ANALYTICS=off, the intranet build (ESCSUITE-608)', async () => {
+    vi.stubEnv('VITE_ANALYTICS', 'off')
+    vi.resetModules()
+
+    const { GatedAnalytics } = await import('./GatedAnalytics')
+
+    const { queryByTestId, container } = render(<GatedAnalytics />)
+
+    expect(queryByTestId('vercel-analytics-marker')).toBeNull()
+    expect(container).toBeEmptyDOMElement()
+  })
 })

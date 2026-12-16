@@ -63,8 +63,11 @@ one required check in `.github/workflows/ci.yml`. The end-to-end checks run in C
 | The in-app request count lists the page's own requests. | `packages/shared/src/network/networkWatch.ts`. It is the page's own report; your browser's developer tools are the independent check. | `packages/shared/src/network/networkWatch.test.ts`; `apps/e2e/tests/production/network-readout.spec.ts`; `apps/e2e/tests/standalone/network-readout.spec.ts`. |
 
 **Not on this list, so not claimed:** a copy you host anywhere but Vercel gets none of these
-headers or the hosted CSP unless your server sends them: they exist only in Vercel's configuration
-(`vercel.json`, and the deployment config the build writes for Vercel). The headless render kit
+headers or the hosted CSP unless your server sends them: they exist in Vercel's configuration
+(`vercel.json`, and the deployment config the build writes for Vercel), and `pnpm build:intranet`
+writes the same headers for nginx, Caddy and Apache (`scripts/server-headers.mjs`, pinned to
+`vercel.json` by `scripts/server-headers.test.mjs`), which you install yourself and check with
+`scripts/verify-headers.mjs` ([offline.md](user/offline.md#the-combined-build-on-an-internal-static-host)). The headless render kit
 (`services/headless-artist/`) delivers its output to the destination its operator configures.
 
 ## Accepted risks

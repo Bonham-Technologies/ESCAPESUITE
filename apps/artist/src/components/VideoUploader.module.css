@@ -139,6 +139,41 @@
   color: var(--text-muted);
 }
 
+/* ESCSUITE-611: "Try a sample project" in the empty library. */
+.sampleOffer {
+  margin-top: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.sampleButton {
+  background: var(--accent-primary);
+  color: var(--accent-on-fill);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.sampleButton:hover:not(:disabled) {
+  background: var(--accent-fill-hover);
+}
+
+.sampleButton:disabled {
+  cursor: progress;
+}
+
+.sampleHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .library {
   display: flex;
   flex-direction: column;
