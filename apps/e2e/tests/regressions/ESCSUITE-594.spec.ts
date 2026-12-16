@@ -289,13 +289,17 @@ test.describe('ESCSUITE-594: a webcam part that never loads', () => {
         timeout: 30_000,
       })
       .toBe(true)
+    // The row shows the conversion under way while the webcam is held, so the
+    // progress bar's absence below means it cleared, not that it never came.
+    const progress = page.getByRole('progressbar', { name: /Converting .+ to MP4/ })
+    await expect(progress).toBeVisible()
     await page.clock.fastForward(COMPANION_LOAD_TIMEOUT_MS + 1000)
 
     // The conversion finishes on the screen alone, and says so.
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/\.mp4$/)
     await expect(page.getByText(CAMERA_LEFT_OUT)).toBeVisible()
-    await expect(page.getByRole('progressbar', { name: /Converting .+ to MP4/ })).toHaveCount(0)
+    await expect(progress).toHaveCount(0)
     await expect(mp4Button).toBeEnabled()
 
     // The file plays: it loads, its clock runs and it presents new frames.
