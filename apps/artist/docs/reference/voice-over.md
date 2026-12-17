@@ -98,6 +98,13 @@ ORs it into every element's `muted` where it gives one its sound (`usePreviewRen
 so it holds from the first frame. It is set before playback starts and cleared once whichever way the recording ends (Stop, the
 recorder stopping on its own, another project, leaving the page mid-recording), and never saved.
 
+Leaving the page mid-recording discards the take, so while the phase is `recording` or `saving`
+(the finished take is still being written to the library) `useVoiceOver` holds a `beforeunload`
+listener (`preventDefault()` plus `returnValue = ''`): closing or reloading the tab makes the
+browser ask before leaving (ESCSUITE-634). It is not held when idle or during the countdown
+(nothing is lost yet), and it is removed as soon as the phase leaves those two, whether the
+recording ended by Stop, an error or unmounting. The browser words the prompt itself.
+
 ## Choosing the microphone
 
 Chosen as ESCAPECRAFT chooses one (ESCSUITE-511), from the same code in
