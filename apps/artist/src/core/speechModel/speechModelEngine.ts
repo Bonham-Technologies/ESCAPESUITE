@@ -77,10 +77,18 @@ export async function loadSpeechModel(
   let name = '';
   let nextId = 1;
   let busy = false;
+  // ESCSUITE-621: rejects the worker still starting, if one is. A run that
+  // restarted the worker can be stopped on screen before it is up, which
+  // offers "Forget speech model": disposing then must settle that run, or the
+  // next one waits for it forever.
+  let abandonStart: (() => void) | null = null;
 
   const stop = () => {
     worker?.terminate();
     worker = null;
+    const abandon = abandonStart;
+    abandonStart = null;
+    abandon?.();
   };
 
   /** A new worker with the model loaded in it. */
@@ -88,10 +96,18 @@ export async function loadSpeechModel(
     new Promise<WorkerLike>((resolve, reject) => {
       const w = createWorker();
       worker = w;
-      w.onerror = (event) => {
-        stop();
-        reject(workerFailed(event));
+      const abandon = () => {
+        w.onmessage = null;
+        w.onerror = null;
+        reject(new SpeechModelError('runtime-failed', 'The speech model was let go of before it started.'));
       };
+      const fail = (error: SpeechModelError) => {
+        if (abandonStart === abandon) abandonStart = null;
+        stop();
+        reject(error);
+      };
+      abandonStart = abandon;
+      w.onerror = (event) => fail(workerFailed(event));
       w.onmessage = ({ data }) => {
         if (data.type === 'load-progress') {
           options.onStatus?.(
@@ -100,11 +116,11 @@ export async function loadSpeechModel(
               : { step: 'starting' }
           );
         } else if (data.type === 'loaded') {
+          if (abandonStart === abandon) abandonStart = null;
           name = data.name;
           resolve(w);
         } else if (data.type === 'load-error') {
-          stop();
-          reject(new SpeechModelError(data.code, data.message));
+          fail(new SpeechModelError(data.code, data.message));
         }
       };
       w.postMessage({ type: 'load', files });

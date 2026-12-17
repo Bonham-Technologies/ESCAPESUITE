@@ -369,7 +369,9 @@ for the engine (which answers it only once the new worker is up): the run ends a
 "Transcription stopped. No captions were added.", the new worker finishes its check in the
 background and stays up for the next run, and a next run waits for that check to settle, as it
 waits for a stopped mix. Steps arriving with no run in progress change nothing on screen. The
-first progress message puts the clock back.
+first progress message puts the clock back. **Forget speech model** is offered again as soon as
+that run ends, so `dispose()` while a worker is still starting rejects the start
+(`runtime-failed`): the stopped run settles, and a later run does not wait for it forever.
 
 **Policies.** Compiling WebAssembly needs `'wasm-unsafe-eval'` in `script-src`, and nothing more:
 the binary arrives as bytes, not by URL. The offline file's policy adds it for ARTIST
