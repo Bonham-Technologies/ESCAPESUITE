@@ -5,34 +5,34 @@ changes often. Nothing here is a promise of a date.
 
 ## Now
 
-- ESCAPECRAFT: the Recordings list stays visible on short laptop screens.
-- ESCAPECRAFT: record only a region of the screen, and be told if a region take would come out black.
-- ESCAPEARTIST: a Redact box that covers what it hides for good, with a plain note that blur is not redaction.
-- ESCAPEARTIST: export an offline player page that carries the video with its captions, chapters and transcript.
+- ESCAPEARTIST: make captions with a speech model you bring as a file, so they work offline and in Firefox and Safari.
+- ESCAPEARTIST: silence what was said in a marked range and take it out of the captions and transcript too.
+- ESCAPEARTIST: a webcam handed over from ESCAPECRAFT keeps the rounded corners it was recorded with.
+- The intranet build: stricter checks on the nginx, Caddy and Apache configs it ships, and notes on where they behave differently from the hosted site.
+- The user guide: how to export to fit a file size, and where to find the sample project.
+- Privacy wording across the docs that says exactly what the code proves.
+- The build moves to Node.js 24 LTS ahead of Node.js 22's end of life.
 
 ## Next
 
-- ESCAPECRAFT: test the microphone before you press Start.
-- ESCAPECRAFT: marks made while recording travel with a take saved to a folder.
-- ESCAPEARTIST: record a voice-over straight onto the timeline.
-- ESCAPEARTIST: portrait and square canvas presets.
-- A take opened from ESCAPECRAFT fits the canvas in ESCAPEARTIST, as an imported clip already does.
-- ESCAPEARTIST: a check that flags captions too fast, too long or too brief to read.
-- The hub: pages that search engines can read without running scripts, documentation pages, and fuller product details.
+- ESCAPEARTIST: a Stop button while the speech model re-checks its folder.
+- A comparison of on-device speech models on accuracy, speed and size, to choose a good default for captions.
 
 ## Recently shipped
 
-- Version 2.21.2 of the offline downloads (2026-12-04), with checksums, a build attestation and an SBOM for each file; the offline files can now be rebuilt byte for byte.
-- ESCAPEARTIST: File > Export Frame and Copy Frame save or copy the current frame as a full-resolution PNG.
-- ESCAPECRAFT: press M while recording to mark a moment; each mark becomes a marker on the ESCAPEARTIST timeline.
-- ESCAPECRAFT: choose the microphone and camera, and switch voice processing off for music.
-- ESCAPECRAFT: save every finished take into a folder you choose.
-- ESCAPECRAFT: speaker notes that stay on your device and show in the Float controls window.
-- ESCAPECRAFT and ESCAPEARTIST: a live readout of the network requests the page has made, so you can see nothing leaves.
-- The hosted apps refuse every outside connection (Connection-Allowlist), and their Content-Security-Policy lists each inline script by hash instead of allowing 'unsafe-inline'.
-- ESCAPEARTIST: a clip is fitted to the canvas when it is added to the timeline.
-- ESCAPEARTIST: captions from the on-device recogniser come with punctuation.
-- ESCAPEARTIST on a phone or a narrow window: File, Save and Export stay on screen.
-- ESCAPEARTIST: no more failed requests for released files after an import, and a clip deleted and restored mid-load keeps playing.
-- An air-gapped deployment guide, a published threat model, and weekly OpenSSF Scorecard results.
-- The root CHANGELOG has a heading per release; the browser tests run as four parallel jobs.
+- ESCAPEARTIST: export to fit a file size, with the expected size shown before you export.
+- ESCAPEARTIST: try a sample project from the empty library, without recording anything first.
+- An intranet build with no analytics code, plus ready-made security headers for nginx, Caddy and Apache.
+- ESCAPEARTIST: record a voice-over at the playhead while the preview plays.
+- ESCAPEARTIST: portrait 9:16, square 1:1 and portrait 4:5 project presets.
+- ESCAPEARTIST: a check that flags captions that may be too fast, too long or too brief to read.
+- ESCAPEARTIST: export an offline player page that carries the video with its captions, chapters and transcript.
+- ESCAPEARTIST: a Redact box that covers what it hides for good, with a plain note that blur is not redaction.
+- ESCAPECRAFT: test the microphone before you press Start.
+- ESCAPECRAFT: record only a region of the screen, and be told while recording if a region take goes black.
+- The hub: user guides at /docs, linked from each app's help, a privacy explainer and FAQ, and pages search engines can read without running scripts.
+- ESCAPE Suite has its own mark on every app icon and in the hub header.
+- A "How this is built" page in the repository, with figures generated from its history.
+- Every package bump now cuts a suite release with a build-provenance bundle, and the user guide comes as one offline HTML file.
+- Version 2.22.0 of the offline downloads (2026-12-09).
+- Fixes: L toggles Loop Playback; a pause or seek during a voice-over stops the recording; a take from ESCAPECRAFT fits the canvas; captions refit after a resolution change; an unfinished take is kept instead of deleted when its journal can't be read; the Recordings list stays reachable on short laptop screens.
