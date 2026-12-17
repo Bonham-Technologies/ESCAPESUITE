@@ -1,1 +1,0 @@
-- Fixed: the `pnpm build:intranet` read-back now checks paths holding an encoded line feed, carriage return, other control character or NUL, a `..` above the root, a stray `%` and Unicode case folding, and matches each config's regexes as nginx, Caddy and Apache do, so it predicts their real answers to those paths instead of stopping or disagreeing with them (ESCSUITE-624).

@@ -65,7 +65,7 @@ one and list it here). Don't add narrative, ticket history or measurements to th
 | Build Configuration | [`build-configuration.md`](docs/reference/build-configuration.md) |
 | Overlay System | [`overlay-system.md`](docs/reference/overlay-system.md) |
 | Captions (`src/core/captions.ts`, ESCSUITE-293; Check captions, `src/core/captionCheck.ts`, ESCSUITE-569) and the export dialog's YouTube chapters (`src/utils/youtubeChapters.ts`, ESCSUITE-472) | [`captions.md`](docs/reference/captions.md) |
-| On-device transcription (`src/core/transcribe.ts`, `src/core/speechRecognitionLocal.ts`, ESCSUITE-404) | [`on-device-transcription.md`](docs/reference/on-device-transcription.md) |
+| On-device transcription (`src/core/transcribe.ts`, `src/core/speechRecognitionLocal.ts`, ESCSUITE-404; speech model folder `src/core/speechModel/`, `src/workers/speechWorker.ts`, ESCSUITE-607) | [`on-device-transcription.md`](docs/reference/on-device-transcription.md) |
 | On-device caption translation (`src/components/Timeline/TranslateControl.tsx`, `src/core/translatorLocal.ts`, ESCSUITE-473) | [`on-device-translation.md`](docs/reference/on-device-translation.md) |
 | Keyframe Animation System (`src/utils/animation.ts`) | [`keyframe-animation-system.md`](docs/reference/keyframe-animation-system.md) |
 | Keyframe Panel (`src/components/KeyframePanel/`) | [`keyframe-panel.md`](docs/reference/keyframe-panel.md) |

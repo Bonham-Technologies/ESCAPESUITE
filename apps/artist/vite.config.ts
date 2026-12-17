@@ -6,6 +6,7 @@ import { visualizer } from 'rollup-plugin-visualizer'
 import { readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isSingleFileBuild } from './singleFileBuild.js'
+import { ortWasmUrlGuardPlugin } from './ortWasmUrlGuard.js'
 import { OFFLINE_CSP_EXTRA, offlineCspPlugin } from '../../scripts/offline-csp.mjs'
 import { analyticsSwitch } from '../../scripts/analytics-switch.mjs'
 import { NODE_TEST_SUITES } from './nodeTestSuites.ts'
@@ -16,16 +17,19 @@ const TEST_FILES = 'src/**/*.{test,spec}.{js,ts,jsx,tsx}'
  * Headless-build Vite plugin: rewrite module-worker instantiation to classic workers.
  *
  * Chrome blocks module workers from file:// (null origin). The decodeWorker is
- * instantiated with `new Worker(url, { type: 'module' })`. For the headless
- * build we emit the worker as IIFE (classic) and strip `{ type: 'module' }` from
- * the call-site at transform time so the built bundle loads cleanly from file://.
+ * instantiated with `new Worker(url, { type: 'module' })`, and so is the speech
+ * worker (ESCSUITE-607, `speechModelEngine.ts`). For the single-file builds we
+ * emit workers as IIFE (classic) and strip `{ type: 'module' }` from those
+ * call-sites at transform time so the built bundle loads cleanly from file://.
  */
+const CLASSIC_WORKER_CALL_SITES = ['videoDecodeManager', 'speechModelEngine']
+
 function headlessClassicWorkersPlugin() {
   return {
     name: 'headless-classic-workers',
     transform(code: string, id: string) {
-      // Only touch the videoDecodeManager source file
-      if (!id.includes('videoDecodeManager')) return null
+      // Only touch the files that start a worker
+      if (!CLASSIC_WORKER_CALL_SITES.some((name) => id.includes(name))) return null
       // Replace `{ type: 'module' }` in the Worker constructor call
       const patched = code.replace(
         /new Worker\(\s*new URL\([^)]+\)\s*,\s*\{\s*type\s*:\s*['"]module['"]\s*\}\s*\)/g,
@@ -196,6 +200,10 @@ export default defineConfig({
   plugins: [
     react(),
     viteSingleFile(),
+    // ESCSUITE-607: never emit or inline ONNX Runtime's binary; the speech
+    // worker reads it from the user's model folder. Also in `worker.plugins`
+    // below: ORT is only ever imported by the speech worker.
+    ortWasmUrlGuardPlugin(),
     // Single-file builds (headless and standalone): strip { type: 'module' }
     // from Worker constructors and inline all worker .js files as blob URLs
     // so the bundle works from file:// (null origin).
@@ -224,11 +232,12 @@ export default defineConfig({
   preview: { port: 5175, strictPort: true },
   // Single-file builds: emit workers as IIFE (classic scripts) not ES modules.
   // Module workers are blocked from file:// (null origin) in Chromium.
-  ...(SINGLE_FILE_BUILD ? {
-    worker: {
-      format: 'iife' as const,
-    },
-  } : {}),
+  // Every build: the ORT wasm URL guard runs on the workers' own pipeline,
+  // where the speech worker imports ORT (ESCSUITE-607).
+  worker: {
+    plugins: () => [ortWasmUrlGuardPlugin()],
+    ...(SINGLE_FILE_BUILD ? { format: 'iife' as const } : {}),
+  },
   build: {
     target: 'esnext',
     assetsInlineLimit: 100000000, // Required for vite-plugin-singlefile
@@ -293,6 +302,7 @@ export default defineConfig({
         'src/main.tsx', // React bootstrap only; exercised by every Playwright suite
         'src/headless/main.ts', // headless-bundle bootstrap; covered by services/headless-artist Chromium tests
         'src/workers/decodeWorker.ts', // runs only inside a Web Worker; covered by apps/e2e/tests/export/decode-worker.spec.ts (its logic lives in mp4Demux.ts, decoderConfig.ts and frameDecoder.ts, which are measured)
+        'src/workers/speechWorker.ts', // runs only inside a Web Worker; covered by apps/e2e/tests/speech-model/ (its logic lives in src/core/speechModel/speechWorkerCore.ts, which is measured)
       ],
       // Coverage floors — these only go up. See CLAUDE.md's Testing section.
       thresholds: {

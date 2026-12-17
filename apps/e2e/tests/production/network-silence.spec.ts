@@ -4,6 +4,8 @@ import { mockSyntheticMedia, grantMediaPermissions } from '../../utils/media-moc
 import { openExportAdvancedOptions, openExportDialog, exportButtonName } from '../../utils/artist'
 import { canConvertToMp4 } from '../../utils/webcodecs'
 import { waitForAppReady } from '../../utils/ready'
+import { importMediaAndAddToTimeline } from '../../utils/artist'
+import { JFK_PHRASE, captionText, speechWav, transcribeWithModel, useSpeechModel } from '../../utils/speechModel'
 import { distFlavour } from '../../utils/distFlavour'
 import { onlyThisSiteSummary, openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
 import { waitForWorker } from '../../utils/serviceWorker'
@@ -217,6 +219,48 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     expect(tracker.requests().some((url) => url.startsWith(`${ORIGIN}/assets/`))).toBe(true)
     assertNetworkSilence(tracker)
     if (FLAVOUR === 'intranet') assertIntranetVerdict(tracker)
+
+    await context.close()
+  })
+})
+
+/**
+ * ESCSUITE-607: transcribing with a speech model folder fetches nothing. The
+ * model and its WebAssembly runtime come only from the files the user picks:
+ * from the moment the folder is chosen until the captions are on the
+ * timeline, the context requests nothing but the app's own speech worker
+ * script from this origin (the editor's code, started on first use) and
+ * analytics beacons, which never carry a model. No `.onnx`, `.wasm` or model
+ * file is ever requested, from anywhere.
+ *
+ * Needs the model folder (`scripts/speech-model-fixture.mjs`), so only
+ * `playwright.speech-model.config.ts` runs it; the production config skips it.
+ */
+test.describe('Transcribing with a speech model folder is network-silent (ESCSUITE-607)', () => {
+  test('choosing the folder, starting the model and transcribing request nothing', { tag: '@speech-model' }, async ({ browser }) => {
+    test.setTimeout(300_000)
+    const context = await browser.newContext()
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}/artist/?suppressRestore=1`)
+    await waitForAppReady(page, 'artist')
+    await importMediaAndAddToTimeline(page, { name: 'jfk.wav', mimeType: 'audio/wav', buffer: speechWav() })
+    await page.waitForTimeout(500)
+
+    const before = tracker.requests().length
+    await useSpeechModel(page)
+    await transcribeWithModel(page)
+    expect(await captionText(page)).toMatch(JFK_PHRASE)
+    await page.waitForTimeout(500)
+
+    const during = tracker.requests().slice(before).filter((url) => !/^(data|blob):/.test(url))
+    const appCode = (url: string) => {
+      const { origin, pathname } = new URL(url)
+      return origin === ORIGIN && (/^\/artist\/speechWorker-[\w-]+\.js$/.test(pathname) || pathname.startsWith('/_vercel/insights/'))
+    }
+    expect(during.filter((url) => !appCode(url)), 'requests while transcribing').toEqual([])
+    expect(tracker.requests().filter((url) => /\.(onnx|wasm)(\?|$)|whisper|onnxruntime|huggingface|jsdelivr/i.test(url))).toEqual([])
+    assertNetworkSilence(tracker)
 
     await context.close()
   })

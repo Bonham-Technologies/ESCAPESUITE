@@ -82,10 +82,20 @@ const BASE_DIRECTIVES = Object.freeze({
  *   given (docs/reference/integration-api.md); `connect-src data: blob:` keeps
  *   that working for media carried in the address itself, and refuses every
  *   network address, which the editor then reports by origin.
+ * - ESCAPEARTIST's speech model engine (ESCSUITE-607) compiles the
+ *   onnxruntime-web WebAssembly binary the user brings in their own model
+ *   folder, inside that same blob: worker, which inherits this policy.
+ *   Compiling WebAssembly needs `'wasm-unsafe-eval'` in `script-src`; it
+ *   allows no JavaScript `eval` and no source, so it admits no network. The
+ *   binary arrives as bytes read from the picked files, never by URL.
  */
 export const OFFLINE_CSP_EXTRA = Object.freeze({
   craft: Object.freeze({ 'script-src': ['blob:', 'data:'] }),
-  artist: Object.freeze({ 'worker-src': ['blob:'], 'connect-src': ['data:', 'blob:'] }),
+  artist: Object.freeze({
+    'worker-src': ['blob:'],
+    'connect-src': ['data:', 'blob:'],
+    'script-src': ["'wasm-unsafe-eval'"],
+  }),
 })
 
 /** The `'sha256-…'` source for one inline script's text, as a browser computes it. */

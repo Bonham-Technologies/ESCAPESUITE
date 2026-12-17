@@ -1,8 +1,9 @@
 # On-device transcription (`src/core/transcribe.ts`, ESCSUITE-404)
 
 "Transcribe to captions" turns the timeline's sound into caption clips with the **browser's own
-on-device speech recognition**. ESCAPESUITE ships no speech model and fetches none. The
-recognition runs inside the browser on this device. ESCAPEARTIST sends no audio, text or
+on-device speech recognition**, or, since ESCSUITE-607, with a **Whisper model the user brings as
+a folder** ("Speech model folder", below). ESCAPESUITE ships no speech model and fetches none.
+The recognition runs inside the browser on this device. ESCAPEARTIST sends no audio, text or
 anything else anywhere.
 
 ## What the browser downloads, from whom, and when
@@ -291,6 +292,98 @@ measurement in real Google Chrome 151 or later is still pending:** transcribe a 
 with the en-US pack installed and record here whether the captions come back punctuated and
 capitalised, and repeat `available()` with `quality: 'dictation'` there, noting whether it
 answers differently or starts a download.
+
+## Speech model folder (ESCSUITE-607)
+
+A second engine beside the browser's: Whisper base, run by onnxruntime-web's WebAssembly backend
+in a worker, from files the user picks. It works in any browser with WebAssembly SIMD (Chromium,
+Firefox and WebKit are tested), with no network, and is the only way to transcribe in Firefox and
+Safari today. The owner's approved scope (option A): the user's own folder only, with the files
+and their SHA-256 documented and nothing redistributed, and the WebAssembly runtime in that
+folder, not inside the offline HTML file. ESCAPEARTIST never fetches a model or a runtime.
+
+**The files.** `src/core/speechModel/manifest.json` lists the six files (Whisper base, quantized,
+from `onnx-community/whisper-base` at a pinned revision, plus `ort-wasm-simd-threaded.wasm` from
+`onnxruntime-web` 1.31.1) with their sizes, SHA-256 and addresses. `docs/user/offline.md` and the
+hub's Known limitations page show the same list (`scripts/speech-model-docs.test.mjs` keeps them
+equal), with how to fetch, check and carry the files.
+
+**Choosing the folder** (`src/core/speechModel/folder.ts`). **Speech model…** sits beside
+**Transcribe to captions** whenever the button bar is idle. Where the page may open the File System
+Access picker (`mayPickFolder`, as Save As does), `showDirectoryPicker({ mode: 'read' })`; elsewhere
+(Firefox, Safari, a frame, or Chromium launched without the local pickers, as every e2e config does)
+a hidden `<input type=file webkitdirectory multiple>`, added to the page only while the chooser is
+open and removed when it answers, so the editor never holds a second file input beside its media
+import. Files are matched by name, one folder down at most; a name found twice is resolved by the
+documented size. A missing file or one of the wrong size is refused before anything is read,
+naming each file ("The folder does not have …").
+
+**Loading** (`speechModelEngine.ts` on the page, `speechWorkerCore.ts` in
+`src/workers/speechWorker.ts`). The worker reads each file into one `ArrayBuffer`, checks its size
+and SHA-256 (`crypto.subtle.digest`) and hands **that same buffer** to the runtime: the runtime
+binary as `env.wasm.wasmBinary` (so onnxruntime-web never builds a URL for it, let alone fetches
+one; `numThreads = 1`, `proxy = false`), the two `.onnx` files to `InferenceSession.create`. A
+file whose digest differs is refused by name ("… is not the documented file (its SHA-256 does not
+match)"). The status line says each step ("Checking vocab.json (3 of 6)…", "Starting the speech
+model…"). The model stays loaded until **Forget speech model**, the page closes, or the
+component unmounts.
+
+**No runtime URL in the build.** `onnxruntime-web/wasm` resolves to `ort.wasm.bundle.min.mjs`,
+whose Emscripten glue names its `.wasm` with `new URL('ort-wasm-simd-threaded.wasm',
+import.meta.url)`. Left alone, Vite would copy the 15 MB binary into the build (and inline it as
+base64 into the offline file). `ortWasmUrlGuard.js` rewrites exactly those two expressions to
+`new URL(/* @vite-ignore */ …)`, which Vite leaves as a plain string, and fails the build unless it
+rewrote exactly two (a new onnxruntime-web that names the file differently must be looked at).
+`dist-single-file.spec.ts` checks the offline file holds no WebAssembly; `security-headers.test.mjs`
+checks no `.wasm` is deployed. The `protobufjs` dependency's install script is never run
+(`pnpm.neverBuiltDependencies`).
+
+**Decoding** (`whisperFeatures.ts`, `whisperDecode.ts`, `whisperLongForm.ts`,
+`whisperSession.ts`, `whisperTokens.ts`). The timeline's speech mix (as for the browser engine, at
+16 kHz mono) goes to the worker. Log-mel features follow Whisper's own (the unit test's golden
+comes from the published filter bank and reference values). OpenAI's long-form loop: 30-second
+windows, timestamps on, the next window starting at the last closed timestamp (the whole window
+when nothing closed). Greedy, no temperature fallback, **no conditioning on the previous window's
+text** (a hallucination cannot carry forward), at most 224 tokens a window, a repeat guard, and a
+window skipped as silence only when `<|nospeech|>` is over 0.6 **and** its text's mean
+log-probability is at or below −1. The encoder's cross-attention keys and values are computed once
+per window and reused for every token. The language is the one picked in the menu, mapped from its
+BCP-47 tag to Whisper's token (`lang_to_id`); one Whisper does not know is refused by name before
+anything runs. Each closed segment is posted as it comes; `cuesFromTimedSegments` in
+`core/transcribe.ts` makes cues with the browser engine's own rules (`cuesFromSegments`), so the
+captions, the Captions track and the "Transcribed N captions" notice are the same.
+
+**Stop.** **Stop transcribing** posts `cancel`; the worker yields a macrotask before each decoder
+step (`yieldToEvents`, a `MessageChannel` round trip), so the cancel is read within one step, and
+answers `done { stopped: true }`. If it has not answered within 2 s (`STOP_GRACE_MS`), the page
+terminates the worker and starts a new one on the next use. Either way the segments already
+received become cues, as a stopped browser transcription does (`TranscriptionCutShort`).
+
+**Policies.** Compiling WebAssembly needs `'wasm-unsafe-eval'` in `script-src`, and nothing more:
+the binary arrives as bytes, not by URL. The offline file's policy adds it for ARTIST
+(`OFFLINE_CSP_EXTRA`, `scripts/offline-csp.mjs`); the hosted `/artist/` route adds it too
+(`HOSTED_CSP_EXTRA`, `scripts/hosted-csp.mjs`, `docs/reference/vercel-deployment.md`). The hub's
+and CRAFT's policies are unchanged.
+
+**Size.** `onnxruntime-web` is a large npm package (about 145 MB unpacked, almost all of it `.wasm`
+builds that are never bundled). What ships is the speech worker: 89 KB (30 KB gzipped) as its own
+chunk in the hosted build, loaded only when a folder is chosen; in the offline file it is inlined
+as a blob worker, and the file grew by about 97 KB (1,579,678 to 1,679,297 bytes).
+
+**Speed.** Ten minutes of speech (the JFK clip repeated) transcribed in 183.9 s in Chromium on a
+shared 4-core development container, 3.3 times faster than real time; the CI number is in
+`docs/reference/performance-benchmarks.md`. The browser engine stays real time.
+
+**Tests.** Unit: `src/core/speechModel/*.test.ts` (features against the golden, tokens, decoding
+rules, the long-form loop, the session's cache handling, the worker core with a fake runtime,
+including stop through a real `MessageChannel`, the engine's stop grace, folder matching and the
+folder input), `TranscribeControl.speechModel.test.tsx`, `transcribe.test.ts`
+(`cuesFromTimedSegments`, `transcribeWithModel`), `src/build/ortWasmUrlGuard.test.ts`. End to end,
+with the real model (`apps/e2e/playwright.speech-model.config.ts`, CI's `speech-model` job): the
+offline file from disk with the network off from the start (`standalone/air-gapped.spec.ts`), the
+hosted build in Chromium, Firefox and WebKit offline after loading (`speech-model/cross-browser.spec.ts`),
+network silence (`production/network-silence.spec.ts`) and the ten-minute timing
+(`speech-model/ten-minutes.spec.ts`).
 
 ## Bundle
 

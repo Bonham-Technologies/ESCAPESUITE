@@ -56,6 +56,22 @@ export const HOSTED_CSP_DIRECTIVES = Object.freeze({
 })
 
 /**
+ * What a scope adds to `HOSTED_CSP_DIRECTIVES`, beyond its own script hashes.
+ * A scope not listed gets exactly the shared directives.
+ *
+ * - ESCAPEARTIST's speech model engine (ESCSUITE-607) compiles the
+ *   onnxruntime-web WebAssembly binary the user brings in their own model
+ *   folder. It runs in a worker served from `/artist/`, which this scope's
+ *   header governs, and compiling WebAssembly needs `'wasm-unsafe-eval'` in
+ *   `script-src`. That keyword allows no JavaScript `eval` and admits no
+ *   source; the binary arrives as bytes read from the picked files. The hub
+ *   and ESCAPECRAFT policies are unchanged.
+ */
+export const HOSTED_CSP_EXTRA = Object.freeze({
+  artist: Object.freeze({ 'script-src': Object.freeze(["'wasm-unsafe-eval'"]) }),
+})
+
+/**
  * The three policy scopes. `src` is a Build Output API route source (matched
  * against the path without its query string, case-insensitively, as Vercel
  * does); `owns` says which built HTML files (paths relative to `dist/`, with
@@ -87,12 +103,21 @@ export function inlineScriptHashes(html) {
     .map((script) => scriptHash(script.text))
 }
 
-/** The hosted policy for pages whose inline scripts hash to `scriptHashes`. */
-export function hostedCsp(scriptHashes) {
+/**
+ * The hosted policy for pages whose inline scripts hash to `scriptHashes`,
+ * with `extra` sources appended per directive (a scope's `HOSTED_CSP_EXTRA`
+ * entry). Only directives `HOSTED_CSP_DIRECTIVES` already sends may gain a
+ * source, so an extra cannot add a directive by accident.
+ */
+export function hostedCsp(scriptHashes, extra = {}) {
+  for (const name of Object.keys(extra)) {
+    if (!Object.hasOwn(HOSTED_CSP_DIRECTIVES, name)) throw new Error(`[hosted-csp] unknown directive in extra: ${name}`)
+  }
   const hashes = [...new Set(scriptHashes)].sort()
   return Object.entries(HOSTED_CSP_DIRECTIVES)
     .map(([name, sources]) => {
-      const list = name === 'script-src' ? [sources[0], ...hashes, ...sources.slice(1)] : sources
+      const base = name === 'script-src' ? [sources[0], ...hashes, ...sources.slice(1)] : [...sources]
+      const list = [...base, ...(extra[name] ?? []).filter((source) => !base.includes(source))]
       return `${name} ${list.join(' ')};`
     })
     .join(' ')
@@ -135,7 +160,7 @@ export function hostedCspPolicies(distDir, { read = (path) => readFileSync(path,
       throw new Error(`[hosted-csp] no built page in ${distDir} belongs to the ${scope.name} scope (${scope.src}).`)
     }
     const hashes = [...new Set(owned.flatMap((file) => inlineScriptHashes(read(join(distDir, file)))))].sort()
-    return { name: scope.name, src: scope.src, files: owned, hashes, policy: hostedCsp(hashes) }
+    return { name: scope.name, src: scope.src, files: owned, hashes, policy: hostedCsp(hashes, HOSTED_CSP_EXTRA[scope.name]) }
   })
 }
 

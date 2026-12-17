@@ -1,1 +1,0 @@
-- Added: the escapesuite.tech footer links to the other Bonham Technologies products (Unvarnish, Corelata, Coglossa) and to bonham.tech (ESCSUITE-557).

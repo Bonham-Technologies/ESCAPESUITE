@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST, the webcam of a recording handed over from ESCAPECRAFT keeps the rounded corner it was recorded with when the recording is narrower than 1280 pixels; a 1080p take is unchanged (ESCSUITE-601).

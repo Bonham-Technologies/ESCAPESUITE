@@ -1,5 +1,18 @@
 # @escapesuite/shared
 
+## 1.7.0
+
+### Minor Changes
+
+- 742c31a: ESCAPEARTIST can record a voice-over. Press "Record voice-over" under the preview: after a 3-2-1 countdown, with a level meter so you can check your microphone, it records while the video plays from the playhead, and Stop places your recording on its own track exactly where you started. One undo takes it off again, and the recording stays in your media library and on this device like any imported audio. The timeline is muted while you record unless you choose to hear it (wear headphones if you do), and you can pick which microphone to use, the same way as in ESCAPECRAFT. If the microphone is refused, missing, or not allowed by a page the editor is embedded in, the editor says why.
+- 9fd3a84: Teams that host ESCAPE Suite on their own internal web server can now build it with no analytics code at all: `pnpm build:intranet` gives the hub, ESCAPECRAFT and ESCAPEARTIST on one address, with recording, "Open in Editor", editing, export and offline use after the first visit working as on the hosted site, and nothing sent anywhere but that server. It also writes ready-made nginx, Caddy and Apache settings that send the hosted site's security headers, and `pnpm verify-headers` checks that your server really sends them.
+
+### Patch Changes
+
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- a9c7be7: The user guide now comes as one offline file too. Each release lists `ESCAPESUITE-docs-<version>.html` among its downloads: every page of the guide in a single HTML file that opens from disk with no network, with the links between pages working inside the file. The help sheets of the offline ESCAPECRAFT and ESCAPEARTIST files now say where to find it, since their "Full guide" link needs an internet connection.
+- 04481bc: ESCAPE Suite has its own mark: four white corner brackets around a square on teal. The hub, ESCAPECRAFT and ESCAPEARTIST now all use it as their browser-tab icon and as the icon when you install them or add them to a phone's home screen, and the hub's header shows it beside the name. The installed apps' icons also work offline.
+
 ## 1.6.0
 
 ### Minor Changes

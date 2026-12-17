@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.23.0
+
+### Minor Changes
+
+- a0f4880: A "Test microphone" button under the microphone picker lets you check your microphone before you record. It opens only the microphone you chose, shows its level on a meter, and closes it again after 10 seconds, when you click "Stop test", when you choose another microphone, or when you start recording. Nothing is opened until you click it. The first test also lets the browser show your microphones and cameras by name, so you can pick them before your first recording.
+- 9fd3a84: Teams that host ESCAPE Suite on their own internal web server can now build it with no analytics code at all: `pnpm build:intranet` gives the hub, ESCAPECRAFT and ESCAPEARTIST on one address, with recording, "Open in Editor", editing, export and offline use after the first visit working as on the hosted site, and nothing sent anywhere but that server. It also writes ready-made nginx, Caddy and Apache settings that send the hosted site's security headers, and `pnpm verify-headers` checks that your server really sends them.
+
+### Patch Changes
+
+- c4b867c: When you record a region of the screen and the shared window changes size while you record, ESCAPECRAFT now tells you straight away that the region was lost and the rest of the recording is black, so you can stop and start again instead of recording minutes of black without knowing.
+- 02d15cc: Finished recordings are now reachable on laptop-height windows such as 1366x768 and 1280x720: the sidebar scrolls instead of hiding the library below the bottom of the window, and the "Save recordings to a folder" setting is no longer cut off.
+- 8fd63ef: Marks made while recording now travel further than the first "Open in Editor". A recording saved to a folder also gets a text file beside it listing each mark's time, and adding a recording to the timeline again from ESCAPEARTIST's library brings its marks back as markers, which Undo takes off again with the recording. ESCAPECRAFT's Help and the hub's limitations page say where marks go.
+- 00637e8: With "Save recordings to a folder" on, ESCAPECRAFT now says "Saving to folder…" while a recording is being copied there and "Saved to" the folder once it has landed, and screen readers hear both. Closing or reloading the tab while a copy is still running asks first, so a long recording is not left half-copied.
+- 0a89fc0: With "Save recordings to a folder" on, a recording that could not be copied there (a full disk, for example) no longer sometimes leaves an empty file with the recording's name in the folder. The recording stays in your library and the notice still says why the copy failed.
+- dc0e675: The Docs section has full guides to recording in ESCAPECRAFT and to editing, captions, Remove silences and exporting in ESCAPEARTIST. ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet keep their short help and now link to the matching guide, which opens in a new tab.
+- a9c7be7: The user guide now comes as one offline file too. Each release lists `ESCAPESUITE-docs-<version>.html` among its downloads: every page of the guide in a single HTML file that opens from disk with no network, with the links between pages working inside the file. The help sheets of the offline ESCAPECRAFT and ESCAPEARTIST files now say where to find it, since their "Full guide" link needs an internet connection.
+- b550cc7: When ESCAPECRAFT opens and finds a recording that never finished, it no longer deletes that recording just because the small file describing it is damaged or could not be read. The recorded video and sound stay on your device instead of being thrown away, and other unfinished recordings are still offered for recovery as before.
+- e54220d: Converting a recording to MP4 no longer gets stuck while it loads the separate webcam file. If the webcam file still has not loaded after 15 seconds, ESCAPECRAFT finishes the MP4 with the screen alone and tells you the camera was left out.
+- 04481bc: ESCAPE Suite has its own mark: four white corner brackets around a square on teal. The hub, ESCAPECRAFT and ESCAPEARTIST now all use it as their browser-tab icon and as the icon when you install them or add them to a phone's home screen, and the hub's header shows it beside the name. The installed apps' icons also work offline.
+- Updated dependencies [742c31a]
+- Updated dependencies [dc0e675]
+- Updated dependencies [a9c7be7]
+- Updated dependencies [9fd3a84]
+- Updated dependencies [04481bc]
+  - @escapesuite/shared@1.7.0
+
 ## 2.22.0
 
 ### Minor Changes

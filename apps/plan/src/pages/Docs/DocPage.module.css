@@ -39,6 +39,19 @@
   overflow-wrap: anywhere;
 }
 
+.doc pre {
+  /* A code block (the first is offline.md's, ESCSUITE-607) wraps its long
+     lines instead of widening the page on a phone; copying still gets the
+     lines as written, since a soft wrap adds no newline. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 1.5rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background-color: var(--bg-secondary);
+}
+
 .doc h2 code,
 .doc h3 code {
   font-size: inherit;
