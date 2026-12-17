@@ -1,0 +1,1 @@
+- Fixed: ESCAPEARTIST asks before the tab is closed or reloaded while a voice-over is recording or being saved, instead of silently losing the take (ESCSUITE-634).
