@@ -59,6 +59,14 @@ expression are gone.
 
 **The speech model job** (ESCSUITE-607). `speech-model` needs `lint-and-typecheck` and `test`, has no job-level `if:`, reads only (`permissions: contents: read`, checkout with `persist-credentials: false`), has a 90-minute `timeout-minutes`, and `ci-status` checks its result by name (`needs.speech-model.result` must be `success`). The model files are never in the repository: `apps/e2e/scripts/speech-model-fixture.mjs` restores them from the cache or fetches the model files from the pinned Hugging Face revision and copies the runtime `.wasm` from the installed `onnxruntime-web` package, and refuses any file whose SHA-256 differs from `apps/artist/src/core/speechModel/manifest.json`. The download happens before any test runs; the tests themselves switch the network off. **A Hugging Face outage while the cache is cold turns `ci-status` red**; re-run the job once the host is back (the cache then holds the files for later runs). Download them locally with `node apps/e2e/scripts/speech-model-fixture.mjs` (or `--from <dir>` to copy a folder you carried, `--check` to verify only).
 
+- **The `test` job checks out full history** (`fetch-depth: 0`, ESCSUITE-616). `pnpm test:scripts`
+  includes `scripts/how-it-is-built.test.mjs`, which rebuilds the generated figures on
+  `docs/HOW-IT-IS-BUILT.md` from `main`'s commits at the stamped sha and skips on a shallow clone.
+  With a shallow checkout the figures could go stale without `ci-status` noticing. A run's log
+  shows `# how-it-is-built: rebuilt the figures at <sha> and they match`, not `skipped the
+  rebuild`. The check reads only the stamp's own history, which the PR's merge ref contains, so it
+  needs no separate `origin/main` fetch. Guarded by `scripts/test-job-full-history.test.mjs`.
+
 The `pnpm perf` benchmarks run from `.github/workflows/perf.yml` instead: pushes to `main`/`dev`, PRs labelled `perf`, and `workflow_dispatch`; informational only, never gates, skipped for Dependabot.
 
 The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow, also outside `ci-status`:

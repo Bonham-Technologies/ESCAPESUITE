@@ -96,6 +96,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
+        with:
+          # The whole history, so `pnpm test:scripts` rebuilds the figures on
+          # docs/HOW-IT-IS-BUILT.md from main's commits instead of skipping on a shallow
+          # clone (ESCSUITE-616). A few seconds for this repo's history.
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
