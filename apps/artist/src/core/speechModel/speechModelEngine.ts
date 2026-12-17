@@ -37,6 +37,11 @@ export type SpeechModelStatus =
 export interface SpeechModelEngineOptions {
   /** Each file being checked, then the runtime starting. */
   onStatus?(status: SpeechModelStatus): void;
+  /**
+   * The worker is up and its checks are done: after the first load, and after
+   * each restart a transcription made (ESCSUITE-621).
+   */
+  onReady?(): void;
   createWorker?: () => WorkerLike;
   stopGraceMs?: number;
 }
@@ -118,6 +123,7 @@ export async function loadSpeechModel(
         } else if (data.type === 'loaded') {
           if (abandonStart === abandon) abandonStart = null;
           name = data.name;
+          options.onReady?.();
           resolve(w);
         } else if (data.type === 'load-error') {
           fail(new SpeechModelError(data.code, data.message));

@@ -186,7 +186,8 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
   const modelRef = useRef<SpeechModelEngine | null>(null);
   // ESCSUITE-621: once the model is up, where its loading steps go: to the run
   // whose new worker is checking the folder again, or nowhere between runs.
-  const runStatusRef = useRef<((status: SpeechModelStatus) => void) | null>(null);
+  // `null` says that worker is up.
+  const runStatusRef = useRef<((status: SpeechModelStatus | null) => void) | null>(null);
 
   // Keyboard focus. The main button stays one element while it reads
   // "Transcribe to captions" and "Stop transcribing", so focus stays on it. When
@@ -264,11 +265,18 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     // folder again before it hears anything. The engine answers a Stop only
     // once that worker is up, and there is nothing to keep, so Stop does not
     // wait for it (the next run waits for the check to settle, as for a mix).
+    // Once the worker is up (`null`), it is hearing, and Stop waits as usual.
     let restarting = false;
-    const reportStatus = (status: SpeechModelStatus) => {
+    const reportStatus = (status: SpeechModelStatus | null) => {
       if (controller.signal.aborted || !listening) return;
-      restarting = true;
-      setPhase((now) => (now.kind === 'transcribing' ? { ...now, status } : now));
+      restarting = status !== null;
+      setPhase((now) =>
+        now.kind !== 'transcribing'
+          ? now
+          : status
+            ? { ...now, status }
+            : { kind: 'transcribing', done: now.done, total: now.total }
+      );
     };
     runStatusRef.current = reportStatus;
     const stopped = new Promise<never>((_, reject) => {
@@ -514,6 +522,9 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
             if (!mountedRef.current) return;
             if (loaded) runStatusRef.current?.(status);
             else setPhase({ kind: 'loading', status });
+          },
+          onReady: () => {
+            if (mountedRef.current && loaded) runStatusRef.current?.(null);
           },
         });
         loaded = true;

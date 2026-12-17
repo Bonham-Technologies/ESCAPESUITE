@@ -197,6 +197,22 @@ describe('engine.transcribe', () => {
     expect(await engine.transcribe(samples, 'en')).toEqual({ segments: [], stopped: false });
   });
 
+  it('says when a worker is up: after the first load and after each restart (ESCSUITE-621)', async () => {
+    const { made, createWorker } = transcribing((m, w) => w.emit({ type: 'done', id: m.id, stopped: false }));
+    const order: string[] = [];
+    const engine = await loadSpeechModel(FILES, {
+      createWorker,
+      onStatus: (s) => order.push(s.step),
+      onReady: () => order.push('ready'),
+    });
+    expect(order).toEqual(['checking', 'starting', 'ready']);
+    made[0].fail();
+    await engine.transcribe(samples, 'en');
+    expect(order).toEqual(['checking', 'starting', 'ready', 'checking', 'starting', 'ready']);
+    // Up before the transcription is sent to the new worker.
+    expect(made[1].sent.map((m) => m.type)).toEqual(['load', 'transcribe']);
+  });
+
   it('settles a run whose new worker is let go of before it is up (ESCSUITE-621)', async () => {
     // Stop during a restart ends the run on screen at once, which offers
     // "Forget speech model" while the new worker still checks the folder.
