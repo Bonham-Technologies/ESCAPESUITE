@@ -56,6 +56,14 @@ expression are gone.
   `github-actions[bot]`. `scripts/dco-check.test.mjs` separately checks that `dco.yml` does not
   use the trigger.
 
+- **The `test` job checks out full history** (`fetch-depth: 0`, ESCSUITE-616). `pnpm test:scripts`
+  includes `scripts/how-it-is-built.test.mjs`, which rebuilds the generated figures on
+  `docs/HOW-IT-IS-BUILT.md` from `main`'s commits at the stamped sha and skips on a shallow clone.
+  With a shallow checkout the figures could go stale without `ci-status` noticing. A run's log
+  shows `# how-it-is-built: rebuilt the figures at <sha> and they match`, not `skipped the
+  rebuild`. The check reads only the stamp's own history, which the PR's merge ref contains, so it
+  needs no separate `origin/main` fetch. Guarded by `scripts/test-job-full-history.test.mjs`.
+
 The `pnpm perf` benchmarks run from `.github/workflows/perf.yml` instead: pushes to `main`/`dev`, PRs labelled `perf`, and `workflow_dispatch`; informational only, never gates, skipped for Dependabot.
 
 The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow, also outside `ci-status`:
