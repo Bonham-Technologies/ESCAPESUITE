@@ -12,6 +12,9 @@
 //
 // Nothing here sends anything anywhere: the microphone is read by a local
 // `MediaRecorder` and an `AnalyserNode`, and the bytes go to IndexedDB.
+//
+// While recording and while the take is being written, closing or reloading
+// the tab asks first (ESCSUITE-634): leaving would discard the take.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { isEmbedded } from '@escapesuite/shared/config';
@@ -96,6 +99,24 @@ interface Session {
   unwatch: (() => void) | null;
 }
 
+function askBeforeLeaving(event: BeforeUnloadEvent): void {
+  event.preventDefault();
+  // Chromium before 119 asks only when this is set as well.
+  event.returnValue = '';
+}
+
+/**
+ * While `active`, closing or reloading the tab asks first; the browser words
+ * the prompt. Removed as soon as `active` turns false, and on unmount.
+ */
+function useLeaveGuard(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    window.addEventListener('beforeunload', askBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', askBeforeLeaving);
+  }, [active]);
+}
+
 /** Pause the preview if it plays. */
 function pausePreview(): void {
   const store = useEditorStore.getState();
@@ -124,6 +145,9 @@ export function useVoiceOver(): VoiceOver {
   const [devices, setDevices] = useState<CaptureDevice[]>([]);
   const [deviceId, setDeviceId] = useState<string | null>(readVoiceOverDevice);
   const [muteTimeline, setMuteState] = useState(true);
+
+  // A take in progress, or finished and still being written, is lost on leaving.
+  useLeaveGuard(phase === 'recording' || phase === 'saving');
 
   const phaseRef = useRef<VoiceOverPhase>('idle');
   const sessionRef = useRef<Session | null>(null);
