@@ -1,1 +1,0 @@
-- Fixed: in ESCAPEARTIST, pausing or seeking while recording a voice-over now stops the recording and places it as Stop does, instead of placing speech recorded after the pause or seek out of step with the picture; the timeline's own end still does not stop it (ESCSUITE-600).

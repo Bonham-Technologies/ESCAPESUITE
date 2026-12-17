@@ -1,1 +1,0 @@
-- Added: two pages in the hub's docs, "What stays on your device" (`/docs/privacy`), on what "nothing leaves your machine" covers and where it stops, linking the threat model and the privacy policy, and frequently asked questions (`/docs/faq`) (ESCSUITE-587).

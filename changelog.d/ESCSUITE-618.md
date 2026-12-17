@@ -1,1 +1,0 @@
-- Fixed: "Try a sample project" waits for the session-restore question, places no caption (and adds no second Captions track) when the Captions track is locked, and can no longer stay on "Making the sample…" when the clip never finishes writing (ESCSUITE-618).

@@ -1,1 +1,0 @@
-- Docs: the offline guide's "What differs from Vercel" list names how nginx, Caddy and Apache answer an encoded slash, a path ending in `.` or `..`, a path above the root, and control characters, a NUL, a stray `%` or Unicode case, and says each is safe: no page is served under another page's headers (ESCSUITE-623).

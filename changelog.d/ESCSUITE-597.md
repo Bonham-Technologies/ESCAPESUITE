@@ -1,1 +1,0 @@
-- Fixed: ESCAPEARTIST's Loop button tooltip promised an L shortcut that did nothing; L now toggles Loop Playback and is listed on the keyboard shortcuts sheet (ESCSUITE-597).
