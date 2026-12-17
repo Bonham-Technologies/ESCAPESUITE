@@ -872,3 +872,65 @@ describe('VoiceOverControl: choosing the microphone', () => {
     expect(screen.getAllByRole('option')).toHaveLength(1)
   })
 })
+
+describe('VoiceOverControl: the leave prompt (ESCSUITE-634)', () => {
+  /** True when closing or reloading the tab would ask first. */
+  function leavingAsks(): boolean {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  it('asks only while recording or saving, not when idle or counting down', async () => {
+    addClip('clip1', 0, 10)
+    let finishImport!: (video: SourceVideo) => void
+    vi.mocked(processMediaFile).mockReturnValue(new Promise((resolve) => (finishImport = resolve)))
+    await renderControl()
+    expect(leavingAsks()).toBe(false)
+
+    await press()
+    expect(leavingAsks()).toBe(false)
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(leavingAsks()).toBe(false)
+    await act(async () => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(/^Recording voice-over/)
+    expect(leavingAsks()).toBe(true)
+
+    // Stop: the take is still being written, so it still asks.
+    await stopRecording()
+    expect(leavingAsks()).toBe(true)
+
+    await act(async () => {
+      finishImport({ ...recorded })
+    })
+    expect(recordButton()).toBeEnabled()
+    expect(leavingAsks()).toBe(false)
+  })
+
+  it('stops asking when the save fails', async () => {
+    addClip('clip1', 0, 10)
+    vi.mocked(processMediaFile).mockRejectedValue(new Error('disk full'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await renderControl()
+    await press()
+    await countDown()
+    expect(leavingAsks()).toBe(true)
+    await stopRecording()
+    expect(recordButton()).toBeEnabled()
+    expect(leavingAsks()).toBe(false)
+  })
+
+  it('stops asking when the page goes away mid-recording', async () => {
+    addClip('clip1', 0, 10)
+    await renderControl()
+    await press()
+    await countDown()
+    expect(leavingAsks()).toBe(true)
+    cleanup()
+    expect(leavingAsks()).toBe(false)
+  })
+})
