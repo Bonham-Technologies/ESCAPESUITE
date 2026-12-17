@@ -268,6 +268,10 @@ test('each old broad phrase put back is caught', () => {
     offlineGuide,
   )
   assertCaught(broadLeavesProblems(offline, 'docs/user/offline.md'), /^docs\/user\/offline\.md says/)
+  for (const phrase of ['No data leaves your server', 'Your data never leaves your server', 'Nothing you do leaves the network']) {
+    const reworded = broken('The pages talk only to your server', phrase, offlineGuide)
+    assertCaught(broadLeavesProblems(reworded, 'docs/user/offline.md'), /^docs\/user\/offline\.md says/)
+  }
 
   const meta = broken(
     `What '${PRIVACY_PAGE_CLAIM}' covers,`,

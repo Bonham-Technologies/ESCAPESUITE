@@ -138,9 +138,9 @@ export const DOCS_INDEX_SCOPED_CLAIMS = Object.freeze([
   'nothing you record or edit leaves your machine',
 ])
 
-/** "leaves your device" and its kin, or "nothing leaves" on its own. */
+/** "leaves your device" (or server, or network) and its kin, or "nothing leaves" on its own. */
 const BROAD_LEAVES = [
-  /\b(?:leaves?|leaving) (?:your|the|this) (?:machine|computer|device|browser)\b/gi,
+  /\b(?:leaves?|leaving) (?:your|the|this) (?:machine|computer|device|browser|server|network)\b/gi,
   /\bnothing (?:at all |else )?(?:ever )?leaves\b/gi,
 ]
 
