@@ -118,13 +118,12 @@
   Playwright; a failure there fails `ci-status`. So a new regression spec must pass in all three
   browsers, or `test.skip(browserName …, reason)` where a browser cannot run it, before it merges.
   `apps/e2e/scripts/changed-specs.mjs` picks the list (`ci-cd-pipeline.md` has the details).
-- **axe audits in Firefox 159** (ESCSUITE-453): Playwright 1.65's Firefox kills the tab when an
-  element's `ariaLabelledByElements` is read in one JavaScript world after another world read it.
-  axe runs in the page's world and Playwright's named locators (`getByLabel`, `getByRole` with a
-  name) in its utility world, so an audit next to a locator crashed. Run every axe audit through
-  `analyzeWithAxe` (or `runAxeCheck`) in `apps/e2e/utils/accessibility.ts`, which rewrites each
-  id-reference attribute with its own value before and after axe in Firefox; never call
-  `AxeBuilder.analyze()` directly.
+- **axe audits**: run every axe audit through `analyzeWithAxe` (or `runAxeCheck`) in
+  `apps/e2e/utils/accessibility.ts`, never `AxeBuilder.analyze()` directly, so a browser
+  workaround has one place to live. It held a Firefox 159 workaround (ESCSUITE-453: Playwright
+  1.65's Firefox killed the tab when axe and a named locator read the same `aria-labelledby`
+  from two JavaScript worlds), removed once Playwright 1.66's Firefox 162 passed the Firefox
+  axe suite without it (ESCSUITE-628).
 - **Standalone tests**: See [Standalone Test Battery](docs/STANDALONE-TEST-BATTERY.md) for manual testing checklists
 
 Test counts change frequently as coverage grows; run `pnpm test` for the current numbers rather than relying on a count documented here.
