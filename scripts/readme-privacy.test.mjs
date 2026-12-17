@@ -20,8 +20,11 @@ import {
   MEDIA_CLAIM,
   PRIVACY_CLAIMS,
   RECORDS_LINK,
+  THREAT_MODEL_ANALYTICS_HOST,
+  THREAT_MODEL_OLD_HOST,
   THREAT_MODEL_ROW,
   analyticsEntry,
+  broadLeavesProblems,
   docsIndexPrivacyProblems,
   privacyLine,
   readSources,
@@ -217,4 +220,76 @@ test('a broad claim beside a scoped one in the Docs index is caught', () => {
     const text = `${docsIndex.slice(0, at + scoped.length)}, and nothing else leaves your device either${docsIndex.slice(at + scoped.length)}`
     assertCaught(docsIndexPrivacyProblems(text), /Docs index says/)
   }
+})
+
+// ESCSUITE-622: the last broad "nothing leaves" phrases outside the README and
+// the Docs index say only what the CSPs and network-silence.spec.ts prove.
+const offlineGuide = readFileSync(join(root, 'docs/user/offline.md'), 'utf8')
+const routeMeta = readFileSync(join(root, 'apps/plan/src/lib/routeMeta.ts'), 'utf8')
+const PRIVACY_PAGE_CLAIM = DOCS_INDEX_SCOPED_CLAIMS[1]
+
+/** The /docs/privacy entry of `routeMeta.ts`: its title and meta description. */
+function privacyMeta(text) {
+  const start = text.indexOf("'/docs/privacy'")
+  assert.ok(start !== -1, 'routeMeta.ts has a /docs/privacy entry')
+  return text.slice(start, text.indexOf('},', start))
+}
+
+/** The Known limitations page's h1 text. */
+function limitationsHeading(page) {
+  const h1 = page.match(/<h1[^>]*>([^<]*)<\/h1>/)
+  assert.ok(h1, 'Limitations.tsx has an h1')
+  return h1[1]
+}
+
+test('the offline guide makes no broad "nothing leaves" claim', () => {
+  assert.deepEqual(broadLeavesProblems(offlineGuide, 'docs/user/offline.md'), [])
+  assert.ok(offlineGuide.includes('**The pages talk only to your server, and the hand-off works.**'))
+})
+
+test('the hub route descriptions make no broad "nothing leaves" claim', () => {
+  assert.deepEqual(broadLeavesProblems(routeMeta, 'routeMeta.ts'), [])
+  assert.ok(privacyMeta(routeMeta).includes(PRIVACY_PAGE_CLAIM), `the /docs/privacy description quotes "${PRIVACY_PAGE_CLAIM}"`)
+})
+
+test('the Known limitations heading makes no broad "nothing leaves" claim', () => {
+  assert.deepEqual(broadLeavesProblems(limitationsHeading(sources.limitationsPage), 'the Known limitations heading'), [])
+})
+
+test("the threat model says the hosted CSP refuses network-silence's one allowed host", () => {
+  assert.ok(sources.threatModel.includes(THREAT_MODEL_ANALYTICS_HOST), THREAT_MODEL_ANALYTICS_HOST)
+  assert.ok(!sources.threatModel.includes(THREAT_MODEL_OLD_HOST), THREAT_MODEL_OLD_HOST)
+})
+
+test('each old broad phrase put back is caught', () => {
+  const offline = broken(
+    '**The pages talk only to your server, and the hand-off works.**',
+    '**Nothing leaves your server, and the hand-off works.**',
+    offlineGuide,
+  )
+  assertCaught(broadLeavesProblems(offline, 'docs/user/offline.md'), /^docs\/user\/offline\.md says/)
+
+  const meta = broken(
+    `What '${PRIVACY_PAGE_CLAIM}' covers,`,
+    "What 'nothing leaves your machine' covers in ESCAPE Suite,",
+    routeMeta,
+  )
+  assertCaught(broadLeavesProblems(privacyMeta(meta), 'the /docs/privacy description'), /^the \/docs\/privacy description says/)
+
+  const page = broken(
+    limitationsHeading(sources.limitationsPage),
+    'Known limitations, and how to check nothing leaves',
+    sources.limitationsPage,
+  )
+  assertCaught(broadLeavesProblems(limitationsHeading(page), 'the Known limitations heading'), /^the Known limitations heading says/)
+})
+
+test("the threat model's old analytics-host wording is caught", () => {
+  const at = sources.threatModel.indexOf('but one, the host of')
+  assert.ok(at !== -1, 'fixture text is in the threat model')
+  const threatModel = sources.threatModel.replace(/but one, the host of[^)]*\)/, `${THREAT_MODEL_OLD_HOST})`)
+  assert.notEqual(threatModel, sources.threatModel)
+  const problems = readmePrivacyProblems(readme, { ...sources, threatModel })
+  assertCaught(problems, /no longer says the one allowed off-origin host/)
+  assertCaught(problems, /says "but one Vercel analytics host"/)
 })

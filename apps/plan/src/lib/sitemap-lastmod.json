@@ -26,7 +26,7 @@
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "586aa627c9474cc1fda6934eed1bbbc388f80c3333fa06fdd45ca58ca7146f8f"
+    "sha256": "4e8753b340e8c4e64ef6065dc293a78b3b521c79d12d61cd8ae5f6b60389fcb9"
   },
   "/docs": {
     "lastmod": "2026-12-15",
@@ -89,7 +89,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "edc9da8df7180498e685584adfb1dfd6894f8a82cd22c166c9135c795ce8dba0"
+    "sha256": "8cd1df5225e0ee6fd7448c6c7ba3050176ba28c204c23410daa37f5261c9e695"
   },
   "/docs/privacy": {
     "lastmod": "2026-12-14",

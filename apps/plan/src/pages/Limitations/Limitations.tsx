@@ -21,7 +21,7 @@ export default function Limitations() {
   return (
     <div className={legal.legal}>
       <header className={legal.header}>
-        <h1 className={legal.title}>Known limitations, and how to check nothing leaves</h1>
+        <h1 className={legal.title}>Known limitations, and how to check your recordings stay on your device</h1>
       </header>
 
       <div className={`${legal.content} ${styles.content}`}>
@@ -110,8 +110,8 @@ export default function Limitations() {
               network-silence.spec.ts
             </a>
             . It records in ESCAPECRAFT, edits and exports in ESCAPEARTIST, and fails if any request
-            goes anywhere but the site’s own address and the analytics allow-list. Both suites run on
-            every pull request.
+            goes anywhere but the site’s own address or one other host, that of Vercel’s analytics
+            debug script, which the site’s policy refuses. Both suites run on every pull request.
           </p>
         </section>
       </div>

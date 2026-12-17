@@ -29,7 +29,7 @@ const PAGES = [
   },
   {
     path: '/limitations',
-    h1: 'Known limitations, and how to check nothing leaves',
+    h1: 'Known limitations, and how to check your recordings stay on your device',
     text: 'Here is what it cannot do yet, and what the hosted site does send.',
   },
   {

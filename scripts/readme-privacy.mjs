@@ -30,6 +30,13 @@
  * the hosted /docs page and the offline guide's first page) the same guard
  * (ESCSUITE-614): it may say that your recordings never leave your device, and
  * name the privacy page's own claim, but never that nothing at all leaves it.
+ * `broadLeavesProblems(text, where)` is that check for any other text, named
+ * by `where`: the offline guide, the hub's route descriptions (the /docs/privacy
+ * meta description among them) and the Known limitations heading (ESCSUITE-622).
+ *
+ * The threat model's hosted-site row must say what `network-silence.spec.ts`
+ * proves of its one allowed off-origin host: that the hosted CSP refuses it,
+ * not that it is an analytics host the page talks to (ESCSUITE-622).
  *
  * Plain ESM with no dependencies; `scripts/readme-privacy.test.mjs` runs it.
  */
@@ -54,6 +61,16 @@ export const PRIVACY_CLAIMS = Object.freeze([
 
 /** `docs/THREAT-MODEL.md`'s row for the hosted site's network claim. */
 export const THREAT_MODEL_ROW = '| The hosted site talks only to its own address. |'
+
+/**
+ * What the threat model's hosted-site row says of the one off-origin host
+ * `network-silence.spec.ts` allows, worded exactly as there: the hosted CSP
+ * refuses it (`scripts/hosted-csp.mjs`), so nothing loads from it.
+ */
+export const THREAT_MODEL_ANALYTICS_HOST = 'which the hosted CSP refuses'
+
+/** The row's old wording, which read as if the page talked to an analytics host. */
+export const THREAT_MODEL_OLD_HOST = 'but one Vercel analytics host'
 
 /** README line 10's media claim: the only place "leaves your machine" may stand unqualified. */
 export const MEDIA_CLAIM = 'Nothing you record or edit ever leaves your machine.'
@@ -128,12 +145,12 @@ const BROAD_LEAVES = [
 ]
 
 /**
- * Every broad "nothing leaves your device" claim in the Docs index; [] when
- * there is none. Whitespace is collapsed first, so a claim the Markdown wraps
- * across lines is still read whole, and only the scoped claims themselves are
- * exempt, not the sentences around them.
+ * Every broad "nothing leaves your device" claim in `text`, each problem naming
+ * `where` the text is; [] when there is none. Whitespace is collapsed first, so
+ * a claim the Markdown wraps across lines is still read whole, and only the
+ * scoped claims themselves are exempt, not the sentences around them.
  */
-export function docsIndexPrivacyProblems(text) {
+export function broadLeavesProblems(text, where) {
   let rest = text.replace(/\s+/g, ' ')
   for (const claim of DOCS_INDEX_SCOPED_CLAIMS) rest = rest.split(claim).join(' ')
   const problems = []
@@ -141,11 +158,16 @@ export function docsIndexPrivacyProblems(text) {
     for (const match of rest.matchAll(pattern)) {
       const context = rest.slice(Math.max(0, match.index - 40), match.index + match[0].length).trim()
       problems.push(
-        `the Docs index says "…${context}": say what stays on the device (your recordings and edits), not that nothing at all leaves it`,
+        `${where} says "…${context}": say what stays on the device (your recordings and edits), not that nothing at all leaves it`,
       )
     }
   }
   return problems
+}
+
+/** Every broad "nothing leaves your device" claim in the Docs index; [] when there is none. */
+export function docsIndexPrivacyProblems(text) {
+  return broadLeavesProblems(text, 'the Docs index')
 }
 
 /** Every problem with the README's privacy line and its sources; [] when all hold. */
@@ -182,6 +204,12 @@ export function readmePrivacyProblems(readme, sources) {
   }
   if (!sources.threatModel.includes(THREAT_MODEL_ROW)) {
     problems.push(`docs/THREAT-MODEL.md no longer has the row "${THREAT_MODEL_ROW}": recheck "talks only to its own address"`)
+  }
+  if (!sources.threatModel.includes(THREAT_MODEL_ANALYTICS_HOST)) {
+    problems.push(`docs/THREAT-MODEL.md no longer says the one allowed off-origin host is one "${THREAT_MODEL_ANALYTICS_HOST}": recheck network-silence.spec.ts`)
+  }
+  if (sources.threatModel.includes(THREAT_MODEL_OLD_HOST)) {
+    problems.push(`docs/THREAT-MODEL.md says "${THREAT_MODEL_OLD_HOST}": say the hosted CSP refuses that host and records go to the site's own address`)
   }
 
   for (const [directive, list] of Object.entries(sources.csp)) {
