@@ -359,6 +359,18 @@ answers `done { stopped: true }`. If it has not answered within 2 s (`STOP_GRACE
 terminates the worker and starts a new one on the next use. Either way the segments already
 received become cues, as a stopped browser transcription does (`TranscriptionCutShort`).
 
+**Stop while a run restarts the worker (ESCSUITE-621).** The new worker checks every file again
+(about 92 MB, a few seconds). Only the first load, when the folder is chosen, is the control's
+`loading` phase, which has no button. After that the engine's loading steps go to the run that
+restarted the worker (`runStatusRef`): it stays in its `transcribing` phase with the step in the
+status line ("Checking config.json (1 of 6)…", "Starting the speech model…") in place of the clock,
+and **Stop transcribing** stays. Nothing has been heard in that run yet, so Stop then does not wait
+for the engine (which answers it only once the new worker is up): the run ends at once with
+"Transcription stopped. No captions were added.", the new worker finishes its check in the
+background and stays up for the next run, and a next run waits for that check to settle, as it
+waits for a stopped mix. Steps arriving with no run in progress change nothing on screen. The
+first progress message puts the clock back.
+
 **Policies.** Compiling WebAssembly needs `'wasm-unsafe-eval'` in `script-src`, and nothing more:
 the binary arrives as bytes, not by URL. The offline file's policy adds it for ARTIST
 (`OFFLINE_CSP_EXTRA`, `scripts/offline-csp.mjs`); the hosted `/artist/` route adds it too
@@ -377,13 +389,16 @@ shared 4-core development container, 3.3 times faster than real time; the CI num
 **Tests.** Unit: `src/core/speechModel/*.test.ts` (features against the golden, tokens, decoding
 rules, the long-form loop, the session's cache handling, the worker core with a fake runtime,
 including stop through a real `MessageChannel`, the engine's stop grace, folder matching and the
-folder input), `TranscribeControl.speechModel.test.tsx`, `transcribe.test.ts`
+folder input), `TranscribeControl.speechModel.test.tsx` (with Stop during a restart's check),
+`transcribe.test.ts`
 (`cuesFromTimedSegments`, `transcribeWithModel`), `src/build/ortWasmUrlGuard.test.ts`. End to end,
 with the real model (`apps/e2e/playwright.speech-model.config.ts`, CI's `speech-model` job): the
 offline file from disk with the network off from the start (`standalone/air-gapped.spec.ts`), the
 hosted build in Chromium, Firefox and WebKit offline after loading (`speech-model/cross-browser.spec.ts`),
 network silence (`production/network-silence.spec.ts`) and the ten-minute timing
-(`speech-model/ten-minutes.spec.ts`).
+(`speech-model/ten-minutes.spec.ts`). Stop during a restarted worker's check runs in the ordinary
+Chromium suite with a stand-in speech worker and a sparse folder of the documented sizes
+(`regressions/ESCSUITE-621.spec.ts`).
 
 ## Bundle
 

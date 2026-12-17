@@ -36,8 +36,12 @@ type Phase =
   | { kind: 'listening'; played: number; total: number }
   /** ESCSUITE-607: the speech model's files being checked and started. */
   | { kind: 'loading'; status: SpeechModelStatus | null }
-  /** ESCSUITE-607: the speech model working through the mix. */
-  | { kind: 'transcribing'; done: number; total: number };
+  /**
+   * ESCSUITE-607: the speech model working through the mix. `status` while
+   * the run's new worker checks the folder again (ESCSUITE-621): a Stop that
+   * outlasted the grace ended the last one, so this run starts another.
+   */
+  | { kind: 'transcribing'; done: number; total: number; status?: SpeechModelStatus };
 
 interface TranscribeControlProps {
   showNotification: (message: string, type: 'error' | 'success' | 'info') => void;
@@ -140,7 +144,9 @@ function clock(seconds: number): string {
  * are checked and the model is up, in a worker, "Transcribe to captions" uses
  * it, with no probe and no language pack, until "Forget speech model". With
  * no folder chosen, nothing else here changes: where the browser has no
- * on-device recogniser, "Speech model…" is the only thing shown.
+ * on-device recogniser, "Speech model…" is the only thing shown. A run whose
+ * worker had to be started again checks the folder again with "Stop
+ * transcribing" still there (ESCSUITE-621).
  */
 export function TranscribeControl({ showNotification, onDialogOpenChange }: TranscribeControlProps) {
   // ESCSUITE-444: the spoken language, chosen beside the button. Reading the
@@ -178,6 +184,9 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
   // for this editor session only: nothing about it is stored.
   const [model, setModel] = useState<SpeechModelEngine | null>(null);
   const modelRef = useRef<SpeechModelEngine | null>(null);
+  // ESCSUITE-621: once the model is up, where its loading steps go: to the run
+  // whose new worker is checking the folder again, or nowhere between runs.
+  const runStatusRef = useRef<((status: SpeechModelStatus) => void) | null>(null);
 
   // Keyboard focus. The main button stays one element while it reads
   // "Transcribe to captions" and "Stop transcribing", so focus stays on it. When
@@ -251,11 +260,22 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     // handing back what it heard, so Stop waits for that instead. A project
     // replaced (no reason given) is never waited for: nothing is kept then.
     let listening = false;
+    // ESCSUITE-621: the model's run has started a new worker, which checks the
+    // folder again before it hears anything. The engine answers a Stop only
+    // once that worker is up, and there is nothing to keep, so Stop does not
+    // wait for it (the next run waits for the check to settle, as for a mix).
+    let restarting = false;
+    const reportStatus = (status: SpeechModelStatus) => {
+      if (controller.signal.aborted || !listening) return;
+      restarting = true;
+      setPhase((now) => (now.kind === 'transcribing' ? { ...now, status } : now));
+    };
+    runStatusRef.current = reportStatus;
     const stopped = new Promise<never>((_, reject) => {
       controller.signal.addEventListener(
         'abort',
         () => {
-          if (listening && controller.signal.reason === USER_STOP) return;
+          if (listening && !restarting && controller.signal.reason === USER_STOP) return;
           reject(stoppedError());
         },
         { once: true }
@@ -280,7 +300,10 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
           if (controller.signal.aborted) return;
           // ESCSUITE-607: the model's run, like the recogniser's, hands back
           // what it had on a Stop, so Stop waits for it too.
-          if (stage !== 'mixing') listening = true;
+          if (stage !== 'mixing') {
+            listening = true;
+            restarting = false;
+          }
           setPhase(
             stage === 'mixing'
               ? { kind: 'mixing', percent: total > 0 ? Math.floor((played / total) * 100) : 0 }
@@ -394,6 +417,7 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
     } finally {
       awake.release();
       unsubscribe();
+      if (runStatusRef.current === reportStatus) runStatusRef.current = null;
       if (abortRef.current === controller) abortRef.current = null;
       setPhase({ kind: 'idle' });
     }
@@ -479,13 +503,20 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
         return;
       }
       setPhase({ kind: 'loading', status: null });
+      // ESCSUITE-621: only this first load is the `loading` phase, which has
+      // no Stop. Later steps come from a worker a run restarted, and that run
+      // shows them with its Stop (`runStatusRef`).
+      let loaded = false;
       try {
         const { loadSpeechModel } = await import('../../core/speechModel/speechModelEngine');
         const engine = await loadSpeechModel(files, {
           onStatus: (status) => {
-            if (mountedRef.current) setPhase({ kind: 'loading', status });
+            if (!mountedRef.current) return;
+            if (loaded) runStatusRef.current?.(status);
+            else setPhase({ kind: 'loading', status });
           },
         });
+        loaded = true;
         if (!mountedRef.current) {
           engine.dispose();
           return;
@@ -569,7 +600,9 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
           : phase.kind === 'loading'
             ? loadingText(phase.status)
             : phase.kind === 'transcribing'
-              ? `Transcribing with ${model?.name ?? 'the speech model'} on this device…`
+              ? phase.status
+                ? loadingText(phase.status)
+                : `Transcribing with ${model?.name ?? 'the speech model'} on this device…`
               : '';
   return (
     <div
@@ -586,7 +619,7 @@ export function TranscribeControl({ showNotification, onDialogOpenChange }: Tran
       {phase.kind === 'listening' && (
         <span className={styles.status}>{`${clock(phase.played)} / ${clock(phase.total)}`}</span>
       )}
-      {phase.kind === 'transcribing' && (
+      {phase.kind === 'transcribing' && !phase.status && (
         <span className={styles.status}>{`${clock(phase.done)} / ${clock(phase.total)}`}</span>
       )}
       {canTranscribe && (
