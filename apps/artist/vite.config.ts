@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { isSingleFileBuild } from './singleFileBuild.js'
 import { ortWasmUrlGuardPlugin } from './ortWasmUrlGuard.js'
 import { OFFLINE_CSP_EXTRA, offlineCspPlugin } from '../../scripts/offline-csp.mjs'
+import { analyticsSwitch } from '../../scripts/analytics-switch.mjs'
 import { NODE_TEST_SUITES } from './nodeTestSuites.ts'
 
 const TEST_FILES = 'src/**/*.{test,spec}.{js,ts,jsx,tsx}'
@@ -254,6 +255,8 @@ export default defineConfig({
   define: {
     // Build mode: 'saas' (default) or 'standalone'
     'import.meta.env.VITE_BUILD_MODE': JSON.stringify(process.env.VITE_BUILD_MODE || 'saas'),
+    // The analytics switch: 'on' (default) or 'off', the intranet build (ESCSUITE-608)
+    'import.meta.env.VITE_ANALYTICS': JSON.stringify(analyticsSwitch()),
     // This app's own package.json version, shown in its help sheet (ESCSUITE-369).
     __APP_VERSION__: JSON.stringify(
       JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version

@@ -17,6 +17,9 @@
     "build:artist": "turbo build --filter=@escapesuite/artist",
     "build:standalone": "pnpm --filter=@escapesuite/craft run build:standalone && pnpm --filter=@escapesuite/artist run build:standalone && pnpm --filter=@escapesuite/plan run build:offline-docs",
     "build:deploy": "node scripts/build-all.mjs",
+    "howto": "pnpm build:deploy && pnpm --filter=@escapesuite/headless-artist build && pnpm --filter=@escapesuite/e2e run howto",
+    "build:intranet": "node scripts/build-all.mjs --intranet",
+    "verify-headers": "node scripts/verify-headers.mjs",
     "lint": "turbo lint",
     "test": "turbo test:run",
     "test:watch": "turbo test",
@@ -42,7 +45,7 @@
     "turbo": "^2.11.14"
   },
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=24"
   },
   "pnpm": {
     "overrides": {

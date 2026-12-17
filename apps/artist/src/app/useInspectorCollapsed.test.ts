@@ -6,7 +6,7 @@
 // on and fire the `change` a resize across it would.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { INSPECTOR_OVERLAY_QUERY, useInspectorCollapsed } from './useInspectorCollapsed'
+import { INSPECTOR_OVERLAY_QUERY, useInspectorCollapsed, useMediaLibraryCollapsed } from './useInspectorCollapsed'
 
 interface BreakpointDouble {
   /** Move the viewport across the breakpoint and fire `change`. */
@@ -117,5 +117,46 @@ describe('useInspectorCollapsed', () => {
 
     unmount()
     expect(breakpoint.listenerCount()).toBe(0)
+  })
+})
+
+// ESCSUITE-630: below the breakpoint the stylesheet has no room for the media
+// library in the row, so it starts shut (its toggle reads "Expand", with
+// aria-expanded false) and opens as an overlay; above it, it starts open.
+describe('useMediaLibraryCollapsed', () => {
+  it('starts collapsed below the breakpoint', () => {
+    stubBreakpoint(true)
+    const { result } = renderHook(() => useMediaLibraryCollapsed())
+    expect(result.current.collapsed).toBe(true)
+  })
+
+  it('starts expanded at and above the breakpoint, as before', () => {
+    stubBreakpoint(false)
+    const { result } = renderHook(() => useMediaLibraryCollapsed())
+    expect(result.current.collapsed).toBe(false)
+  })
+
+  it('opens on a narrow screen when toggled, and keeps that across resizes', () => {
+    const breakpoint = stubBreakpoint(true)
+    const { result } = renderHook(() => useMediaLibraryCollapsed())
+
+    act(() => result.current.toggle())
+    expect(result.current.collapsed).toBe(false)
+
+    act(() => breakpoint.setNarrow(false))
+    act(() => breakpoint.setNarrow(true))
+    expect(result.current.collapsed).toBe(false)
+
+    act(() => result.current.toggle())
+    expect(result.current.collapsed).toBe(true)
+  })
+
+  it('keeps its own choice apart from the inspector\'s', () => {
+    stubBreakpoint(true)
+    const { result } = renderHook(() => ({ library: useMediaLibraryCollapsed(), inspector: useInspectorCollapsed() }))
+
+    act(() => result.current.library.toggle())
+    expect(result.current.library.collapsed).toBe(false)
+    expect(result.current.inspector.collapsed).toBe(true)
   })
 })

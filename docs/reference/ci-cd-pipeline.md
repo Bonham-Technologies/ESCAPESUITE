@@ -65,7 +65,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
-| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -138,6 +138,16 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      separate step; `ci.yml`'s `standalone` job runs the same spec on every PR. A failure here
      fails the job but is not in the "Nightly summary" list, which reads the e2e step's report:
      read this step's log.
+  4. Even if those fail: `pnpm build:intranet` (ESCSUITE-631), then the production-layout suite
+     (`playwright.production.config.ts`, Chromium) on that build, with
+     `--output=test-results/intranet` and `PULSE_SERVER` pointed nowhere, as in step 3. On it,
+     `network-silence.spec.ts` fails on any request that is not a finished same-origin GET
+     answered 200 or 304, the intranet build's "nothing leaves your server" proof
+     (`docs/user/offline.md`); the other specs take their intranet branches
+     (`apps/e2e/utils/distFlavour.ts`). `ci.yml` runs the suite on the hosted build only. It comes
+     after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
+     step 3, a failure fails the job and is read in this step's log. Wiring test:
+     `scripts/intranet-nightly.test.mjs`.
 - **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -166,9 +176,9 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `nightly-e2e-flaky` (30 days), `nightly-test-results` (on failure, 7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
-- **Actions minutes.** About one 40–60 min job a day (PR e2e takes ~15 min for Chromium alone;
-  Firefox and WebKit roughly add one suite each, and the longer soak ~15 min), so ~1,200–1,800
-  Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
+- **Actions minutes.** About one 45–65 min job a day (PR e2e takes ~15 min for Chromium alone;
+  Firefox and WebKit roughly add one suite each, the longer soak ~15 min, and the intranet build
+  and its suite ~5 min), so ~1,350–1,950 Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
   `workflow_dispatch` run and update this line with the measured time.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
   failing run's summary, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/nightly.yml/dispatches
@@ -251,7 +261,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
 - Playwright browsers are cached across runs (~1min savings); `e2e` also runs on
   pushes to `main`, so the cache is written from the base branch and fresh PR
   branches can restore it. `services/headless-artist` pins the same Playwright
-  version (1.65.2) as `apps/e2e`, so its Chromium tests share that cache
+  version (1.66.0) as `apps/e2e`, so its Chromium tests share that cache
 - Playwright browser download and apt system-deps are separate steps, each with
   a plain-bash retry, so an apt stall fails fast instead of hanging the job.
   The browser download step has `timeout-minutes: 8`. Every system-deps step
@@ -565,8 +575,13 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `release.yml`'s `mark-per-package-releases-not-latest` (`contents: write`) and, since
   ESCSUITE-562, its `release` (`contents: write` and `pull-requests: write` for the changesets step).
   `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write.
-- **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
-  `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+- **Pinned actions.** Every `uses:` outside this repository names a version tag that
+  `.github/workflows/actions.lock` locks to a commit (BORG-198, see **Dependabot** above), or a
+  full commit SHA with a `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+  Today every one is a locked tag; Scorecard's Pinned-Dependencies check reads only the `uses:`
+  line, so it counts most of them as unpinned. Why they stay tags for now, and the list:
+  [`scorecard.md`'s Pinned dependencies](scorecard.md#pinned-dependencies) (follow-up
+  ESCSUITE-645).
 - **Secrets on pull requests.** In `ci.yml` only `deploy` reads secrets (`VERCEL_TOKEN`, and the
   optional `VERCEL_AUTOMATION_BYPASS_SECRET` for the live CSP check, ESCSUITE-550). It runs
   behind the `production` (push to `main`) or `preview` Environment, and only for a push or

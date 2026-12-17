@@ -57,6 +57,8 @@ pnpm build:plan          # Build just ESCAPEPLAN
 pnpm build:craft         # Build just ESCAPECRAFT
 pnpm build:artist        # Build just ESCAPEARTIST
 pnpm build:deploy        # Combined build for Vercel (outputs to /dist and .vercel/output)
+pnpm build:intranet      # Same dist/ without analytics, plus nginx/Caddy/Apache configs in /dist-server
+pnpm verify-headers <url> # Check a deployed copy sends the hosted headers (--dist dist for exact CSP)
 
 # Testing
 pnpm test                # Unit tests for all apps
@@ -126,6 +128,7 @@ Detail lives in `docs/reference/`. Read the file for the area you are changing b
 | Data Flow | [`data-flow.md`](docs/reference/data-flow.md) |
 | Integration API (embedding CRAFT / ARTIST in a host page) | [`integration-api.md`](docs/reference/integration-api.md) |
 | Headless render service (services/headless-artist) | [`headless-render-service.md`](docs/reference/headless-render-service.md) |
+| How-to videos (scripted record, annotate and render: `pnpm howto`) | [`howto-videos.md`](docs/reference/howto-videos.md) |
 | Environment Variables | [`environment-variables.md`](docs/reference/environment-variables.md) |
 | Testing | [`testing.md`](docs/reference/testing.md) |
 | Performance benchmarks | [`performance-benchmarks.md`](docs/reference/performance-benchmarks.md) |

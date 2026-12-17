@@ -8,6 +8,8 @@ dist/
 apps/plan/dist-docs/
 # Vercel Build Output API directory written by pnpm build:deploy (ESCSUITE-543)
 .vercel/
+# nginx, Caddy and Apache configs written by pnpm build:intranet (ESCSUITE-608)
+dist-server/
 *.local
 
 # Turbo
@@ -73,3 +75,6 @@ AGENTS.md
 # Speech model fixture for the @speech-model e2e suite, assembled by
 # apps/e2e/scripts/speech-model-fixture.mjs; never committed (ESCSUITE-607)
 apps/e2e/.speech-model/
+
+# How-to video runs: takes, rendered projects and videos (ESCSUITE-596)
+apps/e2e/howto-out/

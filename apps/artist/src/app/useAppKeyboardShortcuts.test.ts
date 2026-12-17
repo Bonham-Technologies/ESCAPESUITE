@@ -708,6 +708,44 @@ describe('the tool and panel keys', () => {
   })
 })
 
+describe('L, toggling loop playback (ESCSUITE-597)', () => {
+  it('turns loop on, then off, in the store the Toolbar button reads', () => {
+    mountShortcuts()
+    expect(useEditorStore.getState().loopPlayback).toBe(false)
+
+    expect(press('l')).toBe(false)
+    expect(useEditorStore.getState().loopPlayback).toBe(true)
+    expect(deps.showNotification).toHaveBeenLastCalledWith('Loop On', 'info')
+
+    press('l')
+    expect(useEditorStore.getState().loopPlayback).toBe(false)
+    expect(deps.showNotification).toHaveBeenLastCalledWith('Loop Off', 'info')
+  })
+
+  it('leaves Ctrl+L, Shift+L and Alt+L to the browser', () => {
+    mountShortcuts()
+    expect(press('l', { ctrlKey: true })).toBe(true)
+    expect(press('L', { shiftKey: true })).toBe(true)
+    expect(press('l', { altKey: true })).toBe(true)
+    expect(useEditorStore.getState().loopPlayback).toBe(false)
+  })
+
+  it('ignores L typed into a text field', () => {
+    mountShortcuts()
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    pressInto(input, 'l')
+    input.remove()
+    expect(useEditorStore.getState().loopPlayback).toBe(false)
+  })
+
+  it('does not act behind a modal', () => {
+    mountShortcuts({ modalOpen: true })
+    expect(press('l')).toBe(true)
+    expect(useEditorStore.getState().loopPlayback).toBe(false)
+  })
+})
+
 describe('Ctrl+B, splitting at the playhead', () => {
   it('splits the selected clip at the playhead offset', () => {
     mountShortcuts({ selectedClipId: 'clip-1' })
@@ -727,6 +765,29 @@ describe('Ctrl+B, splitting at the playhead', () => {
     press('∫', { ctrlKey: true, altKey: true, code: 'KeyB' })
 
     expect(deps.splitClip).toHaveBeenCalledWith('clip-1', 2, true)
+  })
+
+  it('splits against the clip as it is now, not as it was when the listener last bound (ESCSUITE-593)', () => {
+    // `clips` keeps the same length, so the effect does not re-bind, and the
+    // hook's `clips` prop still holds the pre-edit clip: 0 to 4 s.
+    mountShortcuts({ selectedClipId: 'clip-1' })
+    // A trim/move that leaves the count alone: the store's clip is now 5 to 9 s.
+    useEditorStore.setState((s) => ({
+      project: {
+        ...s.project,
+        timeline: {
+          ...s.project.timeline,
+          clips: s.project.timeline.clips.map((c) => (c.id === 'clip-1' ? { ...c, timelinePosition: 5 } : c)),
+        },
+      },
+    }))
+    movePlayhead(7)
+
+    press('b', { ctrlKey: true })
+
+    // The stale clip (0 to 4 s) would put the playhead outside it and skip the split.
+    expect(deps.splitClip).toHaveBeenCalledWith('clip-1', 2, false)
+    expect(deps.showNotification).toHaveBeenCalledWith('Clip split', 'info')
   })
 
   it('does nothing with the playhead outside the clip', () => {

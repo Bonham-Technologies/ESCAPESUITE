@@ -1,0 +1,1 @@
+- Changed: ESCAPE Suite now asks for Node.js 24 or newer to build and to run the headless render kit, the version CI already uses, ahead of Node.js 22's end of life on 2027-04-30; the setup docs say the same, and a test keeps CI, `engines` and those docs on one Node line (ESCSUITE-590).

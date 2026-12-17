@@ -75,7 +75,7 @@ TODO: Add screenshot or demo GIF showing the editor interface
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 24+
 - pnpm 9+
 - Chrome/Edge (for MP4 export)
 

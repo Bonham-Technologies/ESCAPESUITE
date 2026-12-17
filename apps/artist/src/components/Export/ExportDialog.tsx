@@ -40,6 +40,19 @@ import {
   projectHasAudio as computeProjectHasAudio,
 } from '../../core/exportTypes';
 import { LOUDNESS_TARGETS, formatLoudnessSummary, loudnessTargetOrOff } from '../../core/loudness';
+import {
+  BYTES_PER_MB,
+  FIT_UNDER_MB_CHOICES,
+  MAX_FIT_UNDER_BYTES,
+  MIN_FIT_UNDER_BYTES,
+  exportBitrates,
+  fitUnder,
+  fitUnderBytesOrOff,
+  formatMegabytes,
+  largestResolutionThatFits,
+  targetSizeUnreachableReason,
+} from '../../core/fitSize';
+import type { ExportSizeInput, FitFormat } from '../../core/fitSize';
 import type { LoudnessTarget } from '../../core/loudness';
 import { shouldAnnounceProgress } from './progressAnnouncement';
 import { sectionOnTimeline, sectionPastEndReason } from './sectionRange';
@@ -147,6 +160,37 @@ const LENGTH_REASON_ID = 'export-length-reason';
 const FULL_LENGTH_REASON_ID = 'export-full-length-reason';
 const CHAPTERS_EMPTY_ID = 'export-chapters-empty';
 
+/**
+ * The quick export: the buttons above Advanced options export these, whatever
+ * Advanced holds (ESCSUITE-632). Each one's accessible name says so after its
+ * visible words, so it never shares a name with the advanced button, and a
+ * line under them says it on screen.
+ */
+const QUICK_EXPORT_OPTIONS = { format: 'webm', quality: 'medium', resolution: 'project' } as const;
+const QUICK_EXPORT_NAME_SETTINGS = 'Medium, no size limit';
+const QUICK_EXPORT_NOTE =
+  'Quick export: WebM at Medium quality and the project’s size, with no size limit. Advanced options exports with its own settings.';
+/**
+ * Why the quick export is off while a File size limit is chosen: a click on it
+ * would ignore the limit (ESCSUITE-632).
+ */
+const QUICK_EXPORT_LIMIT_REASON =
+  'File size is set, and the quick export has no size limit. Export with the button under Advanced options, which keeps to it, or set File size to No limit.';
+/**
+ * The same with In and Out points set: the button under Advanced options then
+ * exports the section, so the full video has no way to keep to the limit and
+ * the line says so rather than sending Export Full Video there.
+ */
+const QUICK_EXPORT_LIMIT_REASON_SECTION =
+  'File size is set, and the quick export has no size limit. The button under Advanced options keeps to it and exports the section. To export the full video, set File size to No limit.';
+const QUICK_LIMIT_REASON_ID = 'export-quick-limit-reason';
+
+/** The ids an `aria-describedby` lists, or none. */
+function describedByIds(...ids: (string | false | null | undefined)[]): string | undefined {
+  const listed = ids.filter((id): id is string => typeof id === 'string' && id !== '');
+  return listed.length > 0 ? listed.join(' ') : undefined;
+}
+
 /** A section wholly past the timeline's end has no chapters (ESCSUITE-519). */
 const NO_CHAPTERS: YoutubeChapters = { chapters: [], text: '', warnings: [] };
 
@@ -166,7 +210,8 @@ function lengthNoticeText(reason: string): string {
  * The words on an export button (ESCSUITE-498): "Export WebM…" where a click
  * opens the save picker (`mayPickSaveFile`), whose ellipsis says a dialog
  * follows; "Download WebM" where the export downloads. Its accessible name is
- * the same words.
+ * the same words, and the quick export's goes on to say what it exports
+ * (ESCSUITE-632).
  */
 function exportButtonLabel(format: 'WebM' | 'MP4' | 'GIF', pickerMayOpen: boolean): string {
   return pickerMayOpen ? `Export ${format}…` : `Download ${format}`;
@@ -192,7 +237,27 @@ interface LastExportSettings {
   fps?: ExportOptions['fps'];
   /** Absent for off, and from every setting saved before ESCSUITE-292. */
   loudnessTarget?: ExportOptions['loudnessTarget'];
+  /** Absent for no limit, and from every setting saved before ESCSUITE-609. */
+  fitUnderBytes?: number;
 }
+
+/** Whether a target is one of the File size list's ready-made ones. */
+function isListedTarget(bytes: number): boolean {
+  return (FIT_UNDER_MB_CHOICES as readonly number[]).includes(bytes / BYTES_PER_MB);
+}
+
+/** A target as the Custom field shows it, in MB. */
+function megabytesText(bytes: number): string {
+  return String(bytes / BYTES_PER_MB);
+}
+
+/** What the Custom field's text asks for, in bytes, or `undefined` when it is no size the list accepts. */
+function customTargetBytes(text: string): number | undefined {
+  const mb = text.trim() === '' ? NaN : Number(text);
+  return fitUnderBytesOrOff(Math.round(mb * BYTES_PER_MB));
+}
+
+const CUSTOM_FIT_RANGE_REASON = `Enter a size from ${MIN_FIT_UNDER_BYTES / BYTES_PER_MB} to ${MAX_FIT_UNDER_BYTES / BYTES_PER_MB} MB.`;
 
 export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onCheckCaptions }: ExportDialogProps) {
   const clips = useEditorStore((state) => state.project.timeline.clips);
@@ -246,6 +311,10 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   // range, or the selected one when none of it is on the timeline.
   const shownRange = timeRange ?? selectedRange;
 
+  // ESCSUITE-609: the File size list's Custom… entry and its field's text,
+  // kept as typed; `advancedOptions.fitUnderBytes` holds what it means.
+  const [fitCustom, setFitCustom] = useState(false);
+  const [fitCustomText, setFitCustomText] = useState('');
   const [advancedOptions, setAdvancedOptions] = useState<ExportOptions>({
     format: 'webm',
     quality: 'medium',
@@ -320,6 +389,46 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   const webmSupported = webmSupport.video;
   const mp4Supported = mp4Support.video;
 
+  // Whether this project has anything that could carry sound — the rule, and
+  // the one direction it errs in, are documented on `projectHasAudio` in
+  // `core/exportTypes.ts`, which the headless render shares (ESCSUITE-312).
+  const projectHasAudio = useMemo(
+    () => computeProjectHasAudio(clips, tracks, sourceVideos),
+    [clips, tracks, sourceVideos]
+  );
+
+  // ESCSUITE-609: what a WebM or MP4 export would weigh, and the bitrates a
+  // File size target derives. The same inputs the exporter resolves its
+  // bitrates from (`exportBitrates` in `core/fitSize.ts`): the length that
+  // will be encoded, the output size, and whether the format will carry sound
+  // here. GIF has no target; its own estimate is further down.
+  const fitTarget = advancedOptions.format === 'gif' ? undefined : advancedOptions.fitUnderBytes;
+  const exportSeconds = timeRange ? timeRange.end - timeRange.start : selectedRange ? 0 : timelineSeconds;
+  const outputSize = getResolution(
+    advancedOptions.resolution,
+    projectResolution.width,
+    projectResolution.height,
+    projectResolution
+  );
+  const sizeInput = (format: FitFormat): ExportSizeInput => ({
+    format,
+    seconds: exportSeconds,
+    width: outputSize.width,
+    height: outputSize.height,
+    hasAudio: projectHasAudio && (format === 'mp4' ? mp4Support.audio : webmSupport.audio),
+  });
+  // Under a target the probe asks about the bitrate the export will use, so
+  // the dialog and the exporter never disagree on support (the exporter probes
+  // the same value, constant-bitrate first). No target, or one that does not
+  // fit (the export is refused anyway): the preset's probe, as before.
+  const fitProbeBitrate = (format: FitFormat): number | undefined => {
+    if (fitTarget === undefined || exportSeconds <= 0) return undefined;
+    const plan = fitUnder(fitTarget, sizeInput(format));
+    return plan.fits ? plan.videoBitrate : undefined;
+  };
+  const webmFitBitrate = fitProbeBitrate('webm');
+  const mp4FitBitrate = fitProbeBitrate('mp4');
+
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
@@ -342,20 +451,29 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       probeResolution.height,
       probeResolution
     );
-    isWebMExportSupported(width, height).then((support) => {
+    // Without a target the probes are called exactly as before ESCSUITE-609.
+    const webmProbe =
+      webmFitBitrate === undefined
+        ? isWebMExportSupported(width, height)
+        : isWebMExportSupported(width, height, { videoBitrate: webmFitBitrate });
+    const mp4Probe =
+      mp4FitBitrate === undefined
+        ? isMP4ExportSupported(width, height)
+        : isMP4ExportSupported(width, height, { videoBitrate: mp4FitBitrate });
+    webmProbe.then((support) => {
       if (!cancelled) setWebmSupport(support);
     });
     // One effect, one `cancelled` flag, two probes: they key on exactly the same
     // inputs (is the dialog open, the project's size, the chosen preset), so
     // splitting them would mean two effects with identical dependency lists and
     // two stale-answer guards to keep in step.
-    isMP4ExportSupported(width, height).then((support) => {
+    mp4Probe.then((support) => {
       if (!cancelled) setMp4Support(support);
     });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, projectResolution.width, projectResolution.height, advancedOptions.resolution]);
+  }, [isOpen, projectResolution.width, projectResolution.height, advancedOptions.resolution, webmFitBitrate, mp4FitBitrate]);
 
   // Neither *video* format can be exported — no WebCodecs in this browser at
   // all (Firefox/Safari before their recent VideoEncoder support, or any
@@ -400,14 +518,6 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   const mp4BlockedReason = mp4Supported
     ? null
     : bothVideoFormatsBlockedReason ?? mp4Support.outputSizeReason ?? MP4_NO_CODEC_REASON;
-
-  // Whether this project has anything that could carry sound — the rule, and
-  // the one direction it errs in, are documented on `projectHasAudio` in
-  // `core/exportTypes.ts`, which the headless render shares (ESCSUITE-312).
-  const projectHasAudio = useMemo(
-    () => computeProjectHasAudio(clips, tracks, sourceVideos),
-    [clips, tracks, sourceVideos]
-  );
 
   // A format whose picture this browser can encode but whose sound it cannot:
   // H.264 without AAC (Firefox 155, measured 2026-10-02), or VP9/VP8 without
@@ -575,8 +685,53 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       : advancedOptions.format === 'mp4' && mp4Supported
         ? 'mp4'
         : 'webm';
+
+  // ESCSUITE-609: the estimate, the plan under a target, and the refusal of a
+  // target this size cannot meet, for the format the click will run. The
+  // refusal offers the largest smaller preset that does fit, never a larger
+  // one or the one already chosen.
+  const sizeFormat: FitFormat | null = effectiveAdvancedFormat === 'gif' ? null : effectiveAdvancedFormat;
+  const sizePlan = sizeFormat && exportSeconds > 0
+    ? exportBitrates({ quality: advancedOptions.quality, fitUnderBytes: fitTarget }, sizeInput(sizeFormat))
+    : null;
+  const sizeEstimate = sizePlan && !('fits' in sizePlan) ? sizePlan : null;
+  const fitRefusal = sizePlan && 'fits' in sizePlan ? sizePlan : null;
+  const fitRefusalReason =
+    fitRefusal && fitTarget !== undefined
+      ? targetSizeUnreachableReason(fitTarget, fitRefusal, outputSize.width, outputSize.height)
+      : null;
+  const fitOffer =
+    fitRefusal && fitTarget !== undefined && sizeFormat
+      ? largestResolutionThatFits(
+          fitTarget,
+          sizeInput(sizeFormat),
+          VIDEO_RESOLUTIONS.map((preset) => ({
+            preset,
+            ...getResolution(preset, projectResolution.width, projectResolution.height, projectResolution),
+          }))
+        )
+      : null;
+  const fitCustomReason =
+    advancedOptions.format !== 'gif' && fitCustom && customTargetBytes(fitCustomText) === undefined
+      ? CUSTOM_FIT_RANGE_REASON
+      : null;
+
+  // ESCSUITE-632: the quick export has no size limit, so it is off while one
+  // is chosen for a video format, a Custom size not yet typed included. GIF
+  // has no limit (ESCSUITE-609), so a value left over from WebM or MP4 counts
+  // for nothing there.
+  const quickLimitReason =
+    advancedOptions.format !== 'gif' && (advancedOptions.fitUnderBytes !== undefined || fitCustom)
+      ? shownRange
+        ? QUICK_EXPORT_LIMIT_REASON_SECTION
+        : QUICK_EXPORT_LIMIT_REASON
+      : null;
+
   const advancedBlockedReason =
-    lengthReason ?? (effectiveAdvancedFormat === 'webm' ? webmBlockedReason : null);
+    lengthReason ??
+    (effectiveAdvancedFormat === 'webm' ? webmBlockedReason : null) ??
+    fitCustomReason ??
+    fitRefusalReason;
 
   // What a GIF export would actually produce, for the estimate and the warning.
   // Computed unconditionally (it is arithmetic over values already in scope) and
@@ -616,7 +771,13 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
             // ESCSUITE-292, or one carrying a target this build no longer
             // offers, is off rather than an arbitrary gain.
             loudnessTarget: loudnessTargetOrOff(saved.loudnessTarget),
+            // Through `fitUnderBytesOrOff`, so a setting saved before
+            // ESCSUITE-609, or one outside the accepted range, has no limit.
+            fitUnderBytes: fitUnderBytesOrOff(saved.fitUnderBytes),
           });
+          const target = fitUnderBytesOrOff(saved.fitUnderBytes);
+          setFitCustom(target !== undefined && !isListedTarget(target));
+          setFitCustomText(target === undefined ? '' : megabytesText(target));
           setShowAdvanced(true);
         }
       });
@@ -636,14 +797,21 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
 
     // Determine options: primary button uses defaults, advanced button uses configured options
     const effectiveTimeRange = exportFullVideo ? undefined : timeRange;
-    const exportOptions: ExportOptions = useAdvanced
+    // A File size target goes with the advanced settings, the fallback buttons'
+    // re-export included, so the other format is held to it too (ESCSUITE-609).
+    const settingsOptions: ExportOptions = useAdvanced
       ? { ...advancedOptions, timeRange: effectiveTimeRange }
-      : { format: 'webm', quality: 'medium', resolution: 'project', timeRange: effectiveTimeRange };
+      : { ...QUICK_EXPORT_OPTIONS, timeRange: effectiveTimeRange };
 
-    const requestedFormat = formatOverride || exportOptions.format;
+    const requestedFormat = formatOverride || settingsOptions.format;
     // GIF needs no WebCodecs, so it never falls back; MP4 still does.
     const format: ExportOptions['format'] =
       requestedFormat === 'gif' ? 'gif' : requestedFormat === 'mp4' && mp4Supported ? 'mp4' : 'webm';
+    // GIF has no File size target (ESCSUITE-609).
+    const exportOptions: ExportOptions =
+      format === 'gif' && settingsOptions.fitUnderBytes !== undefined
+        ? { ...settingsOptions, fitUnderBytes: undefined }
+        : settingsOptions;
     // ESCSUITE-564: the player page goes beside the video, under the same
     // name, one the browser keeps as it is: the page points at the video by it.
     const withPlayerPage = playerPage && format !== 'gif';
@@ -734,6 +902,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
         resolution: advancedOptions.resolution,
         fps: gifFrameRate(advancedOptions.fps),
         loudnessTarget: advancedOptions.loudnessTarget,
+        fitUnderBytes: advancedOptions.fitUnderBytes,
       });
     }
 
@@ -1150,24 +1319,28 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                     <button
                       className={styles.primaryExportButton}
                       onClick={() => handleExport(undefined, false)}
-                      disabled={clips.length === 0 || !webmSupported || lengthReason !== null}
-                      title={lengthReason ?? webmBlockedReason ?? undefined}
-                      aria-describedby={lengthReason !== null ? LENGTH_REASON_ID : undefined}
+                      disabled={clips.length === 0 || !webmSupported || lengthReason !== null || quickLimitReason !== null}
+                      title={lengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                      aria-label={`Export Section (${formatTime(shownRange.start)} - ${formatTime(shownRange.end)}), WebM, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                      aria-describedby={describedByIds(
+                        lengthReason !== null && LENGTH_REASON_ID,
+                        quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                      )}
                     >
                       Export Section ({formatTime(shownRange.start)} - {formatTime(shownRange.end)})
                     </button>
                     <button
                       className={styles.primaryExportButton}
                       onClick={() => handleExport(undefined, false, true)}
-                      disabled={clips.length === 0 || !webmSupported || fullLengthReason !== null}
-                      title={fullLengthReason ?? webmBlockedReason ?? undefined}
-                      aria-describedby={
+                      disabled={clips.length === 0 || !webmSupported || fullLengthReason !== null || quickLimitReason !== null}
+                      title={fullLengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                      aria-label={`Export Full Video, WebM, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                      aria-describedby={describedByIds(
                         fullLengthNotice !== null
                           ? FULL_LENGTH_REASON_ID
-                          : fullLengthReason !== null
-                            ? LENGTH_REASON_ID
-                            : undefined
-                      }
+                          : fullLengthReason !== null && LENGTH_REASON_ID,
+                        quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                      )}
                       style={{ background: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                     >
                       Export Full Video
@@ -1177,14 +1350,25 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                   <button
                     className={styles.primaryExportButton}
                     onClick={() => handleExport(undefined, false)}
-                    disabled={clips.length === 0 || !webmSupported || lengthReason !== null}
-                    title={lengthReason ?? webmBlockedReason ?? undefined}
-                    aria-describedby={lengthReason !== null ? LENGTH_REASON_ID : undefined}
+                    disabled={clips.length === 0 || !webmSupported || lengthReason !== null || quickLimitReason !== null}
+                    title={lengthReason ?? webmBlockedReason ?? quickLimitReason ?? undefined}
+                    aria-label={`${exportButtonLabel('WebM', videoPickerMayOpen)}, ${QUICK_EXPORT_NAME_SETTINGS}`}
+                    aria-describedby={describedByIds(
+                      lengthReason !== null && LENGTH_REASON_ID,
+                      quickLimitReason !== null && QUICK_LIMIT_REASON_ID
+                    )}
                   >
                     {exportButtonLabel('WebM', videoPickerMayOpen)}
                   </button>
                 )}
+                <span className={styles.fieldHint}>{QUICK_EXPORT_NOTE}</span>
               </div>
+
+              {quickLimitReason !== null && (
+                <div className={styles.summary} id={QUICK_LIMIT_REASON_ID}>
+                  {quickLimitReason}
+                </div>
+              )}
 
               {/* ESCSUITE-564: an HTML page beside the video that plays it with
                   its captions, chapters and transcript, from a folder. */}
@@ -1386,16 +1570,26 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                         switching back to a video format restores it. */}
                     {advancedOptions.format !== 'gif' && (
                       <div className={styles.section}>
-                        <label className={styles.label}>Quality</label>
+                        <label className={styles.label} htmlFor="export-quality">Quality</label>
+                        {/* A File size target sets the bitrates itself, so
+                            Quality has nothing to choose then (ESCSUITE-609). */}
                         <select
+                          id="export-quality"
                           className={styles.select}
                           value={advancedOptions.quality}
+                          disabled={fitTarget !== undefined || fitCustom}
+                          aria-describedby={fitTarget !== undefined || fitCustom ? 'export-quality-hint' : undefined}
                           onChange={(e) => setAdvancedOptions({ ...advancedOptions, quality: e.target.value as ExportOptions['quality'] })}
                         >
                           <option value="low">Low (faster export)</option>
                           <option value="medium">Medium</option>
                           <option value="high">High (slower export)</option>
                         </select>
+                        {(fitTarget !== undefined || fitCustom) && (
+                          <span className={styles.fieldHint} id="export-quality-hint">
+                            Set by the file size limit.
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -1459,8 +1653,9 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                     )}
 
                     <div className={styles.section}>
-                      <label className={styles.label}>Resolution</label>
+                      <label className={styles.label} htmlFor="export-resolution">Resolution</label>
                       <select
+                        id="export-resolution"
                         className={styles.select}
                         value={advancedOptions.resolution}
                         onChange={(e) => setAdvancedOptions({ ...advancedOptions, resolution: e.target.value as ExportOptions['resolution'] })}
@@ -1477,6 +1672,111 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                         ))}
                       </select>
                     </div>
+
+                    {/* ESCSUITE-609: a size the export must land at or under.
+                        The bitrates follow from it and the length; MB here is
+                        1,000,000 bytes, so "Under 10 MB" also fits a 10 MiB
+                        limit. Hidden for GIF, whose size has no target; the
+                        value stays in `advancedOptions`, as Quality's does. */}
+                    {advancedOptions.format !== 'gif' && (
+                      <div className={styles.section}>
+                        <label className={styles.label} htmlFor="export-fit-under">
+                          File size
+                        </label>
+                        <select
+                          id="export-fit-under"
+                          className={styles.select}
+                          value={fitCustom ? 'custom' : advancedOptions.fitUnderBytes === undefined ? 'off' : String(advancedOptions.fitUnderBytes)}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === 'custom') {
+                              setFitCustom(true);
+                              const text = fitCustomText || (advancedOptions.fitUnderBytes === undefined ? '' : megabytesText(advancedOptions.fitUnderBytes));
+                              setFitCustomText(text);
+                              setAdvancedOptions({ ...advancedOptions, fitUnderBytes: customTargetBytes(text) });
+                              return;
+                            }
+                            setFitCustom(false);
+                            // 'off' is not a number, so it lands on no limit.
+                            setAdvancedOptions({ ...advancedOptions, fitUnderBytes: fitUnderBytesOrOff(Number(value)) });
+                          }}
+                        >
+                          <option value="off">No limit</option>
+                          {FIT_UNDER_MB_CHOICES.map((mb) => (
+                            <option key={mb} value={mb * BYTES_PER_MB}>
+                              {`Under ${mb} MB`}
+                            </option>
+                          ))}
+                          <option value="custom">Custom…</option>
+                        </select>
+                        {fitCustom && (
+                          <>
+                            <label className={styles.fieldHint} htmlFor="export-fit-under-custom">
+                              Under (MB)
+                            </label>
+                            <input
+                              id="export-fit-under-custom"
+                              className={styles.select}
+                              type="number"
+                              inputMode="decimal"
+                              min={MIN_FIT_UNDER_BYTES / BYTES_PER_MB}
+                              max={MAX_FIT_UNDER_BYTES / BYTES_PER_MB}
+                              step="any"
+                              value={fitCustomText}
+                              aria-invalid={fitCustomReason !== null}
+                              aria-describedby={fitCustomReason !== null ? 'export-fit-under-custom-hint' : undefined}
+                              onChange={(e) => {
+                                setFitCustomText(e.target.value);
+                                setAdvancedOptions({ ...advancedOptions, fitUnderBytes: customTargetBytes(e.target.value) });
+                              }}
+                            />
+                            {fitCustomReason !== null && (
+                              <span className={styles.fieldHint} id="export-fit-under-custom-hint">
+                                {fitCustomReason}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ESCSUITE-609: the expected size before anything is
+                        encoded. Under a target it is the plan's own figure;
+                        with a Quality preset it is the preset's bitrates over
+                        the length, which busy footage meets and simple footage
+                        comes in under. */}
+                    {sizeEstimate && (
+                      <div
+                        className={styles.summary}
+                        role="status"
+                        data-testid="export-size-estimate"
+                        data-bytes={sizeEstimate.estimatedBytes}
+                      >
+                        {sizeEstimate.fitted && fitTarget !== undefined
+                          ? `Estimated size: about ${formatMegabytes(sizeEstimate.estimatedBytes)}, under ${formatMegabytes(fitTarget)}`
+                          : `Estimated size: about ${formatMegabytes(sizeEstimate.estimatedBytes)}. Simple footage often comes out smaller.`}
+                      </div>
+                    )}
+
+                    {/* ESCSUITE-609: a target this size cannot meet is refused
+                        before any work, with the largest smaller preset that
+                        does meet it. The export button stays disabled. */}
+                    {fitRefusalReason !== null && (
+                      <div className={styles.error} role="alert" data-testid="export-fit-refusal">
+                        {fitRefusalReason}{' '}
+                        {fitOffer ? (
+                          <button
+                            type="button"
+                            className={styles.inlineButton}
+                            onClick={() => setAdvancedOptions({ ...advancedOptions, resolution: fitOffer.preset })}
+                          >
+                            {`Use ${resolutionPresetLabel(fitOffer.preset)} (${fitOffer.width}×${fitOffer.height})`}
+                          </button>
+                        ) : (
+                          'Choose a larger size or a shorter section.'
+                        )}
+                      </div>
+                    )}
 
                     {/* The up-front estimate: pixels x frames x ~0.3 bytes, which
                         the exporter replaces with a real one (bytes written /

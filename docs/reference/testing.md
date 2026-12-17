@@ -96,7 +96,10 @@
   WebAssembly compiles in ARTIST only and neither file allows `'unsafe-eval'`).
   ESCSUITE-406: `tests/production/analytics-strip-query.spec.ts` is the one spec that needs the
   network: it fetches Vercel's live Web Analytics script from `va.vercel-scripts.com` (Vercel
-  publishes it under no licence, so it is not committed) and fails if the CDN is unreachable.
+  publishes it under no licence, so it is not committed). A network error or HTTP 403, 408, 429
+  or 5xx skips its cases with the reason and a CI warning, so a Vercel outage or a 403 to a CI
+  runner cannot turn an unrelated PR red; any other non-2xx answer (a 404, say) and a fetched
+  script without `beforeSend` still fail (ESCSUITE-626).
   ESCSUITE-469: `tests/production/offline.spec.ts` covers the hosted apps' service workers
   (offline reload of each app, a CRAFT take and an ARTIST WebM import and export while offline,
   analytics never answered or cached by a worker, installability, a second build id replacing the

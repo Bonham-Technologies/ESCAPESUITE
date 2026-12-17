@@ -2,8 +2,14 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
   "tasks": {
+    // VITE_BUILD_MODE (the offline single-file builds) and VITE_ANALYTICS (the
+    // intranet build, ESCSUITE-608) change what the apps compile to, so a build
+    // with either set must never hit a cache entry from a build without it.
+    // Turbo already hashes VITE_* for a Vite package; declared here so that
+    // does not rest on its framework inference.
     "build": {
       "dependsOn": ["^build"],
+      "env": ["VITE_BUILD_MODE", "VITE_ANALYTICS"],
       "outputs": ["dist/**"]
     },
     // @escapesuite/shared's `build` script is a no-op (the package ships its own
@@ -35,6 +41,7 @@
     // hit the cache and ship the old page.
     "@escapesuite/plan#build": {
       "dependsOn": ["^build"],
+      "env": ["VITE_BUILD_MODE", "VITE_ANALYTICS"],
       "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
       "outputs": ["dist/**"]
     },
@@ -46,6 +53,19 @@
     "@escapesuite/plan#test:coverage": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "../../docs/user/**"],
+      "outputs": ["coverage/**"]
+    },
+    // The how-to video projects (ESCSUITE-596) live in apps/e2e/howto/ and are
+    // checked by ARTIST's own tests (src/utils/howtoProjects.test.ts), so an edit
+    // to one must not hit a cached ARTIST test run.
+    "@escapesuite/artist#test:run": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../apps/e2e/howto/**"],
+      "outputs": []
+    },
+    "@escapesuite/artist#test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../apps/e2e/howto/**"],
       "outputs": ["coverage/**"]
     },
     "dev": {

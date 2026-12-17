@@ -6,12 +6,17 @@ import { canConvertToMp4 } from '../../utils/webcodecs'
 import { waitForAppReady } from '../../utils/ready'
 import { importMediaAndAddToTimeline } from '../../utils/artist'
 import { JFK_PHRASE, captionText, speechWav, transcribeWithModel, useSpeechModel } from '../../utils/speechModel'
-import { openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
+import { distFlavour } from '../../utils/distFlavour'
+import { onlyThisSiteSummary, openNetworkReadout, openSiteList, requestSummary } from '../../utils/networkReadout'
+import { waitForWorker } from '../../utils/serviceWorker'
 import {
   ANALYTICS_ALLOWED_HOSTS,
   assertNetworkSilence,
+  assertOnlySameOriginStaticFiles,
   classifyUrl,
   trackNetworkSilence,
+  type NetworkSilenceTracker,
+  type TrackedRequest,
 } from '../../utils/networkSilence'
 
 /**
@@ -26,9 +31,26 @@ import {
  *
  * The hub's "Known limitations" page (`/limitations`) links here as the
  * check anyone can run.
+ *
+ * ESCSUITE-608: on the intranet build (`pnpm build:intranet`, no analytics)
+ * the same path is held to more: no allow-list at all, no `/_vercel/` request,
+ * and every request a same-origin GET of a static file the server answered
+ * with 200 or 304. PR CI runs the suite on the hosted build; the Nightly
+ * workflow also builds `pnpm build:intranet` and runs it there (ESCSUITE-631,
+ * `utils/distFlavour.ts`). Before each verdict the test waits for the
+ * service workers to activate and for every request to finish, so a precache
+ * still in flight is not mistaken for an offender (ESCSUITE-631).
  */
 
 const ORIGIN = 'http://localhost:5190'
+const FLAVOUR = distFlavour()
+/** The intranet build has no analytics, so no host but its own is allowed. */
+const ALLOW_HOSTS = FLAVOUR === 'intranet' ? [] : undefined
+
+/** The intranet build's stricter verdict, on everything the tracker saw. */
+function assertIntranetVerdict(tracker: NetworkSilenceTracker): void {
+  assertOnlySameOriginStaticFiles(tracker.details(), ORIGIN)
+}
 
 /** Wait for an export to download, failing on the dialog's own error the moment it shows. */
 async function downloadExport(page: Page, buttonName: RegExp): Promise<string> {
@@ -59,7 +81,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     test.setTimeout(240_000)
 
     const context = await browser.newContext()
-    const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN, allowHosts: ALLOW_HOSTS })
     const page = await context.newPage()
     await mockSyntheticMedia(page)
     await grantMediaPermissions(page)
@@ -131,30 +153,40 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     })
 
     // Anything still in flight from the last step (an analytics event, a late
-    // chunk) has a moment to show up before the verdict.
-    await page.waitForTimeout(1000)
+    // chunk, a service worker's precache) has a moment to show up and to
+    // finish before the verdict (ESCSUITE-631).
+    await waitForWorker(page, ORIGIN, '/craft/')
+    await waitForWorker(artist, ORIGIN, '/artist/')
+    await tracker.settled({ quietMs: 1000 })
 
-    // Not a pure negative: the tracker saw the whole path, all three apps and
-    // the hosted analytics runtime, each from this origin.
+    // Not a pure negative: the tracker saw the whole path, all three apps and,
+    // on the hosted build, its analytics runtime, each from this origin. The
+    // intranet build has none to see (ESCSUITE-608).
     const seen = tracker.requests()
     expect(seen.some((url) => url.startsWith(`${ORIGIN}/craft/`))).toBe(true)
     expect(seen.some((url) => url.startsWith(`${ORIGIN}/artist/`))).toBe(true)
-    expect(seen.some((url) => url.startsWith(`${ORIGIN}/_vercel/insights/`))).toBe(true)
+    expect(seen.some((url) => url.startsWith(`${ORIGIN}/_vercel/insights/`))).toBe(FLAVOUR === 'hosted')
 
     assertNetworkSilence(tracker)
+    if (FLAVOUR === 'intranet') assertIntranetVerdict(tracker)
 
     // ESCSUITE-529: each app's own readout agrees, and opening it sent nothing.
     await test.step('both apps report every request went to this site', async () => {
       const before = tracker.requests().length
+      // On the intranet build CRAFT's page, its code inline, made no request at
+      // all, so its readout says "0 requests" and has no list to open.
       const craftReadout = await openNetworkReadout(page, 'craft')
-      await expect(requestSummary(craftReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
-      await openSiteList(craftReadout)
+      await expect(requestSummary(craftReadout)).toHaveText(
+        FLAVOUR === 'intranet' ? /^This session: 0 requests$/ : onlyThisSiteSummary()
+      )
+      if (FLAVOUR === 'hosted') await openSiteList(craftReadout)
       const artistReadout = await openNetworkReadout(artist, 'artist')
-      await expect(requestSummary(artistReadout)).toHaveText(/^This session: \d+ requests?, all to this site$/)
+      await expect(requestSummary(artistReadout)).toHaveText(onlyThisSiteSummary())
       await expect(artistReadout.getByText(/^Blocked attempts: /)).toHaveText('Blocked attempts: 0')
       await openSiteList(artistReadout)
-      await artist.waitForTimeout(500)
+      await tracker.settled({ quietMs: 500 })
       assertNetworkSilence(tracker)
+      if (FLAVOUR === 'intranet') assertIntranetVerdict(tracker)
       // Not even a same-origin one: showing the readout and its list by site
       // sent no request at all.
       expect(tracker.requests().slice(before)).toEqual([])
@@ -167,7 +199,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     browser,
   }) => {
     const context = await browser.newContext()
-    const tracker = await trackNetworkSilence(context, { origin: ORIGIN })
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN, allowHosts: ALLOW_HOSTS })
     const page = await context.newPage()
 
     await page.goto(`${ORIGIN}/limitations`)
@@ -180,9 +212,13 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
       'https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/apps/e2e/tests/production/network-silence.spec.ts'
     )
 
-    await page.waitForTimeout(500)
+    // The hub's service worker precaches its files right after the page loads
+    // (ESCSUITE-631): judge once it has activated and they have all finished.
+    await waitForWorker(page, ORIGIN, '/')
+    await tracker.settled({ quietMs: 500 })
     expect(tracker.requests().some((url) => url.startsWith(`${ORIGIN}/assets/`))).toBe(true)
     assertNetworkSilence(tracker)
+    if (FLAVOUR === 'intranet') assertIntranetVerdict(tracker)
 
     await context.close()
   })
@@ -294,6 +330,64 @@ test.describe('The network-silence check itself (ESCSUITE-402 negative cases)', 
     expect(offenders).toContain('example.com')
     expect(offenders).not.toContain('va.vercel-scripts.com')
     expect(() => assertNetworkSilence(tracker)).toThrow(/example\.com/)
+
+    await context.close()
+  })
+
+  test('the intranet verdict fails anything but a finished same-origin GET answered 200 or 304 (ESCSUITE-631)', () => {
+    const ok = (url: string, status = 200): TrackedRequest => ({
+      url: `${ORIGIN}${url}`,
+      method: 'GET',
+      status,
+      pending: false,
+      failure: null,
+    })
+    const clean = [ok('/'), ok('/assets/index.js', 304), ok('/sw.js'), { ...ok('/'), url: 'data:text/plain,hi' }]
+    expect(() => assertOnlySameOriginStaticFiles(clean, ORIGIN)).not.toThrow()
+
+    const offenders: [string, TrackedRequest, RegExp][] = [
+      ['failed', { ...ok('/index.html'), status: null, failure: 'net::ERR_ABORTED' }, /index\.html -> failed \(net::ERR_ABORTED\)/],
+      ['failed after its status', { ...ok('/icon.svg'), failure: 'net::ERR_FAILED' }, /icon\.svg -> failed/],
+      ['not found', ok('/missing.txt', 404), /missing\.txt -> 404/],
+      ['still pending', { ...ok('/licenses/OFL-archivo.txt'), status: null, pending: true }, /OFL-archivo\.txt -> still pending/],
+      ['pending after its headers', { ...ok('/big.js'), pending: true }, /big\.js -> still pending after 200/],
+      ['never answered', { ...ok('/quiet.txt'), status: null }, /quiet\.txt -> no response/],
+      ['cross-origin', { ...ok('/'), url: 'https://example.com/collect' }, /example\.com\/collect/],
+      ['allow-listed analytics host', { ...ok('/'), url: `https://${ANALYTICS_ALLOWED_HOSTS[0]}/v1/script.js` }, /vercel-scripts/],
+      ['Vercel analytics path', ok('/_vercel/insights/view'), /_vercel\/insights/],
+      ['a POST', { ...ok('/'), method: 'POST' }, /POST http:\/\/localhost:5190\//],
+    ]
+    for (const [name, offender, message] of offenders) {
+      expect(() => assertOnlySameOriginStaticFiles([...clean, offender], ORIGIN), name).toThrow(message)
+    }
+  })
+
+  test('settled() waits for a slow same-origin request, and the verdict names one still in flight or failed (ESCSUITE-631)', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext()
+    const tracker = await trackNetworkSilence(context, { origin: ORIGIN, allowHosts: [] })
+    const probe = (name: string) => `${ORIGIN}/escsuite-631-${name}`
+    // A bare page of our own, so no app or service worker adds requests.
+    await context.route(probe('page'), (route) => route.fulfill({ contentType: 'text/html', body: '<p>probe</p>' }))
+    await context.route(probe('slow'), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await route.fulfill({ contentType: 'text/plain', body: 'late' })
+    })
+    await context.route(probe('aborted'), (route) => route.abort('failed'))
+    const page = await context.newPage()
+    await page.goto(probe('page'))
+    const ours = () => tracker.details().filter(({ url }) => url.startsWith(probe('')))
+
+    await page.evaluate((url) => void fetch(url).catch(() => {}), probe('slow'))
+    expect(await tracker.settled({ timeoutMs: 300 }), 'gave up while the request was in flight').toBe(false)
+    expect(() => assertOnlySameOriginStaticFiles(ours(), ORIGIN)).toThrow(/escsuite-631-slow -> still pending/)
+    expect(await tracker.settled(), 'settled once the response finished').toBe(true)
+    expect(() => assertOnlySameOriginStaticFiles(ours(), ORIGIN)).not.toThrow()
+
+    await page.evaluate((url) => fetch(url).catch(() => {}), probe('aborted'))
+    expect(await tracker.settled()).toBe(true)
+    expect(() => assertOnlySameOriginStaticFiles(ours(), ORIGIN)).toThrow(/escsuite-631-aborted -> failed/)
 
     await context.close()
   })

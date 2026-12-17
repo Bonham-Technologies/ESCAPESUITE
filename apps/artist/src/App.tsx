@@ -31,7 +31,7 @@ import { useTimelineZoom } from './app/useTimelineZoom';
 import { useAppKeyboardShortcuts } from './app/useAppKeyboardShortcuts';
 import { useTimelineHeight } from './app/useTimelineHeight';
 import { useHostIntegration } from './app/useHostIntegration';
-import { useInspectorCollapsed } from './app/useInspectorCollapsed';
+import { useInspectorCollapsed, useMediaLibraryCollapsed } from './app/useInspectorCollapsed';
 import { useFrameExport } from './app/useFrameExport';
 import { canPickSaveFile } from './core/saveFile';
 import type { Project } from './store/types';
@@ -41,7 +41,9 @@ function App() {
   const [showExport, setShowExport] = useState(false);
   const [exportTimeRange, setExportTimeRange] = useState<{ start: number; end: number } | undefined>(undefined);
   const [showFileMenu, setShowFileMenu] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Starts shut below the 900px breakpoint too, where it opens as an overlay
+  // over the preview (ESCSUITE-630).
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useMediaLibraryCollapsed();
   // Starts shut below the 900px breakpoint, where it is a slide-out panel
   // over the editor (ESCSUITE-345).
   const { collapsed: inspectorCollapsed, toggle: toggleInspector } = useInspectorCollapsed();
@@ -266,7 +268,8 @@ function App() {
   // still false for the first moments of a load, while `listSessionStates()` is
   // in flight, and a take placed in that window is discarded by the "Restore"
   // that follows it. Both are this component's own state, so App gains no new
-  // store subscription either way (App.rerender.test.tsx).
+  // store subscription either way (App.rerender.test.tsx). The sample offer in
+  // the media library waits on the same flag (ESCSUITE-618).
   useHostIntegration({
     urlParams,
     addSourceVideo,
@@ -298,18 +301,19 @@ function App() {
       />
 
       {/* Toolbar */}
-      <Toolbar onShowShortcuts={() => setShowShortcuts(true)} />
+      <Toolbar onShowShortcuts={() => setShowShortcuts(true)} onNotify={showNotification} />
 
       {/* Main content */}
       <main className={styles.main}>
         {/* Left sidebar - Video library */}
         <MediaLibrarySidebar
           collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+          onToggle={toggleSidebar}
           onConfirmOpenChange={setResolutionConfirmOpen}
           onProjectFile={handleProjectFile}
           showNotification={showNotification}
           clearSession={clearSession}
+          sessionDecisionPending={!sessionRestored}
         />
 
         {/* Center - Preview */}

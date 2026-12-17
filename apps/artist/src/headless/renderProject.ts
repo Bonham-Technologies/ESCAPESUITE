@@ -15,6 +15,7 @@ import {
   VIDEO_EXPORT_FRAME_RATE,
 } from '../core/exportTypes'
 import { anySourceCarriesAudio, containerHasAudioTrack } from './audioTrackProbe'
+import { FIT_AUDIO_BITRATES } from '../core/fitSize'
 import { parseProject } from '../store/projectMigration'
 import { seedSources } from './seedSources'
 import type { RenderFileInput, RenderInput, RenderMeta, RenderResult, SourceVideoInput } from './types'
@@ -31,6 +32,17 @@ async function blobToBase64(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...buf.subarray(i, i + chunk))
   }
   return btoa(binary)
+}
+
+/**
+ * The AAC rate the no-AAC refusal asks about: the Quality preset's, or under a
+ * file-size target (ESCSUITE-609) the lowest rate a target picks, which is the
+ * question `exportToMP4` itself asks before it fits the target.
+ */
+function refusalProbeAudioBitrate(options: RenderInput['options']): number {
+  return options.fitUnderBytes === undefined
+    ? getQualitySettings(options.quality).audioBitrate
+    : FIT_AUDIO_BITRATES.mp4[FIT_AUDIO_BITRATES.mp4.length - 1]
 }
 
 /** The shape both entry points reduce to before rendering. */
@@ -197,7 +209,7 @@ async function render(
     !allowSilentMp4 &&
     candidates.length > 0 &&
     !(await isAudioCodecSupported(
-      aacEncoderConfig(EXPORT_AUDIO_SAMPLE_RATE, EXPORT_AUDIO_CHANNELS, getQualitySettings(options.quality).audioBitrate),
+      aacEncoderConfig(EXPORT_AUDIO_SAMPLE_RATE, EXPORT_AUDIO_CHANNELS, refusalProbeAudioBitrate(options)),
     )) &&
     (await anySourceCarriesAudio(candidates, request.sourceBlobs, containerHasAudioTrack))
   ) {

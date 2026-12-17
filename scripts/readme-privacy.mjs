@@ -26,6 +26,11 @@
  * A failure names the claim to recheck, so a change to the policy or the
  * analytics entry brings the README's wording back into review.
  *
+ * `docsIndexPrivacyProblems(text)` gives the Docs index (`docs/user/README.md`,
+ * the hosted /docs page and the offline guide's first page) the same guard
+ * (ESCSUITE-614): it may say that your recordings never leave your device, and
+ * name the privacy page's own claim, but never that nothing at all leaves it.
+ *
  * Plain ESM with no dependencies; `scripts/readme-privacy.test.mjs` runs it.
  */
 import { readFileSync } from 'node:fs'
@@ -101,6 +106,46 @@ export function analyticsEntry(limitations) {
 /** The README line that holds the privacy claims, or undefined. */
 export function privacyLine(readme) {
   return readme.split('\n').find((line) => line.includes(PRIVACY_CLAIMS[1]))
+}
+
+/** The Docs index, relative to the repository root. */
+export const DOCS_INDEX = 'docs/user/README.md'
+
+/**
+ * The scoped claims the Docs index may make, each worded exactly as there: the
+ * Known limitations link's, and the privacy page's own first-line claim
+ * (`docs/user/privacy.md`), which its link quotes.
+ */
+export const DOCS_INDEX_SCOPED_CLAIMS = Object.freeze([
+  'your recordings never leave your device',
+  'nothing you record or edit leaves your machine',
+])
+
+/** "leaves your device" and its kin, or "nothing leaves" on its own. */
+const BROAD_LEAVES = [
+  /\b(?:leaves?|leaving) (?:your|the|this) (?:machine|computer|device|browser)\b/gi,
+  /\bnothing (?:at all |else )?(?:ever )?leaves\b/gi,
+]
+
+/**
+ * Every broad "nothing leaves your device" claim in the Docs index; [] when
+ * there is none. Whitespace is collapsed first, so a claim the Markdown wraps
+ * across lines is still read whole, and only the scoped claims themselves are
+ * exempt, not the sentences around them.
+ */
+export function docsIndexPrivacyProblems(text) {
+  let rest = text.replace(/\s+/g, ' ')
+  for (const claim of DOCS_INDEX_SCOPED_CLAIMS) rest = rest.split(claim).join(' ')
+  const problems = []
+  for (const pattern of BROAD_LEAVES) {
+    for (const match of rest.matchAll(pattern)) {
+      const context = rest.slice(Math.max(0, match.index - 40), match.index + match[0].length).trim()
+      problems.push(
+        `the Docs index says "…${context}": say what stays on the device (your recordings and edits), not that nothing at all leaves it`,
+      )
+    }
+  }
+  return problems
 }
 
 /** Every problem with the README's privacy line and its sources; [] when all hold. */

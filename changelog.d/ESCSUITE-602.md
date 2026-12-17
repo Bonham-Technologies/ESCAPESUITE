@@ -1,0 +1,1 @@
+- Security: the headless render kit's Dockerfile pins its Playwright base image by digest, and docs/reference/scorecard.md lists every dependency OpenSSF Scorecard's Pinned-Dependencies check names, with why each one that stays unpinned does (ESCSUITE-602).

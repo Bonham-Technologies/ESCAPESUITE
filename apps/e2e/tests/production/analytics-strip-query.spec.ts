@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
+import { distFlavour } from '../../utils/distFlavour'
 
 /**
  * ESCSUITE-406: no Vercel Web Analytics record carries the page's query string
@@ -23,8 +24,13 @@ import { waitForAppReady } from '../../utils/ready'
  *   rather than committed because Vercel publishes that script under no
  *   licence (`@vercel/analytics`, which is MIT, only injects it and does not
  *   ship it), and this is how Vercel's own e2e suite for the package gets it
- *   (`apps/nextjs/e2e/utils.ts` in vercel/analytics). An unreachable CDN fails
- *   the suite rather than skipping it;
+ *   (`apps/nextjs/e2e/utils.ts` in vercel/analytics). When the script cannot
+ *   be had for want of the network or the CDN (a network error, or HTTP 403,
+ *   408, 429 or 5xx: CI runners have met a 403 from that CDN), the cases are
+ *   skipped with the reason and a CI warning, since an outage at Vercel says
+ *   nothing about this code; the `beforeSend` and mount unit tests still hold
+ *   the hook (ESCSUITE-626). Any other answer that is not 2xx (a 404, say),
+ *   and a script that no longer offers `beforeSend`, still fail;
  * - the script skips automated browsers (`navigator.webdriver`), so an init
  *   script reports `false` there, which is all it checks besides a "Headless"
  *   user agent (the Desktop Chrome device's has none);
@@ -33,9 +39,16 @@ import { waitForAppReady } from '../../utils/ready'
  *
  * Every case first proves records were actually sent, so a broken send path
  * fails it rather than passing it vacuously.
+ *
+ * ESCSUITE-608: on the intranet build (`pnpm build:intranet`) each case runs
+ * the same steps and proves the opposite: the insights script is never asked
+ * for and no record is sent, because the build has no analytics runtime. That
+ * branch needs no CDN script; PR CI builds only the hosted flavour, and the
+ * Nightly runs it on the intranet build (ESCSUITE-631, `utils/distFlavour.ts`).
  */
 
 const ORIGIN = 'http://localhost:5190'
+const INTRANET = distFlavour() === 'intranet'
 
 /**
  * Where Vercel serves the Web Analytics script outside a deployment: the
@@ -48,31 +61,63 @@ const INSIGHTS_SCRIPT_URL = 'https://va.vercel-scripts.com/v1/script.js'
 let insightsScript = ''
 
 test.beforeAll(async ({ playwright }) => {
+  // The intranet build never asks for the script, so it needs no copy.
+  if (INTRANET) return
   const request = await playwright.request.newContext()
-  let lastError = ''
+  /** Why the last attempt got no script: Vercel's side or the network's. */
+  let unavailable = ''
   try {
     for (let attempt = 1; attempt <= 3 && !insightsScript; attempt++) {
+      let status: number
+      let body: string
       try {
         const response = await request.get(INSIGHTS_SCRIPT_URL, { timeout: 15_000 })
-        const body = await response.text()
-        // The script must still offer the hook this suite exercises, or the
-        // test would be proving something about a different script.
-        if (response.ok() && body.includes('beforeSend')) {
-          insightsScript = body
-        } else {
-          lastError = `HTTP ${response.status()}, ${body.length} bytes, no beforeSend hook`
-        }
+        status = response.status()
+        body = await response.text()
       } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error)
+        const message = error instanceof Error ? error.message : String(error)
+        // The first line only: Playwright appends its call log to the message.
+        unavailable = `network error: ${message.split('\n')[0]}`
+        continue
       }
+      // An outage or a block by the CDN: worth another try, then a skip.
+      if (status === 403 || status === 408 || status === 429 || status >= 500) {
+        unavailable = `HTTP ${status}, ${body.length} bytes`
+        continue
+      }
+      // Any other answer that is not 2xx (a 404 or 410: the script moved or
+      // is gone) needs a fix here, so it fails rather than skips.
+      if (status < 200 || status > 299) {
+        throw new Error(
+          `Vercel's insights script from ${INSIGHTS_SCRIPT_URL} answered HTTP ${status} ` +
+            `(${body.length} bytes)`
+        )
+      }
+      // The script must still offer the hook this suite exercises, or the
+      // test would be proving something about a different script. That is a
+      // finding, not an outage, so it fails rather than skips.
+      if (!body.includes('beforeSend')) {
+        throw new Error(
+          `Vercel's insights script from ${INSIGHTS_SCRIPT_URL} (HTTP ${status}, ` +
+            `${body.length} bytes) has no beforeSend hook`
+        )
+      }
+      insightsScript = body
     }
   } finally {
     await request.dispose()
   }
   if (!insightsScript) {
-    throw new Error(
-      `Could not fetch Vercel's insights script from ${INSIGHTS_SCRIPT_URL}: ${lastError}`
-    )
+    const reason =
+      `Could not fetch Vercel's insights script from ${INSIGHTS_SCRIPT_URL} ` +
+      `(${unavailable}), so the analytics records could not be checked end to end`
+    // A workflow command, so the skip shows on the CI run's summary. Its
+    // message is one line, with `%` and line breaks escaped as GitHub reads them.
+    if (process.env.GITHUB_ACTIONS) {
+      const message = reason.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+      console.log(`::warning title=analytics-strip-query skipped::${message}`)
+    }
+    test.skip(true, reason)
   }
 })
 
@@ -102,9 +147,16 @@ interface InsightsRecord {
   en: string | undefined
 }
 
+interface InsightsCapture {
+  records: InsightsRecord[]
+  /** Every request for the insights script itself. */
+  scriptRequests: string[]
+}
+
 /** Serve the real insights script and record everything it posts. */
-async function captureInsights(page: Page): Promise<InsightsRecord[]> {
+async function captureInsights(page: Page): Promise<InsightsCapture> {
   const records: InsightsRecord[] = []
+  const scriptRequests: string[] = []
 
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'webdriver', {
@@ -117,6 +169,7 @@ async function captureInsights(page: Page): Promise<InsightsRecord[]> {
     const request = route.request()
     const { pathname } = new URL(request.url())
     if (pathname === '/_vercel/insights/script.js') {
+      scriptRequests.push(request.url())
       await route.fulfill({
         status: 200,
         contentType: 'text/javascript; charset=utf-8',
@@ -142,7 +195,17 @@ async function captureInsights(page: Page): Promise<InsightsRecord[]> {
     await route.fulfill({ status: 200, body: 'OK' })
   })
 
-  return records
+  return { records, scriptRequests }
+}
+
+/**
+ * The intranet build's verdict: after a moment for anything late, the
+ * insights script was never requested and nothing was posted.
+ */
+async function expectNoAnalytics(page: Page, { records, scriptRequests }: InsightsCapture): Promise<void> {
+  await page.waitForTimeout(1000)
+  expect(scriptRequests, 'the intranet build asked for the insights script').toEqual([])
+  expect(records.map((r) => `${r.endpoint} ${r.url}`), 'the intranet build sent analytics records').toEqual([])
 }
 
 /** Assert no record, URL or body, holds any of `secrets`, and each reports `expectedPage`. */
@@ -161,7 +224,8 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     page,
   }) => {
     test.setTimeout(60_000)
-    const records = await captureInsights(page)
+    const capture = await captureInsights(page)
+    const { records } = capture
 
     await page.goto(
       `${ORIGIN}/artist/?title=${SECRET_TITLE}&project=${encodeURIComponent(SECRET_PROJECT)}` +
@@ -169,12 +233,14 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     )
     await waitForAppReady(page, 'artist')
 
-    // The page view.
-    await expect
-      .poll(() => records.filter((r) => r.endpoint === 'view').length, {
-        message: 'the insights script posted no page view',
-      })
-      .toBeGreaterThan(0)
+    // The page view (the intranet build sends none: checked below).
+    if (!INTRANET) {
+      await expect
+        .poll(() => records.filter((r) => r.endpoint === 'view').length, {
+          message: 'the insights script posted no page view',
+        })
+        .toBeGreaterThan(0)
+    }
 
     // A custom event, from a real import: `trackEvent()` → `track()` →
     // the script's `event` post.
@@ -184,6 +250,10 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     await expect(page.getByRole('button', { name: 'Add to timeline' })).toBeVisible({
       timeout: 30_000,
     })
+    if (INTRANET) {
+      await expectNoAnalytics(page, capture)
+      return
+    }
     await expect
       .poll(() => records.filter((r) => r.en === 'Video Imported').length, {
         message: 'the insights script posted no Video Imported event',
@@ -211,10 +281,15 @@ test.describe('analytics records carry the page path only (ESCSUITE-406)', () =>
     test(`${app === 'craft' ? 'ESCAPECRAFT' : 'ESCAPEPLAN'}'s page view drops the query too`, async ({
       page,
     }) => {
-      const records = await captureInsights(page)
+      const capture = await captureInsights(page)
+      const { records } = capture
 
       await page.goto(`${ORIGIN}${path}${query}#${SECRET_FRAGMENT}`)
       await waitForAppReady(page, app)
+      if (INTRANET) {
+        await expectNoAnalytics(page, capture)
+        return
+      }
 
       await expect
         .poll(() => records.filter((r) => r.endpoint === 'view').length, {

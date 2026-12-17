@@ -8,6 +8,8 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { importMediaAndAddToTimeline, openExportDialog, exportButtonName } from '../../utils/artist'
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
+import { distFlavour } from '../../utils/distFlavour'
+import { waitForWorker } from '../../utils/serviceWorker'
 
 /**
  * ESCSUITE-469: after the first visit, each hosted app loads with no
@@ -26,21 +28,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(here, '../../../..')
 const DIST = join(REPO_ROOT, 'dist')
 const WEBM_FIXTURE = resolve(here, '../../fixtures/av/tone-gap.webm')
-
-/** Waits until `scope`'s own worker (not the hub's, for an app) has activated. */
-async function waitForWorker(page: Page, origin: string, scope: string): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async (scopeUrl) => {
-          const registration = await navigator.serviceWorker.getRegistration(scopeUrl)
-          if (!registration || registration.scope !== scopeUrl) return null
-          return registration.active?.state ?? null
-        }, origin + scope),
-      { timeout: 60_000, message: `the ${scope} service worker never activated` }
-    )
-    .toBe('activated')
-}
 
 /** Every URL in every Cache Storage cache this origin holds, by cache name. */
 async function cachedUrls(page: Page): Promise<Record<string, string[]>> {
@@ -138,7 +125,15 @@ test.describe('Hosted apps work offline after the first visit (ESCSUITE-469)', (
     )
     await page.reload()
     await waitForAppReady(page, 'plan')
-    await expect.poll(() => responses.some(({ url }) => url.includes('/_vercel/insights/'))).toBe(true)
+    if (distFlavour(DIST) === 'hosted') {
+      await expect.poll(() => responses.some(({ url }) => url.includes('/_vercel/insights/'))).toBe(true)
+    } else {
+      // The intranet build has no analytics (ESCSUITE-608): its hub's own
+      // files still come from the worker, and nothing asks for `/_vercel/`.
+      await expect.poll(() => responses.some(({ url }) => url.includes('/assets/'))).toBe(true)
+      await page.waitForTimeout(1000)
+      expect(responses.filter(({ url }) => url.includes('/_vercel/')).map(({ url }) => url)).toEqual([])
+    }
 
     for (const { url, fromServiceWorker } of responses) {
       if (url.includes('/_vercel/')) expect(fromServiceWorker, url).toBe(false)

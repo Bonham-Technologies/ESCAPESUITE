@@ -43,30 +43,83 @@ from disk (`file://`) with no server at all.
 
 ### The combined build on an internal static host
 
-`pnpm build:deploy` writes `dist/`: ESCAPEPLAN at `/`, ESCAPECRAFT at `/craft/` and ESCAPEARTIST
-at `/artist/`, for any static host ([README, Self-hosting](../../README.md#self-hosting)). Use it when
-you want one internal address for everyone and CRAFT's "Open in Editor" button to work. Know
-what differs from the offline files:
+`pnpm build:intranet` writes the combined build for your own web server: ESCAPEPLAN at `/`,
+ESCAPECRAFT at `/craft/` and ESCAPEARTIST at `/artist/` in `dist/`, and beside it, in
+`dist-server/`, a configuration for nginx, Caddy and Apache that sends the same security headers
+the hosted site does. Use it when you want one internal address for everyone and CRAFT's "Open in
+Editor" button to work. (`pnpm build:deploy` writes the same `dist/` with Vercel Web Analytics in
+it, for Vercel; [README, Self-hosting](../../README.md#self-hosting).)
 
-- **It is the hosted build, analytics included.** In production mode `@vercel/analytics` loads
-  `/_vercel/insights/script.js` from the page's own host and posts to `/_vercel/insights/` there
-  (`apps/e2e/utils/networkSilence.ts`, `docs/reference/vercel-analytics.md`). On a host that is
-  not Vercel those requests get no useful answer, but they stay on your host:
-  `apps/e2e/tests/production/network-silence.spec.ts` records, edits and exports on this build
-  and fails on any request off its own origin and the one analytics host in
-  `ANALYTICS_ALLOWED_HOSTS` (the debug script, which a production build does not load).
-- **Its security headers are Vercel's.** The hosted Content-Security-Policy and the other
-  headers come from `vercel.json` and `.vercel/output/config.json`
-  (`docs/reference/vercel-deployment.md`), including the `Connection-Allowlist: (response-origin)`
-  that `vercel.json` sends on `/craft/` and `/artist/` (Chromium only; Firefox and Safari ignore it). A plain static host sends none of them unless you
-  configure it to; the offline files carry their policy inside the file instead.
+```bash
+pnpm install
+pnpm build:intranet      # dist/ and dist-server/
+```
+
+- **It has no analytics code.** The build runs with `VITE_ANALYTICS=off`, so no page loads an
+  analytics script or posts to `/_vercel/insights/` (`docs/reference/environment-variables.md`).
+  The build checks its own output and fails if any page or script still carries the analytics
+  runtime (`scripts/intranet-build.mjs`).
+- **Install the configuration for your server.** Copy `dist/` to the server, for example to
+  `/srv/escapesuite`, and take the one file you need from `dist-server/`. The comment at the top
+  of each says where it goes:
+  - `nginx.conf`: the whole file in nginx's `http {}` context, for example as
+    `/etc/nginx/conf.d/escapesuite.conf`. Set `root`, add your TLS setup, then `nginx -t`.
+  - `Caddyfile`: `ESCAPESUITE_ADDRESS=intranet.example ESCAPESUITE_ROOT=/srv/escapesuite caddy run
+    --config Caddyfile`, or copy its site block into your own. Check it with `caddy validate`.
+  - `apache.conf`: needs `mod_headers` and `mod_rewrite`. Include it inside your
+    `<VirtualHost *:443>`, change both paths, then `apachectl -t`.
+
+  Each sends `vercel.json`'s headers on the paths `vercel.json` gives them, the
+  `Connection-Allowlist: (response-origin)` on `/craft/` and `/artist/` only (Chromium only;
+  Firefox and Safari ignore it), and a Content-Security-Policy holding the hash of each page's
+  inline scripts. It also redirects `/craft` and `/artist` to their slashed paths and answers
+  the apps' own routes and a 404 as the hosted site does. The files are generated from
+  `vercel.json` and the built pages each time, so rebuild and copy `dist/` and the configuration
+  together; a page with a configuration from another build is blocked by its own policy.
+- **Check the running server.** From a checkout with the same build:
+
+  ```bash
+  pnpm verify-headers \
+    https://intranet.example/ --dist dist
+  ```
+
+  It exits non-zero, naming the problem, if any app page, service worker, slashless redirect or
+  404 lacks a header, sends one twice, sends one where the hosted site does not, or answers with
+  the wrong status (`scripts/verify-headers.mjs`). For a server whose certificate comes from an
+  internal CA, run it with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 - **Serve it over HTTPS.** Recording needs a secure context (`apps/craft/src/core/permissions.ts`),
   and the service worker that keeps each app working offline after the first visit registers
   only in one (`scripts/offline.mjs`, `docs/reference/vercel-deployment.md`, "Offline after the
-  first visit").
-- **The hand-off works.** On one origin, "Open in Editor" opens `/artist/?loadVideo=<id>` and
-  ESCAPEARTIST reads the take from the shared browser storage
-  (`apps/craft/src/utils/sendToEditor.ts`, `apps/e2e/tests/production/network-silence.spec.ts`).
+  first visit"). The configurations send `Strict-Transport-Security` with `includeSubDomains`,
+  as the hosted site does: serve every subdomain of that host over HTTPS too, or remove
+  `includeSubDomains` from the configuration before you install it (`verify-headers` then
+  reports that one difference, which you can expect).
+- **What differs from Vercel.** The configurations match paths without regard to case
+  (`/CRAFT/` is ESCAPECRAFT), where Vercel tells them apart. Apache answers a missing file with
+  `404.html`'s `Cache-Control` rather than the one for the path asked for. The three servers also
+  answer some unusual spellings of a path in their own ways:
+  - **An encoded slash.** A path that still holds `%2F` once its `.` and `..` parts are resolved,
+    such as `/craft%2F`, gets Apache's 404 page; nginx and Caddy serve ESCAPECRAFT.
+  - **A path ending in `.` or `..`.** Caddy drops the trailing slash after it, so `/craft/.`
+    redirects to `/craft/` instead of serving the page.
+  - **A path that climbs above the root**, such as `/%2e%2e/` or `/../craft/`: nginx and Apache
+    refuse it with a 400 error, and Caddy ignores the extra `..` and serves the page below it.
+  - **Control characters, a NUL or a stray `%`** in a path, and letters that only match in
+    Unicode's case rules: each server reads them its own way, so one may redirect, serve or refuse
+    a path that another answers differently.
+
+  Each of these is safe: whatever a server answers, a page is only ever served under its own
+  part's headers, never under another's. Everything else was compared, path by path, with nginx
+  1.24, Caddy 2.6 and Apache 2.4.58 serving a real build (`docs/reference/vercel-deployment.md`,
+  "Self-hosted server configs"). Other versions are untested: run `verify-headers` on yours.
+- **Nothing leaves your server, and the hand-off works.** On this build,
+  `apps/e2e/tests/production/network-silence.spec.ts` records in ESCAPECRAFT, hands the take to
+  ESCAPEARTIST with "Open in Editor", edits and exports, and fails on any request that is not a
+  same-origin GET of a file the server has. The service worker and hand-off specs pass on it too
+  (`pnpm test:e2e:production` after `pnpm build:intranet`). The Nightly workflow builds this
+  flavour and runs that suite on it every day; pull requests run it on the hosted build only.
+- **The hub's text still describes the hosted site.** Its "Known limitations" page and privacy
+  wording mention Vercel Web Analytics, which this build does not have.
 
 ## The offline docs file
 
