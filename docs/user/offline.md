@@ -112,7 +112,7 @@ pnpm build:intranet      # dist/ and dist-server/
   part's headers, never under another's. Everything else was compared, path by path, with nginx
   1.24, Caddy 2.6 and Apache 2.4.58 serving a real build (`docs/reference/vercel-deployment.md`,
   "Self-hosted server configs"). Other versions are untested: run `verify-headers` on yours.
-- **Nothing leaves your server, and the hand-off works.** On this build,
+- **The pages talk only to your server, and the hand-off works.** On this build,
   `apps/e2e/tests/production/network-silence.spec.ts` records in ESCAPECRAFT, hands the take to
   ESCAPEARTIST with "Open in Editor", edits and exports, and fails on any request that is not a
   same-origin GET of a file the server has. The service worker and hand-off specs pass on it too

@@ -74,7 +74,7 @@ itself rather than leaving the jump to the browser's fragment navigation (ESCSUI
 | `/` | Home | Landing page linking to ESCAPECRAFT and ESCAPEARTIST |
 | `/privacy` | Privacy | Privacy policy |
 | `/terms` | Terms | Terms of use |
-| `/limitations` | Limitations | Known limitations and how to check nothing leaves (ESCSUITE-402; see `docs/reference/escapeplan.md`) |
+| `/limitations` | Limitations | Known limitations and how to check your recordings stay on your device (ESCSUITE-402; see `docs/reference/escapeplan.md`) |
 | `/docs`, `/docs/<name>` | Docs/DocPage | The repo's `docs/user/*.md`, rendered at build time (ESCSUITE-558; see `docs/reference/escapeplan.md`) |
 
 Any other path shows the not-found page (`pages/NotFound`), which links home, CRAFT and ARTIST;

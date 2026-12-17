@@ -126,7 +126,7 @@ export const ROUTE_META = {
   '/docs/privacy': {
     title: 'What stays on your device — ESCAPE Suite',
     description:
-      "What 'nothing leaves your machine' covers in ESCAPE Suite, where it stops (embedding pages, browser model downloads, analytics) and how to check.",
+      "What 'nothing you record or edit leaves your machine' covers, where it stops (embedding pages, browser model downloads, analytics) and how to check.",
   },
   '/docs/recording': {
     title: 'Recording with ESCAPECRAFT — ESCAPE Suite',
