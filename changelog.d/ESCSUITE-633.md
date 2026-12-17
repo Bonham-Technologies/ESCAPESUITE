@@ -1,0 +1,1 @@
+- Fixed: the ESCAPEARTIST voice-over microphone picker no longer clips its text and now matches the Record button's height (ESCSUITE-633).
