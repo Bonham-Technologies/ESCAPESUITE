@@ -197,6 +197,43 @@ describe('engine.transcribe', () => {
     expect(await engine.transcribe(samples, 'en')).toEqual({ segments: [], stopped: false });
   });
 
+  it('says when a worker is up: after the first load and after each restart (ESCSUITE-621)', async () => {
+    const { made, createWorker } = transcribing((m, w) => w.emit({ type: 'done', id: m.id, stopped: false }));
+    const order: string[] = [];
+    const engine = await loadSpeechModel(FILES, {
+      createWorker,
+      onStatus: (s) => order.push(s.step),
+      onReady: () => order.push('ready'),
+    });
+    expect(order).toEqual(['checking', 'starting', 'ready']);
+    made[0].fail();
+    await engine.transcribe(samples, 'en');
+    expect(order).toEqual(['checking', 'starting', 'ready', 'checking', 'starting', 'ready']);
+    // Up before the transcription is sent to the new worker.
+    expect(made[1].sent.map((m) => m.type)).toEqual(['load', 'transcribe']);
+  });
+
+  it('settles a run whose new worker is let go of before it is up (ESCSUITE-621)', async () => {
+    // Stop during a restart ends the run on screen at once, which offers
+    // "Forget speech model" while the new worker still checks the folder.
+    // Disposing then must settle the run, or the next one waits for it forever.
+    const { made, createWorker } = workers((m, w) => {
+      if (m.type === 'load' && made.length === 1) loads(m, w);
+      else if (m.type === 'load') w.emit({ type: 'load-progress', step: 'checking', file: 'config.json', index: 0, count: 6 });
+    });
+    const engine = await loadSpeechModel(FILES, { createWorker });
+    made[0].fail();
+    const controller = new AbortController();
+    const run = engine.transcribe(samples, 'en', { signal: controller.signal });
+    await vi.waitFor(() => expect(made).toHaveLength(2));
+    controller.abort();
+    engine.dispose();
+    expect(made[1].terminated).toBe(true);
+    await expect(run).rejects.toMatchObject({ code: 'runtime-failed' });
+    // A late message from the terminated worker changes nothing.
+    made[1].emit({ type: 'loaded', name: 'Whisper base' });
+  });
+
   it('rejects, and starts afresh next time, when the worker dies mid-run', async () => {
     const { made, createWorker } = transcribing((_m, w) => w.fail('out of memory'));
     const engine = await loadSpeechModel(FILES, { createWorker });

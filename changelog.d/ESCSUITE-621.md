@@ -1,0 +1,1 @@
+- Fixed: with a speech model folder in use, "Stop transcribing" stays while a transcription checks the model's files again (after an earlier slow Stop), and ends it at once with no captions added, instead of the button disappearing for those seconds (ESCSUITE-621).
