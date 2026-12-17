@@ -210,6 +210,32 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
     assertNetworkSilence(tracker)
   })
 
+  // ESCSUITE-633: the picker's own height and padding left its text clipped.
+  for (const width of [1280, 1024]) {
+    for (const theme of ['dark', 'light'] as const) {
+      test(`the microphone picker shows its whole text and matches the Record button at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto(ARTIST_URL)
+        await waitForAppReady(page, 'artist')
+        await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
+        const select = voiceOver(page).getByRole('combobox', { name: 'Voice-over microphone' })
+        const record = voiceOver(page).getByRole('button', { name: 'Record voice-over' })
+        await expect(select).toBeVisible()
+        const m = await select.evaluate((el) => {
+          const cs = getComputedStyle(el)
+          const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2
+          const vertical = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+          return { content: el.clientHeight - vertical, lineHeight, height: el.getBoundingClientRect().height }
+        })
+        expect(m.content).toBeGreaterThanOrEqual(m.lineHeight)
+        const recordHeight = (await record.boundingBox())!.height
+        expect(Math.abs(m.height - recordHeight)).toBeLessThanOrEqual(1)
+      })
+    }
+  }
+
   test('an editor embedded by a page that does not allow the microphone says so and does not ask', async ({ page }) => {
     // A host page that frames the editor and withholds the microphone from it
     // (served from the editor's own origin, as host-embedding.spec.ts does).
