@@ -851,6 +851,121 @@ jobs:
           path: apps/e2e/test-results/
           retention-days: 7
 
+  # ESCSUITE-607: "Transcribe to captions" with a speech model folder the user brings
+  # (apps/artist/src/core/speechModel/manifest.json): real Whisper on real speech, with the
+  # network off, in Chromium (the offline file from disk, and the hosted layout), Firefox
+  # and WebKit (hosted layout), plus ten minutes of speech in under ten minutes. The model
+  # is never committed or redistributed, so this job assembles the folder first: from its
+  # cache, or from the manifest's pinned Hugging Face revision, each file checked against
+  # its SHA-256 (3 tries per file, 5 s and 20 s apart); the runtime is copied from the
+  # installed onnxruntime-web. Only then do the tests run, each taking its browser
+  # offline. A Hugging Face outage on a cache miss fails this job, and with it ci-status.
+  # It must never skip itself with a job-level `if:`: ci-status fails any need not `success`.
+  speech-model:
+    runs-on: ubuntu-latest
+    # Two builds (~4 min), the browsers and apt deps (8 + 29 min at their caps), the
+    # fixture (10) and the suite (ten minutes of speech, capped at 15, plus ~5).
+    timeout-minutes: 90
+    needs: [lint-and-typecheck, test]
+    # It runs the PR's own code and writes nothing to GitHub.
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          # Nothing after checkout talks to the remote, so the token is not left in .git/config.
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Keyed on the manifest and the script, so a new model or a changed fixture misses.
+      - name: Cache the speech model fixture
+        uses: actions/cache@v6.1.0
+        with:
+          path: apps/e2e/.speech-model
+          key: speech-model-${{ hashFiles('apps/artist/src/core/speechModel/manifest.json', 'apps/e2e/scripts/speech-model-fixture.mjs') }}
+
+      # Keeps what the cache restored once its digests check out; fetches the rest.
+      - name: Assemble the speech model fixture
+        timeout-minutes: 10
+        run: node apps/e2e/scripts/speech-model-fixture.mjs
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-all-${{ runner.os }}-${{ hashFiles('apps/e2e/package.json', 'services/headless-artist/package.json') }}
+
+      # Same split, cap and retry as the other browser installs (see the standalone job).
+      - name: Install Playwright browsers (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            if pnpm --filter=@escapesuite/e2e exec playwright install chromium firefox webkit; then
+              exit 0
+            fi
+            echo "::warning::playwright install failed (attempt ${attempt}/2)"
+            [ "$attempt" = "2" ] || sleep 20
+          done
+          echo "::error::playwright install failed after 2 attempts"
+          exit 1
+
+      - name: Install Playwright system dependencies
+        # 4 attempts, each running `apt-get update` first and bounded on its own, 60/120/240 s
+        # apart; if all fail, the job summary says CI infrastructure, not a test (ESCSUITE-552,
+        # ESCSUITE-583). Worst case 28 min (see the script); playwright-install-deps-retry.test.mjs
+        # checks this step and its job leave room for it.
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh chromium firefox webkit
+
+      # The hosted layout first: build:deploy rebuilds apps/*/dist as hosted bundles, and
+      # the offline files are built after it (see the standalone job).
+      - name: Build combined production dist
+        run: pnpm build:deploy
+
+      - name: Build standalone versions
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      # The timing test has its own project with no retries (playwright.speech-model.config.ts),
+      # and prints the time it measured.
+      - name: Run the speech model suite
+        working-directory: apps/e2e
+        env:
+          CI: true
+        run: pnpm exec playwright test --config=playwright.speech-model.config.ts
+
+      - name: Upload Speech Model Test Report
+        uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: playwright-report-speech-model
+          path: apps/e2e/playwright-report-speech-model/
+          retention-days: 30
+
+      - name: Upload Speech Model Test Results
+        uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: test-results-speech-model
+          path: apps/e2e/test-results/
+          retention-days: 7
+
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1122,7 +1237,7 @@ jobs:
     name: ci-status
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [lint-and-typecheck, test, build, standalone, e2e, e2e-cross-browser, kit-docker, deploy]
+    needs: [lint-and-typecheck, test, build, standalone, e2e, e2e-cross-browser, speech-model, kit-docker, deploy]
     if: always()
     # Don't cancel ci-status when new commits are pushed - let it complete
     # This prevents "canceled" status from blocking PRs when commits are pushed quickly
@@ -1162,6 +1277,13 @@ jobs:
           # a no-op success when there are none
           if [ "${{ needs.e2e-cross-browser.result }}" != "success" ]; then
             echo "E2E tests in Firefox/WebKit failed"
+            exit 1
+          fi
+
+          # Transcription with a speech model folder in Chromium, Firefox and WebKit,
+          # network off, and its ten-minute timing (ESCSUITE-607)
+          if [ "${{ needs.speech-model.result }}" != "success" ]; then
+            echo "Speech model suite failed"
             exit 1
           fi
 

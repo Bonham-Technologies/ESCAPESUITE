@@ -21,9 +21,10 @@ export interface HostedCspRoute {
 }
 
 export const HOSTED_CSP_DIRECTIVES: Readonly<Record<string, readonly string[]>>
+export const HOSTED_CSP_EXTRA: Readonly<Partial<Record<HostedCspScope['name'], Readonly<Record<string, readonly string[]>>>>>
 export const HOSTED_CSP_SCOPES: readonly HostedCspScope[]
 export function inlineScriptHashes(html: string): string[]
-export function hostedCsp(scriptHashes: readonly string[]): string
+export function hostedCsp(scriptHashes: readonly string[], extra?: Readonly<Record<string, readonly string[]>>): string
 export function htmlFiles(distDir: string): string[]
 export function scopeForPath(requestPath: string, scopes?: readonly HostedCspScope[]): HostedCspScope | undefined
 export function hostedCspPolicies(

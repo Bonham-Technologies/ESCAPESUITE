@@ -6,6 +6,7 @@ import { test, expect } from './cspGuard'
 import { waitForAppReady } from '../../utils/ready'
 import { ARTIST_FIXTURE_MP4 } from '../../utils/artist'
 import type { CspViolationTracker } from '../../utils/cspViolations'
+import { wasmCompiles } from '../../utils/wasmCsp'
 
 /**
  * ESCSUITE-467: the offline file blocks its own network access.
@@ -19,6 +20,11 @@ import type { CspViolationTracker } from '../../utils/cspViolations'
  *
  * Both apps, both ways the file is opened: served over http (how the rest of
  * this suite runs it) and from `file://` (how a downloaded copy runs).
+ *
+ * ESCSUITE-607: ARTIST's policy also lets it compile WebAssembly
+ * (`'wasm-unsafe-eval'`), for the speech model runtime the user brings in
+ * their own folder. That is the only change: neither file allows
+ * `'unsafe-eval'`, and CRAFT still refuses WebAssembly.
  * `dist-single-file.spec.ts` checks the policy text itself.
  */
 
@@ -110,6 +116,17 @@ for (const { name, app, http, file } of APPS) {
         )
         expect(outcome).not.toBe('open')
         await blockedBy(cspViolations, 'connect-src', REMOTE)
+        expect(reached).toEqual([])
+      })
+
+      test(`WebAssembly ${app === 'artist' ? 'compiles' : 'is refused'}, and no policy allows eval (ESCSUITE-607)`, async ({ page }) => {
+        const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
+        const scriptSrc = /(?:^|;)\s*script-src([^;]*)/.exec(policy ?? '')?.[1].trim().split(/\s+/) ?? []
+        expect(scriptSrc.filter((source) => !source.startsWith("'sha256-"))).toEqual(
+          app === 'artist' ? ["'wasm-unsafe-eval'"] : ['blob:', 'data:']
+        )
+        expect(policy).not.toContain("'unsafe-eval'")
+        expect(await wasmCompiles(page)).toBe(app === 'artist' ? 'compiled' : 'refused: CompileError')
         expect(reached).toEqual([])
       })
 

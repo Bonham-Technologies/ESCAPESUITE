@@ -103,17 +103,18 @@ function absoluteAssetRefs(html) {
 }
 
 /**
- * Bare `decodeWorker-<hash>.js` filenames embedded inside an entry HTML's
+ * Bare `<name>Worker-<hash>.js` filenames embedded inside an entry HTML's
  * inlined JS as a `new URL('decodeWorker-<hash>.js', import.meta.url)`
- * string — the hosted ESCAPEARTIST build's background-tab MP4 export
- * worker, the one file `apps/artist/singleFileBuild.js` leaves as an
- * ordinary fetchable chunk beside `index.html` rather than inlining (see the
+ * string — the hosted ESCAPEARTIST build's workers (the background-tab MP4
+ * export's `decodeWorker`, and since ESCSUITE-607 the speech model's
+ * `speechWorker`), which `apps/artist/singleFileBuild.js` leaves as ordinary
+ * fetchable chunks beside `index.html` rather than inlining (see the
  * "Single-file Builds" in docs/reference/shared-infrastructure.md). Resolved against the HTML
  * file's own directory, since that is where Vite emits it.
  */
 function workerChunkRefs(html) {
   const refs = new Set();
-  for (const match of html.matchAll(/\bdecodeWorker-[A-Za-z0-9]+\.js\b/g)) {
+  for (const match of html.matchAll(/\b[a-z][A-Za-z0-9]*Worker-[A-Za-z0-9_-]+\.js\b/g)) {
     refs.add(match[0]);
   }
   return [...refs];

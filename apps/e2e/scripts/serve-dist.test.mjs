@@ -563,7 +563,8 @@ test('HTTP: each scope gets its own hashed Content-Security-Policy, recomputed w
     assert.equal(await scriptSrc('/'), `'self' ${scriptHash('hub()')} blob:`)
     assert.equal(await scriptSrc('/no-such-page'), `'self' ${scriptHash('hub()')} blob:`)
     assert.equal(await scriptSrc('/craft/'), `'self' ${scriptHash('craft()')} blob:`)
-    assert.equal(await scriptSrc('/artist/?video=x'), `'self' ${scriptHash('artist()')} blob:`)
+    // ARTIST alone adds 'wasm-unsafe-eval', for the speech model runtime (ESCSUITE-607).
+    assert.equal(await scriptSrc('/artist/?video=x'), `'self' ${scriptHash('artist()')} blob: 'wasm-unsafe-eval'`)
     page('craft/index.html', 'craft(2)')
     assert.equal(await scriptSrc('/craft/'), `'self' ${scriptHash('craft(2)')} blob:`)
   } finally {

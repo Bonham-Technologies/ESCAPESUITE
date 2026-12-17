@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
 import { describeCspViolations, trackCspViolations } from '../../utils/cspViolations'
 import { inlineScriptHashes } from '../../../../scripts/hosted-csp.mjs'
+import { wasmCompiles } from '../../utils/wasmCsp'
 
 /**
  * ESCSUITE-543: the hosted pages run their inline scripts by hash, not by
@@ -78,4 +79,25 @@ test.describe('the hosted CSP hashes each page\'s inline scripts (ESCSUITE-543)'
       .poll(() => tracker.violations().filter((v) => v.via === 'event' && v.directive.startsWith('script-src')).length)
       .toBeGreaterThan(0)
   })
+
+  // ESCSUITE-607: ARTIST compiles the speech model runtime the user brings
+  // (WebAssembly), so its scope adds 'wasm-unsafe-eval' and nothing else. The
+  // hub and CRAFT policies are unchanged, so WebAssembly stays refused there,
+  // and no policy allows 'unsafe-eval'.
+  for (const { path, app, wasm } of [
+    { path: '/', app: 'plan', wasm: false },
+    { path: '/craft/', app: 'craft', wasm: false },
+    { path: '/artist/', app: 'artist', wasm: true },
+  ] as const) {
+    test(`${path}: WebAssembly ${wasm ? 'compiles' : 'is refused'}, and eval is not allowed (ESCSUITE-607)`, async ({ context }) => {
+      const page = await context.newPage()
+      const response = await page.goto(`${BASE}${path}`)
+      const sources = scriptSrc(response?.headers()['content-security-policy'])
+      if (wasm) expect(sources).toContain("'wasm-unsafe-eval'")
+      else expect(sources).not.toContain("'wasm-unsafe-eval'")
+      expect(sources).not.toContain("'unsafe-eval'")
+      await waitForAppReady(page, app)
+      expect(await wasmCompiles(page)).toBe(wasm ? 'compiled' : 'refused: CompileError')
+    })
+  }
 })

@@ -61,6 +61,7 @@ test('selectChangedSpecs ignores specs that belong to another Playwright config'
     'M\tapps/e2e/tests/standalone/craft.spec.ts',
     'M\tapps/e2e/tests/production/csp-media.spec.ts',
     'A\tapps/e2e/tests/perf/visual.spec.ts',
+    'A\tapps/e2e/tests/speech-model/cross-browser.spec.ts',
     'M\tapps/e2e/tests/escapeplan/perf-hints.spec.ts',
   ].join('\n')
   assert.deepEqual(selectChangedSpecs(nameStatus), ['tests/escapeplan/perf-hints.spec.ts'])

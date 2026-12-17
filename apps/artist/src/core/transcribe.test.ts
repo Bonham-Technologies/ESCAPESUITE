@@ -10,14 +10,17 @@ import {
   TranscriptionError,
   createLocalRecognition,
   cuesFromSegments,
+  cuesFromTimedSegments,
   describeRecognitionError,
   splitCueText,
   TRANSCRIBE_MAX_SECONDS,
   TRANSCRIBE_TOO_LONG_MESSAGE,
   transcribeChannels,
   transcribeTimeline,
+  type SpeechModelTranscriber,
   type TranscribeAudioContext,
 } from './transcribe';
+import { SpeechModelError } from './speechModel/speechModelError';
 import { makeClip, makeTrack } from '../test/fixtures/clipFixtures';
 import type {
   SpeechErrorEventLike,
@@ -1045,5 +1048,178 @@ describe('transcribeChannels: a run cut short keeps what was heard (ESCSUITE-484
     expect(cut.cues.map((c) => c.text)).toEqual(['the quick brown fox', 'jumps']);
     expect(cut.cues.every((c) => c.end <= cut.stoppedAt)).toBe(true);
     expect(recognition.abort).toHaveBeenCalled();
+  });
+});
+
+describe('cuesFromTimedSegments (ESCSUITE-607)', () => {
+  it('starts each cue where its words begin, with the same splitting and spacing', () => {
+    const long = 'word '.repeat(30).trim();
+    expect(
+      cuesFromTimedSegments(
+        [
+          { start: 1, end: 3, text: ' hello there' },
+          { start: 2.5, end: 2.8, text: 'overlap' },
+          { start: 5, end: 9, text: long },
+          { start: 9.5, end: 9.6, text: '  ' },
+        ],
+        20
+      )
+    ).toEqual([
+      { start: 1, end: 3, text: 'hello there' },
+      { start: 3, end: 4, text: 'overlap' },
+      ...cuesFromSegments([{ text: long, heardAt: 5 + HEARD_LEAD_SECONDS, finalAt: 9 }], 20),
+    ]);
+  });
+});
+
+describe('transcribeTimeline with a speech model (ESCSUITE-607)', () => {
+  beforeEach(() => {
+    vi.mocked(extractSpeechMix).mockReset();
+  });
+
+  /** A model that streams `segments`, then answers as `finish` says. */
+  function fakeModel(
+    segments: { start: number; end: number; text: string }[],
+    finish: 'done' | 'stopped' | Error = 'done'
+  ): SpeechModelTranscriber & { calls: { samples: Float32Array; language: string }[] } {
+    const calls: { samples: Float32Array; language: string }[] = [];
+    return {
+      name: 'Whisper base',
+      calls,
+      async transcribe(samples, language, options = {}) {
+        calls.push({ samples, language });
+        const total = samples.length / 16000;
+        for (const segment of segments) {
+          options.onSegment?.(segment);
+          options.onProgress?.(segment.end, total);
+        }
+        if (finish instanceof Error) throw finish;
+        return { segments, stopped: finish === 'stopped' };
+      },
+    };
+  }
+
+  it('sends the 16 kHz mix, in a plain array, with the language, and makes cues from the segments', async () => {
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => {
+      const plane = allocate!(16000 * 10);
+      plane[5] = 0.5;
+      return plane;
+    });
+    const model = fakeModel([{ start: 1, end: 2.5, text: ' Hello.' }]);
+    const phases: [string, number, number][] = [];
+    const createBuffer = vi.fn();
+    const cues = await transcribeTimeline({
+      clips: [makeClip({ duration: 10 })],
+      tracks: [makeTrack()],
+      lang: 'en-GB',
+      model,
+      createBuffer,
+      onProgress: (...p) => phases.push(p),
+    });
+    expect(cues).toEqual([{ start: 1, end: 2.5, text: 'Hello.' }]);
+    expect(model.calls[0].language).toBe('en-GB');
+    expect(model.calls[0].samples).toBeInstanceOf(Float32Array);
+    expect(model.calls[0].samples).toHaveLength(160000);
+    expect(model.calls[0].samples[5]).toBe(0.5);
+    // Never played, so no AudioBuffer and no recogniser.
+    expect(createBuffer).not.toHaveBeenCalled();
+    expect(FakeRecognition.instances).toHaveLength(0);
+    expect(phases[0]).toEqual(['mixing', 0, 100]);
+    expect(phases.slice(-2)).toEqual([
+      ['transcribing', 0, 10],
+      ['transcribing', 2.5, 10],
+    ]);
+  });
+
+  it('is null with no sound, and empty for an empty mix', async () => {
+    const model = fakeModel([]);
+    vi.mocked(extractSpeechMix).mockResolvedValue(null);
+    await expect(transcribeTimeline({ clips: [], tracks: [], lang: 'en', model })).resolves.toBeNull();
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => allocate!(0));
+    await expect(transcribeTimeline({ clips: [], tracks: [], lang: 'en', model })).resolves.toEqual([]);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it('reports mixing progress in whole percents, once each', async () => {
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate, _signal, onProgress) => {
+      onProgress?.(10.2);
+      onProgress?.(10.7);
+      onProgress?.(150);
+      return allocate!(16000);
+    });
+    const phases: number[] = [];
+    await transcribeTimeline({
+      clips: [],
+      tracks: [],
+      lang: 'en',
+      model: fakeModel([]),
+      onProgress: (phase, played) => phase === 'mixing' && phases.push(played),
+    });
+    expect(phases).toEqual([0, 10, 100]);
+  });
+
+  it('stops after mixing when aborted meanwhile', async () => {
+    const controller = new AbortController();
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => {
+      controller.abort();
+      return allocate!(16000);
+    });
+    const model = fakeModel([]);
+    await expect(
+      transcribeTimeline({ clips: [], tracks: [], lang: 'en', model, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it('hands back what was transcribed before a Stop', async () => {
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => allocate!(16000 * 60));
+    const model = fakeModel([{ start: 0, end: 4, text: 'kept' }], 'stopped');
+    const cut = await transcribeTimeline({ clips: [], tracks: [], lang: 'en', model }).catch((e: unknown) => e);
+    expect(cut).toBeInstanceOf(TranscriptionCutShort);
+    expect((cut as TranscriptionCutShort).reason.name).toBe('AbortError');
+    expect((cut as TranscriptionCutShort).stoppedAt).toBe(4);
+    expect((cut as TranscriptionCutShort).cues).toEqual([{ start: 0, end: 4, text: 'kept' }]);
+  });
+
+  it('is a plain stop when nothing was transcribed yet', async () => {
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => allocate!(16000));
+    await expect(
+      transcribeTimeline({ clips: [], tracks: [], lang: 'en', model: fakeModel([], 'stopped') })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it("says the model's error in its words, keeping what came before it", async () => {
+    vi.mocked(extractSpeechMix).mockImplementation(async (_c, _t, _d, allocate) => allocate!(16000 * 60));
+    const failed = new SpeechModelError('unsupported-language', 'Whisper base does not know the language "tlh".');
+    await expect(
+      transcribeTimeline({ clips: [], tracks: [], lang: 'tlh', model: fakeModel([], failed) })
+    ).rejects.toEqual(new TranscriptionError('Whisper base does not know the language "tlh".'));
+
+    const cut = await transcribeTimeline({
+      clips: [],
+      tracks: [],
+      lang: 'en',
+      model: fakeModel([{ start: 0, end: 2, text: 'before' }], new Error('The speech worker stopped.')),
+    }).catch((e: unknown) => e);
+    expect(cut).toBeInstanceOf(TranscriptionCutShort);
+    expect((cut as TranscriptionCutShort).reason).toBeInstanceOf(TranscriptionError);
+    expect((cut as TranscriptionCutShort).message).toBe('The speech worker stopped.');
+    expect((cut as TranscriptionCutShort).cues.map((c) => c.text)).toEqual(['before']);
+
+    const odd = await transcribeTimeline({
+      clips: [],
+      tracks: [],
+      lang: 'en',
+      model: { name: 'x', transcribe: () => Promise.reject('plain') },
+    }).catch((e: unknown) => e);
+    expect((odd as Error).message).toBe('plain');
+  });
+
+  it('refuses a timeline longer than the limit before mixing', async () => {
+    const tooLong = [makeClip({ duration: TRANSCRIBE_MAX_SECONDS + 1 })];
+    await expect(transcribeTimeline({ clips: tooLong, tracks: [makeTrack()], lang: 'en', model: fakeModel([]) })).rejects.toThrow(
+      TRANSCRIBE_TOO_LONG_MESSAGE
+    );
+    expect(extractSpeechMix).not.toHaveBeenCalled();
   });
 });
