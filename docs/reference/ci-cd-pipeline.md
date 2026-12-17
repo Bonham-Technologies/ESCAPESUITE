@@ -15,6 +15,7 @@ Eleven jobs (`e2e` a matrix of four shards), with `ci-status` as the single requ
 | `e2e` | Full Playwright suite (journey included), split over four `--shard` jobs `e2e (1/4)` … `e2e (4/4)`, + headless-artist Chromium tests (shard 1); each lists its pass-on-retry tests (see below, ESCSUITE-541) | PRs and pushes |
 | `e2e-report` | Merges the e2e shards' flaky lists into the `e2e-flaky` artifact; a report, not a `ci-status` need | Whenever `e2e` ran |
 | `e2e-cross-browser` | The e2e specs a PR adds or changes, in Firefox and WebKit (plus the accessibility suite on a Playwright bump); a no-op success when there are none (see below, ESCSUITE-478) | PRs (no-op on pushes) |
+| `speech-model` | The speech model folder suite (ESCSUITE-607): assembles the Whisper base model folder from `apps/e2e/.speech-model` (cached by `actions/cache`, keyed on the manifest and that script), or downloads it once (3 attempts with backoff) and checks every SHA-256; builds `dist/` and the offline files; runs `playwright.speech-model.config.ts`: the air-gapped transcription on the offline file, Chromium, Firefox and WebKit against `serve-dist` with the network off, the network-silence check, and the 10-minute timing test (see below) | PRs and pushes |
 | `deploy` | Vercel deployment (`vercel build`, then `scripts/verify-vercel-output.mjs` refuses an output without the hashed CSP, then `vercel deploy --prebuilt`; CLI pinned, ESCSUITE-543; then `scripts/verify-live-csp.mjs` checks the headers the deployment actually serves: the CSP, ESCSUITE-550, and CRAFT's and ARTIST's `Connection-Allowlist`, ESCSUITE-512) | After E2E passes, for pushes and PRs from this repository's own branches (skipped for Dependabot and for forks: their PRs get no secrets) |
 | `secret-scan` | gitleaks over the commits a PR adds or a push brings, redacted; report-only, not a `ci-status` need (see **Secret scan** below, ESCSUITE-592) | PRs and pushes |
 | `ci-status` | Summary/gate job; `if: always()`, so it is never skipped | PRs and pushes |
@@ -56,13 +57,23 @@ expression are gone.
   `github-actions[bot]`. `scripts/dco-check.test.mjs` separately checks that `dco.yml` does not
   use the trigger.
 
+**The speech model job** (ESCSUITE-607). `speech-model` needs `lint-and-typecheck` and `test`, has no job-level `if:`, reads only (`permissions: contents: read`, checkout with `persist-credentials: false`), has a 90-minute `timeout-minutes`, and `ci-status` checks its result by name (`needs.speech-model.result` must be `success`). The model files are never in the repository: `apps/e2e/scripts/speech-model-fixture.mjs` restores them from the cache or fetches the model files from the pinned Hugging Face revision and copies the runtime `.wasm` from the installed `onnxruntime-web` package, and refuses any file whose SHA-256 differs from `apps/artist/src/core/speechModel/manifest.json`. The download happens before any test runs; the tests themselves switch the network off. **A Hugging Face outage while the cache is cold turns `ci-status` red**; re-run the job once the host is back (the cache then holds the files for later runs). Download them locally with `node apps/e2e/scripts/speech-model-fixture.mjs` (or `--from <dir>` to copy a folder you carried, `--check` to verify only).
+
+- **The `test` job checks out full history** (`fetch-depth: 0`, ESCSUITE-616). `pnpm test:scripts`
+  includes `scripts/how-it-is-built.test.mjs`, which rebuilds the generated figures on
+  `docs/HOW-IT-IS-BUILT.md` from `main`'s commits at the stamped sha and skips on a shallow clone.
+  With a shallow checkout the figures could go stale without `ci-status` noticing. A run's log
+  shows `# how-it-is-built: rebuilt the figures at <sha> and they match`, not `skipped the
+  rebuild`. The check reads only the stamp's own history, which the PR's merge ref contains, so it
+  needs no separate `origin/main` fetch. Guarded by `scripts/test-job-full-history.test.mjs`.
+
 The `pnpm perf` benchmarks run from `.github/workflows/perf.yml` instead: pushes to `main`/`dev`, PRs labelled `perf`, and `workflow_dispatch`; informational only, never gates, skipped for Dependabot.
 
 The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow, also outside `ci-status`:
 
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
-| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -135,6 +146,16 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      separate step; `ci.yml`'s `standalone` job runs the same spec on every PR. A failure here
      fails the job but is not in the "Nightly summary" list, which reads the e2e step's report:
      read this step's log.
+  4. Even if those fail: `pnpm build:intranet` (ESCSUITE-631), then the production-layout suite
+     (`playwright.production.config.ts`, Chromium) on that build, with
+     `--output=test-results/intranet` and `PULSE_SERVER` pointed nowhere, as in step 3. On it,
+     `network-silence.spec.ts` fails on any request that is not a finished same-origin GET
+     answered 200 or 304, the intranet build's "nothing leaves your server" proof
+     (`docs/user/offline.md`); the other specs take their intranet branches
+     (`apps/e2e/utils/distFlavour.ts`). `ci.yml` runs the suite on the hosted build only. It comes
+     after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
+     step 3, a failure fails the job and is read in this step's log. Wiring test:
+     `scripts/intranet-nightly.test.mjs`.
 - **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -163,9 +184,9 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `nightly-e2e-flaky` (30 days), `nightly-test-results` (on failure, 7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
-- **Actions minutes.** About one 40–60 min job a day (PR e2e takes ~15 min for Chromium alone;
-  Firefox and WebKit roughly add one suite each, and the longer soak ~15 min), so ~1,200–1,800
-  Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
+- **Actions minutes.** About one 45–65 min job a day (PR e2e takes ~15 min for Chromium alone;
+  Firefox and WebKit roughly add one suite each, the longer soak ~15 min, and the intranet build
+  and its suite ~5 min), so ~1,350–1,950 Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
   `workflow_dispatch` run and update this line with the measured time.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
   failing run's summary, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/nightly.yml/dispatches
@@ -562,8 +583,13 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `release.yml`'s `mark-per-package-releases-not-latest` (`contents: write`) and, since
   ESCSUITE-562, its `release` (`contents: write` and `pull-requests: write` for the changesets step).
   `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write.
-- **Pinned actions.** Every `uses:` outside this repository names a full commit SHA with a
-  `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+- **Pinned actions.** Every `uses:` outside this repository names a version tag that
+  `.github/workflows/actions.lock` locks to a commit (BORG-198, see **Dependabot** above), or a
+  full commit SHA with a `# vX.Y.Z` comment, and an action has the same pin in every workflow.
+  Today every one is a locked tag; Scorecard's Pinned-Dependencies check reads only the `uses:`
+  line, so it counts most of them as unpinned. Why they stay tags for now, and the list:
+  [`scorecard.md`'s Pinned dependencies](scorecard.md#pinned-dependencies) (follow-up
+  ESCSUITE-645).
 - **Secrets on pull requests.** In `ci.yml` only `deploy` reads secrets (`VERCEL_TOKEN`, and the
   optional `VERCEL_AUTOMATION_BYPASS_SECRET` for the live CSP check, ESCSUITE-550). It runs
   behind the `production` (push to `main`) or `preview` Environment, and only for a push or

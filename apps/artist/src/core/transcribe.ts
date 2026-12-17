@@ -23,6 +23,11 @@
 // the recogniser settled on them (their final result), measured on the
 // playback's own clock; long results are split into caption-sized pieces with
 // the time shared out by length. The times are estimates the user can nudge.
+//
+// ESCSUITE-607: a second engine, a Whisper model the user brings as a folder
+// (`speechModel/`), takes the same 16 kHz mix as plain samples, runs it in a
+// worker faster than real time, and answers timed segments; they become cues
+// through the same splitting and spacing (`cuesFromTimedSegments`).
 
 import type { Clip, Track } from '../store/types';
 import type { CaptionCue } from './captions';
@@ -34,6 +39,7 @@ import type {
   SpeechRecognitionLike,
   SpeechResultEventLike,
 } from './speechRecognitionLocal';
+import type { TimedSegment } from './speechModel/whisperLongForm';
 
 /** How far before its first interim result a cue starts: recognisers answer a little after the words. */
 export const HEARD_LEAD_SECONDS = 0.3;
@@ -179,6 +185,35 @@ export function cuesFromSegments(segments: readonly HeardSegment[], duration: nu
     prevEnd = end;
   }
   return cues;
+}
+
+/**
+ * Cues from a speech model's timed segments (ESCSUITE-607), with the same
+ * splitting, minimum length and spacing as {@link cuesFromSegments}. A
+ * segment's start is when its words begin, so it gets no lead.
+ */
+export function cuesFromTimedSegments(segments: readonly TimedSegment[], duration: number): CaptionCue[] {
+  return cuesFromSegments(
+    segments.map((s) => ({ text: s.text, heardAt: s.start + HEARD_LEAD_SECONDS, finalAt: s.end })),
+    duration
+  );
+}
+
+/**
+ * A speech model the user brought (ESCSUITE-607): `speechModelEngine.ts`'s
+ * engine, which runs it in a worker.
+ */
+export interface SpeechModelTranscriber {
+  readonly name: string;
+  transcribe(
+    samples: Float32Array,
+    language: string,
+    options?: {
+      signal?: AbortSignal;
+      onProgress?(doneSeconds: number, totalSeconds: number): void;
+      onSegment?(segment: TimedSegment): void;
+    }
+  ): Promise<{ segments: TimedSegment[]; stopped: boolean }>;
 }
 
 /** The slice of an `AudioContext` a transcription uses. */
@@ -394,22 +429,27 @@ function listen(options: ListenOptions): Promise<CaptionCue[]> {
   });
 }
 
-export interface TranscribeTimelineOptions {
+interface TranscribeTimelineCommon {
   clips: Clip[];
   tracks: Track[];
   lang: string;
-  Recognition: SpeechRecognitionCtor;
   signal?: AbortSignal;
   /**
    * `'mixing'` while the sound is rendered, with the percentage mixed out of
-   * 100 (each whole percent once), then `'listening'` with seconds played.
+   * 100 (each whole percent once), then `'listening'` with seconds played
+   * (the browser's recogniser) or `'transcribing'` with seconds transcribed
+   * (a speech model, ESCSUITE-607).
    */
-  onProgress?: (phase: 'mixing' | 'listening', played: number, total: number) => void;
+  onProgress?: (phase: 'mixing' | 'listening' | 'transcribing', played: number, total: number) => void;
   /** Defaults to `new AudioBuffer(…)`: the one buffer the mix is written into and played from. */
   createBuffer?: (numberOfChannels: number, length: number, sampleRate: number) => AudioBuffer;
   /** Defaults to `new AudioContext({ sampleRate })`. */
   createAudioContext?: (sampleRate: number) => TranscribeAudioContext;
 }
+
+/** The browser's on-device recogniser, or a speech model the user brought (ESCSUITE-607); never both. */
+export type TranscribeTimelineOptions = TranscribeTimelineCommon &
+  ({ Recognition: SpeechRecognitionCtor; model?: undefined } | { model: SpeechModelTranscriber; Recognition?: undefined });
 
 /**
  * The whole timeline's sound, as the export mixes it, transcribed on this
@@ -425,6 +465,7 @@ export async function transcribeTimeline(options: TranscribeTimelineOptions): Pr
   const { clips, tracks, lang, Recognition, signal, onProgress } = options;
   const duration = calculateTimelineDuration(clips);
   if (duration > TRANSCRIBE_MAX_SECONDS) throw new TranscriptionError(TRANSCRIBE_TOO_LONG_MESSAGE);
+  if (options.model) return transcribeWithModel(options.model, options, duration);
   const createBuffer =
     options.createBuffer ??
     ((numberOfChannels: number, length: number, sampleRate: number) =>
@@ -461,9 +502,69 @@ export async function transcribeTimeline(options: TranscribeTimelineOptions): Pr
     contextRate: EXPORT_AUDIO_SAMPLE_RATE,
     makeBuffer: () => filled,
     lang,
-    Recognition,
+    Recognition: Recognition as SpeechRecognitionCtor,
     createAudioContext: options.createAudioContext,
     signal,
     onProgress: (played, total) => onProgress?.('listening', played, total),
   });
+}
+
+/**
+ * The model path (ESCSUITE-607): the same 16 kHz mix, in a plain array (it
+ * is never played), sent to the speech model's worker. A Stop or a failure
+ * mid-run keeps the segments already transcribed, as the recogniser's path
+ * does (ESCSUITE-484).
+ */
+async function transcribeWithModel(
+  model: SpeechModelTranscriber,
+  options: TranscribeTimelineCommon,
+  duration: number
+): Promise<CaptionCue[] | null> {
+  const { clips, tracks, lang, signal, onProgress } = options;
+  onProgress?.('mixing', 0, 100);
+  let mixed = 0;
+  let samples: Float32Array | null = null;
+  const mix = await extractSpeechMix(
+    clips,
+    tracks,
+    duration,
+    (frames) => (samples = new Float32Array(frames)),
+    signal,
+    (percent) => {
+      const whole = Math.min(100, Math.floor(percent));
+      if (whole <= mixed) return;
+      mixed = whole;
+      onProgress?.('mixing', whole, 100);
+    }
+  );
+  if (signal?.aborted) throw abortError();
+  if (!mix || !samples) return null;
+  const audio: Float32Array = samples;
+  const total = audio.length / SPEECH_MIX_SAMPLE_RATE;
+  if (audio.length === 0) return [];
+
+  const segments: TimedSegment[] = [];
+  let done = 0;
+  onProgress?.('transcribing', 0, total);
+  const cutShort = (reason: Error) => {
+    const stoppedAt = Math.max(done, ...segments.map((s) => s.end));
+    const cues = cuesFromTimedSegments(segments, Math.min(total, Math.max(stoppedAt, MIN_CUE_SECONDS)));
+    return cues.length > 0 ? new TranscriptionCutShort(reason, cues, stoppedAt) : reason;
+  };
+  let result: { segments: TimedSegment[]; stopped: boolean };
+  try {
+    result = await model.transcribe(audio, lang, {
+      signal,
+      onProgress: (seconds) => {
+        done = seconds;
+        onProgress?.('transcribing', seconds, total);
+      },
+      onSegment: (segment) => segments.push(segment),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw cutShort(new TranscriptionError(message));
+  }
+  if (result.stopped) throw cutShort(abortError());
+  return cuesFromTimedSegments(result.segments, total);
 }

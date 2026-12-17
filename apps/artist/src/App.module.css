@@ -658,20 +658,29 @@
 }
 
 @media (max-width: 900px) {
-  /* Collapse left sidebar automatically */
+  /* No room for the media library in the row: it starts collapsed to its
+     40px strip (`useMediaLibraryCollapsed`), and its toggle opens it as a
+     fixed panel over the preview and timeline, the inspector's slide-out from
+     the other side (ESCSUITE-630). */
   .sidebar {
     width: 40px;
   }
 
-  .sidebar .sidebarHeader span,
-  .sidebar .uploaderContainer,
-  .sidebar .libraryContainer {
-    display: none;
+  .sidebar:not(.sidebarCollapsed) {
+    position: fixed;
+    left: 0;
+    top: 48px;
+    bottom: 0;
+    width: 260px;
+    max-width: calc(100vw - 40px);
+    z-index: calc(var(--z-modal) - 1);
+    box-shadow: var(--shadow-lg);
   }
 
-  .sidebar .sidebarHeader {
-    justify-content: center;
-    padding: var(--spacing-xs);
+  /* Keep the strip's 40px in the row while the panel is out, so the preview
+     does not shift under it. */
+  .sidebar:not(.sidebarCollapsed) + * {
+    margin-left: 40px;
   }
 
   /* Make inspector a slide-out panel */

@@ -6,10 +6,12 @@ and what stops working there. Each claim names the spec or source file it comes 
 
 **Short version.** Use the offline single-file builds, check them before you carry them across
 ([Verify your download](../VERIFY.md)), and open them from disk. Recording, handing a take to the
-editor, editing and exporting all work with the network off. Transcribe to captions and
-Translate captions need a model that the browser downloads, so they work only if that model was
+editor, editing and exporting all work with the network off. Transcribe to captions works with
+the network off in any browser once you bring a speech model folder
+([below](#transcribe-with-your-own-speech-model-folder)). Without one, Transcribe to captions and
+Translate captions use a model that the browser downloads, so they work only if that model was
 installed in the same browser profile before the machine went offline. No documented way to
-install those models without a network was found.
+install those browser models without a network was found.
 
 ## Choose a build
 
@@ -114,8 +116,8 @@ pnpm build:intranet      # dist/ and dist-server/
   `apps/e2e/tests/production/network-silence.spec.ts` records in ESCAPECRAFT, hands the take to
   ESCAPEARTIST with "Open in Editor", edits and exports, and fails on any request that is not a
   same-origin GET of a file the server has. The service worker and hand-off specs pass on it too
-  (`pnpm test:e2e:production` after `pnpm build:intranet`). CI builds only the hosted flavour, so
-  this proof is run by hand, not on every change.
+  (`pnpm test:e2e:production` after `pnpm build:intranet`). The Nightly workflow builds this
+  flavour and runs that suite on it every day; pull requests run it on the hosted build only.
 - **The hub's text still describes the hosted site.** Its "Known limitations" page and privacy
   wording mention Vercel Web Analytics, which this build does not have.
 
@@ -171,12 +173,91 @@ page").
 
 CI runs the standalone specs in Chromium only, on every pull request; the nightly runs
 `air-gapped.spec.ts` again (`apps/e2e/playwright.standalone.config.ts`,
-`docs/reference/ci-cd-pipeline.md`). Firefox and Safari are not tested offline.
+`docs/reference/ci-cd-pipeline.md`). Firefox and Safari are not tested offline, apart from
+transcribing with a speech model folder ([below](#transcribe-with-your-own-speech-model-folder)).
+
+## Transcribe with your own speech model folder
+
+ESCAPEARTIST can transcribe with a Whisper speech model that you bring as files, instead of the
+browser's own recogniser (ESCSUITE-607). It works with the network off, in Chrome, Edge, Firefox
+and Safari, and it is not limited to the languages a browser has packs for. ESCAPEARTIST does not
+include the model and never downloads it: you fetch the files once on a connected machine, check
+them, and carry them across with the offline files. Recognition runs on your device, in a
+background worker, from those files alone.
+
+### The files
+
+One folder holding exactly these six files (any folder name; they can also sit one folder further
+down). ESCAPEARTIST checks each file's size and SHA-256 against this list before it uses it, and
+names any file that is missing or different.
+
+| File | Bytes | SHA-256 | Where to get it |
+|---|---|---|---|
+| `config.json` | 2,243 | `f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b` | https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json |
+| `generation_config.json` | 3,832 | `61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0` | https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json |
+| `vocab.json` | 1,036,584 | `50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a` | https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/vocab.json |
+| `encoder_model_quantized.onnx` | 23,201,314 | `5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46` | https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx |
+| `decoder_model_merged_quantized.onnx` | 53,693,315 | `fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b` | https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx |
+| `ort-wasm-simd-threaded.wasm` | 14,848,852 | `4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d` | https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm |
+
+About 93 MB in all. The first five are the quantized Whisper base model from
+[onnx-community/whisper-base](https://huggingface.co/onnx-community/whisper-base) at the revision
+in the links; the last is the WebAssembly runtime from the `onnxruntime-web` 1.31.1 npm package
+(the same file is in that package's `dist/` folder, if you prefer `npm pack onnxruntime-web@1.31.1`).
+Each is under the licence stated on its own model card or package page; read it before you use
+or copy the files. The list is also in `apps/artist/src/core/speechModel/manifest.json`.
+
+### Carry them across
+
+On a connected machine:
+
+```bash
+mkdir whisper-base && cd whisper-base
+rev=https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c
+curl -fLO "$rev/config.json" -fLO "$rev/generation_config.json" -fLO "$rev/vocab.json" \
+  -fLO "$rev/onnx/encoder_model_quantized.onnx" -fLO "$rev/onnx/decoder_model_merged_quantized.onnx"
+curl -fLO https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm
+sha256sum *    # macOS: shasum -a 256 *; Windows: Get-FileHash * -Algorithm SHA256
+```
+
+Compare each digest with the table, then copy the `whisper-base` folder to the air-gapped machine
+with the offline files. You can check the digests again there; ESCAPEARTIST checks them anyway.
+
+### Use them
+
+1. Open ESCAPEARTIST, put something with speech on the timeline, and press **Speech model…**
+   beside **Transcribe to captions**.
+2. Choose the `whisper-base` folder. Chrome and Edge ask whether the page may view the folder
+   (read only); Firefox may ask whether to "upload" it, which here means only that the page reads
+   it, on your device. ESCAPEARTIST says each file it checks, then "Whisper base is ready: Transcribe to
+   captions now uses it, on this device."
+3. Pick the language in the menu and press **Transcribe to captions**. The captions go on the
+   Captions track as they do with the browser's recogniser; **Stop transcribing** keeps what is
+   done so far.
+
+The folder is used until you press **Forget speech model** or close the page; after reopening the
+file, choose it again. Without a folder chosen, nothing changes: the browser's recogniser is used
+where there is one. Whisper base is faster than real time on a recent laptop (ten minutes of speech
+on CI and on a developer machine: `docs/reference/performance-benchmarks.md`), but it is a small
+model: names and noisy audio come out less accurately than with a larger one.
+
+**What proves it.** `apps/e2e/tests/standalone/air-gapped.spec.ts` (its `@speech-model` test)
+opens the offline ESCAPEARTIST file from disk with the browser offline from the start, chooses the
+folder, transcribes real speech and fails on any request; `apps/e2e/tests/speech-model/` does the
+same in Chromium, Firefox and WebKit against the hosted build, offline once the page has loaded,
+and `apps/e2e/tests/production/network-silence.spec.ts` checks that no model or runtime file is
+ever requested from anywhere. They run in CI's `speech-model` job
+(`docs/reference/ci-cd-pipeline.md`). Firefox and WebKit are tested with the hosted build, not
+with the offline file from disk.
+
+The offline file's policy allows one thing for this, `'wasm-unsafe-eval'`: compiling the
+WebAssembly runtime you bring. It allows no JavaScript `eval` and no network address
+([Verify your download](../VERIFY.md)).
 
 ## What needs a download first
 
-Two features use models that the **browser** downloads, not ESCAPESUITE. ESCAPEARTIST ships no
-model and requests none for either.
+Without a speech model folder, two features use models that the **browser** downloads, not
+ESCAPESUITE. ESCAPEARTIST ships no model and requests none for either.
 
 | Feature | What the browser needs | Offline |
 |---|---|---|
@@ -236,7 +317,8 @@ document.
 | Record screen, camera, microphone | Yes, in Chromium (`air-gapped.spec.ts`) | Not tested offline | Not tested offline |
 | System audio | Chrome and Edge only (`docs/reference/key-constraints.md`) | No | No |
 | Export WebM, MP4, GIF | Yes, in Chromium (`air-gapped.spec.ts`, `artist-export.spec.ts`) | Not tested offline; an MP4 has no sound, no AAC encoder (`apps/artist/docs/reference/export-dialog-browser-support.md`) | Not tested offline (`export-dialog-browser-support.md` lists its codecs) |
-| Transcribe to captions | Chrome 139+, only with the language pack already installed; Edge is listed as following Chrome, not verified (`on-device-transcription.md`) | Listed from Firefox 160, not verified (`on-device-transcription.md`) | No: the button is hidden |
+| Transcribe to captions, with a speech model folder | Yes, in Chromium (`air-gapped.spec.ts`) | Tested with the hosted build, offline after loading (`tests/speech-model/`) | Tested in WebKit with the hosted build, offline after loading (`tests/speech-model/`) |
+| Transcribe to captions, with the browser's recogniser | Chrome 139+, only with the language pack already installed; Edge is listed as following Chrome, not verified (`on-device-transcription.md`) | Listed from Firefox 160, not verified (`on-device-transcription.md`) | No: the button is hidden |
 | Translate captions | Chrome 138+, only with the model already installed; other browsers show it once they have the API (`on-device-translation.md`) | No: the button is hidden | No: the button is hidden |
 | Float controls | Yes, in Chromium (`apps/e2e/tests/standalone/craft.spec.ts`) | Shown only if the browser has Document Picture-in-Picture (`apps/craft/src/hooks/useFloatingControlsWindow.ts`) | No |
 | Recovering an unfinished recording | Not on some `file://` pages; ESCAPECRAFT then records in memory and says the take is not protected (`apps/craft/docs/reference/crash-safe-takes.md`) | As Chrome | As Chrome |

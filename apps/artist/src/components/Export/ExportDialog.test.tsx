@@ -103,6 +103,10 @@ const gifRadio = () => screen.getByRole('radio', { name: /gif/i })
  */
 const liveRegion = () => document.querySelector<HTMLElement>(`.${styles.srOnly}`)
 const fpsSelect = () => screen.getByLabelText(/frames per second/i)
+// ESCSUITE-632: each quick export's accessible name says what it exports after its words.
+const QUICK_DOWNLOAD_WEBM = 'Download WebM, Medium, no size limit'
+const QUICK_FULL_VIDEO = 'Export Full Video, WebM, Medium, no size limit'
+const quickSection = (range: string) => `Export Section (${range}), WebM, Medium, no size limit`
 /**
  * Replace the default media clip with one whose source is an image, so the
  * timeline has nothing that could carry sound.
@@ -2189,7 +2193,7 @@ describe('ExportDialog', () => {
       emptyTimeline()
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-      const button = screen.getByRole('button', { name: 'Download WebM' })
+      const button = screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('title', SENTENCE)
     })
@@ -2197,7 +2201,7 @@ describe('ExportDialog', () => {
     it('enables the download for a timeline with length', () => {
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-      const button = screen.getByRole('button', { name: 'Download WebM' })
+      const button = screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })
       expect(button).toBeEnabled()
       expect(button).not.toHaveAttribute('title', SENTENCE)
     })
@@ -2207,7 +2211,7 @@ describe('ExportDialog', () => {
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
       expect(screen.getByText(`${SENTENCE}.`)).toBeVisible()
-      const button = screen.getByRole('button', { name: 'Download WebM' })
+      const button = screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })
       const id = button.getAttribute('aria-describedby')
       expect(id).toBeTruthy()
       expect(document.getElementById(id!)).toHaveTextContent(`${SENTENCE}.`)
@@ -2216,10 +2220,12 @@ describe('ExportDialog', () => {
     it('also disables the Advanced download', () => {
       emptyTimeline()
       render(<ExportDialog isOpen={true} onClose={onClose} />)
-      fireEvent.click(screen.getByText(/Advanced/i))
+      fireEvent.click(advancedToggle())
 
-      const downloads = screen.getAllByRole('button', { name: /^Download (WebM|MP4|GIF)$/ })
-      expect(downloads.length).toBeGreaterThan(1)
+      // The quick export and the Advanced one (ESCSUITE-632: the quick one's
+      // name goes on to say what it exports).
+      const downloads = screen.getAllByRole('button', { name: /^Download (WebM|MP4|GIF)(, Medium, no size limit)?$/ })
+      expect(downloads).toHaveLength(2)
       for (const button of downloads) {
         expect(button).toBeDisabled()
         expect(button).toHaveAttribute('title', SENTENCE)
@@ -2248,7 +2254,7 @@ describe('ExportDialog', () => {
       expect(section).toBeDisabled()
       expect(section).toHaveAttribute('title', SENTENCE)
       // The whole timeline still has length, so exporting it all stays possible.
-      expect(screen.getByRole('button', { name: 'Export Full Video' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: QUICK_FULL_VIDEO })).toBeEnabled()
     })
   })
 
@@ -2273,7 +2279,7 @@ describe('ExportDialog', () => {
       longTimeline()
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-      const button = screen.getByRole('button', { name: 'Download WebM' })
+      const button = screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('title', SENTENCE)
     })
@@ -2283,7 +2289,7 @@ describe('ExportDialog', () => {
       render(<ExportDialog isOpen={true} onClose={onClose} timeRange={{ start: 1, end: 3 }} />)
 
       expect(screen.getByRole('button', { name: /Export Section/ })).toBeEnabled()
-      const full = screen.getByRole('button', { name: 'Export Full Video' })
+      const full = screen.getByRole('button', { name: QUICK_FULL_VIDEO })
       expect(full).toBeDisabled()
       expect(full).toHaveAttribute('title', SENTENCE)
     })
@@ -2306,10 +2312,12 @@ describe('ExportDialog', () => {
       expect(notice).toBeVisible()
       expect(notice).toHaveTextContent(/press I\b.*\bO\b/i)
 
-      const primary = screen.getByRole('button', { name: 'Download WebM' })
+      const primary = screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })
       fireEvent.click(advancedToggle())
+      // The quick export's name goes on past its words (ESCSUITE-632), so
+      // this finds the Advanced button alone.
       const advanced = screen.getAllByRole('button', { name: /^Download (WebM|MP4|GIF)$/ })
-      expect(advanced.length).toBeGreaterThan(1)
+      expect(advanced).toHaveLength(1)
       for (const button of [primary, ...advanced]) {
         expect(button).toBeDisabled()
         expect(describedBy(button)).toContain(SENTENCE)
@@ -2322,7 +2330,7 @@ describe('ExportDialog', () => {
       render(<ExportDialog isOpen={true} onClose={onClose} timeRange={{ start: 1, end: 3 }} />)
 
       expect(screen.getByText(SENTENCE, { exact: false })).toBeVisible()
-      expect(describedBy(screen.getByRole('button', { name: 'Export Full Video' }))).toContain(SENTENCE)
+      expect(describedBy(screen.getByRole('button', { name: QUICK_FULL_VIDEO }))).toContain(SENTENCE)
       expect(screen.getByRole('button', { name: /Export Section/ })).not.toHaveAttribute('aria-describedby')
     })
 
@@ -2333,7 +2341,7 @@ describe('ExportDialog', () => {
       const section = describedBy(screen.getByRole('button', { name: /Export Section/ }))
       expect(section).toContain('Cannot export: the timeline is empty')
       expect(section).not.toContain(SENTENCE)
-      const full = describedBy(screen.getByRole('button', { name: 'Export Full Video' }))
+      const full = describedBy(screen.getByRole('button', { name: QUICK_FULL_VIDEO }))
       expect(full).toContain(SENTENCE)
       expect(full).toMatch(/press I\b/i)
     })
@@ -2342,7 +2350,7 @@ describe('ExportDialog', () => {
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
       expect(screen.queryByText(SENTENCE, { exact: false })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Download WebM' })).not.toHaveAttribute('aria-describedby')
+      expect(screen.getByRole('button', { name: QUICK_DOWNLOAD_WEBM })).not.toHaveAttribute('aria-describedby')
     })
   })
 
@@ -2373,7 +2381,7 @@ describe('ExportDialog', () => {
       store().setOutPoint(4)
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-      fireEvent.click(screen.getByRole('button', { name: 'Export Full Video' }))
+      fireEvent.click(screen.getByRole('button', { name: QUICK_FULL_VIDEO }))
 
       await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
       expect(webmArgs()[2].timeRange).toBeUndefined()
@@ -2438,7 +2446,7 @@ describe('ExportDialog', () => {
         expect(screen.getByText(`${PAST_END}.`)).toBeVisible()
 
         // The whole timeline still exports, and with no line of its own.
-        const full = screen.getByRole('button', { name: 'Export Full Video' })
+        const full = screen.getByRole('button', { name: QUICK_FULL_VIDEO })
         expect(full).toBeEnabled()
         expect(full).not.toHaveAttribute('aria-describedby')
 
@@ -2464,7 +2472,7 @@ describe('ExportDialog', () => {
         useEditorStore.setState({ inPoint: 1, outPoint: 8 })
         render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-        const section = screen.getByRole('button', { name: 'Export Section (0:01 - 0:05)' })
+        const section = screen.getByRole('button', { name: quickSection('0:01 - 0:05') })
         expect(section).toBeEnabled()
         expect(section).not.toHaveAttribute('aria-describedby')
         fireEvent.click(section)
@@ -2476,7 +2484,7 @@ describe('ExportDialog', () => {
       it('clamps an explicit time range prop the same way', async () => {
         render(<ExportDialog isOpen={true} onClose={onClose} timeRange={{ start: 2, end: 9 }} />)
 
-        fireEvent.click(screen.getByRole('button', { name: 'Export Section (0:02 - 0:05)' }))
+        fireEvent.click(screen.getByRole('button', { name: quickSection('0:02 - 0:05') }))
 
         await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
         expect(webmArgs()[2].timeRange).toEqual({ start: 2, end: 5 })
@@ -2504,7 +2512,7 @@ describe('ExportDialog', () => {
         expect(section).toBeDisabled()
         expect(section).toHaveAttribute('title', AT_END)
         expect(screen.getByText(`${AT_END}.`)).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Export Full Video' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: QUICK_FULL_VIDEO })).toBeEnabled()
       })
 
       // The section buttons disable themselves, so a click on them never
@@ -2518,7 +2526,7 @@ describe('ExportDialog', () => {
         const debugLog = vi.spyOn(console, 'debug').mockImplementation(() => {})
         try {
           render(<ExportDialog isOpen={true} onClose={onClose} />)
-          fireEvent.click(screen.getByRole('button', { name: 'Export Section (0:03 - 0:05)' }))
+          fireEvent.click(screen.getByRole('button', { name: quickSection('0:03 - 0:05') }))
           await waitFor(() => expect(screen.getByRole('button', { name: 'Try MP4 Instead' })).toBeInTheDocument())
 
           // The clip is sped up underneath the open dialog: its end is now

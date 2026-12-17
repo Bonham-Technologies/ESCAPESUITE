@@ -100,7 +100,7 @@ creation tools that run entirely in the browser. The suite consists of:
 ## Running Locally (Development)
 
 ### Prerequisites
-- Node.js 20+ LTS
+- Node.js 24+ LTS
 - pnpm
 - Chrome/Edge browser (for WebCodecs export support)
 

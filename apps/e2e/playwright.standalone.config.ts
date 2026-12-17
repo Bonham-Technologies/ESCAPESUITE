@@ -11,6 +11,8 @@ const isCI = !!process.env.CI
  */
 export default defineConfig({
   testDir: './tests/standalone',
+  // ESCSUITE-607: tests that need the speech model folder run in playwright.speech-model.config.ts.
+  grepInvert: /@speech-model/,
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,

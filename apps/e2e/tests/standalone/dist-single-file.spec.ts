@@ -126,3 +126,34 @@ test.describe('standalone HTML has no service worker registration (ESCSUITE-469)
     assertNoOfflineRegistration('ESCAPECRAFT', resolve(__dirname, '../../../craft/dist'))
   })
 })
+
+/**
+ * ESCSUITE-607: ARTIST's speech model engine carries only the small
+ * onnxruntime-web JavaScript; the WebAssembly runtime and the model come from
+ * the folder the user picks, never from inside the file (the owner's
+ * approved scope). No WebAssembly binary may reach the offline file, inline or
+ * base64 (`AGFzbQ` is the base64 of the `\0asm` magic number), and the file
+ * stays far below the size an embedded runtime would give it (the runtime
+ * alone is about 15 MB, 20 MB as base64).
+ */
+const MAX_OFFLINE_FILE_BYTES = 3 * 1024 * 1024
+
+function assertNoWasm(appLabel: string, distDir: string) {
+  const path = resolve(distDir, 'index.html')
+  const html = readFileSync(path, 'utf8')
+  expect(html, `${appLabel}'s offline file embeds a WebAssembly binary as base64`).not.toContain('AGFzbQ')
+  expect(html, `${appLabel}'s offline file embeds a WebAssembly data: URL`).not.toContain('application/wasm')
+  expect(Buffer.byteLength(html), `${appLabel}'s offline file grew past ${MAX_OFFLINE_FILE_BYTES} bytes`).toBeLessThan(
+    MAX_OFFLINE_FILE_BYTES
+  )
+}
+
+test.describe('standalone HTML carries no WebAssembly runtime (ESCSUITE-607)', () => {
+  test('ESCAPEARTIST', () => {
+    assertNoWasm('ESCAPEARTIST', resolve(__dirname, '../../../artist/dist'))
+  })
+
+  test('ESCAPECRAFT', () => {
+    assertNoWasm('ESCAPECRAFT', resolve(__dirname, '../../../craft/dist'))
+  })
+})

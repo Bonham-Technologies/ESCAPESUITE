@@ -255,6 +255,21 @@ test('verifyDistLayout: control — passes when the referenced ARTIST decode wor
   assert.deepEqual(verifyDistLayout(dir), []);
 });
 
+test('verifyDistLayout: reports the ARTIST speech worker chunk too, whatever its hash (ESCSUITE-607)', () => {
+  const dir = makeTmpDir();
+  makeCompleteDist(dir);
+  writeFileSync(
+    join(dir, 'artist', 'index.html'),
+    '<html><script>new Worker(new URL(`decodeWorker-XYZ789.js`,import.meta.url));' +
+      'new Worker(new URL(`speechWorker-lGaVR_My.js`,import.meta.url))</script></html>'
+  );
+  writeFileSync(join(dir, 'artist', 'decodeWorker-XYZ789.js'), 'self.onmessage=()=>{}');
+  // Deliberately absent: dist/artist/speechWorker-lGaVR_My.js
+  assert.deepEqual(verifyDistLayout(dir), [join(dir, 'artist', 'speechWorker-lGaVR_My.js')]);
+  writeFileSync(join(dir, 'artist', 'speechWorker-lGaVR_My.js'), 'self.onmessage=()=>{}');
+  assert.deepEqual(verifyDistLayout(dir), []);
+});
+
 /**
  * ESCSUITE-489: `dist/404.html` used to be a byte-for-byte copy of the hub's
  * `index.html`, so every dead URL was served the home page's title,
@@ -299,7 +314,7 @@ test('notFoundHeadProblems: names each problem on its own', () => {
 
 test('notFoundHeadProblems: the real hub build writes 404.html with a not-found head', async () => {
   // The writer is the hub's own (apps/plan/src/lib/routeMeta.ts), applied to the
-  // hub's index.html exactly as its build does. Node (>=22.22, package.json's
+  // hub's index.html exactly as its build does. Node (>=24, package.json's
   // engines) loads the .ts file itself by stripping its types.
   const routeMeta = await import('../apps/plan/src/lib/routeMeta.ts');
   const indexHtml = readFileSync(join(here, '..', 'apps', 'plan', 'index.html'), 'utf8');

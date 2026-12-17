@@ -12,9 +12,9 @@
  *   in every workflow.
  * - GA-5: in ci.yml, a job that reads a secret on a pull request does so
  *   behind an Environment and never for a fork.
- * - GA-8: no run: script or github-script in ci.yml or standalone-release.yml
- *   expands event text or a step/job output inline; those reach the script
- *   through env instead, so their text is data, never code.
+ * - GA-8: no run: script or github-script in any workflow expands event text
+ *   or a step/job output inline; those reach the script through env instead,
+ *   so their text is data, never code (every workflow since ESCSUITE-589).
  * - CF-5: CODEOWNERS covers /.claude/.
  * - CF-6: the PR template asks for a plain `Ticket: ESCSUITE-N`.
  * - ESCSUITE-514: scorecard.yml runs OpenSSF Scorecard weekly and on pushes to
@@ -191,10 +191,8 @@ test('no run: script or github-script expands event text or an output inline (GA
   // Event payload text (titles, branch names, package versions read from a PR's
   // checkout) and outputs derived from it reach scripts through env, never `${{ }}`.
   const UNSAFE = /\$\{\{[^}]*(github\.event\.|github\.head_ref|\.outputs\.|inputs\.)[^}]*\}\}/;
-  for (const [name, text] of [
-    ['ci.yml', ciYml],
-    ['standalone-release.yml', standaloneReleaseYml],
-  ]) {
+  // Every workflow, release.yml included (ESCSUITE-589).
+  for (const { name, text } of workflows) {
     for (const key of ['run', 'script']) {
       for (const body of blocks(text, key)) {
         const hit = body.match(UNSAFE);

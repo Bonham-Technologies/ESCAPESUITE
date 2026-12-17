@@ -1,0 +1,1 @@
+- Added: `pnpm howto` makes short how-to videos with the suite itself: Playwright drives the app while ESCAPECRAFT records it, the call-outs, highlight, zoom and captions are an ESCAPEARTIST project kept in the repository, and the headless ARTIST kit renders the result; the first is a proof video of ESCAPEARTIST's Add Text (ESCSUITE-596).

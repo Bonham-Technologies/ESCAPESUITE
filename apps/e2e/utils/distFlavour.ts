@@ -14,8 +14,9 @@ import { analyticsRuntimeProblems } from '../../../scripts/intranet-build.mjs'
  * the intranet build that it is not there at all. The answer comes from the
  * same check `build:intranet` itself runs (`scripts/intranet-build.mjs`).
  *
- * CI builds only the hosted flavour, so the intranet branches run when
- * someone runs the suite on `pnpm build:intranet` locally.
+ * PR CI builds only the hosted flavour; the Nightly workflow also builds the
+ * intranet flavour and runs the suite on it (ESCSUITE-631), and so can anyone
+ * locally after `pnpm build:intranet`.
  */
 export type DistFlavour = 'hosted' | 'intranet'
 
