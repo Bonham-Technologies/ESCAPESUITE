@@ -207,6 +207,144 @@ describe('TranscribeControl: a speech model folder (ESCSUITE-607)', () => {
     expect(captionClips()).toHaveLength(1);
   });
 
+  describe('a run that restarts the worker (ESCSUITE-621)', () => {
+    // After a Stop that outlasted the grace, the worker was terminated; the
+    // next run starts a new one, which checks every file again. The engine
+    // reports those checks through the onStatus given when the model loaded.
+    async function restartingRun(user: ReturnType<typeof userEvent.setup>) {
+      let options: SpeechModelEngineOptions | undefined;
+      loadSpeechModel.mockImplementation(async (_files, o) => {
+        options = o;
+        return fakeEngine();
+      });
+      let progress: TranscribeTimelineOptions['onProgress'];
+      let finish: (cues: CaptionCue[]) => void = () => {};
+      let restarted: () => void = () => {};
+      transcribeTimeline.mockImplementation((run) => {
+        progress = run.onProgress;
+        run.onProgress?.('mixing', 100, 100);
+        run.onProgress?.('transcribing', 0, 600);
+        return new Promise<CaptionCue[]>((resolve, reject) => {
+          finish = resolve;
+          // As the engine does: a Stop during the restart is answered once the new worker is up.
+          restarted = () => {
+            if (run.signal?.aborted) reject(new DOMException('Transcription cancelled', 'AbortError'));
+          };
+        });
+      });
+      const view = renderControl();
+      await chooseFolder(user);
+      await user.click(await screen.findByRole('button', { name: 'Transcribe to captions' }));
+      await screen.findByText('Transcribing with Whisper base on this device…');
+      const status = (s: Parameters<NonNullable<SpeechModelEngineOptions['onStatus']>>[0]) =>
+        act(() => options?.onStatus?.(s));
+      const ready = () => act(() => options?.onReady?.());
+      return { ...view, status, ready, progress: () => progress, finish: (cues: CaptionCue[]) => finish(cues), restarted: () => restarted() };
+    }
+
+    it('once the new worker is up, Stop waits for the run and keeps what it heard, as any run does', async () => {
+      const user = userEvent.setup();
+      noRecognition();
+      let cutShort: () => void = () => {};
+      let options: SpeechModelEngineOptions | undefined;
+      loadSpeechModel.mockImplementation(async (_files, o) => {
+        options = o;
+        return fakeEngine();
+      });
+      transcribeTimeline.mockImplementation(({ signal, onProgress }) => {
+        onProgress?.('mixing', 100, 100);
+        onProgress?.('transcribing', 0, 600);
+        return new Promise((_, reject) => {
+          // The worker answers the Stop with the first window's segments, a moment later.
+          cutShort = () => {
+            const reason = new DOMException('Transcription cancelled', 'AbortError');
+            reject(Object.assign(new Error(reason.message), { name: 'TranscriptionCutShort', reason, cues: CUES, stoppedAt: 3 }));
+          };
+          signal?.addEventListener('abort', () => setTimeout(cutShort, 0));
+        });
+      });
+      const { showNotification } = renderControl();
+      await chooseFolder(user);
+      await user.click(await screen.findByRole('button', { name: 'Transcribe to captions' }));
+      act(() => options?.onStatus?.({ step: 'starting' }));
+      expect(screen.getByText('Starting the speech model…')).toBeInTheDocument();
+      // The restarted worker is up and working on the first window: the line and the clock come back.
+      act(() => options?.onReady?.());
+      expect(screen.getByText('Transcribing with Whisper base on this device…')).toBeInTheDocument();
+      expect(screen.getByText('0:00 / 10:00')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+      await waitFor(() =>
+        expect(showNotification).toHaveBeenCalledWith(
+          'Transcription stopped at 0:03. Added 1 caption heard before then to the Captions track.',
+          'success'
+        )
+      );
+      expect(captionClips()).toHaveLength(1);
+    });
+
+    it('ignores the first load\'s ready, and a ready with no run in progress', async () => {
+      const user = userEvent.setup();
+      noRecognition();
+      let options: SpeechModelEngineOptions | undefined;
+      loadSpeechModel.mockImplementation(async (_files, o) => {
+        options = o;
+        o?.onReady?.();
+        return fakeEngine();
+      });
+      const { showNotification } = renderControl();
+      await chooseFolder(user);
+      expect(await screen.findByRole('button', { name: 'Transcribe to captions' })).toBeEnabled();
+      act(() => options?.onReady?.());
+      expect(screen.getByRole('button', { name: 'Transcribe to captions' })).toBeEnabled();
+      expect(showNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Stop while the new worker checks the folder again, and Stop ends the run at once, adding nothing', async () => {
+      const user = userEvent.setup();
+      noRecognition();
+      const { showNotification, status, restarted } = await restartingRun(user);
+
+      status({ step: 'checking', file: 'encoder_model_quantized.onnx', index: 3, count: 6 });
+      expect(screen.getByText('Checking encoder_model_quantized.onnx (4 of 6)…')).toHaveAttribute('aria-live', 'polite');
+      const stop = screen.getByRole('button', { name: 'Stop transcribing' });
+      // Neither folder button while it runs, as before.
+      expect(screen.queryByRole('button', { name: 'Forget speech model' })).not.toBeInTheDocument();
+
+      await user.click(stop);
+      // Nothing was heard yet in this run, so it does not wait for the folder check to finish.
+      await waitFor(() => expect(showNotification).toHaveBeenCalledWith('Transcription stopped. No captions were added.', 'info'));
+      expect(screen.getByRole('button', { name: 'Transcribe to captions' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Forget speech model' })).toBeEnabled();
+
+      // The new worker finishes its check after the run has ended: the control stays as it is.
+      status({ step: 'checking', file: 'decoder_model_merged_quantized.onnx', index: 4, count: 6 });
+      status({ step: 'starting' });
+      await act(async () => restarted());
+      expect(screen.queryByText(/Checking|Starting the speech model/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Transcribe to captions' })).toBeEnabled();
+      expect(captionClips()).toHaveLength(0);
+      expect(showNotification).toHaveBeenCalledTimes(2); // "is ready", then the stop
+    });
+
+    it('goes back to the running clock at the first progress, and finishes as usual', async () => {
+      const user = userEvent.setup();
+      noRecognition();
+      const { showNotification, status, progress, finish } = await restartingRun(user);
+
+      status({ step: 'starting' });
+      expect(screen.getByText('Starting the speech model…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Stop transcribing' })).toBeInTheDocument();
+
+      act(() => progress()?.('transcribing', 65, 600));
+      expect(screen.getByText('Transcribing with Whisper base on this device…')).toBeInTheDocument();
+      expect(screen.getByText('1:05 / 10:00')).toBeInTheDocument();
+      await act(async () => finish(CUES));
+      expect(showNotification).toHaveBeenCalledWith('Transcribed 1 caption onto the Captions track.', 'success');
+      expect(captionClips()).toHaveLength(1);
+    });
+  });
+
   it('names the files a folder lacks, and starts nothing', async () => {
     const user = userEvent.setup();
     noRecognition();
