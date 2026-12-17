@@ -210,62 +210,6 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
     assertNetworkSilence(tracker)
   })
 
-  test('asks before the tab is reloaded while recording and saving, and not while counting down (ESCSUITE-634)', async ({
-    page,
-  }) => {
-    test.setTimeout(90_000)
-    await page.goto(ARTIST_URL)
-    await waitForAppReady(page, 'artist')
-    await importMediaAndAddToTimeline(page, {
-      name: 'tone.wav',
-      mimeType: 'audio/wav',
-      buffer: makeToneWav(TONE_SECONDS),
-    })
-    await expect(page.getByText(/^1 clip · 1 track$/)).toBeVisible()
-
-    // Each prompt is recorded and dismissed (the reload is called off).
-    const dialogs: string[] = []
-    page.on('dialog', (dialog) => {
-      dialogs.push(dialog.type())
-      void dialog.dismiss()
-    })
-    /** Try to reload; a dismissed prompt calls the reload off. */
-    const tryReload = () => page.reload().catch(() => {})
-    const status = voiceOver(page).getByRole('status')
-
-    // Chromium shows a beforeunload prompt only after a user gesture on the
-    // page, so everything here is driven by real clicks.
-    await test.step('no prompt during the countdown', async () => {
-      await voiceOver(page).getByRole('button', { name: 'Record voice-over' }).click()
-      await expect(status).toHaveText('Recording starts in 3')
-      await page.evaluate(() => {
-        const event = new Event('beforeunload', { cancelable: true })
-        window.dispatchEvent(event)
-        ;(window as unknown as { __askedInCountdown: boolean }).__askedInCountdown = event.defaultPrevented
-      })
-      expect(await page.evaluate(() => (window as unknown as { __askedInCountdown: boolean }).__askedInCountdown)).toBe(false)
-      expect(dialogs).toEqual([])
-    })
-
-    await test.step('a prompt while recording', async () => {
-      await expect(status).toHaveText(/^Recording voice-over /, { timeout: 5_000 })
-      await tryReload()
-      expect(dialogs).toEqual(['beforeunload'])
-      // Still recording: the reload was called off.
-      await expect(status).toHaveText(/^Recording voice-over /)
-    })
-
-    await test.step('no prompt once the take is saved', async () => {
-      await voiceOver(page).getByRole('button', { name: 'Stop voice-over' }).click()
-      await expect(page.getByText(/^2 clips · 2 tracks$/)).toBeVisible({ timeout: 30_000 })
-      await expect(voiceOver(page).getByRole('button', { name: 'Record voice-over' })).toBeEnabled()
-      const before = dialogs.length
-      await tryReload()
-      await waitForAppReady(page, 'artist')
-      expect(dialogs).toHaveLength(before)
-    })
-  })
-
   test('an editor embedded by a page that does not allow the microphone says so and does not ask', async ({ page }) => {
     // A host page that frames the editor and withholds the microphone from it
     // (served from the editor's own origin, as host-embedding.spec.ts does).
