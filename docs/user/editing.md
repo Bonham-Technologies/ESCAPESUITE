@@ -21,6 +21,22 @@ More on the editor:
   marker. Nothing is downloaded, so it works offline too. One Undo takes it off the timeline; the
   clip stays in the Media Library until you remove it.
 
+## Portrait and square projects
+
+A new project is 16:9 (1920x1080). To make a vertical or square video, open the **Resolution**
+list in the Media Library, under the drop zone, and pick one of the three added sizes:
+
+| Preset | Project size |
+|---|---|
+| **Portrait 9:16 — Shorts, Reels** | 1080x1920 |
+| **Square 1:1** | 1080x1080 |
+| **Portrait 4:5** | 1080x1350 |
+
+The editor asks you to confirm **Change Resolution**, showing the old and new size. Clips that
+fit the old frame are refitted to the new one, text is resized with the frame, and captions are
+rewrapped to its width. A clip you scaled or placed yourself keeps its size and position, so part
+of it may fall outside a narrower frame. Undo puts it all back.
+
 ## The timeline
 
 Clips sit on tracks, played from left to right; a clip on a higher track is drawn over the ones
@@ -58,6 +74,32 @@ part of each clip is named "(silenced)" on the timeline, and one undo puts every
 This takes the words out of what you export. Your saved project (`.veditor`) still holds the
 original, unsilenced sound, as it still holds the picture under a Redact box; share the export,
 not the project.
+
+## Record a voice-over
+
+Under the preview's playback controls, **Record voice-over** records your microphone while the
+timeline plays, and puts the take on the timeline where the playhead stood.
+
+1. Move the playhead to where the voice-over should start.
+2. Pick a microphone in the list beside the button, or leave it on **Default microphone**.
+3. Press **Record voice-over**. Your browser may ask to use the microphone. A three-second
+   countdown runs, then recording starts and the preview plays from the playhead.
+   **Cancel voice-over** during the countdown records nothing.
+4. Press **Stop voice-over** when you are done.
+
+**Mute timeline while recording** is on at first, so the preview is silent while you speak. Wear
+headphones, untick it and you hear the timeline as you record; without headphones, the microphone
+picks the timeline up too.
+
+Pausing playback or moving the playhead while you record stops the recording and keeps it, as
+**Stop voice-over** does, so what you say never drifts away from the picture. A level meter shows
+what the microphone hears, and a note under the controls repeats the rule while you record.
+
+The take is saved in this browser as an audio file named "Voice-over 1", "Voice-over 2" and so on.
+It shows in the Media Library and lands on the timeline at the playhead, on an empty track, or on a
+new track at the top if none is empty. One undo takes the clip off the timeline; the recording
+stays in the Media Library. Closing or reloading the tab while you record, or while the take is
+being saved, asks first, because leaving would lose it.
 
 ## Change a clip
 

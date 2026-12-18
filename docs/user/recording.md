@@ -17,6 +17,21 @@ The **Sources** panel has four switches: **Screen**, **Webcam**, **Microphone** 
   yours cannot, the switch is off and says why. See
   [Known limitations](https://escapesuite.tech/limitations#system-audio).
 
+## Test your microphone
+
+With **Microphone** on, **Test microphone** sits under its picker. ESCAPECRAFT opens no
+microphone until you record, so use the test to check the one you picked, and its level, before a
+take.
+
+1. Press **Test microphone**. Your browser may ask to use the microphone.
+2. Speak. A level meter shows what the microphone hears.
+3. Press **Stop test** to close it. Left alone, the test closes itself after 10 seconds. The
+   browser's recording indicator goes off when it closes.
+
+The test uses the microphone in the picker and its **Voice processing** setting. It closes by
+itself when you change either, turn **Microphone** off, or start a recording. Once your browser has
+allowed the microphone, the microphone picker lists your microphones by name.
+
 ## Record
 
 1. Press the round **Start recording** button, or press **R**.
