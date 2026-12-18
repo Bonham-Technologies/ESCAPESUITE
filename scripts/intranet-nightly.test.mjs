@@ -1,5 +1,5 @@
 /**
- * ESCSUITE-631: the intranet build's "nothing leaves your server" proof
+ * ESCSUITE-631: the intranet build's proof that its pages talk only to your server
  * (`apps/e2e/tests/production/network-silence.spec.ts` on `pnpm build:intranet`)
  * used to be run by hand only. The Nightly now builds the intranet flavour and
  * runs the production-layout suite on it. This guards that wiring, reading
@@ -89,7 +89,7 @@ test('the Nightly builds the intranet flavour and runs the production-layout sui
 
 test('the docs say the Nightly runs the intranet proof, not that it is run by hand', () => {
   const offline = read('docs/user/offline.md');
-  const section = offline.slice(offline.indexOf('**Nothing leaves your server'));
+  const section = offline.slice(offline.indexOf('**The pages talk only to your server'));
   const bullet = section.slice(0, section.indexOf('\n- '));
   assert.match(bullet, /Nightly/);
   assert.doesNotMatch(bullet, /run by hand/);

@@ -15,7 +15,7 @@ describe('Limitations', () => {
   it('renders the page heading', () => {
     renderPage()
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Known limitations, and how to check nothing leaves' })
+      screen.getByRole('heading', { level: 1, name: 'Known limitations, and how to check your recordings stay on your device' })
     ).toBeInTheDocument()
   })
 

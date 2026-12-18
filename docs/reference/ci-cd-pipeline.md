@@ -150,7 +150,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      (`playwright.production.config.ts`, Chromium) on that build, with
      `--output=test-results/intranet` and `PULSE_SERVER` pointed nowhere, as in step 3. On it,
      `network-silence.spec.ts` fails on any request that is not a finished same-origin GET
-     answered 200 or 304, the intranet build's "nothing leaves your server" proof
+     answered 200 or 304, the intranet build's proof that its pages talk only to your server
      (`docs/user/offline.md`); the other specs take their intranet branches
      (`apps/e2e/utils/distFlavour.ts`). `ci.yml` runs the suite on the hosted build only. It comes
      after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
