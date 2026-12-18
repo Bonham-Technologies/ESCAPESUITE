@@ -44,7 +44,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "22605eeeabaa370225c7680ee6a700df49d398af35ee9889961f214cb8373362"
+    "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
     "lastmod": "2026-12-18",
@@ -53,7 +53,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "33bd3b47e385ffb484550d23ce8adaf002b396f6ac307166ff633bece3386d67"
+    "sha256": "349f56d55dd7d4a9936dabc46c23e9c2a9c2ca4c76438ceab6bf6b80da618c08"
   },
   "/docs/export": {
     "lastmod": "2026-12-18",
@@ -107,7 +107,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "60f28b8c2bbc94f20b6d64ad0e0ec246a733b6dbec40355a620e2801ef0558f1"
+    "sha256": "8a074b2dae62cc4bc91d6c59795edaa35fc81faa1cf306bdf28a542d74fd23db"
   },
   "/docs/remove-silences": {
     "lastmod": "2026-12-18",
