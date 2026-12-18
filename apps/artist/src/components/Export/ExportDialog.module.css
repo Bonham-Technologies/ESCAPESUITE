@@ -175,6 +175,28 @@
   color: var(--text-muted);
 }
 
+/* A fieldset whose legend stands in for the old Format label: browser chrome
+   reset so it looks like any other section (ESCSUITE-635). */
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.fieldset legend {
+  padding: 0;
+  float: left;
+  width: 100%;
+}
+
+.fieldset legend + * {
+  clear: both;
+}
+
 .radioGroup {
   display: flex;
   flex-direction: column;
@@ -182,8 +204,10 @@
 }
 
 .radio {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--spacing-sm);
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--bg-tertiary);
   border-radius: var(--radius-sm);
@@ -196,7 +220,7 @@
 }
 
 .radio input {
-  margin-right: var(--spacing-sm);
+  margin: 0;
 }
 
 .radio span:first-of-type {
@@ -210,6 +234,12 @@
   color: var(--text-muted);
   margin-left: 20px;
   margin-top: 2px;
+}
+
+/* Inside a radio row the hint sits in the text column, under the label. */
+.radio .radioHint {
+  grid-column: 2;
+  margin-left: 0;
 }
 
 /* A one-line note under a select, flush with it (ESCSUITE-292). */

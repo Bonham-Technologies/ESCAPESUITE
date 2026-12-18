@@ -1,0 +1,1 @@
+- Fixed: the export dialog's Format radio buttons sit beside their labels, and the group is named "Format" for screen readers (ESCSUITE-635).
