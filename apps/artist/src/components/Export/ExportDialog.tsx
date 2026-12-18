@@ -904,6 +904,18 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
         loudnessTarget: advancedOptions.loudnessTarget,
         fitUnderBytes: advancedOptions.fitUnderBytes,
       });
+    } else if (advancedOptions.fitUnderBytes === undefined && !fitCustom) {
+      // ESCSUITE-646: a quick export with No limit chosen clears a limit an
+      // earlier Advanced export saved, so the next open does not restore it
+      // and turn the quick buttons off again. Every other saved field stays.
+      void getSetting<LastExportSettings>('lastExportSettings')
+        .then((saved) => {
+          if (saved && saved.fitUnderBytes !== undefined) {
+            const { fitUnderBytes: _cleared, ...rest } = saved;
+            return setSetting('lastExportSettings', rest);
+          }
+        })
+        .catch(() => {});
     }
 
     // Every report the run on screen makes goes through here: the visual line
@@ -1125,7 +1137,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       // inside, for the same reason as the line above.
       clearLiveExport(abortController);
     }
-  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
+  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, fitCustom, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
 
   const handleCancel = useCallback(() => {
     // Abort any in-progress export
