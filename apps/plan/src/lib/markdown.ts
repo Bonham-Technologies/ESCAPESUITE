@@ -131,6 +131,17 @@ function onHub(href: string): string | null {
   return url.origin === HUB_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : null
 }
 
+/** The origin-relative form of a link to the hosted hub (exactly `https://escapesuite.tech`), or null for any other. */
+function hostedHubPath(href: string): string | null {
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return null
+  }
+  return url.origin === HOSTED_HUB_URL ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
 export function renderUserDoc(markdown: string, file: string, options: RenderOptions = {}): RenderedUserDoc {
   const singleFile = options.singleFile === true
   // In the one file, headings are prefixed with the page's slug; fails here for a file that has none.
@@ -142,7 +153,11 @@ export function renderUserDoc(markdown: string, file: string, options: RenderOpt
   /** Where a link in the file goes on the hub, or null for one left inert. */
   function hubHref(href: string): string | null {
     if (href.startsWith('#')) return singleFile ? offlineAnchor(file, href) : href
-    if (SCHEME.test(href)) return SAFE_SCHEME.test(href) ? href : null
+    if (SCHEME.test(href)) {
+      if (!SAFE_SCHEME.test(href)) return null
+      // ESCSUITE-636: the hosted hub's own links stay on whichever copy serves the page; the one file keeps them absolute.
+      return singleFile ? href : (hostedHubPath(href) ?? href)
+    }
     if (href.startsWith('//')) return null
     if (href.startsWith('/')) {
       const path = onHub(href)

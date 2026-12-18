@@ -29,93 +29,93 @@
     "sha256": "4e8753b340e8c4e64ef6065dc293a78b3b521c79d12d61cd8ae5f6b60389fcb9"
   },
   "/docs": {
-    "lastmod": "2026-12-15",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/README.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "913449227c53c47ed6e5e4f13645cec56b15a1cc0e75505389d3a527185a8f01"
+    "sha256": "c4c3833e958fc1caa35c9e76484b0fceea0d0657e41a9c4653c4f7d6e02ee6d5"
   },
   "/docs/captions": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/captions.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "8bd60dec7c21a15b152d7d7c55125ade0cec500c6f9d066f6e15dac368b8522d"
+    "sha256": "5f925f97ce97bf8b2664e5ab2c774181041fd417ef79f37d4e37acbecdef4736"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-16",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/editing.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "a6892df907af503f6fe936de66cd30e6d786d970dd41c0d8aad86b87b4afb48c"
+    "sha256": "4998a009d4e13239701bb090e8b16b05f87c7eb0671701b0f1c1e932f6042810"
   },
   "/docs/export": {
-    "lastmod": "2026-12-15",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/export.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "360cf9f6a284fcc5af96e2f5678fec3997a3a79281e0a9a766cbdc0b60be2f88"
+    "sha256": "4c4e2c7e08750570c14de43df904cbd8c4c911aa7739d151ceed3774e117a198"
   },
   "/docs/faq": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/faq.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "195230e6fdb5811eff29ac8f7a2ffdd82193c209cd0daa2447b1ee0d2d3d9368"
+    "sha256": "4c8be036a848f5f0276d0a5bbc8261b8a8d5090eb428fabdf734ecf8cc19fa6c"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-16",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/getting-started.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "e721e90a8bbb018f81e6a8bc64fbb43712c1ef56123aeb4cbd25d114bf9c9091"
+    "sha256": "c4c48be765815bf578af44c9535e71415308cffd7341853880725077a8318df8"
   },
   "/docs/offline": {
-    "lastmod": "2026-12-17",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/offline.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "8cd1df5225e0ee6fd7448c6c7ba3050176ba28c204c23410daa37f5261c9e695"
+    "sha256": "eb3bab1e23bfb1ca0fade88bc024ec03792e41f9962b63b073930a49d4885b41"
   },
   "/docs/privacy": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/privacy.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "cb636c02fbb0fc98125b30ffe3b49ea0c105b2be00ae29f4040044511ddf15d4"
+    "sha256": "90a0e38543371af9a00838fcd579f4bec75cd2f7f9111cd4e89771b788ae6239"
   },
   "/docs/recording": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/recording.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "89691a3a28bbba5918cc28e85638f4357e29295a21a32884309b0fd7f657c288"
+    "sha256": "5f2be878e8464acb5af1106f10134690684c52f933a8cce46955b337c5e1a58d"
   },
   "/docs/remove-silences": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/remove-silences.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "3a429f9a705062ff474eb25cbd8365ea2d7f5817e62ebb83edfe3b8e5755a60c"
+    "sha256": "3978d1d903988f834d4379addbb2a7fe80733c74f1ffada2ca592de7ca978fbe"
   }
 }

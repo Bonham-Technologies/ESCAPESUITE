@@ -1,0 +1,1 @@
+- Fixed: the user guide's links to ESCAPESUITE pages are now origin-relative on the hub, so self-hosted and intranet copies stay on their own site; the offline `docs.html` keeps absolute links (ESCSUITE-636).
