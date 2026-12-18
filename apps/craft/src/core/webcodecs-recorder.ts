@@ -1499,7 +1499,15 @@ export class WebCodecsRecorder {
    */
   private readOutputTimestamp(context: AudioContext, now: number): boolean {
     this.anchorReadAt = now;
-    const stamp = context.getOutputTimestamp?.();
+    // ESCSUITE-648: Firefox's getOutputTimestamp() asks the audio backend for
+    // the output latency, synchronously on the main thread, and with a
+    // PulseAudio output that call sometimes never returns: the tab froze at
+    // "Recording starts in 1". Firefox takes that latency off both fields, so
+    // its pair lies on the same line as `currentTime` read beside
+    // `performance.now()`, which is what is read there instead.
+    const stamp = isFirefoxEngine(globalThis.navigator)
+      ? { contextTime: context.currentTime, performanceTime: performance.now() }
+      : context.getOutputTimestamp?.();
     const contextTime = stamp?.contextTime as number;
     const performanceTime = stamp?.performanceTime as number;
     if (!Number.isFinite(contextTime) || !(contextTime > 0) || !Number.isFinite(performanceTime)) {
