@@ -81,8 +81,16 @@ describe('renderUserDoc: links', () => {
     'https://docs.escapesuite.tech/craft/',
     'https://escapesuite.tech.evil.com/craft/',
     'https://escapesuite.tech:8443/craft/',
+    'https://escapesuite.tech//evil.example/x',
+    'https://escapesuite.tech/./%2e%2e//evil.example',
   ])('leaves %s as written', (href) => {
     expect(html(`[x](${href})`)).toContain(`<a href="${href}">x</a>`)
+  })
+
+  it('keeps a hosted hub link absolute when its path would reach another host (ESCSUITE-636)', () => {
+    const out = html('[x](https://escapesuite.tech/\\evil.example/x)')
+    expect(out).not.toMatch(/href="\/\//)
+    expect(out).toContain('href="https://escapesuite.tech/')
   })
 
   it.each([

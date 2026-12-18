@@ -124,7 +124,7 @@ function resolveInRepo(href: string, file: string): { path: string; hash: string
 
 /**
  * A root-relative link as the browser will read it, or null when it reaches
- * another host: `/\\host` and `/<tab>/host` are both `//host` to a browser.
+ * another host: `/\host` and `/<tab>/host` are both `//host` to a browser.
  */
 function onHub(href: string): string | null {
   const url = new URL(href, HUB_ORIGIN)
@@ -139,7 +139,9 @@ function hostedHubPath(href: string): string | null {
   } catch {
     return null
   }
-  return url.origin === HOSTED_HUB_URL ? `${url.pathname}${url.search}${url.hash}` : null
+  if (url.origin !== HOSTED_HUB_URL) return null
+  // A path such as `//host` or `/\host` would leave this copy for another host: keep such a link absolute.
+  return onHub(`${url.pathname}${url.search}${url.hash}`)
 }
 
 export function renderUserDoc(markdown: string, file: string, options: RenderOptions = {}): RenderedUserDoc {
