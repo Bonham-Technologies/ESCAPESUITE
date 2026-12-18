@@ -1492,7 +1492,8 @@ export class WebCodecsRecorder {
   }
 
   /**
-   * Read `getOutputTimestamp()` into the anchor, and say whether it was
+   * Read the audio clock into the anchor (`getOutputTimestamp()`, or in
+   * Firefox `currentTime` with `performance.now()`), and say whether it was
    * usable. An unusable reading — no such method, zeros from a context that
    * has not rendered yet, a non-finite value — leaves the previous anchor
    * where it was.
