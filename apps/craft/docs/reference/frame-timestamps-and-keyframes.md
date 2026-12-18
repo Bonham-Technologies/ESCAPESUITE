@@ -153,6 +153,13 @@ ignored the 48 kHz request was stamped and labelled as 48 kHz anyway. Three fixe
    on one timecode) — the picture over that stretch is lost, rather than the old permanent step. `getDuration()` stays on `performance.now()`: the primary's stored
    duration is probed from its file, but a companion's is the recorder's wall-clock length, off
    from its muxed length by ε·T (about a third of a second an hour at 100 ppm).
+   **Firefox never calls `getOutputTimestamp()` (ESCSUITE-648).** There it asks the audio backend
+   for the output latency synchronously on the main thread, and with a PulseAudio output that call
+   sometimes never returned: the tab froze at "Recording starts in 1" (roughly 1 take in 10 to 20 under the
+   nightly's Firefox). Firefox subtracts that latency from both `contextTime` and
+   `performanceTime`, so its pair lies on the same line as `currentTime` read beside
+   `performance.now()`; in Firefox (`isFirefoxEngine`) the recorder reads that pair instead, with
+   the same usable-or-fallback rules.
 3. **The context's real rate** — `audioContext.sampleRate`, read once after it is built, with one
    `console.warn` naming it when the engine did not honour the 48 kHz request — is the rate of
    every `AudioData`, every audio timestamp, every gap filled and every audio encoder's
