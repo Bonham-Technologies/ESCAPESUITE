@@ -232,8 +232,14 @@
 .radioHint {
   font-size: 11px;
   color: var(--text-muted);
-  grid-column: 2;
+  margin-left: 20px;
   margin-top: 2px;
+}
+
+/* Inside a radio row the hint sits in the text column, under the label. */
+.radio .radioHint {
+  grid-column: 2;
+  margin-left: 0;
 }
 
 /* A one-line note under a select, flush with it (ESCSUITE-292). */
