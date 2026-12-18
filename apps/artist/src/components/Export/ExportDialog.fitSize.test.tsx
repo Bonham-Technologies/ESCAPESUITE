@@ -270,6 +270,28 @@ describe('ExportDialog — File size (ESCSUITE-609)', () => {
     expect(optionsOf(mockExportToWebM)).toMatchObject({ resolution: '720p', fitUnderBytes: 10 * MB })
   })
 
+  // ESCSUITE-637: on a portrait project the presets scale the short side, so
+  // the offer is 720×1280 (it used to be "Use 1080p (608×1080)").
+  it('offers a portrait project the preset that scales its short side', async () => {
+    store().setProject({ ...store().project, resolution: { width: 1080, height: 1920 } })
+    store().removeClipFromTimeline('clip1')
+    addClip('clip1', 0, 30)
+    addClip('clip2', 30, 30)
+    const at = (width: number, height: number) =>
+      fitUnder(10 * MB, { format: 'webm', seconds: 60, width, height, hasAudio: true })
+    expect(at(1080, 1920).fits).toBe(false)
+    expect(at(720, 1280).fits).toBe(true)
+
+    await openAdvanced()
+    fireEvent.change(fileSize(), { target: { value: String(10 * MB) } })
+
+    expect(screen.getByTestId('export-fit-refusal')).toHaveTextContent(/at 1080×1920:/)
+    fireEvent.click(screen.getByRole('button', { name: 'Use 720p (720×1280)' }))
+
+    expect(screen.queryByTestId('export-fit-refusal')).toBeNull()
+    expect(screen.getByDisplayValue('720p — 720×1280')).toBeInTheDocument()
+  })
+
   it('offers no resolution when even the smallest preset cannot meet the target', async () => {
     await openAdvanced()
     fireEvent.change(fileSize(), { target: { value: 'custom' } })
