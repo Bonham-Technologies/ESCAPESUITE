@@ -617,4 +617,38 @@ describe('ExportDialog — a saved File size limit and the quick export (ESCSUIT
     expect(fileSize().value).toBe(String(25 * MB))
     expect(quickButton()).toBeDisabled()
   })
+
+  it('keeps a saved limit when the quick export runs with GIF chosen, the limit unchanged', async () => {
+    // GIF has no File size target, so the quick button is on while a limit
+    // carried over from a video format is still chosen; the user never picked
+    // No limit, so the quick export leaves the saved limit as it was.
+    stored.lastExportSettings = { format: 'gif', quality: 'medium', resolution: '480p', fitUnderBytes: 25 * MB }
+    const view = await reopen()
+    expect(quickButton()).toBeEnabled()
+    fireEvent.click(quickButton())
+    await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+    await settle()
+    view.unmount()
+
+    expect(stored.lastExportSettings).toMatchObject({ format: 'gif', fitUnderBytes: 25 * MB })
+    expect(mockSetSetting).not.toHaveBeenCalledWith('lastExportSettings', expect.anything())
+  })
+
+  it('still exports when the saved settings cannot be read back to clear the limit', async () => {
+    await exportWithLimit()
+    const second = await reopen()
+    fireEvent.change(fileSize(), { target: { value: 'off' } })
+    // The dialog's open has read the settings; the quick export's read fails.
+    mockGetSetting.mockImplementation((async (key: string) => {
+      if (key === 'lastExportSettings') throw new Error('storage unavailable')
+      return stored[key]
+    }) as () => Promise<unknown>)
+    fireEvent.click(quickButton())
+    await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(2))
+    await settle()
+    second.unmount()
+
+    // Nothing was cleared, and the failed read surfaced no error of its own.
+    expect(stored.lastExportSettings).toMatchObject({ fitUnderBytes: 25 * MB })
+  })
 })

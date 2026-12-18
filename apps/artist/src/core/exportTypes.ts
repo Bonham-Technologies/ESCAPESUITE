@@ -1064,13 +1064,9 @@ export function getBaseDimensions(
  * When resolution is 'project', uses projectResolution if provided, falling
  * back to the source video's own dimensions otherwise.
  *
- * A preset (1080p, 720p, 480p, 360p) fixes the **short side**, and the box it
- * fills is the **project's** shape. On a landscape or square project the preset
- * is the height: width = round-to-even(height x project aspect). On a project
- * strictly taller than wide it is the width: height = round-to-even(width /
- * project aspect), so "720p" of a 1080x1920 project is 720x1280 (ESCSUITE-637;
- * it used to be the height there too, which gave 406x720). The aspect used
- * to come from `getBaseDimensions` — the bottom clip's source — so a
+ * A preset (1080p, 720p, 480p) is a **height**, and the box it fills is the
+ * **project's** shape: width = round-to-even(height x project aspect). It used
+ * to take that aspect from `getBaseDimensions` — the bottom clip's source — so a
  * 16:9 project whose bottom clip happened to be 4:3 exported 960x720 for "720p"
  * (ESCSUITE-94). Only a caller with no project resolution at all falls back to
  * the source aspect, which is the same fallback 'project' itself takes.
@@ -1127,17 +1123,6 @@ export function getResolution(
       ? projectResolution
       : { width: originalWidth, height: originalHeight };
   const aspectRatio = aspectSource.width / aspectSource.height;
-
-  if (aspectSource.height > aspectSource.width) {
-    // Portrait (ESCSUITE-637): the preset is the short side, the width.
-    const targetWidth = targetHeight;
-    const height = Math.round(targetWidth / aspectRatio);
-    return {
-      width: targetWidth % 2 === 0 ? targetWidth : targetWidth + 1,
-      height: height % 2 === 0 ? height : height + 1,
-    };
-  }
-
   const width = Math.round(targetHeight * aspectRatio);
 
   return {
@@ -1201,8 +1186,7 @@ export function gifFrameDelayMs(fps: number | undefined): number {
 /**
  * The resolution presets GIF offers, and only GIF. A GIF at 1080p is enormous
  * and a GIF at the project's own resolution is unpredictable, so the list is
- * three fixed presets with the project's aspect (the height of a landscape or
- * square project, the width of a portrait one) — `getResolution` does the
+ * three fixed heights with the project's aspect — `getResolution` does the
  * actual arithmetic, the same way it does for the video formats.
  */
 export const GIF_RESOLUTIONS = ['720p', '480p', '360p'] as const;
