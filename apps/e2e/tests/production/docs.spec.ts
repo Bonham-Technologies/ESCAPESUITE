@@ -127,7 +127,8 @@ test.describe('production: the docs pages (ESCSUITE-558)', () => {
     expect(html).toContain(
       '<a href="https://github.com/Bonham-Technologies/ESCAPESUITE/blob/main/docs/THREAT-MODEL.md">threat model</a>'
     )
-    expect(html).toContain('<a href="https://escapesuite.tech/privacy">Privacy Policy</a>')
+    // Origin-relative, so a self-hosted copy keeps the reader on its own Privacy Policy (ESCSUITE-636).
+    expect(html).toContain('<a href="/privacy">Privacy Policy</a>')
     const index = await (await request.get(`${BASE}/docs`)).text()
     expect(index).toContain('<a href="/docs/privacy">What stays on your device</a>')
     expect(index).toContain('<a href="/docs/faq">Frequently asked questions</a>')
