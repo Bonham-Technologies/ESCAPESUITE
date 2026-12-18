@@ -103,9 +103,9 @@ const PHASE_LABELS: Record<ExportProgress['phase'], string> = {
 
 /**
  * A resolution dropdown option's label, with its actual output dimensions
- * spelled out. Since ESCSUITE-94 a preset's width follows the *project's*
- * aspect, so a bare "1080p" is surprising on a portrait project (it exports
- * narrower than 1920) — printing the dimensions makes the rule self-evident
+ * spelled out. Since ESCSUITE-94 a preset follows the *project's* aspect, so a
+ * bare "720p" says too little (720×1280 on a 9:16 project since ESCSUITE-637,
+ * 960×720 on a 4:3 one) — printing the dimensions makes the rule self-evident
  * (ESCSUITE-111).
  */
 function resolutionOptionLabel(
@@ -119,6 +119,25 @@ function resolutionOptionLabel(
 
 /** The resolution presets a format offers, in the order the dropdown lists them. */
 const VIDEO_RESOLUTIONS: readonly ExportOptions['resolution'][] = ['project', '1080p', '720p', '480p'];
+
+/**
+ * The video presets offered for this project. On a project taller than wide a
+ * preset scales the short side (ESCSUITE-637), so the one that comes out at the
+ * project's own size — 1080p of 1080×1920 — would be "Project" listed twice,
+ * and is left out. Landscape and square projects keep the whole list.
+ */
+function videoResolutionsFor(
+  projectResolution: { width: number; height: number }
+): readonly ExportOptions['resolution'][] {
+  if (projectResolution.height <= projectResolution.width) return VIDEO_RESOLUTIONS;
+  const { width, height } = projectResolution;
+  const project = getResolution('project', width, height, projectResolution);
+  return VIDEO_RESOLUTIONS.filter((preset) => {
+    if (preset === 'project') return true;
+    const size = getResolution(preset, width, height, projectResolution);
+    return size.width !== project.width || size.height !== project.height;
+  });
+}
 
 /** A preset's dropdown label — `'project'` reads as "Project", the rest as themselves. */
 function resolutionPresetLabel(preset: ExportOptions['resolution']): string {
@@ -691,6 +710,16 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   // refusal offers the largest smaller preset that does fit, never a larger
   // one or the one already chosen.
   const sizeFormat: FitFormat | null = effectiveAdvancedFormat === 'gif' ? null : effectiveAdvancedFormat;
+  const videoResolutions = videoResolutionsFor(projectResolution);
+  // A preset left out of the portrait list comes out at the project's own size,
+  // so the dropdown shows it as Project. The setting itself is left alone: a
+  // saved "1080p" still means 1080p on the next landscape project (ESCSUITE-637).
+  const shownResolution: ExportOptions['resolution'] =
+    advancedOptions.format !== 'gif' &&
+    VIDEO_RESOLUTIONS.includes(advancedOptions.resolution) &&
+    !videoResolutions.includes(advancedOptions.resolution)
+      ? 'project'
+      : advancedOptions.resolution;
   const sizePlan = sizeFormat && exportSeconds > 0
     ? exportBitrates({ quality: advancedOptions.quality, fitUnderBytes: fitTarget }, sizeInput(sizeFormat))
     : null;
@@ -705,7 +734,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       ? largestResolutionThatFits(
           fitTarget,
           sizeInput(sizeFormat),
-          VIDEO_RESOLUTIONS.map((preset) => ({
+          videoResolutions.map((preset) => ({
             preset,
             ...getResolution(preset, projectResolution.width, projectResolution.height, projectResolution),
           }))
@@ -1673,15 +1702,17 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                       <select
                         id="export-resolution"
                         className={styles.select}
-                        value={advancedOptions.resolution}
+                        value={shownResolution}
                         onChange={(e) => setAdvancedOptions({ ...advancedOptions, resolution: e.target.value as ExportOptions['resolution'] })}
                       >
-                        {/* Per format: GIF offers three fixed heights, the video
-                            formats offer the project's own size and three
-                            presets. Every format radio runs the current
-                            selection through `resolutionForFormat`, so the value
+                        {/* Per format: GIF offers three fixed presets, the video
+                            formats offer the project's own size and up to three
+                            presets (a portrait project drops the one equal to
+                            itself). Every format radio runs the current
+                            selection through `resolutionForFormat`, and a
+                            dropped preset shows as Project, so the value shown
                             is always one this list contains. */}
-                        {(advancedOptions.format === 'gif' ? GIF_RESOLUTIONS : VIDEO_RESOLUTIONS).map((preset) => (
+                        {(advancedOptions.format === 'gif' ? GIF_RESOLUTIONS : videoResolutions).map((preset) => (
                           <option key={preset} value={preset}>
                             {resolutionOptionLabel(resolutionPresetLabel(preset), preset, projectResolution)}
                           </option>

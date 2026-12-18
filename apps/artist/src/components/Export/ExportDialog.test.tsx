@@ -103,6 +103,8 @@ const gifRadio = () => screen.getByRole('radio', { name: /gif/i })
  */
 const liveRegion = () => document.querySelector<HTMLElement>(`.${styles.srOnly}`)
 const fpsSelect = () => screen.getByLabelText(/frames per second/i)
+const resolutionSelect = () => screen.getByLabelText('Resolution') as HTMLSelectElement
+const resolutionOptions = () => Array.from(resolutionSelect().options, (option) => option.textContent)
 // ESCSUITE-632: each quick export's accessible name says what it exports after its words.
 const QUICK_DOWNLOAD_WEBM = 'Download WebM, Medium, no size limit'
 const QUICK_FULL_VIDEO = 'Export Full Video, WebM, Medium, no size limit'
@@ -235,19 +237,86 @@ describe('ExportDialog', () => {
     })
 
     it('prints every preset\'s dimensions against the project\'s own aspect, ESCSUITE-111', () => {
-      // A preset's width follows the *project's* aspect (ESCSUITE-94), so a
-      // portrait project makes "1080p" narrower than 1920 — a bare "1080p"
-      // label would be surprising. Printing the dimensions makes the rule
-      // self-evident right in the dropdown.
+      // A preset follows the *project's* aspect (ESCSUITE-94), so its
+      // dimensions are printed beside its name: "4:3 720p" is 960×720.
+      store().setProjectResolution(1440, 1080)
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      fireEvent.click(advancedToggle())
+
+      expect(resolutionOptions()).toEqual([
+        'Project — 1440×1080',
+        '1080p — 1440×1080',
+        '720p — 960×720',
+        '480p — 640×480',
+      ])
+    })
+
+    // ESCSUITE-637: on a project taller than wide a preset is the short side,
+    // so "720p" of a 9:16 project is 720×1280, and "1080p" (1080×1920, the
+    // project itself) is not listed twice. It used to read 1080p — 608×1080,
+    // 720p — 406×720 and 480p — 270×480.
+    it('scales the presets\' short side on a portrait project and lists the project size once', () => {
       store().setProjectResolution(1080, 1920)
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
       fireEvent.click(advancedToggle())
 
-      expect(screen.getByText('Project — 1080×1920')).toBeInTheDocument()
-      expect(screen.getByText('1080p — 608×1080')).toBeInTheDocument()
-      expect(screen.getByText('720p — 406×720')).toBeInTheDocument()
-      expect(screen.getByText('480p — 270×480')).toBeInTheDocument()
+      expect(resolutionOptions()).toEqual([
+        'Project — 1080×1920',
+        '720p — 720×1280',
+        '480p — 480×854',
+      ])
+    })
+
+    it('keeps every preset on a square project', () => {
+      store().setProjectResolution(1080, 1080)
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      fireEvent.click(advancedToggle())
+
+      expect(resolutionOptions()).toEqual([
+        'Project — 1080×1080',
+        '1080p — 1080×1080',
+        '720p — 720×720',
+        '480p — 480×480',
+      ])
+    })
+
+    it('shows a saved preset equal to a portrait project as Project, and keeps it saved', async () => {
+      // "1080p" saved on a landscape project means 1080×1920 here, the project
+      // itself, which the list shows as Project. The saved value is left as it
+      // is, so the next landscape project still opens at 1080p.
+      store().setProjectResolution(1080, 1920)
+      mockGetSetting.mockResolvedValue({ format: 'webm', quality: 'high', resolution: '1080p' })
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      expect(await screen.findByDisplayValue('High (slower export)')).toBeInTheDocument()
+      expect(resolutionSelect()).toHaveValue('project')
+      expect(screen.getByDisplayValue('Project — 1080×1920')).toBeInTheDocument()
+
+      fireEvent.click(advancedExport())
+
+      await waitFor(() => expect(mockExportToWebM).toHaveBeenCalledTimes(1))
+      expect(webmArgs()[2].resolution).toBe('1080p')
+      expect(mockSetSetting).toHaveBeenCalledWith('lastExportSettings', expect.objectContaining({ resolution: '1080p' }))
+    })
+
+    it('shows a GIF 720p carried to MP4 on a 720×1280 project as Project', async () => {
+      store().setProjectResolution(720, 1280)
+      mockGetSetting.mockResolvedValue({ format: 'gif', quality: 'high', resolution: '720p' })
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      // GIF keeps its own list, 720p included: it has no Project entry.
+      await waitFor(() => expect(gifRadio()).toBeChecked())
+      expect(resolutionSelect()).toHaveValue('720p')
+      expect(resolutionOptions()).toEqual(['720p — 720×1280', '480p — 480×854', '360p — 360×640'])
+
+      fireEvent.click(screen.getByRole('radio', { name: /mp4/i }))
+
+      // 720p is the project itself, so it is not listed; 1080p is larger and stays.
+      expect(resolutionOptions()).toEqual(['Project — 720×1280', '1080p — 1080×1920', '480p — 480×854'])
+      expect(resolutionSelect()).toHaveValue('project')
     })
 
     it('mentions background-tab encoding only where MP4 is available', async () => {

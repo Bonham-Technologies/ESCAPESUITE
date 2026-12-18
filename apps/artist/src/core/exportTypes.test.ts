@@ -1154,8 +1154,14 @@ describe('getResolution', () => {
   })
 
   it('keeps preset widths even after aspect scaling', () => {
-    // 720 * (1000/1000) = 720 is even; 720 * (999/1000) = 719.28 -> 719 -> 720
-    expect(getResolution('720p', 999, 1000)).toEqual({ width: 720, height: 720 })
+    // 720 * (1001/1000) = 720.72 -> 721 -> 722
+    expect(getResolution('720p', 1001, 1000)).toEqual({ width: 722, height: 720 })
+  })
+
+  it('keeps a portrait preset height even after aspect scaling', () => {
+    // 999x1000 is taller than wide, so the preset is the width (ESCSUITE-637):
+    // 720 / (999/1000) = 720.72 -> 721 -> 722
+    expect(getResolution('720p', 999, 1000)).toEqual({ width: 720, height: 722 })
   })
 
   // Review round 1 (ESCSUITE-111): 'targetHeights[resolution] || originalHeight'
@@ -1167,11 +1173,11 @@ describe('getResolution', () => {
     expect(() => getResolution('4k' as never, 1000, 500)).toThrow(/unknown resolution "4k"/)
   })
 
-  // ESCSUITE-94: a preset is a *height*, and the box it fills is the project's
-  // shape. It used to take its aspect from `getBaseDimensions` — the bottom
-  // clip's source — so a 16:9 project whose bottom clip happened to be 4:3
-  // exported 960x720 for "720p" and the frame was letterboxed on top of being
-  // the wrong size.
+  // ESCSUITE-94: the box a preset fills is the project's shape. It used to take
+  // its aspect from `getBaseDimensions` — the bottom clip's source — so a 16:9
+  // project whose bottom clip happened to be 4:3 exported 960x720 for "720p"
+  // and the frame was letterboxed on top of being the wrong size. On a
+  // landscape or square project the preset is the height.
   it('takes a preset aspect ratio from the project, not from the source', () => {
     const project = { width: 1280, height: 720 }
     expect(getResolution('1080p', 640, 480, project)).toEqual({ width: 1920, height: 1080 })
@@ -1180,9 +1186,36 @@ describe('getResolution', () => {
     expect(getResolution('480p', 640, 480, project)).toEqual({ width: 854, height: 480 })
   })
 
-  it('takes a preset aspect ratio from a portrait project too', () => {
-    expect(getResolution('1080p', 1920, 1080, { width: 1080, height: 1920 }))
-      .toEqual({ width: 608, height: 1080 })
+  // ESCSUITE-637: on a project taller than wide, a preset is the *width* (the
+  // short side), so "720p" of a 9:16 project is 720x1280, the usual smaller
+  // size for Shorts and Reels. It used to be the height, which made "1080p"
+  // 608x1080 and offered no 720x1280 at all.
+  it('scales the short side of a 9:16 portrait project', () => {
+    const project = { width: 1080, height: 1920 }
+    expect(getResolution('1080p', 1920, 1080, project)).toEqual({ width: 1080, height: 1920 })
+    expect(getResolution('720p', 1920, 1080, project)).toEqual({ width: 720, height: 1280 })
+    // 480 x 16/9 = 853.33 -> 853 -> 854, rounded up to even like a landscape width.
+    expect(getResolution('480p', 1920, 1080, project)).toEqual({ width: 480, height: 854 })
+    expect(getResolution('360p', 1920, 1080, project)).toEqual({ width: 360, height: 640 })
+  })
+
+  it('scales the short side of a 4:5 portrait project', () => {
+    const project = { width: 1080, height: 1350 }
+    expect(getResolution('1080p', 1920, 1080, project)).toEqual({ width: 1080, height: 1350 })
+    expect(getResolution('720p', 1920, 1080, project)).toEqual({ width: 720, height: 900 })
+  })
+
+  it('keeps the preset as the height of a square project', () => {
+    const project = { width: 1080, height: 1080 }
+    expect(getResolution('1080p', 1920, 1080, project)).toEqual({ width: 1080, height: 1080 })
+    expect(getResolution('720p', 1920, 1080, project)).toEqual({ width: 720, height: 720 })
+    expect(getResolution('480p', 1920, 1080, project)).toEqual({ width: 480, height: 480 })
+  })
+
+  it('scales the short side of a portrait source when no project size is given', () => {
+    expect(getResolution('720p', 1080, 1920)).toEqual({ width: 720, height: 1280 })
+    expect(getResolution('720p', 1080, 1920, { width: 0, height: 0 }))
+      .toEqual({ width: 720, height: 1280 })
   })
 
   it('still uses the source aspect ratio for a preset when no project size is given', () => {
@@ -1197,8 +1230,8 @@ describe('getResolution', () => {
   it('scales a GIF preset to 360p, keeping the project\u2019s aspect', () => {
     // '360p' exists for GIF only (ESCSUITE-34) but is one entry on the shared
     // resolution union, so `getResolution` answers it the same way it answers
-    // the other three: fixed height, width from the project's aspect, rounded
-    // to even. 16:9 of 360 is 640.
+    // the other three: on a landscape project a fixed height, width from the
+    // project's aspect, rounded to even. 16:9 of 360 is 640.
     expect(getResolution('360p', 1920, 1080)).toEqual({ width: 640, height: 360 })
     expect(getResolution('360p', 640, 480, { width: 1280, height: 720 }))
       .toEqual({ width: 640, height: 360 })
