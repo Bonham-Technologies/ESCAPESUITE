@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
-import { ANALYTICS_RUNTIME_MARKERS, analyticsRuntimeProblems } from './intranet-build.mjs'
+import { ANALYTICS_RUNTIME_MARKERS, analyticsRuntimeProblems, hostedDocLinkProblems } from './intranet-build.mjs'
 
 const tmpDirs = []
 after(() => {
@@ -62,4 +62,19 @@ test('the markers are specific to the runtime', () => {
   assert.deepEqual([...ANALYTICS_RUNTIME_MARKERS], ['va.vercel-scripts.com/v1/script.debug.js', 'sdkn:'])
   // Stylesheets and images are not scanned.
   assert.deepEqual(analyticsRuntimeProblems(site({ 'assets/x.css': '/* sdkn: */', 'icon.svg': 'sdkn:' })), [])
+})
+
+test('a docs page that links the hosted site is found, per file and link (ESCSUITE-636)', () => {
+  const dist = site({
+    'docs/index.html': '<a href="/craft/">Craft</a> <a href="https://example.com/">x</a> <a href="/docs/faq">FAQ</a>',
+    'docs/getting-started/index.html': '<a class="c" href="https://escapesuite.tech/craft/">Craft</a>',
+    'docs/offline/index.html': "<a href='https://escapesuite.tech/limitations#x'>Limits</a>",
+    // Not a docs page, and not an anchor: both may name the hosted site.
+    'index.html': '<a href="https://escapesuite.tech/">Home</a>',
+    'docs/other/index.html': '<link rel="canonical" href="https://escapesuite.tech/docs/other"><meta property="og:url" content="https://escapesuite.tech/docs/other">',
+  })
+  assert.deepEqual(hostedDocLinkProblems(dist), [
+    'docs/getting-started/index.html links "https://escapesuite.tech/craft/"',
+    'docs/offline/index.html links "https://escapesuite.tech/limitations#x"',
+  ])
 })
