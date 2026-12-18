@@ -124,11 +124,24 @@ function resolveInRepo(href: string, file: string): { path: string; hash: string
 
 /**
  * A root-relative link as the browser will read it, or null when it reaches
- * another host: `/\\host` and `/<tab>/host` are both `//host` to a browser.
+ * another host: `/\host` and `/<tab>/host` are both `//host` to a browser.
  */
 function onHub(href: string): string | null {
   const url = new URL(href, HUB_ORIGIN)
   return url.origin === HUB_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
+/** The origin-relative form of a link to the hosted hub (exactly `https://escapesuite.tech`), or null for any other. */
+function hostedHubPath(href: string): string | null {
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return null
+  }
+  if (url.origin !== HOSTED_HUB_URL) return null
+  // A path such as `//host` or `/\host` would leave this copy for another host: keep such a link absolute.
+  return onHub(`${url.pathname}${url.search}${url.hash}`)
 }
 
 export function renderUserDoc(markdown: string, file: string, options: RenderOptions = {}): RenderedUserDoc {
@@ -142,7 +155,11 @@ export function renderUserDoc(markdown: string, file: string, options: RenderOpt
   /** Where a link in the file goes on the hub, or null for one left inert. */
   function hubHref(href: string): string | null {
     if (href.startsWith('#')) return singleFile ? offlineAnchor(file, href) : href
-    if (SCHEME.test(href)) return SAFE_SCHEME.test(href) ? href : null
+    if (SCHEME.test(href)) {
+      if (!SAFE_SCHEME.test(href)) return null
+      // ESCSUITE-636: the hosted hub's own links stay on whichever copy serves the page; the one file keeps them absolute.
+      return singleFile ? href : (hostedHubPath(href) ?? href)
+    }
     if (href.startsWith('//')) return null
     if (href.startsWith('/')) {
       const path = onHub(href)
