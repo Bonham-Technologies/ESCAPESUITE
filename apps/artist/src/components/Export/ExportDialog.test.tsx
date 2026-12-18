@@ -1,6 +1,6 @@
 import { applyEditorBlock } from '../../app/editorBlock'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { ExportDialog } from './ExportDialog'
 import { ExportAbortedError, ExportError } from '../../core/exporter'
 import {
@@ -398,6 +398,18 @@ describe('ExportDialog', () => {
 
       expect(screen.getByRole('button', { name: /download mp4/i })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /download webm/i })).toBeInTheDocument()
+    })
+
+    // ESCSUITE-635: the three radios used to sit in an unnamed div.
+    it('puts the format radios in a radio group named Format', () => {
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+      fireEvent.click(advancedToggle())
+
+      const group = screen.getByRole('radiogroup', { name: 'Format' })
+      expect(within(group).getAllByRole('radio')).toHaveLength(3)
+      expect(within(group).getByRole('radio', { name: /webm/i })).toBeInTheDocument()
+      expect(within(group).getByRole('radio', { name: /mp4/i })).toBeInTheDocument()
+      expect(within(group).getByRole('radio', { name: /gif/i })).toBeInTheDocument()
     })
 
     it('moves the selection between the format radios', () => {

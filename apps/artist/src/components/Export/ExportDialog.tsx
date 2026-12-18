@@ -1536,69 +1536,73 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                 {showAdvanced && (
                   <div className={styles.advancedContent}>
                     <div className={styles.section}>
-                      <label className={styles.label}>Format</label>
-                      <div className={styles.radioGroup}>
-                        <label className={`${styles.radio} ${!webmSupported ? styles.radioDisabled : ''}`}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="webm"
-                            checked={advancedOptions.format === 'webm'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'webm',
-                              resolution: resolutionForFormat('webm', advancedOptions.resolution),
-                            })}
-                            disabled={!webmSupported}
-                          />
-                          <span>WebM (VP9 + Opus)</span>
-                          <span className={styles.radioHint}>
-                            {webmSupported ? 'Smaller file size' : 'Not supported in this browser'}
-                          </span>
-                        </label>
-                        <label className={`${styles.radio} ${!mp4Supported ? styles.radioDisabled : ''}`}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="mp4"
-                            checked={advancedOptions.format === 'mp4'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'mp4',
-                              resolution: resolutionForFormat('mp4', advancedOptions.resolution),
-                            })}
-                            disabled={!mp4Supported}
-                          />
-                          <span>MP4 (H.264 + AAC)</span>
-                          <span className={styles.radioHint}>
-                            {mp4Supported
-                              ? 'Best compatibility'
-                              : mp4Support.outputSizeReason
-                                ? 'Not supported at this output size'
-                                : 'Not supported in this browser'}
-                          </span>
-                        </label>
-                        {/* Never disabled: `gifenc` is pure JavaScript, so this is
-                            the one format that works in a browser where both
-                            others are refused. The label and hint deliberately
-                            avoid the words "WebM" and "MP4" — the suite finds the
-                            other two radios by exactly those words. */}
-                        <label className={styles.radio}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="gif"
-                            checked={advancedOptions.format === 'gif'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'gif',
-                              resolution: resolutionForFormat('gif', advancedOptions.resolution),
-                            })}
-                          />
-                          <span>GIF (256 colours, no audio)</span>
-                          <span className={styles.radioHint}>No WebCodecs needed</span>
-                        </label>
-                      </div>
+                      {/* A fieldset named by its legend, so a screen reader
+                          announces "Format, radio group" (ESCSUITE-635). */}
+                      <fieldset className={styles.fieldset} role="radiogroup" aria-labelledby="export-format-label">
+                        <legend className={styles.label} id="export-format-label">Format</legend>
+                        <div className={styles.radioGroup}>
+                          <label className={`${styles.radio} ${!webmSupported ? styles.radioDisabled : ''}`}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="webm"
+                              checked={advancedOptions.format === 'webm'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'webm',
+                                resolution: resolutionForFormat('webm', advancedOptions.resolution),
+                              })}
+                              disabled={!webmSupported}
+                            />
+                            <span>WebM (VP9 + Opus)</span>
+                            <span className={styles.radioHint}>
+                              {webmSupported ? 'Smaller file size' : 'Not supported in this browser'}
+                            </span>
+                          </label>
+                          <label className={`${styles.radio} ${!mp4Supported ? styles.radioDisabled : ''}`}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="mp4"
+                              checked={advancedOptions.format === 'mp4'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'mp4',
+                                resolution: resolutionForFormat('mp4', advancedOptions.resolution),
+                              })}
+                              disabled={!mp4Supported}
+                            />
+                            <span>MP4 (H.264 + AAC)</span>
+                            <span className={styles.radioHint}>
+                              {mp4Supported
+                                ? 'Best compatibility'
+                                : mp4Support.outputSizeReason
+                                  ? 'Not supported at this output size'
+                                  : 'Not supported in this browser'}
+                            </span>
+                          </label>
+                          {/* Never disabled: `gifenc` is pure JavaScript, so this is
+                              the one format that works in a browser where both
+                              others are refused. The label and hint deliberately
+                              avoid the words "WebM" and "MP4" — the suite finds the
+                              other two radios by exactly those words. */}
+                          <label className={styles.radio}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="gif"
+                              checked={advancedOptions.format === 'gif'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'gif',
+                                resolution: resolutionForFormat('gif', advancedOptions.resolution),
+                              })}
+                            />
+                            <span>GIF (256 colours, no audio)</span>
+                            <span className={styles.radioHint}>No WebCodecs needed</span>
+                          </label>
+                        </div>
+                      </fieldset>
                     </div>
 
                     {/* Hidden when GIF is selected: Quality is a video/audio
