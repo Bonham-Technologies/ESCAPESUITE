@@ -66,6 +66,36 @@ describe('renderUserDoc: links', () => {
   })
 
   it.each([
+    ['https://escapesuite.tech/craft/', '/craft/'],
+    ['https://escapesuite.tech/limitations#x', '/limitations#x'],
+    ['https://escapesuite.tech/docs/faq?a=1#b', '/docs/faq?a=1#b'],
+    ['https://escapesuite.tech', '/'],
+    ['https://escapesuite.tech/', '/'],
+  ])('writes the hosted hub link %s origin-relative as %s (ESCSUITE-636)', (href, out) => {
+    expect(html(`[x](${href})`)).toContain(`<a href="${out}">x</a>`)
+  })
+
+  it.each([
+    'http://escapesuite.tech/craft/',
+    'https://www.escapesuite.tech/craft/',
+    'https://docs.escapesuite.tech/craft/',
+    'https://escapesuite.tech.evil.com/craft/',
+    'https://escapesuite.tech:8443/craft/',
+    'https://escapesuite.tech//evil.example/x',
+    'https://escapesuite.tech/./%2e%2e//evil.example',
+    // Not a URL at all: there is no origin to compare.
+    'https://[escapesuite.tech/craft/',
+  ])('leaves %s as written', (href) => {
+    expect(html(`[x](${href})`)).toContain(`<a href="${href}">x</a>`)
+  })
+
+  it('keeps a hosted hub link absolute when its path would reach another host (ESCSUITE-636)', () => {
+    const out = html('[x](https://escapesuite.tech/\\evil.example/x)')
+    expect(out).not.toMatch(/href="\/\//)
+    expect(out).toContain('href="https://escapesuite.tech/')
+  })
+
+  it.each([
     ['offline.md', '/docs/offline'],
     ['offline.md#the-shared-file-origin', '/docs/offline#the-shared-file-origin'],
     ['./getting-started.md', '/docs/getting-started'],
@@ -117,8 +147,12 @@ describe('renderUserDoc: links', () => {
   })
 
   it('links bare URLs as GitHub does', () => {
+    expect(html('See https://example.com/limitations.')).toContain(
+      '<a href="https://example.com/limitations">https://example.com/limitations</a>'
+    )
+    // A bare hosted-hub URL keeps its text but links origin-relative (ESCSUITE-636).
     expect(html('See https://escapesuite.tech/limitations.')).toContain(
-      '<a href="https://escapesuite.tech/limitations">https://escapesuite.tech/limitations</a>'
+      '<a href="/limitations">https://escapesuite.tech/limitations</a>'
     )
   })
 

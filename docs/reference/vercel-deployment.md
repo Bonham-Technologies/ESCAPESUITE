@@ -232,7 +232,11 @@ build served without these headers is unaffected.
 `pnpm build:intranet` (`scripts/build-all.mjs --intranet`) builds this layout with
 `VITE_ANALYTICS=off`, skips `.vercel/output`, and writes `dist-server/nginx.conf`,
 `dist-server/Caddyfile` and `dist-server/apache.conf` (git-ignored). The user steps are in
-`docs/user/offline.md`, "The combined build on an internal static host".
+`docs/user/offline.md`, "The combined build on an internal static host". Before writing the
+configs it fails if a page or script still carries the analytics runtime (ESCSUITE-608) or if a
+built user guide page (`dist/docs/**.html`) has an `<a href>` on `https://escapesuite.tech`
+(ESCSUITE-636; canonical and `og:url` tags may name it). Both checks are in
+`scripts/intranet-build.mjs`.
 
 - **One source.** `scripts/server-headers.mjs` reads `vercel.json` (headers, redirects, rewrites)
   and the built pages' CSP (`hostedCspPolicies`, the same values the Vercel build output carries)

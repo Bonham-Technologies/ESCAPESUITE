@@ -57,3 +57,22 @@ export function analyticsRuntimeProblems(distDir) {
   }
   return problems
 }
+
+/** An anchor's `href` that names the hosted site's origin (single or double quoted). */
+const HOSTED_ANCHOR = /<a\b[^>]*?\shref=(["'])(https:\/\/escapesuite\.tech(?:[/?#][^"']*)?)\1/gi
+
+/**
+ * The anchors in the built user guide (`docs/**.html`) that still point at
+ * the hosted site (ESCSUITE-636), one line per file and link, or `[]`. Only
+ * anchors count: the canonical and `og:url` tags name the hosted site on
+ * purpose.
+ */
+export function hostedDocLinkProblems(distDir) {
+  const problems = []
+  for (const file of scannedFiles(distDir)) {
+    if (!file.startsWith('docs/') || !file.endsWith('.html')) continue
+    const text = readFileSync(join(distDir, file), 'utf8')
+    for (const match of text.matchAll(HOSTED_ANCHOR)) problems.push(`${file} links ${JSON.stringify(match[2])}`)
+  }
+  return problems
+}

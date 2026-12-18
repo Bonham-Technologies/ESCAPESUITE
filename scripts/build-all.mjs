@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
 import { buildOutputProblems, htmlFiles, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
-import { analyticsRuntimeProblems } from './intranet-build.mjs';
+import { analyticsRuntimeProblems, hostedDocLinkProblems } from './intranet-build.mjs';
 import { writeServerConfigs } from './server-headers.mjs';
 import { conformancePaths, serverConfigProblems } from './server-config-readback.mjs';
 
@@ -437,6 +437,12 @@ function main() {
     const analytics = analyticsRuntimeProblems(distDir);
     if (analytics.length > 0) {
       console.error(`\n❌ Build failed: the intranet build still carries analytics:\n   - ${analytics.join('\n   - ')}`);
+      process.exit(1);
+    }
+    // ESCSUITE-636: the user guide's links stay on this copy, never the hosted site.
+    const docLinks = hostedDocLinkProblems(distDir);
+    if (docLinks.length > 0) {
+      console.error(`\n❌ Build failed: the intranet build's user guide links the hosted site:\n   - ${docLinks.join('\n   - ')}`);
       process.exit(1);
     }
     console.log(`\n🔒 Writing dist-server/ (nginx, Caddy, Apache) from vercel.json and ${htmlFiles(distDir).length} built pages...`);

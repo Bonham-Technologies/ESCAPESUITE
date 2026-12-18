@@ -104,7 +104,11 @@
   are left inert too); images fail the build (none are served yet); a heading whose anchor would be
   one of the layout's own ids (`main`, `root`) fails the build; headings get GitHub's anchors (the heading "The shared `file://` origin" is
   `#the-shared-file-origin`, repeats numbered `-1`, `-2`); tables go in a `div.doc-table` that
-  scrolls sideways on a narrow screen. Relative links are resolved from the file as GitHub does:
+  scrolls sideways on a narrow screen. A link to the hosted hub itself (exactly the origin
+  `https://escapesuite.tech`, so not `http:`, `www.` or another port) is written origin-relative
+  (`/craft/`, `/limitations#…`), so a self-hosted, intranet or preview copy keeps the reader on
+  itself (ESCSUITE-636); the offline file keeps it absolute, and canonical and `og:url` tags are
+  untouched. Relative links are resolved from the file as GitHub does:
   one to another user doc goes to its `/docs` page, one to any other repo file to that file on
   GitHub (`REPO_BLOB_URL`, `main`), and the plugin fails the build, naming the file, when a
   relative link points at no file. `pages/Docs/DocPage.tsx` shows a doc in the Legal pages' layout
@@ -118,7 +122,8 @@
   `docs/user/offline.md`. Tests: `src/lib/markdown.test.ts`, `src/lib/userDocs.test.ts`,
   `src/pages/Docs/DocPage.test.tsx`, `src/entry-server.test.tsx`, and
   `apps/e2e/tests/production/docs.spec.ts` (each page with no JavaScript, the trailing-slash
-  redirects, the sitemap).
+  redirects, the sitemap) and `apps/e2e/tests/regressions/ESCSUITE-636.spec.ts` (no page links
+  the hosted site).
 - Offline docs file (ESCSUITE-588): the same user docs in one HTML file, which the umbrella
   release carries as `ESCAPESUITE-docs-<version>.html` (and a `-latest` alias) beside the offline
   ESCAPECRAFT and ESCAPEARTIST files. `offline-docs.ts` (run by Node directly, so it and what it
