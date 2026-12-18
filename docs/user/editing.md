@@ -81,10 +81,10 @@ Under the preview's playback controls, **Record voice-over** records your microp
 timeline plays, and puts the take on the timeline where the playhead stood.
 
 1. Move the playhead to where the voice-over should start.
-2. Pick a microphone in the list beside the button, or leave it on **Default microphone**. Your
-   browser asks to use the microphone the first time.
-3. Press **Record voice-over**. A three-second countdown runs, then recording starts and the
-   preview plays from the playhead. **Cancel voice-over** during the countdown records nothing.
+2. Pick a microphone in the list beside the button, or leave it on **Default microphone**.
+3. Press **Record voice-over**. Your browser may ask to use the microphone. A three-second
+   countdown runs, then recording starts and the preview plays from the playhead.
+   **Cancel voice-over** during the countdown records nothing.
 4. Press **Stop voice-over** when you are done.
 
 **Mute timeline while recording** is on at first, so the preview is silent while you speak. Wear
@@ -95,11 +95,11 @@ Pausing playback or moving the playhead while you record stops the recording and
 **Stop voice-over** does, so what you say never drifts away from the picture. A level meter shows
 what the microphone hears, and a note under the controls repeats the rule while you record.
 
-The take is saved in this browser as audio called "Voice-over 1", "Voice-over 2" and so on. It
-shows in the Media Library and lands on the timeline at the playhead, on an empty track, or on a new
-track at the top if none is empty. One undo takes the clip off the timeline; the recording stays in the Media
-Library. Closing or reloading the tab while you record, or while the take is being saved, asks
-first, because leaving would lose it.
+The take is saved in this browser as an audio file named "Voice-over 1", "Voice-over 2" and so on.
+It shows in the Media Library and lands on the timeline at the playhead, on an empty track, or on a
+new track at the top if none is empty. One undo takes the clip off the timeline; the recording
+stays in the Media Library. Closing or reloading the tab while you record, or while the take is
+being saved, asks first, because leaving would lose it.
 
 ## Change a clip
 

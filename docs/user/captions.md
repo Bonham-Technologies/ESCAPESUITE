@@ -42,8 +42,8 @@ With no network, translation works only if that model is already installed in th
 
 ## Check captions
 
-**Check captions**, beside **Transcribe to captions**, lists the captions that may be hard to
-read. The button appears only when the Captions track holds a caption. Each row shows a caption's
+**Check captions**, in the controls above the timeline, lists the captions that may be hard to
+read. The button appears only when a captions track holds a caption. Each row shows a caption's
 start time and text, and why it was flagged:
 
 - it reads faster than 20 characters per second;

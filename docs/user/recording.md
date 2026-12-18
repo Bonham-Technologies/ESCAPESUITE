@@ -30,7 +30,7 @@ take.
 
 The test uses the microphone in the picker and its **Voice processing** setting. It closes by
 itself when you change either, turn **Microphone** off, or start a recording. Once your browser has
-allowed the microphone, the pickers list your devices by name.
+allowed the microphone, the microphone picker lists your microphones by name.
 
 ## Record
 
