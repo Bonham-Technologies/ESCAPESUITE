@@ -1495,8 +1495,11 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                 {showAdvanced && (
                   <div className={styles.advancedContent}>
                     <div className={styles.section}>
-                      <label className={styles.label}>Format</label>
-                      <div className={styles.radioGroup}>
+                      {/* A fieldset named by its legend, so a screen reader
+                          announces "Format, radio group" (ESCSUITE-635). */}
+                      <fieldset className={styles.fieldset} role="radiogroup" aria-labelledby="export-format-label">
+                        <legend className={styles.label} id="export-format-label">Format</legend>
+                        <div className={styles.radioGroup}>
                         <label className={`${styles.radio} ${!webmSupported ? styles.radioDisabled : ''}`}>
                           <input
                             type="radio"
@@ -1558,6 +1561,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                           <span className={styles.radioHint}>No WebCodecs needed</span>
                         </label>
                       </div>
+                      </fieldset>
                     </div>
 
                     {/* Hidden when GIF is selected: Quality is a video/audio
