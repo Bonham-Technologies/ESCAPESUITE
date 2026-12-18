@@ -198,7 +198,9 @@ things appear only while it is selected, and two disappear:
   rendered as "10 fps (smallest file)" / "15 fps" / "20 fps (smoothest)", read back through
   `gifFrameRate`. It is absent for the two video formats, which always encode at 30.
 - **A per-format resolution list.** GIF offers exactly `GIF_RESOLUTIONS` (720p/480p/360p); the
-  video formats offer `VIDEO_RESOLUTIONS` (project/1080p/720p/480p). Every format radio's
+  video formats offer `VIDEO_RESOLUTIONS` (project/1080p/720p/480p), less a preset that comes out at
+  a portrait project's own size (`videoResolutionsFor`, ESCSUITE-637: 1080p of 1080x1920, shown as
+  Project when it is the selection; see `export-resolution.md`). Every format radio's
   `onChange` runs the current selection through `resolutionForFormat`, so a 1080p selection becomes
   480p on the way *into* GIF and a 360p selection becomes 480p on the way *out* — the user never
   sees a `<select>` whose value is not in its own list.
