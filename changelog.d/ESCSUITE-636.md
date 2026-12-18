@@ -1,0 +1,1 @@
+- Fixed: the hub's user guide now links to its own pages and the apps on whichever site serves it, so a self-hosted or intranet copy no longer sends readers to escapesuite.tech; the single-file offline guide keeps full web addresses (ESCSUITE-636).
