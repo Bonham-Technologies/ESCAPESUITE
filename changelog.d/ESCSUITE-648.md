@@ -1,1 +1,1 @@
-- Fixed: in Firefox, ESCAPECRAFT sometimes froze at "Recording starts in 1" and the take never started; it no longer asks Firefox for the audio output's timestamp, the call that could hang (ESCSUITE-648).
+- Fixed: in Firefox, starting an ESCAPECRAFT recording could freeze at "Recording starts in 1" on some Linux audio setups (seen with PulseAudio under load); the recorder no longer asks Firefox for the audio output timestamp, the call that could hang (ESCSUITE-648).
