@@ -40,6 +40,25 @@ The first time for a pair of languages, your browser may need to download a tran
 The editor asks first, and **Cancel** downloads nothing. Your captions never leave this device.
 With no network, translation works only if that model is already installed in that browser.
 
+## Check captions
+
+**Check captions**, beside **Transcribe to captions**, lists the captions that may be hard to
+read. The button appears only when the Captions track holds a caption. Each row shows a caption's
+start time and text, and why it was flagged:
+
+- it reads faster than 20 characters per second;
+- it has more than two lines;
+- a line is longer than 42 characters;
+- it is on screen for less than 5/6 of a second;
+- it overlaps another caption on the same track.
+
+Press **Go to** on a row to select that caption and move the playhead to its start; the list stays
+open, so you can go on to the next. Then edit the caption, or its timing, in the editor. The check
+is advice only: it changes nothing and does not stop an export.
+
+When the **Export Video** dialog's **Captions** row finds such captions, it says how many may be
+hard to read and has a **Check captions** button that closes the dialog and opens the same list.
+
 ## Captions in your export
 
 - **In the picture.** Captions on a visible track are drawn into the exported video, like any

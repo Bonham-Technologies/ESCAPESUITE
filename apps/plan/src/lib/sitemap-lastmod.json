@@ -38,22 +38,22 @@
     "sha256": "913449227c53c47ed6e5e4f13645cec56b15a1cc0e75505389d3a527185a8f01"
   },
   "/docs/captions": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/captions.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "8bd60dec7c21a15b152d7d7c55125ade0cec500c6f9d066f6e15dac368b8522d"
+    "sha256": "8284b1b7108f07fd81d66b4f6f86d5bfc870c58c85852a4ef952efdad030dff0"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-16",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/editing.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "a6892df907af503f6fe936de66cd30e6d786d970dd41c0d8aad86b87b4afb48c"
+    "sha256": "2a48672cdb79717cb21e1b6a258407e168e2e6943666eed59cdf525f6001892c"
   },
   "/docs/export": {
     "lastmod": "2026-12-15",
@@ -101,13 +101,13 @@
     "sha256": "cb636c02fbb0fc98125b30ffe3b49ea0c105b2be00ae29f4040044511ddf15d4"
   },
   "/docs/recording": {
-    "lastmod": "2026-12-14",
+    "lastmod": "2026-12-18",
     "sources": [
       "../../docs/user/recording.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "89691a3a28bbba5918cc28e85638f4357e29295a21a32884309b0fd7f657c288"
+    "sha256": "7942de332b194abff26220468885b794758300d2f4a66bdf89aa9b5ad627b10c"
   },
   "/docs/remove-silences": {
     "lastmod": "2026-12-14",
