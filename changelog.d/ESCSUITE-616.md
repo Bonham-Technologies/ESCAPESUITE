@@ -1,1 +1,0 @@
-- Fixed: CI now rebuilds the generated figures on `docs/HOW-IT-IS-BUILT.md` from full history on every pull request, so a stale figure fails `ci-status` instead of being skipped (ESCSUITE-616).

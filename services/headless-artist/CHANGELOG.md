@@ -1,5 +1,15 @@
 # @escapesuite/headless-artist
 
+## 0.10.0
+
+### Minor Changes
+
+- d19a7c9: The headless render kit now requires Node.js 24 or newer when you run it on your own machine or server. Node.js 22 reaches end of life in April 2027, and Node.js 24 is the version the suite is built and tested with. The Docker image is unchanged: it already brings its own, newer Node.js.
+
+### Patch Changes
+
+- 5c2bffd: The headless render kit's Dockerfile now pins its Playwright base image by digest as well as by version, so rebuilding the image always starts from the same base image, even if the version's tag is later pointed somewhere else. Building the kit fails if the Dockerfile's base image is not pinned this way.
+
 ## 0.9.0
 
 ### Minor Changes

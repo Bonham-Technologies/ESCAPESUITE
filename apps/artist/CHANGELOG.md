@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.24.0
+
+### Minor Changes
+
+- 65e0806: ESCAPEARTIST can now turn speech into captions with a speech model you bring yourself. Click "Speech model…" beside "Transcribe to captions" and choose a folder holding the Whisper base model files and the speech runtime, as listed in the offline guide. ESCAPEARTIST checks every file against its published fingerprint, never downloads anything, and then transcribes in Chrome, Edge, Firefox and Safari, with no network at all and faster than real time. Your browser's own recognition stays the default where it exists; without a folder, nothing changes. The Limitations page now names the files and says how to carry them to an offline computer.
+
+### Patch Changes
+
+- 010ecfb: With a speech model folder in use, "Stop transcribing" no longer disappears while a transcription checks the model's files again. That check happens after a Stop that took more than two seconds, on the next "Transcribe to captions", and can take a few seconds. The status line now says which file it is checking, the Stop button stays, and pressing it ends the transcription at once without adding captions.
+- 2591f06: In a narrow ESCAPEARTIST window (900 pixels wide or less, such as half of a laptop screen or a phone), the media library could not be opened: its button did nothing, so you could only add media by dragging files in, and "Try a sample project" never showed. The media library now starts closed at those widths, and its button opens it over the preview, like the inspector on the other side, with the upload area, your media and "Try a sample project" ready to use. The same button closes it again, and screen readers are told whether it is open. Wider windows are unchanged.
+- b968494: The export dialog's quick WebM button ("Export WebM…" or "Download WebM") no longer ignores a File size limit. It always exports WebM at Medium quality and the project's size with no size limit, and now says so: in a line under it and in its name for screen readers, so it no longer shares a name with the Advanced options button. While a File size limit is chosen it is turned off, with a line pointing to the Advanced options button, which keeps to the limit. The same goes for the Export Section and Export Full Video buttons.
+- e87bc1b: The microphone picker next to "Record voice-over" in ESCAPEARTIST now shows its whole text instead of cutting off the bottom of the letters, and it is the same height as the Record button beside it.
+- 4ab0b2a: ESCAPEARTIST now asks before you close or reload the tab while a voice-over is recording or still being saved, so a take is no longer lost by accident.
+
 ## 2.23.0
 
 ### Minor Changes
