@@ -83,6 +83,8 @@ describe('renderUserDoc: links', () => {
     'https://escapesuite.tech:8443/craft/',
     'https://escapesuite.tech//evil.example/x',
     'https://escapesuite.tech/./%2e%2e//evil.example',
+    // Not a URL at all: there is no origin to compare.
+    'https://[escapesuite.tech/craft/',
   ])('leaves %s as written', (href) => {
     expect(html(`[x](${href})`)).toContain(`<a href="${href}">x</a>`)
   })
