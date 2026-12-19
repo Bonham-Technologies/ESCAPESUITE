@@ -155,6 +155,14 @@
   answers the common questions, each from the README, Known limitations or the privacy notice.
   Both are privacy wording: a change to either is owner-merge, and keeps to what the code, the
   threat model and the privacy notice say.
+- How-to videos on docs pages (ESCSUITE-641): `docs/user/videos.json` may give a page one video,
+  played from a `docs-videos-v<N>` GitHub release only when the reader presses play, with its
+  poster and captions in `public/docs-media/<id>/` (never precached) and its transcript as page
+  text. `src/lib/docVideos.ts` checks the manifest and renders the player; `loadUserDocs` puts it
+  inside that page's `html` only (no new key on any doc), and takes `videos: 'player' |
+  'transcript'`: `singleFile` and the intranet build (`analyticsSwitch()` off) get the transcript
+  alone. The manifest declares no video yet. Manifest format, checks, hosted policy and the
+  owner's release steps: `docs/reference/howto-videos.md` § On a docs page.
 
 ## Design (ESCSUITE-493)
 

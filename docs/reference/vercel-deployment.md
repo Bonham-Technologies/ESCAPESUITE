@@ -173,6 +173,20 @@ pins all three; `hosted-csp.spec.ts` proves WebAssembly compiles on `/artist/` o
 policy allows `'unsafe-eval'`). No `.wasm` file is deployed. The offline ARTIST file adds the same keyword
 (`OFFLINE_CSP_EXTRA`, `scripts/offline-csp.mjs`).
 
+**A docs how-to video adds two `media-src` sources to the hub, only when a page carries one
+(ESCSUITE-641).** `hostedCspPolicies` reads each built page's `<video>`, `<audio>` and `<source>`
+`src` (`releaseVideoSources`). Where a hub page plays a video from the project's
+`docs-videos-v<N>` GitHub releases, the hub scope's `media-src` gains
+`https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/` and
+`https://release-assets.githubusercontent.com`, appended through the per-scope extra (GitHub
+redirects the download to its asset host, and CSP checks both). No other directive changes, CRAFT
+and ARTIST never get them (a release video on their pages fails the build, as does any other
+off-site media `src`), and with no such page every policy is byte for byte what it was. The
+read-back (`buildOutputProblems`, `scripts/verify-vercel-output.mjs`) fails on the sources missing
+where a route serves a page with a video, present where none does, or in any other directive.
+The intranet build renders transcripts only and fails if a built page carries a release video, so
+its server configs never gain them. Details: `docs/reference/howto-videos.md`.
+
 To check a deployment by hand: `curl -sI https://escapesuite.tech/craft/ | grep -i content-security`
 (`www.` only redirects to the apex, so query the apex or add `-L`)
 shows `script-src 'self' 'sha256-…' 'sha256-…' blob:` (on `/artist/`, followed by `'wasm-unsafe-eval'`).
