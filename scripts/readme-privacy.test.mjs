@@ -22,6 +22,7 @@ import {
   RECORDS_LINK,
   THREAT_MODEL_ANALYTICS_HOST,
   THREAT_MODEL_OLD_HOST,
+  THREAT_MODEL_OLD_ROW,
   THREAT_MODEL_ROW,
   analyticsEntry,
   broadLeavesProblems,
@@ -76,8 +77,20 @@ test('each claim dropped from the line is caught', () => {
   // A broadened claim reads as a dropped one: "page views" alone, or "anywhere".
   assertCaught(
     readmePrivacyProblems(broken('page-view and event records', 'page views'), sources),
-    /no longer says "which serves its pages and receives its page-view and event records/,
+    /no longer says "Its own address serves its pages and receives its page-view and event records/,
   )
+})
+
+test('the how-to video exception dropped from the line is caught (ESCSUITE-641)', () => {
+  const unscoped = broken(PRIVACY_CLAIMS[1], 'The hosted site talks only to its own address.')
+  assertCaught(readmePrivacyProblems(unscoped, sources), /no longer says "The hosted site talks only to its own address, apart from a how-to video/)
+  for (const [from, to] of [
+    ['only when you press play', 'when the page opens'],
+    ["the project's GitHub releases", 'a video host'],
+    ['a how-to video in its docs', 'videos'],
+  ]) {
+    assertCaught(readmePrivacyProblems(broken(from, to), sources), /no longer says "The hosted site talks only to its own address, apart from/)
+  }
 })
 
 test('a link without its anchor is caught', () => {
@@ -133,6 +146,18 @@ test('a threat model that drops its hosted-site row is caught', () => {
   const threatModel = sources.threatModel.replace(THREAT_MODEL_ROW, '| The hosted site talks to its CDN. |')
   assert.notEqual(threatModel, sources.threatModel)
   assertCaught(readmePrivacyProblems(readme, { ...sources, threatModel }), /THREAT-MODEL\.md no longer has the row/)
+})
+
+test("a threat model row that drops the how-to video exception is caught (ESCSUITE-641)", () => {
+  assert.ok(sources.threatModel.includes(THREAT_MODEL_ROW), 'the row names the exception')
+  assert.ok(!sources.threatModel.includes(THREAT_MODEL_OLD_ROW), 'the old row is gone')
+  const threatModel = sources.threatModel.replace(THREAT_MODEL_ROW, THREAT_MODEL_OLD_ROW)
+  assert.notEqual(threatModel, sources.threatModel)
+  const problems = readmePrivacyProblems(readme, { ...sources, threatModel })
+  assertCaught(problems, /THREAT-MODEL\.md has the row "\| The hosted site talks only to its own address\. \|": name the how-to videos' exception/)
+  assertCaught(problems, /THREAT-MODEL\.md no longer has the row/)
+  const playless = sources.threatModel.replace(THREAT_MODEL_ROW, THREAT_MODEL_ROW.replace(' only when you press play', ''))
+  assertCaught(readmePrivacyProblems(readme, { ...sources, threatModel: playless }), /THREAT-MODEL\.md no longer has the row/)
 })
 
 test('each offline build has a policy, and one that admits a network source is caught', () => {

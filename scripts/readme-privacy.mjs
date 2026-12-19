@@ -3,18 +3,21 @@
  * "Use it now" section, says what leaves the machine and what does not:
  *
  *   Your recordings and edits never leave your machine. The hosted site talks
- *   only to its own address, which serves its pages and receives its
- *   page-view and event records; the offline file makes no network requests.
- *   What each record holds: hosted analytics. How to check all of this
- *   yourself: Check it yourself.
+ *   only to its own address, apart from a how-to video in its docs, which
+ *   loads from the project's GitHub releases only when you press play. Its
+ *   own address serves its pages and receives its page-view and event
+ *   records; the offline file makes no network requests. What each record
+ *   holds: hosted analytics. How to check all of this yourself: Check it
+ *   yourself.
  *
  * `readmePrivacyProblems(readme, sources)` checks that the README still says
  * exactly that, makes no broader claim, links the proof, and that the sources
  * the claims rest on still say the same:
  *
- * - "talks only to its own address": the hosted Content-Security-Policy
- *   (`scripts/hosted-csp.mjs`) names no source but its own origin and local
- *   `data:`/`blob:` contents, and `docs/THREAT-MODEL.md` keeps the same row;
+ * - "talks only to its own address, apart from a how-to video": the hosted
+ *   Content-Security-Policy (`scripts/hosted-csp.mjs`) names no source but its
+ *   own origin and local `data:`/`blob:` contents, and `docs/THREAT-MODEL.md`
+ *   keeps the same row, with the same exception (ESCSUITE-641);
  * - "receives its page-view and event records": the Limitations page's
  *   `hosted-analytics` entry (`apps/plan/src/pages/Limitations/limitations.ts`);
  * - "the offline file makes no network requests": each offline build's policy
@@ -52,15 +55,22 @@ export const CHECK_LINK = 'https://escapesuite.tech/limitations#check-it-yoursel
 /** The claims the privacy line makes, each worded exactly as in the README. */
 export const PRIVACY_CLAIMS = Object.freeze([
   'Your recordings and edits never leave your machine.',
-  'The hosted site talks only to its own address',
-  'which serves its pages and receives its page-view and event records',
+  "The hosted site talks only to its own address, apart from a how-to video in its docs, which loads from the project's GitHub releases only when you press play.",
+  'Its own address serves its pages and receives its page-view and event records',
   'the offline file makes no network requests',
   'What each record holds:',
   'How to check all of this yourself:',
 ])
 
-/** `docs/THREAT-MODEL.md`'s row for the hosted site's network claim. */
-export const THREAT_MODEL_ROW = '| The hosted site talks only to its own address. |'
+/**
+ * `docs/THREAT-MODEL.md`'s row for the hosted site's network claim, with the
+ * one exception the docs' how-to videos make (ESCSUITE-641).
+ */
+export const THREAT_MODEL_ROW =
+  "| The hosted site talks only to its own address, apart from a docs page's how-to video, which loads from the project's GitHub releases only when you press play. |"
+
+/** The row's wording before ESCSUITE-641, which named no exception for the how-to videos. */
+export const THREAT_MODEL_OLD_ROW = '| The hosted site talks only to its own address. |'
 
 /**
  * What the threat model's hosted-site row says of the one off-origin host
@@ -120,9 +130,12 @@ export function analyticsEntry(limitations) {
   return limitations.slice(start, ends.length > 0 ? Math.min(...ends) : undefined)
 }
 
+/** How the privacy line is found, even when a claim in it was reworded. */
+export const PRIVACY_LINE_MARKER = 'The hosted site talks only to its own address'
+
 /** The README line that holds the privacy claims, or undefined. */
 export function privacyLine(readme) {
-  return readme.split('\n').find((line) => line.includes(PRIVACY_CLAIMS[1]))
+  return readme.split('\n').find((line) => line.includes(PRIVACY_LINE_MARKER))
 }
 
 /** The Docs index, relative to the repository root. */
@@ -175,7 +188,7 @@ export function readmePrivacyProblems(readme, sources) {
   const problems = []
   const line = privacyLine(readme)
   if (line === undefined) {
-    problems.push(`the README has no privacy line (looked for "${PRIVACY_CLAIMS[1]}")`)
+    problems.push(`the README has no privacy line (looked for "${PRIVACY_LINE_MARKER}")`)
   } else {
     for (const claim of PRIVACY_CLAIMS) {
       if (!line.includes(claim)) problems.push(`the privacy line no longer says "${claim}"`)
@@ -201,6 +214,9 @@ export function readmePrivacyProblems(readme, sources) {
   }
   if (!/<section key=\{limitation\.id\} id=\{limitation\.id\}/.test(sources.limitationsPage)) {
     problems.push('Limitations.tsx no longer gives each entry its id, so #hosted-analytics would not land')
+  }
+  if (sources.threatModel.includes(THREAT_MODEL_OLD_ROW)) {
+    problems.push(`docs/THREAT-MODEL.md has the row "${THREAT_MODEL_OLD_ROW}": name the how-to videos' exception`)
   }
   if (!sources.threatModel.includes(THREAT_MODEL_ROW)) {
     problems.push(`docs/THREAT-MODEL.md no longer has the row "${THREAT_MODEL_ROW}": recheck "talks only to its own address"`)
