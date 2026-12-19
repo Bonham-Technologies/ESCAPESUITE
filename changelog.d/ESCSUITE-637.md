@@ -1,1 +1,0 @@
-- Changed: on portrait projects, export sizes such as 720p now set the width, so 720p of a 1080×1920 project is 720×1280 instead of 406×720; landscape and square exports are unchanged (ESCSUITE-637).
