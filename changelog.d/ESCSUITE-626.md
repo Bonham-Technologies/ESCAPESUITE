@@ -1,1 +1,0 @@
-- Fixed: the production analytics end-to-end test no longer fails when Vercel's insights script cannot be downloaded for a network error or an outage or block at the CDN (HTTP 403, 408, 429 or 5xx): it skips with the reason and a CI warning, and still fails on any other error answer, such as a 404, or a script without the `beforeSend` hook (ESCSUITE-626).

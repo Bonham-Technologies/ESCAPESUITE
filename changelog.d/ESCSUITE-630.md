@@ -1,1 +1,0 @@
-- Fixed: at 900 px wide or less, the ESCAPEARTIST media library button now opens the library over the preview, with the upload area and "Try a sample project", instead of doing nothing; the library starts closed there and its button tells screen readers whether it is open (ESCSUITE-630).

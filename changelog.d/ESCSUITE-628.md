@@ -1,1 +1,0 @@
-- Changed: the end-to-end accessibility audits no longer rewrite every ARIA id-reference attribute around each axe run in Firefox: the Firefox 159 tab crash that workaround avoided is gone in Playwright 1.66's Firefox 162, which passed the Firefox axe suite three times over without it (ESCSUITE-628).
