@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.24.1
+
+### Patch Changes
+
+- 195847b: In the export dialog's Advanced options, each Format choice (WebM, MP4, GIF) now shows its radio button beside its name instead of above it, and screen readers announce the three as one group called "Format".
+- 4b32211: On portrait projects (taller than wide), export sizes such as 720p now mean 720 pixels wide, so 720p of a 1080×1920 project is 720×1280, the usual smaller size for Shorts and Reels. They used to mean the height, which made 720p a narrow 406×720. The Resolution list no longer shows 1080p beside Project when they are the same size, and the File size suggestion offers the new sizes too. A portrait GIF at the default 480p is now 480×854 instead of 270×480, so it is a bigger file. Headless render jobs follow the same rule for `options.resolution`. Landscape and square projects export exactly as before.
+- 31cadcb: When "Try a sample project" fails because the browser's storage for the site is full, ESCAPEARTIST now says "Storage quota exceeded. Remove some media to free up space." instead of only "Couldn't make the sample project.", so you know freeing space will fix it.
+- aaad67a: In the export dialog, choosing No limit for File size and exporting with the quick button (Export WebM…, Export Section or Export Full Video) now remembers that choice. Before, the dialog kept bringing back the File size limit from your last Advanced export every time it opened, which turned the quick buttons off again. Closing the dialog without exporting changes nothing that was saved.
+
 ## 2.24.0
 
 ### Minor Changes

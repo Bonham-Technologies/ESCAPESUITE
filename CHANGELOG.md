@@ -6,6 +6,15 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 
 ## Unreleased
 
+## 2.24.1 - 2026-12-19
+
+- Fixed: the export dialog's Format radio buttons sit beside their labels, and the group is named "Format" for screen readers (ESCSUITE-635).
+- Changed: on portrait projects, export sizes such as 720p now set the width, so 720p of a 1080×1920 project is 720×1280 instead of 406×720; landscape and square exports are unchanged (ESCSUITE-637).
+- Docs: the user guide now covers voice-over, the portrait, square and 4:5 project presets, Test microphone and Check captions (ESCSUITE-638).
+- Fixed: "Try a sample project" says storage is full when the browser has run out of room for the site, instead of only saying the sample could not be made (ESCSUITE-639).
+- Fixed: choosing No limit for File size and exporting with a quick export button now clears the remembered limit, so the quick buttons are no longer turned off on every later open (ESCSUITE-646).
+- Fixed: in Firefox, starting an ESCAPECRAFT recording could freeze at "Recording starts in 1" on some Linux audio setups (seen with PulseAudio under load); the recorder no longer asks Firefox for the audio output timestamp, the call that could hang (ESCSUITE-648).
+
 ## 2.24.0 - 2026-12-18
 
 - Security: the release workflow now hands the list of published packages to its script through an environment variable instead of pasting it into the script's source, so a quote in a package name or version can't break or change the step; a test now checks every workflow, not just two, for that pattern (ESCSUITE-589).
