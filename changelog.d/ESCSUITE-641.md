@@ -1,0 +1,1 @@
+- Added: a docs page can show a how-to video with captions and a transcript; it loads from the project's GitHub releases only when you press play (ESCSUITE-641).
