@@ -7,7 +7,7 @@ import { VideoLibrary } from './VideoUploader'
 import { SAMPLE_FAILED_MESSAGE, SAMPLE_NO_CAPTION_MESSAGE, SAMPLE_NOT_PLACED_MESSAGE, SampleProjectOffer } from './SampleProjectOffer'
 import { useEditorStore } from '../store/projectStore'
 import { resetStoreForTest, store } from '../test/fixtures/projectStore'
-import { STORAGE_BLOCKED_IMPORT_MESSAGE } from '../core/storageErrors'
+import { STORAGE_BLOCKED_IMPORT_MESSAGE, STORAGE_QUOTA_MESSAGE } from '../core/storageErrors'
 import { SAMPLE_HEIGHT, SAMPLE_SECONDS, SAMPLE_WIDTH } from '../core/sampleProject'
 import type { SourceVideo } from '../store/types'
 import { makeTrack } from '../test/fixtures/clipFixtures'
@@ -195,6 +195,31 @@ describe('pressing it', () => {
     fireEvent.click(screen.getByRole('button', { name: OFFER }))
 
     await waitFor(() => expect(showNotification).toHaveBeenCalledWith(STORAGE_BLOCKED_IMPORT_MESSAGE, 'error'))
+  })
+
+  // ESCSUITE-639: a full quota said only "Couldn't make the sample project.".
+  it('says storage is full when the store rejects with a quota error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockProcessMediaFile.mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'))
+    const showNotification = vi.fn()
+    render(<SampleProjectOffer showNotification={showNotification} />)
+
+    fireEvent.click(screen.getByRole('button', { name: OFFER }))
+
+    await waitFor(() => expect(showNotification).toHaveBeenCalledWith(STORAGE_QUOTA_MESSAGE, 'error'))
+    expect(showNotification).toHaveBeenCalledTimes(1)
+  })
+
+  it('says storage is full when the quota error comes wrapped as a cause', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const quota = new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    mockProcessMediaFile.mockRejectedValue(Object.assign(new Error('Could not store the sample'), { cause: quota }))
+    const showNotification = vi.fn()
+    render(<SampleProjectOffer showNotification={showNotification} />)
+
+    fireEvent.click(screen.getByRole('button', { name: OFFER }))
+
+    await waitFor(() => expect(showNotification).toHaveBeenCalledWith(STORAGE_QUOTA_MESSAGE, 'error'))
   })
 
   it('works with nobody to tell', async () => {
