@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
 import { buildOutputProblems, htmlFiles, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
-import { analyticsRuntimeProblems, hostedDocLinkProblems } from './intranet-build.mjs';
+import { analyticsRuntimeProblems, hostedDocLinkProblems, releaseVideoProblems } from './intranet-build.mjs';
 import { writeServerConfigs } from './server-headers.mjs';
 import { conformancePaths, serverConfigProblems } from './server-config-readback.mjs';
 
@@ -443,6 +443,17 @@ function main() {
     const docLinks = hostedDocLinkProblems(distDir);
     if (docLinks.length > 0) {
       console.error(`\n❌ Build failed: the intranet build's user guide links the hosted site:\n   - ${docLinks.join('\n   - ')}`);
+      process.exit(1);
+    }
+    // ESCSUITE-641: a docs page shows its how-to video's transcript alone here.
+    let videos;
+    try {
+      videos = releaseVideoProblems(distDir);
+    } catch (error) {
+      videos = [error.message];
+    }
+    if (videos.length > 0) {
+      console.error(`\n❌ Build failed: the intranet build carries a how-to video from GitHub:\n   - ${videos.join('\n   - ')}`);
       process.exit(1);
     }
     console.log(`\n🔒 Writing dist-server/ (nginx, Caddy, Apache) from vercel.json and ${htmlFiles(distDir).length} built pages...`);

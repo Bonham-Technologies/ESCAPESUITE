@@ -332,6 +332,7 @@ export const LIMITATIONS: Limitation[] = [
       'An event adds at most a few short labels and numbers: which tool, which export format, a length in whole seconds, a media type (video, image or audio), and for a failed export its error type and how far it got. Nothing you record, import, type or export is sent, and neither are file names.',
       'A website that embeds ESCAPECRAFT or ESCAPEARTIST in its own page can put its own address, a video’s address, a title, a whole project or a window name into the app’s address after a ?. None of that is sent, and neither is the random ID ESCAPECRAFT adds when it hands a recording to ESCAPEARTIST.',
       'Both kinds of record go to /_vercel/insights/ on escapesuite.tech itself, not to another site. Our code sets no cookies.',
+      'A how-to video on a docs page is not a record, and it is the one thing the hosted site loads from another site: its file comes from the project’s GitHub releases (github.com, which hands it on to release-assets.githubusercontent.com), and only when you press play. GitHub sees that request as it sees any download from the project.',
       'The offline build contains no analytics code at all, and makes no network requests. Its built-in lockdown refuses any server address the page tries to load, a video address given to ESCAPEARTIST included (see “Offline file: what its lockdown does not cover”).',
     ],
     sources: [
@@ -339,6 +340,7 @@ export const LIMITATIONS: Limitation[] = [
       repoFile('packages/shared/src/analytics/index.ts'),
       repoFile('packages/shared/src/analytics/beforeSend.ts'),
       repoFile('docs/reference/integration-api.md'),
+      repoFile('docs/reference/howto-videos.md'),
       { label: 'Privacy Policy', href: '/privacy' },
     ],
   },

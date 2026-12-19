@@ -3,6 +3,8 @@ import type { Plugin } from 'vite'
 import docs from 'virtual:user-docs'
 import { USER_DOCS_MODULE, loadUserDocs, userDocsPlugin, type UserDocsSource } from './userDocs'
 import { SUPPORTED_BROWSERS } from './routeMeta'
+import { DOC_VIDEOS_MANIFEST } from './docVideos'
+import videosManifest from '../../../../docs/user/videos.json?raw'
 
 /**
  * ESCSUITE-558: the hub publishes `docs/user/*.md` at `/docs`, rendered at
@@ -66,6 +68,61 @@ describe('loadUserDocs', () => {
   })
 })
 
+// ESCSUITE-641: a page `docs/user/videos.json` gives a how-to video.
+describe('loadUserDocs with a how-to video', () => {
+  const video = {
+    page: 'docs/user/a.md',
+    id: 'clip',
+    title: 'Clip',
+    src: 'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/clip.webm',
+    bytes: 1_000_000,
+    width: 1280,
+    height: 720,
+    poster: '/docs-media/clip/poster.png',
+    captions: '/docs-media/clip/captions.vtt',
+    transcript: ['Hello.'],
+  }
+  const files = {
+    'docs/user/README.md': '# Docs\n\n[a](a.md)',
+    'docs/user/a.md': '# A\n\nHi.',
+    [DOC_VIDEOS_MANIFEST]: JSON.stringify({ videos: [video] }),
+    'apps/plan/public/docs-media/clip/poster.png': 'png',
+    'apps/plan/public/docs-media/clip/captions.vtt': 'WEBVTT\n',
+  }
+  const source: UserDocsSource = { ...memorySource(files), files: () => ['docs/user/README.md', 'docs/user/a.md'] }
+  const plain: UserDocsSource = { ...source, exists: (path) => path !== DOC_VIDEOS_MANIFEST && source.exists(path) }
+
+  it('puts the player at the top of the declaring page, and changes no other page', () => {
+    const [index, a] = loadUserDocs(source)
+    const [plainIndex, plainA] = loadUserDocs(plain)
+    expect(index).toEqual(plainIndex)
+    expect(a.html.startsWith('<figure>\n<video controls preload="none"')).toBe(true)
+    expect(a.html.endsWith(plainA.html)).toBe(true)
+    expect(Object.keys(a)).toEqual(Object.keys(plainA))
+    expect(a.html).toContain('<track kind="captions" default srclang="en" label="English" src="/docs-media/clip/captions.vtt">')
+    expect(a.html).toContain('<summary>Transcript: Clip</summary>')
+  })
+
+  it('shows the transcript alone in transcript mode and in the offline file', () => {
+    for (const docs of [loadUserDocs(source, { videos: 'transcript' }), loadUserDocs(source, { singleFile: true, videos: 'player' })]) {
+      expect(docs[1].html).toMatch(/^<details>\n<summary>Transcript: Clip<\/summary>\n<p>Hello\.<\/p>\n<\/details>\n<p>Hi\.<\/p>/)
+      expect(docs[1].html).not.toMatch(/<video|poster|clip\.webm/)
+    }
+  })
+
+  it('fails the load on a bad entry, naming it', () => {
+    const bad = { ...source, read: (file: string) => (file === DOC_VIDEOS_MANIFEST ? JSON.stringify({ videos: [{ ...video, transcript: [] }] }) : source.read(file)) }
+    expect(() => loadUserDocs(bad)).toThrow('docs/user/videos.json: video "clip" needs a transcript')
+  })
+
+  it('the plugin passes its mode on, and watches the manifest', () => {
+    const addWatchFile = vi.fn()
+    const code = hook(userDocsPlugin(source, { videos: 'transcript' }), 'load').call({ addWatchFile }, '\0virtual:user-docs') as string
+    expect(code).toBe(`export default ${JSON.stringify(loadUserDocs(source, { videos: 'transcript' }))}`)
+    expect(addWatchFile).toHaveBeenCalledWith(`/repo/${DOC_VIDEOS_MANIFEST}`)
+  })
+})
+
 describe('userDocsPlugin', () => {
   const source = memorySource({ 'docs/user/a.md': '# A\n\nHi.' })
 
@@ -125,5 +182,23 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
     for (const { html } of docs) {
       expect(html).not.toMatch(/<script|<img|<iframe|javascript:/i)
     }
+  })
+
+  // ESCSUITE-641: while docs/user/videos.json declares nothing, every page is
+  // exactly what it is with no manifest at all, key for key.
+  it('declares no video yet, so every page is what it would be with no manifest', () => {
+    expect(JSON.parse(videosManifest)).toEqual({ videos: [] })
+    const raw = import.meta.glob<string>('../../../../docs/user/*.md', { query: '?raw', import: 'default', eager: true })
+    const byFile = new Map(Object.entries(raw).map(([key, text]) => [key.replace('../../../../', ''), text]))
+    // Every link already resolved when the plugin loaded the module; only the manifest is taken away.
+    const none: UserDocsSource = {
+      files: () => [...byFile.keys()].sort(),
+      read: (file) => byFile.get(file)!,
+      exists: (path) => path !== DOC_VIDEOS_MANIFEST,
+      absolute: (file) => file,
+    }
+    expect(none.files()).toEqual(docs.map((doc) => doc.file))
+    expect(JSON.stringify(docs)).toBe(JSON.stringify(loadUserDocs(none)))
+    for (const { html } of docs) expect(html).not.toMatch(/<video|<details/)
   })
 })

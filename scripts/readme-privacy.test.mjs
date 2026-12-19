@@ -20,8 +20,10 @@ import {
   MEDIA_CLAIM,
   PRIVACY_CLAIMS,
   RECORDS_LINK,
+  RELEASE_VIDEO_EXCEPTION,
   THREAT_MODEL_ANALYTICS_HOST,
   THREAT_MODEL_OLD_HOST,
+  THREAT_MODEL_OLD_ROW,
   THREAT_MODEL_ROW,
   analyticsEntry,
   broadLeavesProblems,
@@ -76,8 +78,20 @@ test('each claim dropped from the line is caught', () => {
   // A broadened claim reads as a dropped one: "page views" alone, or "anywhere".
   assertCaught(
     readmePrivacyProblems(broken('page-view and event records', 'page views'), sources),
-    /no longer says "which serves its pages and receives its page-view and event records/,
+    /no longer says "Its own address serves its pages and receives its page-view and event records/,
   )
+})
+
+test('the how-to video exception dropped from the line is caught (ESCSUITE-641)', () => {
+  const unscoped = broken(PRIVACY_CLAIMS[1], 'The hosted site talks only to its own address.')
+  assertCaught(readmePrivacyProblems(unscoped, sources), /no longer says "The hosted site talks only to its own address, apart from a how-to video/)
+  for (const [from, to] of [
+    ['only when you press play', 'when the page opens'],
+    ["the project's GitHub releases", 'a video host'],
+    ['a how-to video in its docs', 'videos'],
+  ]) {
+    assertCaught(readmePrivacyProblems(broken(from, to), sources), /no longer says "The hosted site talks only to its own address, apart from/)
+  }
 })
 
 test('a link without its anchor is caught', () => {
@@ -135,6 +149,18 @@ test('a threat model that drops its hosted-site row is caught', () => {
   assertCaught(readmePrivacyProblems(readme, { ...sources, threatModel }), /THREAT-MODEL\.md no longer has the row/)
 })
 
+test("a threat model row that drops the how-to video exception is caught (ESCSUITE-641)", () => {
+  assert.ok(sources.threatModel.includes(THREAT_MODEL_ROW), 'the row names the exception')
+  assert.ok(!sources.threatModel.includes(THREAT_MODEL_OLD_ROW), 'the old row is gone')
+  const threatModel = sources.threatModel.replace(THREAT_MODEL_ROW, THREAT_MODEL_OLD_ROW)
+  assert.notEqual(threatModel, sources.threatModel)
+  const problems = readmePrivacyProblems(readme, { ...sources, threatModel })
+  assertCaught(problems, /THREAT-MODEL\.md has the row "\| The hosted site talks only to its own address\. \|": name the how-to videos' exception/)
+  assertCaught(problems, /THREAT-MODEL\.md no longer has the row/)
+  const playless = sources.threatModel.replace(THREAT_MODEL_ROW, THREAT_MODEL_ROW.replace(' only when you press play', ''))
+  assertCaught(readmePrivacyProblems(readme, { ...sources, threatModel: playless }), /THREAT-MODEL\.md no longer has the row/)
+})
+
 test('each offline build has a policy, and one that admits a network source is caught', () => {
   assert.deepEqual(Object.keys(sources.offlinePolicies), Object.keys(OFFLINE_CSP_EXTRA))
   for (const app of Object.keys(OFFLINE_CSP_EXTRA)) {
@@ -161,6 +187,31 @@ test('a hosted CSP that allows another host is caught', () => {
   assertCaught(readmePrivacyProblems(readme, { ...sources, csp: scheme }), /media-src allows https:/)
   const { 'connect-src': _, ...noConnect } = sources.csp
   assertCaught(readmePrivacyProblems(readme, { ...sources, csp: noConnect }), /no connect-src/)
+})
+
+test("the how-to video exception is exactly the project's release downloads, in media-src alone (ESCSUITE-641)", () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(sources.releaseVideoExtra).map(([name, list]) => [name, [...list]])),
+    Object.fromEntries(Object.entries(RELEASE_VIDEO_EXCEPTION).map(([name, list]) => [name, [...list]])),
+  )
+  for (const releaseVideoExtra of [
+    { 'media-src': ['https://github.com', 'https://release-assets.githubusercontent.com'] },
+    { 'media-src': [...RELEASE_VIDEO_EXCEPTION['media-src'], 'https://objects.githubusercontent.com'] },
+    { 'media-src': [RELEASE_VIDEO_EXCEPTION['media-src'][0]] },
+    { ...RELEASE_VIDEO_EXCEPTION, 'connect-src': RELEASE_VIDEO_EXCEPTION['media-src'] },
+    { 'img-src': RELEASE_VIDEO_EXCEPTION['media-src'] },
+  ]) {
+    assertCaught(readmePrivacyProblems(readme, { ...sources, releaseVideoExtra }), /how-to video exception is .*recheck "apart from a how-to video"/)
+  }
+})
+
+test("a scope's own extra that names a network source is caught (ESCSUITE-641)", () => {
+  for (const extra of [{ 'media-src': ['https://cdn.example.com'] }, { 'script-src': ["'wasm-unsafe-eval'", 'https:'] }]) {
+    const cspExtra = { ...sources.cspExtra, hub: extra }
+    assertCaught(readmePrivacyProblems(readme, { ...sources, cspExtra }), /the hosted CSP's hub scope adds .* recheck "talks only to its own address"/)
+  }
+  // ARTIST's 'wasm-unsafe-eval' is a keyword, not a host.
+  assert.deepEqual(readmePrivacyProblems(readme, { ...sources, cspExtra: { artist: { 'script-src': ["'wasm-unsafe-eval'", 'blob:'] } } }), [])
 })
 
 test('a hosted-analytics entry that stops backing the line is caught', () => {

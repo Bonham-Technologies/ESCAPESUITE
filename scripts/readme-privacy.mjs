@@ -3,23 +3,31 @@
  * "Use it now" section, says what leaves the machine and what does not:
  *
  *   Your recordings and edits never leave your machine. The hosted site talks
- *   only to its own address, which serves its pages and receives its
- *   page-view and event records; the offline file makes no network requests.
- *   What each record holds: hosted analytics. How to check all of this
- *   yourself: Check it yourself.
+ *   only to its own address, apart from a how-to video in its docs, which
+ *   loads from the project's GitHub releases only when you press play. Its
+ *   own address serves its pages and receives its page-view and event
+ *   records; the offline file makes no network requests. What each record
+ *   holds: hosted analytics. How to check all of this yourself: Check it
+ *   yourself.
  *
  * `readmePrivacyProblems(readme, sources)` checks that the README still says
  * exactly that, makes no broader claim, links the proof, and that the sources
  * the claims rest on still say the same:
  *
- * - "talks only to its own address": the hosted Content-Security-Policy
- *   (`scripts/hosted-csp.mjs`) names no source but its own origin and local
- *   `data:`/`blob:` contents, and `docs/THREAT-MODEL.md` keeps the same row;
+ * - "talks only to its own address, apart from a how-to video": the hosted
+ *   Content-Security-Policy (`scripts/hosted-csp.mjs`) names no source but its
+ *   own origin and local `data:`/`blob:` contents, and `docs/THREAT-MODEL.md`
+ *   keeps the same row, with the same exception (ESCSUITE-641);
  * - "receives its page-view and event records": the Limitations page's
  *   `hosted-analytics` entry (`apps/plan/src/pages/Limitations/limitations.ts`);
  * - "the offline file makes no network requests": each offline build's policy
  *   (`scripts/offline-csp.mjs`) admits no network scheme or host, and the
  *   same entry says so;
+ * - "apart from a how-to video": the one exception the hosted policy makes,
+ *   `RELEASE_VIDEO_EXTRA` (`scripts/hosted-csp.mjs`), adds exactly the
+ *   project's release download path and GitHub's asset host, to `media-src`
+ *   alone, and no scope's own extra (`HOSTED_CSP_EXTRA`) names a network
+ *   source (ESCSUITE-641);
  * - the links' targets: that entry's own section and the "Check it yourself"
  *   heading on the Limitations page.
  *
@@ -42,7 +50,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { HOSTED_CSP_DIRECTIVES } from './hosted-csp.mjs'
+import { HOSTED_CSP_DIRECTIVES, HOSTED_CSP_EXTRA, RELEASE_VIDEO_EXTRA } from './hosted-csp.mjs'
 import { OFFLINE_CSP_EXTRA, networkSources, offlineCsp, scriptHash } from './offline-csp.mjs'
 
 /** The links the privacy line ends with: what a record holds, and how to check. */
@@ -52,15 +60,22 @@ export const CHECK_LINK = 'https://escapesuite.tech/limitations#check-it-yoursel
 /** The claims the privacy line makes, each worded exactly as in the README. */
 export const PRIVACY_CLAIMS = Object.freeze([
   'Your recordings and edits never leave your machine.',
-  'The hosted site talks only to its own address',
-  'which serves its pages and receives its page-view and event records',
+  "The hosted site talks only to its own address, apart from a how-to video in its docs, which loads from the project's GitHub releases only when you press play.",
+  'Its own address serves its pages and receives its page-view and event records',
   'the offline file makes no network requests',
   'What each record holds:',
   'How to check all of this yourself:',
 ])
 
-/** `docs/THREAT-MODEL.md`'s row for the hosted site's network claim. */
-export const THREAT_MODEL_ROW = '| The hosted site talks only to its own address. |'
+/**
+ * `docs/THREAT-MODEL.md`'s row for the hosted site's network claim, with the
+ * one exception the docs' how-to videos make (ESCSUITE-641).
+ */
+export const THREAT_MODEL_ROW =
+  "| The hosted site talks only to its own address, apart from a docs page's how-to video, which loads from the project's GitHub releases only when you press play. |"
+
+/** The row's wording before ESCSUITE-641, which named no exception for the how-to videos. */
+export const THREAT_MODEL_OLD_ROW = '| The hosted site talks only to its own address. |'
 
 /**
  * What the threat model's hosted-site row says of the one off-origin host
@@ -74,6 +89,19 @@ export const THREAT_MODEL_OLD_HOST = 'but one Vercel analytics host'
 
 /** README line 10's media claim: the only place "leaves your machine" may stand unqualified. */
 export const MEDIA_CLAIM = 'Nothing you record or edit ever leaves your machine.'
+
+/**
+ * The only network sources the hosted policy may name (ESCSUITE-641), in
+ * `media-src` alone, for a docs page's how-to video: the project's release
+ * downloads and the host GitHub redirects them to. Pinned here as text, so a
+ * wider source in `scripts/release-videos.mjs` brings this line into review.
+ */
+export const RELEASE_VIDEO_EXCEPTION = Object.freeze({
+  'media-src': Object.freeze([
+    'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/',
+    'https://release-assets.githubusercontent.com',
+  ]),
+})
 
 /** CSP sources that keep every request on the page's own origin or in the tab. */
 export const OWN_SOURCES = Object.freeze(["'self'", "'none'", 'data:', 'blob:'])
@@ -99,6 +127,8 @@ export function readSources(root) {
     limitationsPage: readFileSync(join(root, 'apps/plan/src/pages/Limitations/Limitations.tsx'), 'utf8'),
     threatModel: readFileSync(join(root, 'docs/THREAT-MODEL.md'), 'utf8'),
     csp: HOSTED_CSP_DIRECTIVES,
+    cspExtra: HOSTED_CSP_EXTRA,
+    releaseVideoExtra: RELEASE_VIDEO_EXTRA,
     offlinePolicies: offlinePolicies(OFFLINE_CSP_EXTRA),
   }
 }
@@ -120,9 +150,12 @@ export function analyticsEntry(limitations) {
   return limitations.slice(start, ends.length > 0 ? Math.min(...ends) : undefined)
 }
 
+/** How the privacy line is found, even when a claim in it was reworded. */
+export const PRIVACY_LINE_MARKER = 'The hosted site talks only to its own address'
+
 /** The README line that holds the privacy claims, or undefined. */
 export function privacyLine(readme) {
-  return readme.split('\n').find((line) => line.includes(PRIVACY_CLAIMS[1]))
+  return readme.split('\n').find((line) => line.includes(PRIVACY_LINE_MARKER))
 }
 
 /** The Docs index, relative to the repository root. */
@@ -175,7 +208,7 @@ export function readmePrivacyProblems(readme, sources) {
   const problems = []
   const line = privacyLine(readme)
   if (line === undefined) {
-    problems.push(`the README has no privacy line (looked for "${PRIVACY_CLAIMS[1]}")`)
+    problems.push(`the README has no privacy line (looked for "${PRIVACY_LINE_MARKER}")`)
   } else {
     for (const claim of PRIVACY_CLAIMS) {
       if (!line.includes(claim)) problems.push(`the privacy line no longer says "${claim}"`)
@@ -202,6 +235,9 @@ export function readmePrivacyProblems(readme, sources) {
   if (!/<section key=\{limitation\.id\} id=\{limitation\.id\}/.test(sources.limitationsPage)) {
     problems.push('Limitations.tsx no longer gives each entry its id, so #hosted-analytics would not land')
   }
+  if (sources.threatModel.includes(THREAT_MODEL_OLD_ROW)) {
+    problems.push(`docs/THREAT-MODEL.md has the row "${THREAT_MODEL_OLD_ROW}": name the how-to videos' exception`)
+  }
   if (!sources.threatModel.includes(THREAT_MODEL_ROW)) {
     problems.push(`docs/THREAT-MODEL.md no longer has the row "${THREAT_MODEL_ROW}": recheck "talks only to its own address"`)
   }
@@ -221,6 +257,23 @@ export function readmePrivacyProblems(readme, sources) {
   }
   for (const directive of ['default-src', 'connect-src']) {
     if (!sources.csp[directive]) problems.push(`the hosted CSP has no ${directive}: recheck "talks only to its own address"`)
+  }
+
+  // A quoted keyword ('self', 'wasm-unsafe-eval') admits no host; anything else that is not local is a network source.
+  const isNetwork = (source) => !/^'[^']*'$/.test(source) && !OWN_SOURCES.includes(source)
+  for (const [scope, extra] of Object.entries(sources.cspExtra)) {
+    for (const [directive, list] of Object.entries(extra)) {
+      for (const source of list.filter(isNetwork)) {
+        problems.push(`the hosted CSP's ${scope} scope adds ${directive} ${source}: recheck "talks only to its own address"`)
+      }
+    }
+  }
+  const video = Object.fromEntries(Object.entries(sources.releaseVideoExtra).map(([name, list]) => [name, [...list]]))
+  const pinned = Object.fromEntries(Object.entries(RELEASE_VIDEO_EXCEPTION).map(([name, list]) => [name, [...list]]))
+  if (JSON.stringify(video) !== JSON.stringify(pinned)) {
+    problems.push(
+      `the hosted CSP's how-to video exception is ${JSON.stringify(video)}, not ${JSON.stringify(pinned)}: recheck "apart from a how-to video"`
+    )
   }
 
   for (const [app, policy] of Object.entries(sources.offlinePolicies)) {

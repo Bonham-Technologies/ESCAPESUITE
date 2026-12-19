@@ -112,6 +112,8 @@ export default function Limitations() {
             . It records in ESCAPECRAFT, edits and exports in ESCAPEARTIST, and fails if any request
             goes anywhere but the site’s own address or one other host, that of Vercel’s analytics
             debug script, which the site’s policy refuses. Both suites run on every pull request.
+            The one other address the hosted site uses is the project’s GitHub releases, for a
+            how-to video on a docs page, and only when you press play.
           </p>
         </section>
       </div>

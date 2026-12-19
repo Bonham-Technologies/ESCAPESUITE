@@ -13,6 +13,7 @@
  * not one the hub can publish or links to a repo file that does not exist.
  */
 import type { Plugin } from 'vite'
+import { DOC_VIDEOS_MANIFEST, readDocVideos, renderDocVideo, type VideoMode } from './docVideos.ts'
 import { docsPathFor, renderUserDoc, type RenderOptions } from './markdown.ts'
 
 export const USER_DOCS_MODULE = 'virtual:user-docs'
@@ -38,23 +39,41 @@ export interface UserDoc {
   repoLinks: string[]
 }
 
+export interface LoadOptions extends RenderOptions {
+  /**
+   * How a page that declares a how-to video shows it (ESCSUITE-641,
+   * `docVideos.ts`): `player` (the default) or `transcript`. `singleFile`
+   * always means `transcript`: the offline docs file reaches no network.
+   */
+  videos?: VideoMode
+}
+
 /**
  * Every user doc rendered, in `source.files()` order; throws on a doc the hub
  * cannot publish. `options` go to each page's render: the offline docs file
  * (`offlineDocs.ts`, ESCSUITE-588) passes `{ singleFile: true }`.
+ *
+ * A page that `docs/user/videos.json` gives a video has its player (or its
+ * transcript alone) at the top of its `html`, and nothing else differs: a page
+ * without one is the same object, key for key, as before ESCSUITE-641.
  */
-export function loadUserDocs(source: UserDocsSource, options?: RenderOptions): UserDoc[] {
-  return source.files().map((file) => {
+export function loadUserDocs(source: UserDocsSource, options: LoadOptions = {}): UserDoc[] {
+  const files = source.files()
+  const mode: VideoMode = options.singleFile === true ? 'transcript' : (options.videos ?? 'player')
+  const videos = readDocVideos(source, files.filter((file) => docsPathFor(file) !== null))
+  return files.map((file) => {
     const path = docsPathFor(file)
     if (path === null) throw new Error(`${file}: a user doc is named in lower case, digits and hyphens, or README.md`)
-    const doc = renderUserDoc(source.read(file), file, options)
-    const missing = doc.repoLinks.filter((link) => !source.exists(link))
+    const { title, html, repoLinks } = renderUserDoc(source.read(file), file, { singleFile: options.singleFile })
+    const missing = repoLinks.filter((link) => !source.exists(link))
     if (missing.length > 0) throw new Error(`${file}: links to files that do not exist: ${missing.join(', ')}`)
-    return { file, path, ...doc }
+    const video = videos.get(file)
+    return { file, path, title, html: video === undefined ? html : renderDocVideo(video, mode) + html, repoLinks }
   })
 }
 
-export function userDocsPlugin(source: UserDocsSource): Plugin {
+/** `options.videos` is how pages with a how-to video show it: `vite.user-docs.ts` passes `transcript` for the intranet build. */
+export function userDocsPlugin(source: UserDocsSource, options: { videos?: VideoMode } = {}): Plugin {
   return {
     name: 'escapeplan-user-docs',
     resolveId(id) {
@@ -62,8 +81,9 @@ export function userDocsPlugin(source: UserDocsSource): Plugin {
     },
     load(id) {
       if (id !== RESOLVED_ID) return null
-      const docs = loadUserDocs(source)
+      const docs = loadUserDocs(source, { videos: options.videos })
       for (const { file } of docs) this.addWatchFile(source.absolute(file))
+      if (source.exists(DOC_VIDEOS_MANIFEST)) this.addWatchFile(source.absolute(DOC_VIDEOS_MANIFEST))
       return `export default ${JSON.stringify(docs)}`
     },
   }

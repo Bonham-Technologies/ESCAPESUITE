@@ -54,6 +54,10 @@
   served `Connection-Allowlist: (response-origin)` and, in Chromium, can reach no other origin by
   `fetch`, WebSocket, `sendBeacon`, a `blob:` worker, WebRTC or a link, while every in-app link
   still opens, ESCSUITE-512).
+  ESCSUITE-641: `tests/production/docs-video.spec.ts` serves a copy of `dist/` with one docs page
+  given a video from `apps/e2e/fixtures/docs-video/` (through `serve-dist.mjs`'s `createServer`,
+  so the policy follows that page) and stands in for GitHub with a local proxy and HTTPS server,
+  because `page.route` cannot answer the request a fulfilled redirect leads to.
   ESCSUITE-240: `vercel.json` gives the hub's content-hashed `/assets/*` chunks
   `Cache-Control: public, max-age=31536000, immutable` (the server keeps a Cache-Control the
   `headers` block sets instead of forcing `no-store`; the craft/artist single files and the
