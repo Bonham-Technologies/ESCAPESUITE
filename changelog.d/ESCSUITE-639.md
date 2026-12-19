@@ -1,0 +1,1 @@
+- Fixed: "Try a sample project" says storage is full when the browser has run out of room for the site, instead of only saying the sample could not be made (ESCSUITE-639).
