@@ -157,7 +157,7 @@ describe('renderDocVideo', () => {
 
   it('escapes every value it writes', () => {
     const html = renderDocVideo({ ...VIDEO, title: '<b>"x"</b>', transcript: ['<script>1</script>'] }, 'player')
-    expect(html).not.toMatch(/<b>|<script/)
+    expect(html).not.toMatch(/<b>|<script/i)
     expect(html).toContain('aria-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"')
   })
 
