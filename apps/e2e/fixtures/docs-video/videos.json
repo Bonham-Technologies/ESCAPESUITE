@@ -1,0 +1,18 @@
+{
+  "videos": [
+    {
+      "page": "docs/user/editing.md",
+      "id": "fixture-clip",
+      "title": "Test pattern with a tone",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/fixture-clip.webm",
+      "bytes": 209285,
+      "width": 640,
+      "height": 360,
+      "poster": "/docs-media/fixture-clip/poster.png",
+      "captions": "/docs-media/fixture-clip/captions.vtt",
+      "transcript": [
+        "A test pattern plays with a tone for two seconds, then a second of silence, then the tone again."
+      ]
+    }
+  ]
+}
