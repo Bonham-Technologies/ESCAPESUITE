@@ -26,9 +26,13 @@ aspect differs from the project's, the project rect is fitted inside the raster,
 leftover is black bar. The clear is the *whole raster expressed in project coordinates* rather
 than the project rect, so one fill paints the picture's ground and its bars together. A
 resolution preset no longer produces that case beyond sub-pixel rounding, because `getResolution`
-derives a preset's width from the **project's** aspect: preset height is fixed (1080/720/480, and
-since ESCSUITE-34 also 360 — which only the GIF format offers, see "GIF Export"), width is
-round-to-even(height x project aspect), and `'project'` stays exact. It used to take the
+derives a preset's other side from the **project's** aspect. A preset (1080/720/480, and since
+ESCSUITE-34 also 360 — which only the GIF format offers, see "GIF Export") fixes the **short
+side**: on a landscape or square project it is the height and width is round-to-even(height x
+project aspect); on a project strictly taller than wide it is the width and height is
+round-to-even(width / project aspect), so 720p of a 1080x1920 project is 720x1280 (ESCSUITE-637;
+before that the preset was the height there too, and 720p came out 406x720). GIF follows the same
+rule, so its default 480p of a 9:16 project is 480x854. `'project'` stays exact. It used to take the
 aspect from `getBaseDimensions` — the bottom clip's source — so a 16:9 project whose bottom clip
 was 4:3 exported 960x720 for "720p". Only a caller with no project resolution at all falls back
 to the source aspect, the same fallback `'project'` itself takes — and that fallback is used by
@@ -260,7 +264,19 @@ call, with every other figure — `drawImage`, save/restore pairs, animation loo
 **The dropdown says what it does (ESCSUITE-111).** Every option in `ExportDialog`'s Resolution
 `<select>` — "Project", "1080p", "720p" and "480p" — prints its actual output dimensions
 (`resolutionOptionLabel`, one `getResolution` call per option, against the current project's
-resolution), not just its name: "1080p — 1920×1080". A bare "1080p" was surprising on a portrait
-project once ESCSUITE-94 made a preset's width follow the project's aspect — it would export
-608×1080, narrower than 1920, and the label gave no hint. The dimensions are recomputed on every
-render, so switching projects or resizing the canvas updates every option's label immediately.
+resolution), not just its name: "1080p — 1920×1080". A bare preset name says too little once
+ESCSUITE-94 made a preset follow the project's aspect — "720p" is 960×720 on a 4:3 project and
+720×1280 on a 9:16 one. The dimensions are recomputed on every render, so switching projects or
+resizing the canvas updates every option's label immediately.
+
+**Portrait projects (ESCSUITE-637).** Before ESCSUITE-637 a preset was always the height, so a
+1080x1920 project listed "1080p — 608×1080", "720p — 406×720" and "480p — 270×480", and the File
+size refusal offered "Use 1080p (608×1080)": nothing at 720×1280, the usual smaller size for Shorts
+and Reels. Now the preset is the short side there (above), and the video list
+(`videoResolutionsFor`) leaves out a preset that comes out at the project's own size — 1080p of
+1080x1920 — so the project is not listed twice; the File size offer picks from the same list.
+Landscape and square lists are unchanged, 1080p of a 1920x1080 project included. GIF's list
+(`GIF_RESOLUTIONS`) has no Project entry, so it keeps every preset: 720p of a 720x1280 project
+stays. A saved or carried-over setting naming a left-out preset (a "1080p" saved on a landscape
+project, or GIF's 720p carried to MP4 on a 720x1280 project) is **shown** as Project — the same
+pixels — but left as it is in the setting, so the next landscape project still opens at 1080p.

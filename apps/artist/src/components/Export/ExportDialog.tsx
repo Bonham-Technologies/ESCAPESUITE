@@ -103,9 +103,9 @@ const PHASE_LABELS: Record<ExportProgress['phase'], string> = {
 
 /**
  * A resolution dropdown option's label, with its actual output dimensions
- * spelled out. Since ESCSUITE-94 a preset's width follows the *project's*
- * aspect, so a bare "1080p" is surprising on a portrait project (it exports
- * narrower than 1920) — printing the dimensions makes the rule self-evident
+ * spelled out. Since ESCSUITE-94 a preset follows the *project's* aspect, so a
+ * bare "720p" says too little (720×1280 on a 9:16 project since ESCSUITE-637,
+ * 960×720 on a 4:3 one) — printing the dimensions makes the rule self-evident
  * (ESCSUITE-111).
  */
 function resolutionOptionLabel(
@@ -119,6 +119,25 @@ function resolutionOptionLabel(
 
 /** The resolution presets a format offers, in the order the dropdown lists them. */
 const VIDEO_RESOLUTIONS: readonly ExportOptions['resolution'][] = ['project', '1080p', '720p', '480p'];
+
+/**
+ * The video presets offered for this project. On a project taller than wide a
+ * preset scales the short side (ESCSUITE-637), so the one that comes out at the
+ * project's own size — 1080p of 1080×1920 — would be "Project" listed twice,
+ * and is left out. Landscape and square projects keep the whole list.
+ */
+function videoResolutionsFor(
+  projectResolution: { width: number; height: number }
+): readonly ExportOptions['resolution'][] {
+  if (projectResolution.height <= projectResolution.width) return VIDEO_RESOLUTIONS;
+  const { width, height } = projectResolution;
+  const project = getResolution('project', width, height, projectResolution);
+  return VIDEO_RESOLUTIONS.filter((preset) => {
+    if (preset === 'project') return true;
+    const size = getResolution(preset, width, height, projectResolution);
+    return size.width !== project.width || size.height !== project.height;
+  });
+}
 
 /** A preset's dropdown label — `'project'` reads as "Project", the rest as themselves. */
 function resolutionPresetLabel(preset: ExportOptions['resolution']): string {
@@ -691,6 +710,16 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   // refusal offers the largest smaller preset that does fit, never a larger
   // one or the one already chosen.
   const sizeFormat: FitFormat | null = effectiveAdvancedFormat === 'gif' ? null : effectiveAdvancedFormat;
+  const videoResolutions = videoResolutionsFor(projectResolution);
+  // A preset left out of the portrait list comes out at the project's own size,
+  // so the dropdown shows it as Project. The setting itself is left alone: a
+  // saved "1080p" still means 1080p on the next landscape project (ESCSUITE-637).
+  const shownResolution: ExportOptions['resolution'] =
+    advancedOptions.format !== 'gif' &&
+    VIDEO_RESOLUTIONS.includes(advancedOptions.resolution) &&
+    !videoResolutions.includes(advancedOptions.resolution)
+      ? 'project'
+      : advancedOptions.resolution;
   const sizePlan = sizeFormat && exportSeconds > 0
     ? exportBitrates({ quality: advancedOptions.quality, fitUnderBytes: fitTarget }, sizeInput(sizeFormat))
     : null;
@@ -705,7 +734,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       ? largestResolutionThatFits(
           fitTarget,
           sizeInput(sizeFormat),
-          VIDEO_RESOLUTIONS.map((preset) => ({
+          videoResolutions.map((preset) => ({
             preset,
             ...getResolution(preset, projectResolution.width, projectResolution.height, projectResolution),
           }))
@@ -904,6 +933,18 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
         loudnessTarget: advancedOptions.loudnessTarget,
         fitUnderBytes: advancedOptions.fitUnderBytes,
       });
+    } else if (advancedOptions.fitUnderBytes === undefined && !fitCustom) {
+      // ESCSUITE-646: a quick export with No limit chosen clears a limit an
+      // earlier Advanced export saved, so the next open does not restore it
+      // and turn the quick buttons off again. Every other saved field stays.
+      void getSetting<LastExportSettings>('lastExportSettings')
+        .then((saved) => {
+          if (saved && saved.fitUnderBytes !== undefined) {
+            const { fitUnderBytes: _cleared, ...rest } = saved;
+            return setSetting('lastExportSettings', rest);
+          }
+        })
+        .catch(() => {});
     }
 
     // Every report the run on screen makes goes through here: the visual line
@@ -1125,7 +1166,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       // inside, for the same reason as the line above.
       clearLiveExport(abortController);
     }
-  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
+  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, fitCustom, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
 
   const handleCancel = useCallback(() => {
     // Abort any in-progress export
@@ -1495,69 +1536,73 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                 {showAdvanced && (
                   <div className={styles.advancedContent}>
                     <div className={styles.section}>
-                      <label className={styles.label}>Format</label>
-                      <div className={styles.radioGroup}>
-                        <label className={`${styles.radio} ${!webmSupported ? styles.radioDisabled : ''}`}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="webm"
-                            checked={advancedOptions.format === 'webm'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'webm',
-                              resolution: resolutionForFormat('webm', advancedOptions.resolution),
-                            })}
-                            disabled={!webmSupported}
-                          />
-                          <span>WebM (VP9 + Opus)</span>
-                          <span className={styles.radioHint}>
-                            {webmSupported ? 'Smaller file size' : 'Not supported in this browser'}
-                          </span>
-                        </label>
-                        <label className={`${styles.radio} ${!mp4Supported ? styles.radioDisabled : ''}`}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="mp4"
-                            checked={advancedOptions.format === 'mp4'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'mp4',
-                              resolution: resolutionForFormat('mp4', advancedOptions.resolution),
-                            })}
-                            disabled={!mp4Supported}
-                          />
-                          <span>MP4 (H.264 + AAC)</span>
-                          <span className={styles.radioHint}>
-                            {mp4Supported
-                              ? 'Best compatibility'
-                              : mp4Support.outputSizeReason
-                                ? 'Not supported at this output size'
-                                : 'Not supported in this browser'}
-                          </span>
-                        </label>
-                        {/* Never disabled: `gifenc` is pure JavaScript, so this is
-                            the one format that works in a browser where both
-                            others are refused. The label and hint deliberately
-                            avoid the words "WebM" and "MP4" — the suite finds the
-                            other two radios by exactly those words. */}
-                        <label className={styles.radio}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="gif"
-                            checked={advancedOptions.format === 'gif'}
-                            onChange={() => setAdvancedOptions({
-                              ...advancedOptions,
-                              format: 'gif',
-                              resolution: resolutionForFormat('gif', advancedOptions.resolution),
-                            })}
-                          />
-                          <span>GIF (256 colours, no audio)</span>
-                          <span className={styles.radioHint}>No WebCodecs needed</span>
-                        </label>
-                      </div>
+                      {/* A fieldset named by its legend, so a screen reader
+                          announces "Format, radio group" (ESCSUITE-635). */}
+                      <fieldset className={styles.fieldset} role="radiogroup" aria-labelledby="export-format-label">
+                        <legend className={styles.label} id="export-format-label">Format</legend>
+                        <div className={styles.radioGroup}>
+                          <label className={`${styles.radio} ${!webmSupported ? styles.radioDisabled : ''}`}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="webm"
+                              checked={advancedOptions.format === 'webm'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'webm',
+                                resolution: resolutionForFormat('webm', advancedOptions.resolution),
+                              })}
+                              disabled={!webmSupported}
+                            />
+                            <span>WebM (VP9 + Opus)</span>
+                            <span className={styles.radioHint}>
+                              {webmSupported ? 'Smaller file size' : 'Not supported in this browser'}
+                            </span>
+                          </label>
+                          <label className={`${styles.radio} ${!mp4Supported ? styles.radioDisabled : ''}`}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="mp4"
+                              checked={advancedOptions.format === 'mp4'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'mp4',
+                                resolution: resolutionForFormat('mp4', advancedOptions.resolution),
+                              })}
+                              disabled={!mp4Supported}
+                            />
+                            <span>MP4 (H.264 + AAC)</span>
+                            <span className={styles.radioHint}>
+                              {mp4Supported
+                                ? 'Best compatibility'
+                                : mp4Support.outputSizeReason
+                                  ? 'Not supported at this output size'
+                                  : 'Not supported in this browser'}
+                            </span>
+                          </label>
+                          {/* Never disabled: `gifenc` is pure JavaScript, so this is
+                              the one format that works in a browser where both
+                              others are refused. The label and hint deliberately
+                              avoid the words "WebM" and "MP4" — the suite finds the
+                              other two radios by exactly those words. */}
+                          <label className={styles.radio}>
+                            <input
+                              type="radio"
+                              name="format"
+                              value="gif"
+                              checked={advancedOptions.format === 'gif'}
+                              onChange={() => setAdvancedOptions({
+                                ...advancedOptions,
+                                format: 'gif',
+                                resolution: resolutionForFormat('gif', advancedOptions.resolution),
+                              })}
+                            />
+                            <span>GIF (256 colours, no audio)</span>
+                            <span className={styles.radioHint}>No WebCodecs needed</span>
+                          </label>
+                        </div>
+                      </fieldset>
                     </div>
 
                     {/* Hidden when GIF is selected: Quality is a video/audio
@@ -1657,15 +1702,17 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
                       <select
                         id="export-resolution"
                         className={styles.select}
-                        value={advancedOptions.resolution}
+                        value={shownResolution}
                         onChange={(e) => setAdvancedOptions({ ...advancedOptions, resolution: e.target.value as ExportOptions['resolution'] })}
                       >
-                        {/* Per format: GIF offers three fixed heights, the video
-                            formats offer the project's own size and three
-                            presets. Every format radio runs the current
-                            selection through `resolutionForFormat`, so the value
+                        {/* Per format: GIF offers three fixed presets, the video
+                            formats offer the project's own size and up to three
+                            presets (a portrait project drops the one equal to
+                            itself). Every format radio runs the current
+                            selection through `resolutionForFormat`, and a
+                            dropped preset shows as Project, so the value shown
                             is always one this list contains. */}
-                        {(advancedOptions.format === 'gif' ? GIF_RESOLUTIONS : VIDEO_RESOLUTIONS).map((preset) => (
+                        {(advancedOptions.format === 'gif' ? GIF_RESOLUTIONS : videoResolutions).map((preset) => (
                           <option key={preset} value={preset}>
                             {resolutionOptionLabel(resolutionPresetLabel(preset), preset, projectResolution)}
                           </option>

@@ -94,6 +94,27 @@ test.describe('ESCSUITE-535: portrait and square project presets', () => {
     ])
   })
 
+  // ESCSUITE-637: a preset scales the short side of a portrait project, so 720p
+  // of 9:16 is 720x1280, and the preset equal to the project (1080p) is not
+  // listed twice. Square keeps the landscape rule and the whole list.
+  const EXPORT_RESOLUTIONS = {
+    'portrait-9x16': ['Project — 1080×1920', '720p — 720×1280', '480p — 480×854'],
+    'square-1x1': ['Project — 1080×1080', '1080p — 1080×1080', '720p — 720×720', '480p — 480×480'],
+  } as const
+  for (const preset of PRESETS.filter((p) => p.key in EXPORT_RESOLUTIONS)) {
+    test(`a ${preset.width}x${preset.height} project lists its export resolutions`, async ({ page }) => {
+      await openArtist(page)
+      await choosePreset(page, preset)
+      await seedTextClip(page)
+
+      await openExportDialog(page)
+      await openExportAdvancedOptions(page)
+      await expect(page.locator('#export-resolution option')).toHaveText([
+        ...EXPORT_RESOLUTIONS[preset.key as keyof typeof EXPORT_RESOLUTIONS],
+      ])
+    })
+  }
+
   for (const preset of PRESETS) {
     test(`a ${preset.width}x${preset.height} project exports a ${preset.width}x${preset.height} WebM`, async ({ page }) => {
       test.setTimeout(180_000)

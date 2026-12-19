@@ -280,14 +280,27 @@ describe('renderProject', () => {
     const res = await renderProject(input)
     // The kit renders through the editor's own exporters, so ESCSUITE-94 reaches
     // it for free — including the half of that fix that lives in
-    // `getResolution`. A preset's height is fixed and its width follows the
-    // **project's** aspect: this project is 64x48 (4:3), so 720p is 960x720. It
+    // `getResolution`. On a landscape project a preset's height is fixed and its
+    // width follows the **project's** aspect: this project is 64x48 (4:3), so
+    // 720p is 960x720 (a portrait project fixes the width instead, below). It
     // used to take the aspect from the bottom clip's source (1920x1080) and
     // report 1280x720 — a 16:9 file for a 4:3 project, which the exporter then
     // pillarboxed. The manifest and the bytes have to agree, and both now do.
     expect(res.meta).toMatchObject({ width: 960, height: 720, durationSec: 3 })
     // and the engine received the same options untouched
     expect(((exportToMP4.mock.calls[0] as unknown[])[2] as { timeRange: unknown }).timeRange).toEqual({ start: 2, end: 5 })
+  })
+
+  // ESCSUITE-637: on a project taller than wide the preset is the short side,
+  // so a 9:16 job at 720p renders 720x1280, as the editor's own export does.
+  it.each(['mp4', 'webm', 'gif'] as const)('renders a portrait project at 720p as 720x1280 (%s)', async (format) => {
+    const input = baseInput()
+    input.project.resolution = { width: 1080, height: 1920 }
+    input.options = { format, resolution: '720p' } as RenderInput['options']
+
+    const res = await renderProject(input)
+
+    expect(res.meta).toMatchObject({ width: 720, height: 1280 })
   })
 
   // ESCSUITE-191 / hunt-j J-9: `options.timeRange` reaches the exporter and the

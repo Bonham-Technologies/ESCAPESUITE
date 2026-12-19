@@ -1492,14 +1492,23 @@ export class WebCodecsRecorder {
   }
 
   /**
-   * Read `getOutputTimestamp()` into the anchor, and say whether it was
+   * Read the audio clock into the anchor (`getOutputTimestamp()`, or in
+   * Firefox `currentTime` with `performance.now()`), and say whether it was
    * usable. An unusable reading — no such method, zeros from a context that
    * has not rendered yet, a non-finite value — leaves the previous anchor
    * where it was.
    */
   private readOutputTimestamp(context: AudioContext, now: number): boolean {
     this.anchorReadAt = now;
-    const stamp = context.getOutputTimestamp?.();
+    // ESCSUITE-648: Firefox's getOutputTimestamp() asks the audio backend for
+    // the output latency, synchronously on the main thread, and with a
+    // PulseAudio output that call sometimes never returns: the tab froze at
+    // "Recording starts in 1". Firefox takes that latency off both fields, so
+    // its pair lies on the same line as `currentTime` read beside
+    // `performance.now()`, which is what is read there instead.
+    const stamp = isFirefoxEngine(globalThis.navigator)
+      ? { contextTime: context.currentTime, performanceTime: performance.now() }
+      : context.getOutputTimestamp?.();
     const contextTime = stamp?.contextTime as number;
     const performanceTime = stamp?.performanceTime as number;
     if (!Number.isFinite(contextTime) || !(contextTime > 0) || !Number.isFinite(performanceTime)) {

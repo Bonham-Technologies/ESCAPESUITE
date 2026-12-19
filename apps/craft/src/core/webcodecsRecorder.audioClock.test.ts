@@ -476,6 +476,34 @@ describe('the video clock', () => {
     expect(lastAudioContext().getOutputTimestamp).toHaveBeenCalledTimes(2)
   })
 
+  // ESCSUITE-648: Firefox's getOutputTimestamp() asks the audio backend for its
+  // output latency synchronously on the main thread, and with a PulseAudio
+  // output that call sometimes never returns: the page froze at "Recording
+  // starts in 1". Firefox takes the latency off both of its fields, so the pair
+  // describes the same line as currentTime read beside performance.now().
+  describe('in Firefox', () => {
+    const FIREFOX_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0'
+
+    beforeEach(() => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(FIREFOX_UA)
+    })
+
+    it('reads context time from currentTime and never calls getOutputTimestamp()', async () => {
+      audio.outputClock = { ...FAST }
+      audio.currentTimeAt = (performanceTime) => outputClockContextTime(FAST, performanceTime)
+      // The re-read at 3 s is the context's own 4.5 s, as with getOutputTimestamp().
+      expect(await stampsAt([0, 1000, 3000])).toEqual([0, 1_000_000, 4_500_000])
+      expect(lastAudioContext().getOutputTimestamp).not.toHaveBeenCalled()
+      expect(console.log).toHaveBeenCalledWith('Video stamped in audio-context time')
+    })
+
+    it('falls back to performance.now() when currentTime cannot be read', async () => {
+      audio.outputClock = { ...FAST }
+      expect(await stampsAt([0, 2000, 4000])).toEqual([0, 2_000_000, 4_000_000])
+      expect(lastAudioContext().getOutputTimestamp).not.toHaveBeenCalled()
+    })
+  })
+
   it('keeps the last good anchor when a refresh is unusable', async () => {
     const clock: OutputClockDouble = { ...FAST }
     audio.outputClock = clock

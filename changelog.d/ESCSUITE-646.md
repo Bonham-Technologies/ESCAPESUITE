@@ -1,0 +1,1 @@
+- Fixed: choosing No limit for File size and exporting with a quick export button now clears the remembered limit, so the quick buttons are no longer turned off on every later open (ESCSUITE-646).
