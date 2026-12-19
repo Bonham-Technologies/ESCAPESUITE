@@ -11,8 +11,8 @@ script, so they can be remade whenever the UI changes:
    actually took (read from CRAFT's marks) and starts the take at the first mark.
 4. The **headless ARTIST kit** (`services/headless-artist`) renders the result to WebM.
 
-No video is committed. Output goes to `apps/e2e/howto-out/` (git-ignored). Hosting the finished
-videos (GitHub release assets) is a separate step.
+No video is committed. Output goes to `apps/e2e/howto-out/` (git-ignored). The finished videos
+are hosted as GitHub release assets and shown on the hub's `/docs` pages (**On a docs page**, below).
 
 ## Files
 
@@ -27,7 +27,7 @@ videos (GitHub release assets) is a separate step.
 | `apps/artist/src/utils/howtoProjects.test.ts` | Checks every committed project opens in ESCAPEARTIST, its captions pass Check captions, and its zoom is exactly what Zoom to region writes |
 
 The first video is the proof, `artist-add-text` (ESCAPEARTIST's Add Text, 11 s). One video per app
-follows in later tickets (ESCSUITE-642 to 644), and a player for them on `/docs` in ESCSUITE-641.
+follows in later tickets (ESCSUITE-642 to 644); the `/docs` player is ESCSUITE-641.
 
 ## Run it
 
@@ -153,3 +153,78 @@ line, two lines, and on screen for at least 5/6 s.
 
 Showing ESCAPECRAFT itself needs a second CRAFT tab as the demo, given the target title. CRAFT
 leaves its own tab out of the tabs it offers to share.
+
+## On a docs page (ESCSUITE-641)
+
+A `/docs` page can show one how-to video above its written steps. `docs/user/videos.json` declares
+them; it declares none until the owner has published the release that holds the files, and while
+it declares none every built page is byte for byte what it was without the feature.
+
+```json
+{
+  "videos": [
+    {
+      "page": "docs/user/editing.md",
+      "id": "artist-add-text",
+      "title": "Add text to a video",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/artist-add-text.webm",
+      "bytes": 1234567,
+      "width": 1920,
+      "height": 1080,
+      "poster": "/docs-media/artist-add-text/poster.webp",
+      "captions": "/docs-media/artist-add-text/captions.vtt",
+      "transcript": ["One paragraph per entry."]
+    }
+  ]
+}
+```
+
+- **Where the files live.** The video is never committed: `src` must be a WebM asset on a
+  `docs-videos-v<N>` release of this repo (N from 1; `RELEASE_VIDEO_URL` in
+  `scripts/release-videos.mjs`). The first release tag is `docs-videos-v1`. The poster
+  (`.webp`, `.jpg` or `.png`) and the WebVTT captions are small and are committed under
+  `apps/plan/public/docs-media/<id>/`; the hub's offline service worker never precaches that
+  folder (`NEVER_PRECACHED_DIRS`, `scripts/offline.mjs`).
+- **Size budget.** `bytes` is the asset's size and may be at most 8 MiB
+  (`MAX_RELEASE_VIDEO_BYTES`); the download link shows it in MB.
+- **What the build checks** (`apps/plan/src/lib/docVideos.ts`, failing the build with the entry
+  and field): no unknown or missing key, an id of lower-case letters, digits and hyphens used
+  once, a published page with at most one video, a title, a release `src`, whole positive `bytes`, `width` and `height`, a poster and a
+  captions file that exist under that id's folder, captions that start `WEBVTT`, and a non-empty
+  transcript.
+- **What the page shows.** A `<figure>` with `<video controls preload="none">` (no autoplay),
+  the poster, its width and height, an inline `max-width:100%;height:auto` (no shared CSS), an
+  `aria-label`, `<track kind="captions" default srclang="en">`, and a caption with the title and
+  a download link; then the transcript in a `<details>`, so the page works with the video off.
+  Nothing is fetched from GitHub until the reader presses play.
+- **Transcript only.** The intranet build (`analyticsSwitch()` off, `apps/plan/vite.user-docs.ts`)
+  and the single-file offline docs (`singleFile`) render the transcript alone: no `<video>`,
+  poster or download link. `scripts/build-all.mjs` also fails the intranet build if a built page
+  carries a release video (`releaseVideoProblems`, `scripts/intranet-build.mjs`).
+- **The hosted policy.** `scripts/hosted-csp.mjs` reads each built page's media `src`
+  (`releaseVideoSources`). Only where a hub page carries a release video does the hub's
+  `media-src` gain exactly two sources, `https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/`
+  and `https://release-assets.githubusercontent.com` (`RELEASE_VIDEO_SOURCES`): GitHub answers the
+  download with a redirect to its asset host, and CSP checks both. That is one source more than
+  "one asset host" and is the fewest a GitHub release asset can play with. Any other off-site
+  media `src` fails the build, and so does a release video on a CRAFT or ARTIST page. The
+  read-backs (`buildOutputProblems`, run by `scripts/verify-vercel-output.mjs`) fail when a
+  route's `media-src` lacks the sources where its pages carry a video, or has them where none does
+  or in any other directive. `scripts/readme-privacy.mjs` pins the two sources and refuses any
+  network source in a scope's fixed extra.
+- **Tests.** `apps/plan/src/lib/docVideos.test.ts` (each check, both outputs),
+  `apps/plan/src/lib/userDocs.test.ts` (the real docs render as without a manifest),
+  `apps/plan/src/lib/offlineDocs.test.ts`, `scripts/hosted-csp-video.test.mjs`, and
+  `apps/e2e/tests/production/docs-video.spec.ts`, which builds one page from the fixture manifest
+  in `apps/e2e/fixtures/docs-video/` (never the real one), stands in for GitHub through a local
+  proxy, and checks the policy, that nothing loads before play, that the redirect plays, that a
+  redirect anywhere else is refused, and axe in both themes.
+
+**Publishing the videos (the owner's step).** Upload each WebM with the content type
+`video/webm` (an asset uploaded as `application/octet-stream` is served as that, and a browser
+may refuse to play it). First publish a
+throwaway pre-release, `docs-videos-v0`, with `--latest=false`, and check one asset plays from its
+download address in a browser; then publish `docs-videos-v1` the same way (`--latest=false`, so
+`/releases/latest` stays the umbrella release with the offline builds). Only then add the entries
+to `docs/user/videos.json`, with the posters and captions, in a PR. A new set of videos goes on a
+new tag (`docs-videos-v2`, and so on), so a page never points at a file that changed under it.

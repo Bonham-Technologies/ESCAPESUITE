@@ -19,6 +19,10 @@
  * - allows `'unsafe-inline'` in no `script-src`, and serves every inline
  *   script of every page in `static/` under a policy that lists its hash
  *   (`buildOutputProblems`);
+ * - names the release video sources (`scripts/release-videos.mjs`) in a
+ *   route's `media-src` exactly when a page that route serves carries a docs
+ *   how-to video, and in no other directive (`buildOutputProblems`,
+ *   ESCSUITE-641);
  * - ships `static/craft/index.html` and `static/artist/index.html`.
  *
  * Usage: node scripts/verify-vercel-output.mjs [<output dir>]

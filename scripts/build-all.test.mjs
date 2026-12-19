@@ -347,6 +347,8 @@ function runEntryGuardFrom(dirName) {
   // hashes with offline-csp.mjs.
   cpSync(join(here, 'hosted-csp.mjs'), join(scripts, 'hosted-csp.mjs'));
   cpSync(join(here, 'offline-csp.mjs'), join(scripts, 'offline-csp.mjs'));
+  // hosted-csp.mjs reads a page's how-to video against release-videos.mjs (ESCSUITE-641).
+  cpSync(join(here, 'release-videos.mjs'), join(scripts, 'release-videos.mjs'));
   // ...and the intranet build's checks and server configs (ESCSUITE-608).
   for (const file of ['intranet-build.mjs', 'server-headers.mjs', 'server-config-readback.mjs']) {
     cpSync(join(here, file), join(scripts, file));

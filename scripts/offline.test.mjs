@@ -92,6 +92,17 @@ test('precacheList: the hub precaches its own pages and assets, nothing of the o
   ]);
 });
 
+test("precacheList: leaves out the docs' how-to video posters and captions, and is unchanged without them (ESCSUITE-641)", () => {
+  const dist = makeDist();
+  const before = precacheList(dist, HUB);
+  mkdirSync(join(dist, 'docs-media', 'clip'), { recursive: true });
+  writeFileSync(join(dist, 'docs-media', 'clip', 'poster.webp'), 'webp');
+  writeFileSync(join(dist, 'docs-media', 'clip', 'captions.vtt'), 'WEBVTT');
+  assert.deepEqual(precacheList(dist, HUB), before);
+  assert.ok(!precacheList(dist, HUB).some((path) => path.startsWith('/docs-media/')));
+  assert.equal(buildIdFor(dist, precacheList(dist, HUB)), buildIdFor(makeDist(), before), 'the build id ignores them too');
+});
+
 test('precacheList: CRAFT and ARTIST precache their own directory only', () => {
   const dist = makeDist();
   assert.deepEqual(precacheList(dist, CRAFT), ['/craft/index.html']);

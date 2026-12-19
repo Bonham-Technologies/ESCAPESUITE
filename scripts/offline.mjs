@@ -93,6 +93,13 @@ export const OFFLINE_APPS = [
  */
 const NEVER_PRECACHED = new Set([WORKER_FILE, '404.html', 'robots.txt', 'sitemap.xml', 'og.png']);
 
+/**
+ * Folders never precached: the posters and caption files of the docs' how-to
+ * videos (ESCSUITE-641), which only a page with a video asks for, and the
+ * video itself is on another origin, which the worker never touches.
+ */
+const NEVER_PRECACHED_DIRS = Object.freeze(['/docs-media/']);
+
 function walk(dir) {
   const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -111,7 +118,8 @@ function urlPathOf(distDir, file) {
 /**
  * The URL paths a worker for `app` precaches: every file of that app's own
  * build output in `distDir`, minus {@link NEVER_PRECACHED}, `*.map`, dotfile
- * directories (`.well-known/`) and, for the hub, the other apps' directories.
+ * directories (`.well-known/`), {@link NEVER_PRECACHED_DIRS} and, for the hub,
+ * the other apps' directories.
  * Sorted, so the list (and the build id hashed from it) is deterministic.
  */
 export function precacheList(distDir, app) {
@@ -123,6 +131,7 @@ export function precacheList(distDir, app) {
     if (NEVER_PRECACHED.has(name) || path.endsWith('.map')) continue;
     if (path.split('/').some((segment) => segment.startsWith('.'))) continue;
     if (path.startsWith('/_vercel/')) continue;
+    if (NEVER_PRECACHED_DIRS.some((prefix) => path.startsWith(prefix))) continue;
     if (app.otherApps.some((prefix) => path.startsWith(prefix))) continue;
     result.push(path);
   }
