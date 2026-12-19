@@ -280,3 +280,27 @@ annotation and a console line. CI runs it in the `speech-model` job on every PR 
 
 Record the CI figure here from the job's `transcription-seconds` annotation; re-measure when the
 model, `onnxruntime-web` or the decoder changes.
+
+## Bundle sizes (ESCSUITE-640)
+
+Not a benchmark and nothing asserts it: `pnpm size` (`scripts/bundle-size.mjs`, tests in
+`scripts/bundle-size.test.mjs`) prints what a browser downloads first for each app, from a built
+`dist/` (run `pnpm build:deploy` first). The method is fixed so figures compare week to week:
+
+- **What is counted.** The hub is `dist/index.html` plus the `/assets/*.js` and `/assets/*.css`
+  files it references. CRAFT is `dist/craft/index.html` and ARTIST is `dist/artist/index.html`
+  (both single-file builds). Each worker ARTIST loads lazily (`decodeWorker-<hash>.js`,
+  `speechWorker-<hash>.js`) gets its own line and is not added to the ARTIST figure. Fonts,
+  icons, images and lazily loaded hub chunks are left out.
+- **How.** Each file is compressed alone with Node's brotli at **quality 4** (default window),
+  and the sizes are summed per row. **1 kB = 1000 bytes.** `--json` prints the same rows as JSON.
+
+Changing the quality, the unit or what a row counts breaks the comparison: say so in the PR and
+start a new series below.
+
+| Commit | Date | Hub | CRAFT | ARTIST | ARTIST decodeWorker | ARTIST speechWorker |
+|---|---|---|---|---|---|---|
+| 998e261 | 2026-12-19 | 139.2 kB | 211.8 kB | 391.7 kB | 51.3 kB | 29.9 kB |
+
+The steward's sweep of 2026-12-15 (d3d230c) found CRAFT at about 212 kB and ARTIST at about
+387 kB by the same quality, before this script existed.
