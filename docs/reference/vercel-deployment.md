@@ -174,7 +174,7 @@ policy allows `'unsafe-eval'`). No `.wasm` file is deployed. The offline ARTIST 
 (`OFFLINE_CSP_EXTRA`, `scripts/offline-csp.mjs`).
 
 **A docs how-to video adds two `media-src` sources to the hub, only when a page carries one
-(ESCSUITE-641).** `hostedCspPolicies` reads each built page's `<video>`, `<audio>` and `<source>`
+(ESCSUITE-641).** `hostedCspPolicies` reads each built page's `<video>`, `<audio>`, `<source>` and `<track>`
 `src` (`releaseVideoSources`). Where a hub page plays a video from the project's
 `docs-videos-v<N>` GitHub releases, the hub scope's `media-src` gains
 `https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/` and
