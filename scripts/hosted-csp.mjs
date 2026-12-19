@@ -31,6 +31,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { assertScriptBoundaries, findScripts, scriptHash } from './offline-csp.mjs'
+import { RELEASE_VIDEO_SOURCES, isReleaseVideoUrl } from './release-videos.mjs'
 
 /**
  * Every hosted directive except the inline-script hashes, in the order the
@@ -72,6 +73,18 @@ export const HOSTED_CSP_EXTRA = Object.freeze({
 })
 
 /**
+ * What a scope adds when one of its pages carries a docs how-to video
+ * (ESCSUITE-641): the project's release download path and the host GitHub
+ * redirects it to (`scripts/release-videos.mjs`), in `media-src` alone. Only
+ * the hub's docs pages may carry one; `hostedCspPolicies` appends it through
+ * the scope's extra, so a build with no video sends the policy unchanged.
+ */
+export const RELEASE_VIDEO_EXTRA = Object.freeze({ 'media-src': RELEASE_VIDEO_SOURCES })
+
+/** The scopes whose pages may carry a release video. */
+export const RELEASE_VIDEO_SCOPES = Object.freeze(['hub'])
+
+/**
  * The three policy scopes. `src` is a Build Output API route source (matched
  * against the path without its query string, case-insensitively, as Vercel
  * does); `owns` says which built HTML files (paths relative to `dist/`, with
@@ -101,6 +114,74 @@ export function inlineScriptHashes(html) {
   return findScripts(html)
     .filter((script) => script.executable && !script.hasSrc)
     .map((script) => scriptHash(script.text))
+}
+
+/** The media elements whose `src` `media-src` governs. */
+const MEDIA_TAG = /<(video|audio|source|track)\b([^>]*)>/gi
+/** A `src` attribute, double-quoted, single-quoted or bare. */
+const SRC_ATTR = /(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
+
+/** A stand-in for the page's own origin, which a relative `src` resolves to. */
+const PAGE_ORIGIN = 'https://page.invalid'
+
+/** An attribute value with its character references decoded, as the browser reads it. */
+function decodeAttribute(value) {
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#([0-9]+);?/g, (_, dec) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&(?:colon|sol);/gi, (entity) => (entity.toLowerCase() === '&colon;' ? ':' : '/'))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
+/** `html` with every `<script>` element's text taken out, so code that mentions a tag is not read as one. */
+function withoutScripts(html) {
+  let rest = ''
+  let last = 0
+  for (const { index, attrs, text } of findScripts(html)) {
+    const textStart = index + '<script'.length + attrs.length + 1
+    rest += html.slice(last, textStart)
+    last = textStart + text.length
+  }
+  return rest + html.slice(last)
+}
+
+/**
+ * The release video addresses (`scripts/release-videos.mjs`) the `<video>`,
+ * `<audio>`, `<source>` and `<track>` elements of `html` load, in document
+ * order (ESCSUITE-641). Script text is skipped. Throws, naming `file`, on any
+ * other network address in such a `src` (`http:`, `https:` or `//host`):
+ * the only media a hosted page may load from elsewhere is a how-to video on
+ * the project's own releases, and only the hub's policy admits that.
+ */
+export function releaseVideoSources(html, file = 'a page') {
+  assertScriptBoundaries(html)
+  const found = []
+  for (const [, tag, attrs] of withoutScripts(html).matchAll(MEDIA_TAG)) {
+    const match = SRC_ATTR.exec(attrs)
+    if (match === null) continue
+    const src = decodeAttribute(match[1] ?? match[2] ?? match[3]).trim()
+    if (isReleaseVideoUrl(src)) {
+      found.push(src)
+      continue
+    }
+    // Resolved as the browser will, so `//host`, `/\host` and `HTTPS:` are all caught.
+    const url = new URL(src, PAGE_ORIGIN)
+    if (/^https?:$/.test(url.protocol) && url.origin !== PAGE_ORIGIN) {
+      throw new Error(`[hosted-csp] ${file}: a <${tag.toLowerCase()}> loads ${src}, which is not a how-to video on the project's docs-videos releases`)
+    }
+  }
+  return found
+}
+
+/** `extra`'s sources, with `more`'s appended per directive. */
+function mergeExtra(extra = {}, more = {}) {
+  const merged = { ...extra }
+  for (const [name, sources] of Object.entries(more)) merged[name] = [...(merged[name] ?? []), ...sources]
+  return merged
 }
 
 /**
@@ -146,11 +227,17 @@ export function scopeForPath(requestPath, scopes = HOSTED_CSP_SCOPES) {
 }
 
 /**
- * `{ name, src, files, hashes, policy }` per scope for the built site in
- * `distDir`. `read` is how a page's text is read (the e2e server passes a
- * cached reader). Unless `requireEveryScope` is false (the e2e server, for a
- * test fixture with only some pages), throws if a scope has no page at all:
- * an empty scope would mean the layout changed under this file.
+ * `{ name, src, files, hashes, releaseVideos, policy }` per scope for the
+ * built site in `distDir`. `read` is how a page's text is read (the e2e server
+ * passes a cached reader). Unless `requireEveryScope` is false (the e2e
+ * server, for a test fixture with only some pages), throws if a scope has no
+ * page at all: an empty scope would mean the layout changed under this file.
+ *
+ * `releaseVideos` lists the how-to video addresses the scope's pages carry
+ * (`releaseVideoSources`). When there is one, the scope's policy gains
+ * `RELEASE_VIDEO_EXTRA`; when there is none the policy is exactly what it was
+ * before ESCSUITE-641. A release video in a page outside `RELEASE_VIDEO_SCOPES`
+ * throws.
  */
 export function hostedCspPolicies(distDir, { read = (path) => readFileSync(path, 'utf8'), requireEveryScope = true } = {}) {
   const files = htmlFiles(distDir)
@@ -159,8 +246,14 @@ export function hostedCspPolicies(distDir, { read = (path) => readFileSync(path,
     if (owned.length === 0 && requireEveryScope) {
       throw new Error(`[hosted-csp] no built page in ${distDir} belongs to the ${scope.name} scope (${scope.src}).`)
     }
-    const hashes = [...new Set(owned.flatMap((file) => inlineScriptHashes(read(join(distDir, file)))))].sort()
-    return { name: scope.name, src: scope.src, files: owned, hashes, policy: hostedCsp(hashes, HOSTED_CSP_EXTRA[scope.name]) }
+    const pages = owned.map((file) => ({ file, html: read(join(distDir, file)) }))
+    const hashes = [...new Set(pages.flatMap(({ html }) => inlineScriptHashes(html)))].sort()
+    const releaseVideos = [...new Set(pages.flatMap(({ file, html }) => releaseVideoSources(html, file)))].sort()
+    if (releaseVideos.length > 0 && !RELEASE_VIDEO_SCOPES.includes(scope.name)) {
+      throw new Error(`[hosted-csp] a ${scope.name} page carries a how-to video (${releaseVideos[0]}); only the docs pages may`)
+    }
+    const extra = releaseVideos.length > 0 ? mergeExtra(HOSTED_CSP_EXTRA[scope.name], RELEASE_VIDEO_EXTRA) : HOSTED_CSP_EXTRA[scope.name]
+    return { name: scope.name, src: scope.src, files: owned, hashes, releaseVideos, policy: hostedCsp(hashes, extra) }
   })
 }
 
@@ -205,13 +298,21 @@ export function writeBuildOutput(distDir, outputDir) {
   return policies
 }
 
+/** The sources of `directive` in `policy`, or `[]`. */
+function directiveSources(policy, directive) {
+  const match = new RegExp(`(?:^|;)\\s*${directive}\\s([^;]*)`).exec(policy)
+  return match ? match[1].trim().split(/\s+/) : []
+}
+
 /**
  * Why the Build Output API directory at `outputDir` would not serve its pages
  * under a policy that lets their own inline scripts run, or `[]` when it would.
  * Reads back what `writeBuildOutput` wrote: every executable inline script of
  * every page in `static/` must have its hash in the `config.json` route that
  * serves the page's URL, and no route's `script-src` may allow
- * `'unsafe-inline'`.
+ * `'unsafe-inline'`. A route's `media-src` carries the release video sources
+ * (`RELEASE_VIDEO_SOURCES`) exactly when a page it serves carries a how-to
+ * video (ESCSUITE-641): both of them then, neither otherwise.
  */
 export function buildOutputProblems(outputDir) {
   const configPath = join(outputDir, 'config.json')
@@ -225,6 +326,7 @@ export function buildOutputProblems(outputDir) {
   for (const { src, policy } of cspRoutes) {
     if (/script-src[^;]*'unsafe-inline'/.test(policy)) problems.push(`${src}: script-src allows 'unsafe-inline'`)
   }
+  const withVideo = new Set()
   for (const file of htmlFiles(staticDir)) {
     const urlPath = `/${file}`
     const matching = cspRoutes.filter(({ src }) => new RegExp(src, 'i').test(urlPath))
@@ -232,9 +334,36 @@ export function buildOutputProblems(outputDir) {
       problems.push(`${urlPath} is served under ${matching.length} Content-Security-Policy routes, not 1`)
       continue
     }
+    const html = readFileSync(join(staticDir, file), 'utf8')
     const scriptSrc = /script-src([^;]*)/.exec(matching[0].policy)?.[1].trim().split(/\s+/) ?? []
-    for (const hash of inlineScriptHashes(readFileSync(join(staticDir, file), 'utf8'))) {
+    for (const hash of inlineScriptHashes(html)) {
       if (!scriptSrc.includes(hash)) problems.push(`${urlPath}: inline script ${hash} is not in ${matching[0].src}'s script-src`)
+    }
+    let videos
+    try {
+      videos = releaseVideoSources(html, urlPath)
+    } catch (error) {
+      problems.push(error.message)
+      continue
+    }
+    if (videos.length === 0) continue
+    withVideo.add(matching[0].src)
+    const mediaSrc = directiveSources(matching[0].policy, 'media-src')
+    for (const source of RELEASE_VIDEO_SOURCES) {
+      if (!mediaSrc.includes(source)) problems.push(`${urlPath} carries a how-to video, but ${matching[0].src}'s media-src lacks ${source}`)
+    }
+  }
+  for (const { src, policy } of cspRoutes) {
+    for (const directive of policy.split(';').map((part) => part.trim().split(/\s+/)[0]).filter(Boolean)) {
+      if (directive === 'media-src' && withVideo.has(src)) continue
+      for (const source of RELEASE_VIDEO_SOURCES) {
+        if (!directiveSources(policy, directive).includes(source)) continue
+        problems.push(
+          directive === 'media-src'
+            ? `${src}: media-src allows ${source}, but no page it serves carries a how-to video`
+            : `${src}: ${directive} allows ${source}; a how-to video needs it in media-src alone`
+        )
+      }
     }
   }
   return problems

@@ -23,6 +23,11 @@
  * - "the offline file makes no network requests": each offline build's policy
  *   (`scripts/offline-csp.mjs`) admits no network scheme or host, and the
  *   same entry says so;
+ * - "apart from a how-to video": the one exception the hosted policy makes,
+ *   `RELEASE_VIDEO_EXTRA` (`scripts/hosted-csp.mjs`), adds exactly the
+ *   project's release download path and GitHub's asset host, to `media-src`
+ *   alone, and no scope's own extra (`HOSTED_CSP_EXTRA`) names a network
+ *   source (ESCSUITE-641);
  * - the links' targets: that entry's own section and the "Check it yourself"
  *   heading on the Limitations page.
  *
@@ -45,7 +50,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { HOSTED_CSP_DIRECTIVES } from './hosted-csp.mjs'
+import { HOSTED_CSP_DIRECTIVES, HOSTED_CSP_EXTRA, RELEASE_VIDEO_EXTRA } from './hosted-csp.mjs'
 import { OFFLINE_CSP_EXTRA, networkSources, offlineCsp, scriptHash } from './offline-csp.mjs'
 
 /** The links the privacy line ends with: what a record holds, and how to check. */
@@ -85,6 +90,19 @@ export const THREAT_MODEL_OLD_HOST = 'but one Vercel analytics host'
 /** README line 10's media claim: the only place "leaves your machine" may stand unqualified. */
 export const MEDIA_CLAIM = 'Nothing you record or edit ever leaves your machine.'
 
+/**
+ * The only network sources the hosted policy may name (ESCSUITE-641), in
+ * `media-src` alone, for a docs page's how-to video: the project's release
+ * downloads and the host GitHub redirects them to. Pinned here as text, so a
+ * wider source in `scripts/release-videos.mjs` brings this line into review.
+ */
+export const RELEASE_VIDEO_EXCEPTION = Object.freeze({
+  'media-src': Object.freeze([
+    'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/',
+    'https://release-assets.githubusercontent.com',
+  ]),
+})
+
 /** CSP sources that keep every request on the page's own origin or in the tab. */
 export const OWN_SOURCES = Object.freeze(["'self'", "'none'", 'data:', 'blob:'])
 
@@ -109,6 +127,8 @@ export function readSources(root) {
     limitationsPage: readFileSync(join(root, 'apps/plan/src/pages/Limitations/Limitations.tsx'), 'utf8'),
     threatModel: readFileSync(join(root, 'docs/THREAT-MODEL.md'), 'utf8'),
     csp: HOSTED_CSP_DIRECTIVES,
+    cspExtra: HOSTED_CSP_EXTRA,
+    releaseVideoExtra: RELEASE_VIDEO_EXTRA,
     offlinePolicies: offlinePolicies(OFFLINE_CSP_EXTRA),
   }
 }
@@ -237,6 +257,23 @@ export function readmePrivacyProblems(readme, sources) {
   }
   for (const directive of ['default-src', 'connect-src']) {
     if (!sources.csp[directive]) problems.push(`the hosted CSP has no ${directive}: recheck "talks only to its own address"`)
+  }
+
+  // A quoted keyword ('self', 'wasm-unsafe-eval') admits no host; anything else that is not local is a network source.
+  const isNetwork = (source) => !/^'[^']*'$/.test(source) && !OWN_SOURCES.includes(source)
+  for (const [scope, extra] of Object.entries(sources.cspExtra)) {
+    for (const [directive, list] of Object.entries(extra)) {
+      for (const source of list.filter(isNetwork)) {
+        problems.push(`the hosted CSP's ${scope} scope adds ${directive} ${source}: recheck "talks only to its own address"`)
+      }
+    }
+  }
+  const video = Object.fromEntries(Object.entries(sources.releaseVideoExtra).map(([name, list]) => [name, [...list]]))
+  const pinned = Object.fromEntries(Object.entries(RELEASE_VIDEO_EXCEPTION).map(([name, list]) => [name, [...list]]))
+  if (JSON.stringify(video) !== JSON.stringify(pinned)) {
+    problems.push(
+      `the hosted CSP's how-to video exception is ${JSON.stringify(video)}, not ${JSON.stringify(pinned)}: recheck "apart from a how-to video"`
+    )
   }
 
   for (const [app, policy] of Object.entries(sources.offlinePolicies)) {

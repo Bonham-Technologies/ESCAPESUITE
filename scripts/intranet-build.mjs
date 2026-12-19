@@ -22,6 +22,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { releaseVideoSources } from './hosted-csp.mjs'
 
 /** Strings only the `@vercel/analytics` runtime puts in a built file. */
 export const ANALYTICS_RUNTIME_MARKERS = Object.freeze(['va.vercel-scripts.com/v1/script.debug.js', 'sdkn:'])
@@ -73,6 +74,23 @@ export function hostedDocLinkProblems(distDir) {
     if (!file.startsWith('docs/') || !file.endsWith('.html')) continue
     const text = readFileSync(join(distDir, file), 'utf8')
     for (const match of text.matchAll(HOSTED_ANCHOR)) problems.push(`${file} links ${JSON.stringify(match[2])}`)
+  }
+  return problems
+}
+
+/**
+ * The built pages that still carry a docs how-to video (ESCSUITE-641), one
+ * line per page and video, or `[]`. The intranet build renders such a page's
+ * transcript alone (`vite.user-docs.ts`): its network may not reach GitHub,
+ * and its server configs admit no other site in `media-src`.
+ */
+export function releaseVideoProblems(distDir) {
+  const problems = []
+  for (const file of scannedFiles(distDir)) {
+    if (!file.endsWith('.html')) continue
+    for (const src of releaseVideoSources(readFileSync(join(distDir, file), 'utf8'), file)) {
+      problems.push(`${file} carries the how-to video ${src}`)
+    }
   }
   return problems
 }

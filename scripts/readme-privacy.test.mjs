@@ -20,6 +20,7 @@ import {
   MEDIA_CLAIM,
   PRIVACY_CLAIMS,
   RECORDS_LINK,
+  RELEASE_VIDEO_EXCEPTION,
   THREAT_MODEL_ANALYTICS_HOST,
   THREAT_MODEL_OLD_HOST,
   THREAT_MODEL_OLD_ROW,
@@ -186,6 +187,31 @@ test('a hosted CSP that allows another host is caught', () => {
   assertCaught(readmePrivacyProblems(readme, { ...sources, csp: scheme }), /media-src allows https:/)
   const { 'connect-src': _, ...noConnect } = sources.csp
   assertCaught(readmePrivacyProblems(readme, { ...sources, csp: noConnect }), /no connect-src/)
+})
+
+test("the how-to video exception is exactly the project's release downloads, in media-src alone (ESCSUITE-641)", () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(sources.releaseVideoExtra).map(([name, list]) => [name, [...list]])),
+    Object.fromEntries(Object.entries(RELEASE_VIDEO_EXCEPTION).map(([name, list]) => [name, [...list]])),
+  )
+  for (const releaseVideoExtra of [
+    { 'media-src': ['https://github.com', 'https://release-assets.githubusercontent.com'] },
+    { 'media-src': [...RELEASE_VIDEO_EXCEPTION['media-src'], 'https://objects.githubusercontent.com'] },
+    { 'media-src': [RELEASE_VIDEO_EXCEPTION['media-src'][0]] },
+    { ...RELEASE_VIDEO_EXCEPTION, 'connect-src': RELEASE_VIDEO_EXCEPTION['media-src'] },
+    { 'img-src': RELEASE_VIDEO_EXCEPTION['media-src'] },
+  ]) {
+    assertCaught(readmePrivacyProblems(readme, { ...sources, releaseVideoExtra }), /how-to video exception is .*recheck "apart from a how-to video"/)
+  }
+})
+
+test("a scope's own extra that names a network source is caught (ESCSUITE-641)", () => {
+  for (const extra of [{ 'media-src': ['https://cdn.example.com'] }, { 'script-src': ["'wasm-unsafe-eval'", 'https:'] }]) {
+    const cspExtra = { ...sources.cspExtra, hub: extra }
+    assertCaught(readmePrivacyProblems(readme, { ...sources, cspExtra }), /the hosted CSP's hub scope adds .* recheck "talks only to its own address"/)
+  }
+  // ARTIST's 'wasm-unsafe-eval' is a keyword, not a host.
+  assert.deepEqual(readmePrivacyProblems(readme, { ...sources, cspExtra: { artist: { 'script-src': ["'wasm-unsafe-eval'", 'blob:'] } } }), [])
 })
 
 test('a hosted-analytics entry that stops backing the line is caught', () => {
