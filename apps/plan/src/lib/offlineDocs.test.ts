@@ -111,4 +111,30 @@ describe('renderOfflineDocs', () => {
   it('fails without an index page, which the contents start from', () => {
     expect(() => render({ 'docs/user/faq.md': '# F' })).toThrow('offline docs: docs/user/README.md is missing')
   })
+
+  // ESCSUITE-641: the file reaches no network, so a page's how-to video is its transcript alone.
+  it('shows a declared how-to video as its transcript alone', () => {
+    const video = {
+      page: 'docs/user/faq.md',
+      id: 'clip',
+      title: 'Clip',
+      src: 'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/clip.webm',
+      bytes: 1_000_000,
+      width: 1280,
+      height: 720,
+      poster: '/docs-media/clip/poster.png',
+      captions: '/docs-media/clip/captions.vtt',
+      transcript: ['Hello.'],
+    }
+    const extra = {
+      'docs/user/videos.json': JSON.stringify({ videos: [video] }),
+      'apps/plan/public/docs-media/clip/poster.png': 'png',
+      'apps/plan/public/docs-media/clip/captions.vtt': 'WEBVTT\n',
+    }
+    const all: Record<string, string> = { ...DOCS, ...extra }
+    const source: UserDocsSource = { ...memorySource(all, ['docs/VERIFY.md']), files: () => Object.keys(DOCS) }
+    const out = renderOfflineDocs(source, { csp: CSP })
+    expect(out).toContain('<h1 id="page-faq">FAQ</h1>\n<details>\n<summary>Transcript: Clip</summary>\n<p>Hello.</p>\n</details>\n')
+    expect(out).not.toMatch(/<(video|track|source|img)\b|clip\.webm|poster|\bsrc=/i)
+  })
 })

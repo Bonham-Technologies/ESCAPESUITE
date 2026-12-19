@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { analyticsSwitch } from '../../scripts/analytics-switch.mjs'
 import { userDocsPlugin, type UserDocsSource } from './src/lib/userDocs.ts'
 import { USER_DOCS_DIR } from './src/lib/markdown.ts'
 
@@ -29,6 +30,11 @@ export function userDocsSource(): UserDocsSource {
   }
 }
 
+/**
+ * The plugin on the repo's own docs. The intranet build (`VITE_ANALYTICS=off`,
+ * ESCSUITE-608) serves a network that cannot reach GitHub, so a page with a
+ * how-to video shows its transcript alone there (ESCSUITE-641).
+ */
 export function userDocs() {
-  return userDocsPlugin(userDocsSource())
+  return userDocsPlugin(userDocsSource(), { videos: analyticsSwitch() === 'off' ? 'transcript' : 'player' })
 }
