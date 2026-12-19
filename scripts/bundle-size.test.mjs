@@ -144,6 +144,16 @@ test('a missing entry or referenced file fails with exit 1 and names it', () => 
   assert.match(result.stderr, /pnpm build:deploy/);
 });
 
+test('an ARTIST page that names no decode worker fails with exit 1', () => {
+  fullDist();
+  write('artist/index.html', '<!doctype html><script>artist()</script>');
+  const { missing } = measure(dist);
+  assert.deepEqual(missing, ['artist/decodeWorker-<hash>.js']);
+  const result = spawnSync(process.execPath, [script, dist], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /decodeWorker/);
+});
+
 test('an empty directory fails with exit 1', () => {
   const result = spawnSync(process.execPath, [script, dist], { encoding: 'utf8' });
   assert.equal(result.status, 1);

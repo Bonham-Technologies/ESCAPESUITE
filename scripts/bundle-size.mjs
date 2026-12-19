@@ -101,6 +101,8 @@ export function measure(distDir) {
   if (present('artist/index.html')) {
     row('ARTIST', ['artist/index.html']);
     const workers = workerChunks(readFileSync(join(distDir, 'artist/index.html'), 'utf8'));
+    // The decode worker's row is part of the method: never drop it silently.
+    if (!workers.some((w) => w.startsWith('decodeWorker-'))) missing.push('artist/decodeWorker-<hash>.js');
     for (const worker of workers) {
       const file = `artist/${worker}`;
       if (present(file)) row(`ARTIST ${worker.replace(/-[A-Za-z0-9_-]+\.js$/, '')}`, [file]);
