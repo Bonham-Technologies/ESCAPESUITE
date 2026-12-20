@@ -262,6 +262,35 @@ export function writeAndCheckServerConfigs(distDir, outDir, vercelConfig) {
   return problems;
 }
 
+/** The apps the combined build asks turbo for, by folder under `apps/`. */
+export const BUILT_APPS = ['plan', 'craft', 'artist'];
+
+/**
+ * Empty each built app's `dist/` before `turbo build` (ESCSUITE-649).
+ *
+ * Vite empties `dist/` only when it really builds. A turbo cache hit restores
+ * the cached `dist/**` on top of whatever is already there, so after
+ * `pnpm build:deploy` the next `pnpm build:intranet` in the same checkout kept
+ * the deploy build's analytics chunk beside the restored intranet files and
+ * failed its own analytics check. Emptying first makes a cache hit restore
+ * into an empty folder; a cache miss is unchanged. Only `dist/` is touched:
+ * `apps/plan/dist-ssr` and `apps/artist/dist-headless` are not turbo outputs
+ * of this build. A missing folder is fine.
+ */
+export function cleanAppDists(appsDir, apps = BUILT_APPS) {
+  for (const app of apps) {
+    rmSync(join(appsDir, app, 'dist'), { recursive: true, force: true });
+  }
+}
+
+/** The intranet build's "still carries analytics" failure (ESCSUITE-608, ESCSUITE-649). */
+export function analyticsFailureMessage(problems) {
+  return (
+    `\n❌ Build failed: the intranet build still carries analytics:\n   - ${problems.join('\n   - ')}\n` +
+    '   If you built another kind (pnpm build:deploy) in this checkout, rerun with TURBO_FORCE=true.'
+  );
+}
+
 /**
  * True when this file was executed, false when a test imported it.
  *
@@ -327,10 +356,14 @@ function main() {
   // hashes, so they never sit beside another build's dist/ (ESCSUITE-608).
   rmSync(serverConfigDir, { recursive: true, force: true });
 
+  // A turbo cache hit restores dist/** over what is there, so an earlier
+  // build of the other kind must not be left behind (ESCSUITE-649).
+  cleanAppDists(appsDir);
+
   // Build all apps using Turbo
   console.log('📦 Building all apps with Turbo...\n');
   try {
-    execSync('pnpm turbo build --filter=@escapesuite/plan --filter=@escapesuite/craft --filter=@escapesuite/artist', {
+    execSync(`pnpm turbo build ${BUILT_APPS.map((app) => `--filter=@escapesuite/${app}`).join(' ')}`, {
       cwd: root,
       stdio: 'inherit',
       env: buildEnv(options),
@@ -436,7 +469,7 @@ function main() {
     // read back before the build reports success.
     const analytics = analyticsRuntimeProblems(distDir);
     if (analytics.length > 0) {
-      console.error(`\n❌ Build failed: the intranet build still carries analytics:\n   - ${analytics.join('\n   - ')}`);
+      console.error(analyticsFailureMessage(analytics));
       process.exit(1);
     }
     // ESCSUITE-636: the user guide's links stay on this copy, never the hosted site.
