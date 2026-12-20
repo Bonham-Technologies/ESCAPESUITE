@@ -67,7 +67,7 @@ Pinned-Dependencies, which is from the 2026-12-19 run (commit `728033e`).
 | Signed-Releases | 10 | was 2. Scored on immutable releases: "1 out of the last 1 releases have a total of 0 signed artifacts and 1 immutable releases". ESCSUITE-563 also attaches the build provenance as a signed artifact (see [Signed releases](#signed-releases)) |
 | Token-Permissions | 10 | was 0: `release.yml` granted `contents: write` at the workflow level; ESCSUITE-562 moved it onto the `release` job. Three jobs keep a job-level write that Scorecard warns on but does not score: `release.yml`'s `release` (the changesets step opens the Version Packages PR and pushes tags) and `mark-per-package-releases-not-latest` (sets `make_latest=false` on the releases it published), and `standalone-release.yml`'s `release` (`contents`, `id-token` and `attestations: write`: creates the umbrella release and signs its attestations). Three more jobs keep a job-level write outside `contents`: `ci.yml`'s `deploy` (`pull-requests: write`, the preview-URL comment), `standalone-release.yml`'s `comment-pr` (`pull-requests: write`, the PR build comment; unreachable since ESCSUITE-561) and `scorecard.yml`'s `analysis` (`id-token: write`, signs the results it publishes). `scripts/oss-workflow-hardening.test.mjs` fails on any workflow-level write |
 | Vulnerabilities | 10 | |
-| Pinned-Dependencies | 5 | was 9: "dependency not pinned by hash detected". Still 5 at the 2026-12-19 run (commit `728033e`), the first scored after ESCSUITE-602 pinned the kit's base image by digest: 19 of 76 GitHub-owned and 17 of 18 third-party action refs, 1 of 1 container image and 0 of 2 npm commands counted as pinned. The container image moved from 0 of 1 to 1 of 1 and the score did not move. SHA-pinning the action refs (ESCSUITE-645) is what is left (see [Pinned dependencies](#pinned-dependencies)) |
+| Pinned-Dependencies | 5 | was 9: "dependency not pinned by hash detected". Still 5 at the 2026-12-19 run (commit `728033e`), the latest published one after ESCSUITE-602 pinned the kit's base image by digest: 19 of 76 GitHub-owned and 17 of 18 third-party action refs, 1 of 1 container image and 0 of 2 npm commands counted as pinned. The container image moved from 0 of 1 to 1 of 1 and the score did not move. SHA-pinning the action refs (ESCSUITE-645) is what is left (see [Pinned dependencies](#pinned-dependencies)) |
 | Branch-Protection | 4 | `main` requires PRs, an up-to-date `ci-status` and blocks force pushes and deletion; the rest asks for approving reviewers, which one maintainer can't give (see below) |
 | Contributors | 3 | by nature (see below) |
 | Code-Review | 0 | by nature (see below) |
@@ -178,8 +178,8 @@ reason for the difference.
   - `.github/workflows/reproducible-build.yml` (2): `actions/checkout@v7.0.1` ×2
   - `.github/workflows/dco.yml` (1): `actions/checkout@v7.0.1`
 
-**Score after ESCSUITE-602.** The 2026-12-19 run (commit `728033e`, the first after ESCSUITE-602
-merged) still scores Pinned-Dependencies **5**. It counts 19 of 76 GitHub-owned and 17 of 18
+**Score after ESCSUITE-602.** The 2026-12-19 run (commit `728033e`, the latest published run after
+ESCSUITE-602 merged on 2026-12-16) still scores Pinned-Dependencies **5**. It counts 19 of 76 GitHub-owned and 17 of 18
 third-party action refs, 1 of 1 container image and 0 of 2 npm commands as pinned, and names
 58 action refs, the five more than on 2026-12-16 all new refs in `ci.yml`. The kit's base image
 now counts as pinned; the score did not move with it. The action refs are what remains, and
