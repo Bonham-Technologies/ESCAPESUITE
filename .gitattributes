@@ -2,3 +2,6 @@
 # The offline builds inline source text, so a CRLF checkout (Windows with
 # core.autocrlf=true) would build different bytes from the release.
 * text=auto eol=lf
+
+# The captions bake-off clips (ESCSUITE-615) are audio: never touch their bytes.
+*.wav binary
