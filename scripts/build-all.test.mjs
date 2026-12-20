@@ -17,15 +17,18 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 
 import {
+  BUILT_APPS,
+  analyticsFailureMessage,
   buildEnv,
   checkAppDist,
+  cleanAppDists,
   isNonEmptyFile,
   notFoundHeadProblems,
   parseBuildArgs,
@@ -336,8 +339,9 @@ test('notFoundHeadProblems: the real hub build writes 404.html with a not-found 
  * prints — `pnpm turbo build` has nothing to build here (no package.json), so
  * both runs fail loudly after that line, which is the point: they ran at all.
  */
-function runEntryGuardFrom(dirName) {
+function runEntryGuardFrom(dirName, { seed = () => {}, check = () => {} } = {}) {
   const base = mkdtempSync(join(tmpdir(), 'build-all-entry-'));
+  seed(join(base, dirName));
   const scripts = join(base, dirName, 'scripts');
   mkdirSync(scripts, { recursive: true });
   cpSync(join(here, 'build-all.mjs'), join(scripts, 'build-all.mjs'));
@@ -365,7 +369,11 @@ function runEntryGuardFrom(dirName) {
     // which is the point: it RAN.
     return `${err.stdout ?? ''}${err.stderr ?? ''}`;
   } finally {
-    rmSync(base, { recursive: true, force: true });
+    try {
+      check(join(base, dirName));
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   }
 }
 
@@ -375,6 +383,63 @@ test('entry guard: build-all.mjs runs when invoked from a path with no space (co
 
 test('entry guard: build-all.mjs runs when invoked from a path containing a space', () => {
   assert.match(runEntryGuardFrom('with space'), /Building ESCAPE Suite for production/);
+});
+
+// ESCSUITE-649: a turbo cache hit restores an app's `dist/**` on top of what is
+// already there, so a deploy build's analytics chunk survived into the next
+// intranet build in the same checkout. Each app's dist/ is emptied first.
+test('cleanAppDists empties each built app\'s dist/ and nothing else', () => {
+  const apps = join(makeTmpDir(), 'apps');
+  for (const app of BUILT_APPS) {
+    mkdirSync(join(apps, app, 'dist', 'assets'), { recursive: true });
+    writeFileSync(join(apps, app, 'dist', 'assets', 'stale-analytics.js'), 'va.vercel-scripts.com');
+    mkdirSync(join(apps, app, 'src'), { recursive: true });
+    writeFileSync(join(apps, app, 'src', 'main.ts'), '');
+  }
+  mkdirSync(join(apps, 'plan', 'dist-ssr'), { recursive: true });
+  writeFileSync(join(apps, 'plan', 'dist-ssr', 'entry.js'), '');
+  mkdirSync(join(apps, 'artist', 'dist-headless'), { recursive: true });
+  writeFileSync(join(apps, 'artist', 'dist-headless', 'kit.js'), '');
+
+  cleanAppDists(apps);
+
+  for (const app of BUILT_APPS) {
+    assert.equal(existsSync(join(apps, app, 'dist')), false, `apps/${app}/dist still there`);
+    assert.equal(existsSync(join(apps, app, 'src', 'main.ts')), true, `apps/${app}/src removed`);
+  }
+  assert.equal(existsSync(join(apps, 'plan', 'dist-ssr', 'entry.js')), true, 'dist-ssr is not a turbo output');
+  assert.equal(existsSync(join(apps, 'artist', 'dist-headless', 'kit.js')), true, 'dist-headless is not a turbo output');
+});
+
+test('cleanAppDists tolerates apps with no dist/ and a missing apps/ folder', () => {
+  const base = makeTmpDir();
+  assert.doesNotThrow(() => cleanAppDists(join(base, 'apps')));
+  mkdirSync(join(base, 'apps', 'plan'), { recursive: true });
+  assert.doesNotThrow(() => cleanAppDists(join(base, 'apps')));
+});
+
+test('BUILT_APPS are the three apps the combined build asks turbo for', () => {
+  assert.deepEqual([...BUILT_APPS].sort(), ['artist', 'craft', 'plan']);
+});
+
+test('entry guard: build-all.mjs empties apps/*/dist before it calls turbo', () => {
+  const output = runEntryGuardFrom('cleans', {
+    seed: (root) => {
+      mkdirSync(join(root, 'apps', 'plan', 'dist', 'assets'), { recursive: true });
+      writeFileSync(join(root, 'apps', 'plan', 'dist', 'assets', 'stale.js'), 'from an earlier build');
+    },
+    check: (root) => {
+      assert.equal(existsSync(join(root, 'apps', 'plan', 'dist')), false, 'apps/plan/dist survived into the turbo call');
+    },
+  });
+  assert.match(output, /Building ESCAPE Suite for production/);
+});
+
+test('the intranet analytics failure says how to rerun past a stale turbo cache', () => {
+  const message = analyticsFailureMessage(['assets/index-abc.js carries the analytics runtime ("sdkn:")']);
+  assert.match(message, /the intranet build still carries analytics/);
+  assert.match(message, /assets\/index-abc\.js carries the analytics runtime/);
+  assert.match(message, /TURBO_FORCE=true/);
 });
 
 // ESCSUITE-608: `pnpm build:intranet` is `build-all.mjs --intranet`.
