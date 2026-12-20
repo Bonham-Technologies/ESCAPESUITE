@@ -474,7 +474,7 @@ function oneSecondDataset() {
   return dir
 }
 
-test('the runner, end to end with the stub on a generated one-second clip: rows keep the ledger rules, --append joins the same version only', () => {
+test('the runner, end to end with the stub on a generated one-second clip: rows keep the ledger rules, --append joins the same version only, one row per model', () => {
   const dir = oneSecondDataset()
   try {
     const out = join(dir, 'out.csv')
@@ -498,9 +498,14 @@ test('the runner, end to end with the stub on a generated one-second clip: rows 
     const again = runner(base)
     assert.equal(again.status, 2)
     assert.match(again.stderr, /exists: pass --append/)
-    // With --append the row joins the same suite version.
-    assert.equal(runner([...base, '--append']).status, 0)
-    assert.equal(readLedger(out).rows.length, 2)
+    // With --append, rows of the same suite version join the file, but never a
+    // second row for a model that already has one (one row per model, test and role).
+    const twice = runner([...base, '--append'])
+    assert.equal(twice.status, 2)
+    assert.match(twice.stderr, /already has a row for/)
+    assert.equal(readLedger(out).rows.length, 1)
+    assert.deepEqual(appendProblems(out, 'escapesuite-captions', 1, ['another-model']), [])
+    assert.equal(appendProblems(out, 'escapesuite-captions', 1, [readLedger(out).rows[0].model]).length, 1)
 
     // A file holding another suite version is refused.
     const other = join(dir, 'other.csv')
@@ -595,4 +600,14 @@ test('docs/model-bakeoff.md is the results page skeleton: what it measures, how 
   }
   assert.match(read('docs/reference/testing.md'), /\(\.\.\/model-bakeoff\.md\)/)
   assert.match(read('apps/artist/docs/reference/on-device-transcription.md'), /\(\.\.\/\.\.\/\.\.\/\.\.\/docs\/model-bakeoff\.md\)/)
+})
+
+test("ARTIST's engine is bundled outside the process whose peak memory is reported", async () => {
+  const adapter = readFileSync(join(root, 'scripts', 'bakeoff', 'captions', 'adapters', 'artist-whisper.mjs'), 'utf8')
+  const load = adapter.slice(adapter.indexOf('export async function load('))
+  assert.ok(!/buildEngine\(|vite/.test(load.slice(0, load.indexOf('\n}\n'))), 'load() must not run Vite in the measuring process')
+  const { importEngine } = await import('./bakeoff/captions/adapters/artist-whisper.mjs')
+  await assert.rejects(importEngine(undefined), /no bundled ARTIST speech engine/)
+  const { bundleEngineFor } = await import('./bakeoff/captions/run.mjs')
+  assert.equal(bundleEngineFor([{ runtime: 'stub' }, { runtime: 'sherpa-onnx' }]), null)
 })

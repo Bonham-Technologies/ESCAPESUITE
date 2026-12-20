@@ -29,9 +29,9 @@ beside quality for every model, and the run states the hardware it ran on.
 | WER per set | Word-level edit distance (substitutions, deletions, insertions) over the reference words of the set's clips. |
 | Character error rate (CER) | The same over characters, per language. Reported for every language; it would be the primary measure for a language written without spaces (none in v1). |
 | Caption timing error | On the timing item (four sentences separated by known silences): the model's segments are matched in order to the four reference segments by overlap, and the mean absolute error of starts and ends is given in ms, with unmatched segments counted. "Not measured" for a model that returns no segment times. |
-| Real-time factor | Transcription time over audio length, on one CPU thread, model loading excluded (0.1 is ten times faster than real time). |
+| Real-time factor | Transcription time over audio length, on one CPU thread, model loading excluded (0.1 is ten times faster than real time). Whisper pads every input to a 30-second window, so on clips of a few seconds its factor is higher than on long audio; the 20-second timing item is the fairest single figure for it. |
 | Model file size | Total bytes of the model's pinned files. |
-| Peak memory | Peak resident memory of the process that loaded the model and transcribed every clip (Node itself included, about 50 MB). |
+| Peak memory | Peak resident memory of the process that loaded the model and transcribed every clip. A Node figure: it includes Node itself (about 50 MB at start), the runtime the model needs (onnxruntime-web for the Whisper rows, sherpa-onnx's native module for the others) and the model's bytes as Node holds them, which can be more than a browser tab holds. ARTIST's engine is bundled for Node in a separate process first, so the bundler is not counted. |
 
 **Normalisation** before any comparison: Unicode NFKC, case folded, apostrophes unified and
 kept only inside words, all other punctuation removed, whitespace collapsed. **Numerals are

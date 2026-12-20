@@ -6,8 +6,11 @@
  * - **The engine** is `apps/artist/src/core/speechModel/speechWorkerCore.ts`,
  *   the logic of ARTIST's speech worker, bundled for Node at run time by
  *   apps/artist's own Vite (an SSR build into a scratch folder, nothing written
- *   in the repo). It is driven by the same messages the page sends the worker:
- *   `load` with the files, then `transcribe` per clip.
+ *   in the repo). The runner bundles it once, in a short-lived process of its
+ *   own (`node artist-whisper.mjs --bundle <dir>`), before the measuring
+ *   process starts, so Vite's memory is never counted as the model's; `load`
+ *   only imports the built file. It is driven by the same messages the page
+ *   sends the worker: `load` with the files, then `transcribe` per clip.
  * - **The runtime** is onnxruntime-web's WebAssembly backend, the version
  *   ARTIST depends on (`onnxruntime-web/wasm`), with the
  *   `ort-wasm-simd-threaded.wasm` from that installed package handed to it as
@@ -20,9 +23,8 @@
  * Not run in CI: it needs a model folder. Whisper decodes greedily with no
  * temperature fallback, at most 224 tokens a 30-second window (ARTIST's rules).
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { checkedModelFiles, fileName, pinnedBytes } from './model-files.mjs'
@@ -30,9 +32,14 @@ import { checkedModelFiles, fileName, pinnedBytes } from './model-files.mjs'
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 export const ARTIST_DIR = join(REPO, 'apps', 'artist')
 const ENGINE_ENTRY = join(ARTIST_DIR, 'src', 'core', 'speechModel', 'speechWorkerCore.ts')
+export const ENGINE_FILE = 'speechWorkerCore.mjs'
 
-/** Bundle ARTIST's speech worker core for Node with apps/artist's Vite; returns the module. */
-export async function bundleEngine(outDir) {
+/**
+ * Bundle ARTIST's speech worker core for Node with apps/artist's Vite into
+ * `outDir`. Run it in a process of its own (`--bundle`), never in the process
+ * whose peak memory is reported.
+ */
+export async function buildEngine(outDir) {
   const vite = await import(pathToFileURL(join(ARTIST_DIR, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href)
   await vite.build({
     configFile: false,
@@ -44,10 +51,18 @@ export async function bundleEngine(outDir) {
       emptyOutDir: true,
       minify: false,
       target: 'node24',
-      rollupOptions: { output: { format: 'es', entryFileNames: 'speechWorkerCore.mjs' } },
+      rollupOptions: { output: { format: 'es', entryFileNames: ENGINE_FILE } },
     },
   })
-  return import(pathToFileURL(join(outDir, 'speechWorkerCore.mjs')).href)
+}
+
+/** Import the engine `buildEngine` wrote to `engineDir`. */
+export async function importEngine(engineDir) {
+  const file = engineDir ? join(engineDir, ENGINE_FILE) : ''
+  if (!file || !existsSync(file)) {
+    throw new Error('no bundled ARTIST speech engine: the runner bundles it before the model process starts (artist-whisper.mjs --bundle <dir>)')
+  }
+  return import(pathToFileURL(file).href)
 }
 
 /** onnxruntime-web's WebAssembly build, as ARTIST imports it, and its runtime binary. */
@@ -65,10 +80,9 @@ export async function loadRuntime() {
   return { ort: ort.default ?? ort, wasm, version, runtimeFile }
 }
 
-export async function load({ candidate, modelsDir }) {
+export async function load({ candidate, modelsDir, engineDir }) {
   const paths = checkedModelFiles(candidate, modelsDir)
-  const scratch = mkdtempSync(join(tmpdir(), 'captions-artist-engine-'))
-  const engine = await bundleEngine(scratch)
+  const engine = await importEngine(engineDir)
   const runtime = await loadRuntime()
   const manifest = {
     id: candidate.id,
@@ -115,8 +129,11 @@ export async function load({ candidate, modelsDir }) {
       })
       return { text: segments.map((s) => s.text.trim()).join(' '), segments }
     },
-    async dispose() {
-      rmSync(scratch, { recursive: true, force: true })
-    },
+    async dispose() {},
   }
+}
+
+// `node artist-whisper.mjs --bundle <dir>`: the runner's short-lived bundling process.
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--bundle' && process.argv[3]) {
+  await buildEngine(resolve(process.argv[3]))
 }

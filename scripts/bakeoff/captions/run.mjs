@@ -28,8 +28,8 @@
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
-import { cpus, homedir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
+import { cpus, homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fetchCommands } from './adapters/model-files.mjs'
@@ -131,6 +131,18 @@ export function runChild(payload) {
   })
 }
 
+/**
+ * Bundle ARTIST's speech engine for the Whisper candidates, in a short-lived
+ * process of its own, so the bundler's memory never counts toward a model's
+ * peak. Returns the folder (or null when no candidate needs it).
+ */
+export function bundleEngineFor(candidates) {
+  if (!candidates.some((c) => c.runtime === 'artist-whisper')) return null
+  const dir = mkdtempSync(join(tmpdir(), 'captions-artist-engine-'))
+  execFileSync(process.execPath, [join(HERE, 'adapters', 'artist-whisper.mjs'), '--bundle', dir], { stdio: ['ignore', 'inherit', 'inherit'] })
+  return dir
+}
+
 const cpuName = () => {
   const list = cpus()
   return list.length ? `${list[0].model.trim()} (${list.length} logical CPUs, ${process.arch})` : process.arch
@@ -161,7 +173,7 @@ export async function main(argv) {
     commit = h.commit
   }
   if (existsSync(out) && !args.append) throw new Error(`${out} exists: pass --append to add rows of the same suite version`)
-  const refused = appendProblems(out, MANIFEST.suite, MANIFEST.suite_version)
+  const refused = appendProblems(out, MANIFEST.suite, MANIFEST.suite_version, candidates.map((c) => c.model))
   if (refused.length) throw new Error(refused.join('; '))
 
   const items = loadDataset(datasetDir)
@@ -170,45 +182,51 @@ export async function main(argv) {
   const details = existsSync(detailsPath) ? JSON.parse(readFileSync(detailsPath, 'utf8')) : { suite: MANIFEST.suite, suite_version: MANIFEST.suite_version, runs: [] }
   const rows = []
   let failures = 0
-  for (const candidate of candidates) {
-    process.stderr.write(`\n== ${candidate.id}\n`)
-    const answer = await runChild({
-      candidate,
-      modelsDir,
-      datasetDir,
-      items: items.map(({ id, file, language, duration_s }) => ({ id, file, language, duration_s })),
-    })
-    if (answer.error) {
-      failures++
-      console.error(`${candidate.id}: failed to load or run, no ledger row: ${answer.error}`)
-      details.runs.push({ model: candidate.id, date, harness_commit: commit, failed: answer.error })
-      continue
+  const engineDir = bundleEngineFor(candidates)
+  try {
+    for (const candidate of candidates) {
+      process.stderr.write(`\n== ${candidate.id}\n`)
+      const answer = await runChild({
+        candidate,
+        modelsDir,
+        datasetDir,
+        engineDir,
+        items: items.map(({ id, file, language, duration_s }) => ({ id, file, language, duration_s })),
+      })
+      if (answer.error) {
+        failures++
+        console.error(`${candidate.id}: failed to load or run, no ledger row: ${answer.error}`)
+        details.runs.push({ model: candidate.id, date, harness_commit: commit, failed: answer.error })
+        continue
+      }
+      const result = scoreRun(items, answer.outputs)
+      const run = {
+        date,
+        suite: MANIFEST.suite,
+        suiteVersion: MANIFEST.suite_version,
+        harnessCommit: commit,
+        cpu: cpuName(),
+        threads: 1,
+        runtime: answer.runtime,
+        modelBytes: answer.modelBytes,
+        peakRssMb: answer.peakRssMb,
+        loadSeconds: answer.loadSeconds,
+      }
+      if (result.englishWordAccuracy === null) {
+        failures++
+        console.error(`${candidate.id}: no English score, no ledger row`)
+        details.runs.push({ model: candidate.id, date, harness_commit: commit, failed: 'no English score', result })
+        continue
+      }
+      const row = rowFor(candidate, result, run)
+      const problems = ledgerProblems(row)
+      if (problems.length) throw new Error(`${candidate.id}: the row breaks the ledger's rules: ${problems.join('; ')}`)
+      rows.push(row)
+      details.runs.push({ model: candidate.id, date, harness_commit: commit, run, result })
+      console.log(`${candidate.id}: English word accuracy ${row.score} (WER ${result.englishWer.toFixed(2)} %), RTF ${result.realTimeFactor.toFixed(3)}`)
     }
-    const result = scoreRun(items, answer.outputs)
-    const run = {
-      date,
-      suite: MANIFEST.suite,
-      suiteVersion: MANIFEST.suite_version,
-      harnessCommit: commit,
-      cpu: cpuName(),
-      threads: 1,
-      runtime: answer.runtime,
-      modelBytes: answer.modelBytes,
-      peakRssMb: answer.peakRssMb,
-      loadSeconds: answer.loadSeconds,
-    }
-    if (result.englishWordAccuracy === null) {
-      failures++
-      console.error(`${candidate.id}: no English score, no ledger row`)
-      details.runs.push({ model: candidate.id, date, harness_commit: commit, failed: 'no English score', result })
-      continue
-    }
-    const row = rowFor(candidate, result, run)
-    const problems = ledgerProblems(row)
-    if (problems.length) throw new Error(`${candidate.id}: the row breaks the ledger's rules: ${problems.join('; ')}`)
-    rows.push(row)
-    details.runs.push({ model: candidate.id, date, harness_commit: commit, run, result })
-    console.log(`${candidate.id}: English word accuracy ${row.score} (WER ${result.englishWer.toFixed(2)} %), RTF ${result.realTimeFactor.toFixed(3)}`)
+  } finally {
+    if (engineDir) rmSync(engineDir, { recursive: true, force: true })
   }
   mkdirSync(dirname(out), { recursive: true })
   if (rows.length) {

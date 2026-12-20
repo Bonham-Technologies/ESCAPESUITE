@@ -173,14 +173,20 @@ export function rowFor(candidate, result, run) {
 }
 
 /**
- * Why rows can't be appended to the CSV at `path`: a different header, or a
- * row of another suite or suite version (rows of different versions are never
- * ranked together, so they never share a results file). Empty when they can.
+ * Why rows can't be appended to the CSV at `path`: a different header, a row
+ * of another suite or suite version (rows of different versions are never
+ * ranked together, so they never share a results file), or a row already there
+ * for one of `models` (the ledger keeps one row per model, test and role).
+ * Empty when they can.
  */
-export function appendProblems(path, suite, suiteVersion) {
+export function appendProblems(path, suite, suiteVersion, models = []) {
   if (!existsSync(path)) return []
   const { header, rows } = readLedger(path)
   if (header.join(',') !== LEDGER_COLUMNS.join(',')) return [`${path} does not have the ledger header`]
+  const problems = []
   const other = rows.filter((r) => r.suite !== suite || String(r.suite_version) !== String(suiteVersion))
-  return other.length ? [`${path} holds ${other.length} row(s) of another suite or version (${other[0].suite} v${other[0].suite_version}); this run is ${suite} v${suiteVersion}`] : []
+  if (other.length) problems.push(`${path} holds ${other.length} row(s) of another suite or version (${other[0].suite} v${other[0].suite_version}); this run is ${suite} v${suiteVersion}`)
+  const again = models.filter((m) => rows.some((r) => r.model === m && r.test === TEST && r.role === ROLE))
+  if (again.length) problems.push(`${path} already has a row for ${again.join(', ')} (one row per model, test and role)`)
+  return problems
 }
