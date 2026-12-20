@@ -91,6 +91,24 @@ test('every workflow with an external tag ref is named in the list', () => {
   }
 });
 
+/** The Pinned-Dependencies row of the doc's Scores table. */
+function pinnedScoreRow() {
+  const row = read(SCORECARD_DOC)
+    .split('\n')
+    .find((line) => line.startsWith('| Pinned-Dependencies |'));
+  assert.ok(row, `${SCORECARD_DOC} has no Pinned-Dependencies row in its Scores table`);
+  return row;
+}
+
+// ESCSUITE-602, criterion 4: the score after the change is recorded from a real
+// Scorecard run on main, named by its date and the commit it scored.
+test('the Pinned-Dependencies row records the run it is from', () => {
+  const row = pinnedScoreRow();
+  assert.match(row, /\b20\d\d-\d\d-\d\d\b/, 'the Pinned-Dependencies row names no run date');
+  assert.match(row, /`[0-9a-f]{7,40}`/, 'the Pinned-Dependencies row names no scored commit');
+  assert.doesNotMatch(row, /next run/i, 'the Pinned-Dependencies row still waits for the next run');
+});
+
 test('the helpers read what they claim to', () => {
   assert.deepEqual(npmInstalls('RUN npm install --omit=dev && npm cache clean --force\n'), [
     'npm install --omit=dev',
