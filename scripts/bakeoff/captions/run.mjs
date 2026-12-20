@@ -21,9 +21,9 @@
  *   is reported, and listed on the results page only.
  * - The runner never downloads a model. `--print-fetch <id>` prints the
  *   commands that fetch a candidate's pinned files into `<models-dir>/<id>/`.
- * - `harness_commit` is the last commit that changed this folder; a real
- *   model is refused while the folder has uncommitted changes, so every row
- *   names the harness it ran on. (`--harness-commit` overrides it, for tests.)
+ * - `harness_commit` is the last commit that changed this folder, `results/`
+ *   aside; a real model is refused while the harness has uncommitted changes,
+ *   so every row names the harness it ran on. (`--harness-commit` overrides it, for tests.)
  * - `--dataset` (a different clip set) is accepted only with the stub.
  */
 import { execFileSync, spawn } from 'node:child_process'
@@ -97,10 +97,18 @@ export function loadDataset(dir) {
   return data.items
 }
 
-function harnessCommit() {
-  const git = (args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim()
-  const sha = git(['log', '-1', '--format=%h', '--', relative(REPO, HERE)])
-  const dirty = !sha || git(['status', '--porcelain', '--', relative(REPO, HERE)]) !== ''
+/**
+ * The last commit that changed the harness, and whether it has uncommitted
+ * changes. `results/` is not the harness: the rows a run writes there, and
+ * their commit, must neither block the next `--append` run nor change the
+ * `harness_commit` of the rows of the same suite version.
+ */
+export function harnessCommit(repo = REPO, dir = HERE) {
+  const git = (args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+  const path = relative(repo, dir) || '.'
+  const pathspec = ['--', path, `:(exclude)${path === '.' ? '' : `${path}/`}results`]
+  const sha = git(['log', '-1', '--format=%h', ...pathspec])
+  const dirty = !sha || git(['status', '--porcelain', '--untracked-files=all', ...pathspec]) !== ''
   return { commit: `Bonham-Technologies/ESCAPESUITE@${sha || 'uncommitted'}`, dirty }
 }
 

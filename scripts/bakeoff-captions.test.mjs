@@ -41,6 +41,7 @@ import {
 } from './bakeoff/captions/score.mjs'
 import { decodeWav, encodeWav, toFloat32, toInt16 } from './bakeoff/captions/wav.mjs'
 import { fetchCommands } from './bakeoff/captions/adapters/model-files.mjs'
+import { harnessCommit } from './bakeoff/captions/run.mjs'
 import { recognizerConfig, segmentsFromTokens } from './bakeoff/captions/adapters/sherpa-onnx.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -524,6 +525,37 @@ test('the runner refuses what would mix stub rows, other clips or missing models
   assert.match(runner(['--model', 'whisper-medium', '--out', '/tmp/x.csv']).stderr, /listed as not tested/)
   assert.match(runner(['--model', 'nope', '--out', '/tmp/x.csv']).stderr, /no candidate nope/)
   assert.match(runner(['--model', 'stub', '--model', 'whisper-tiny', '--out', '/tmp/x.csv']).stderr, /the stub runs alone/)
+})
+
+test('harness_commit: results/ neither dirties the harness nor moves its commit, so --append runs keep one harness', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'captions-harness-'))
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim()
+  }
+  try {
+    git('init', '-q')
+    const dir = join(repo, 'scripts', 'bakeoff', 'captions')
+    mkdirSync(join(dir, 'results'), { recursive: true })
+    writeFileSync(join(dir, 'score.mjs'), 'export {}\n')
+    git('add', '.')
+    git('commit', '-q', '-m', 'harness')
+    const sha = git('log', '-1', '--format=%h')
+    assert.deepEqual(harnessCommit(repo, dir), { commit: `Bonham-Technologies/ESCAPESUITE@${sha}`, dirty: false })
+    // The first model's rows, uncommitted: the next --append run is not blocked.
+    writeFileSync(join(dir, 'results', 'results-v1.csv'), 'date\n')
+    assert.equal(harnessCommit(repo, dir).dirty, false)
+    // Committed: the harness commit stays the harness's.
+    git('add', '.')
+    git('commit', '-q', '-m', 'rows')
+    assert.deepEqual(harnessCommit(repo, dir), { commit: `Bonham-Technologies/ESCAPESUITE@${sha}`, dirty: false })
+    // A change to the harness itself, even a new untracked file, is dirty.
+    writeFileSync(join(dir, 'adapters.mjs'), 'export {}\n')
+    assert.equal(harnessCommit(repo, dir).dirty, true)
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
 })
 
 test('a model that cannot load gets no ledger row, and is reported', () => {
