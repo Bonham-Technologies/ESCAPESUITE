@@ -1,0 +1,718 @@
+{
+  "suite": "escapesuite-captions",
+  "dataset_version": 1,
+  "format": "WAV, 16 kHz, mono, 16-bit PCM",
+  "built_by": "scripts/bakeoff/captions/make-dataset.mjs",
+  "items": [
+    {
+      "id": "en-clean-01",
+      "file": "audio/en-clean-01.wav",
+      "sha256": "103c3f15eb3715ebc6243d142244128a3ac39b6bfae315baa6b8dc4a8be14aa8",
+      "bytes": 112204,
+      "duration_s": 3.505,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "CONCORD RETURNED TO ITS PLACE AMIDST THE TENTS",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "6930-75918-0000",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-02",
+      "file": "audio/en-clean-02.wav",
+      "sha256": "5aebc6a8012a34d1baaad3ed88c197706957e478f77f2abd4fb5ec82bdb67655",
+      "bytes": 84524,
+      "duration_s": 2.64,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "AND WHAT THROUGH THE LEFT HAND WINDOW",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "2094-142345-0004",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-03",
+      "file": "audio/en-clean-03.wav",
+      "sha256": "3d94c49b751fac03c85fa3156411d74942c6834a9bd78b39abb1578ac96bc559",
+      "bytes": 99404,
+      "duration_s": 3.105,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "WE USED TO DISPUTE ABOUT POLITICS AND RELIGION",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "3575-170457-0004",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-04",
+      "file": "audio/en-clean-04.wav",
+      "sha256": "9061677ac02f3b2742fd6fd0eb6ba5e28edc46a3599d539b7c2a2bae3727f5f2",
+      "bytes": 85804,
+      "duration_s": 2.68,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "AND WHAT SORT OF EVIDENCE IS LOGICALLY POSSIBLE",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "8230-279154-0003",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-05",
+      "file": "audio/en-clean-05.wav",
+      "sha256": "6bd7c5675d4c129f94af4f8cc2572e9d37adc9c50ae4bffca054e1ddb8bc3ebc",
+      "bytes": 97164,
+      "duration_s": 3.035,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "BUT EVEN THE UNSUCCESSFUL DRAMATIST HAS HIS MOMENTS",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "7176-92135-0002",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-06",
+      "file": "audio/en-clean-06.wav",
+      "sha256": "399d7e7208396c3a32696499ab182e7939bb62cc9125fb98e05ab6a431210a95",
+      "bytes": 114284,
+      "duration_s": 3.57,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "MISTER EDISON WAS A LEADER FAR AHEAD OF THE TIME",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "2300-131720-0014",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-07",
+      "file": "audio/en-clean-07.wav",
+      "sha256": "7fd3685d4cbe6f96adb82af94acebf2af5b78282f8386105223af949a66e1ee7",
+      "bytes": 79404,
+      "duration_s": 2.48,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "SHE IS WILD TO KNOW HOW TO DO THINGS",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "4992-41797-0012",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-clean-08",
+      "file": "audio/en-clean-08.wav",
+      "sha256": "80243e902f5cfabbd9504a55c83a67d96a23c07405efe277c3feac571a4c704e",
+      "bytes": 107884,
+      "duration_s": 3.37,
+      "language": "en-US",
+      "condition": "en-clean",
+      "reference": "THEY ARE COUSINS YOU KNOW WE ARE ALL COUSINS",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "5683-32865-0003",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-noisy-01",
+      "file": "audio/en-noisy-01.wav",
+      "sha256": "741208233a59311f13095de285d4f7f9b8f118e131eff6f028b5173ceecd3795",
+      "bytes": 96684,
+      "duration_s": 3.02,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "DO YOU SON WAS THE SMILING REJOINDER",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "8280-266249-0008",
+          "subset": "other/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-noisy-02",
+      "file": "audio/en-noisy-02.wav",
+      "sha256": "c2b5c00c2d6fc4c305dd53a4c9a24f5e390f212e11e4abf20c89b29615c02628",
+      "bytes": 98764,
+      "duration_s": 3.085,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "EVEN THE SUN CAME OUT PALE AND WATERY AT NOON",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "6938-70848-0000",
+          "subset": "other/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-noisy-03",
+      "file": "audio/en-noisy-03.wav",
+      "sha256": "bdedc52c167496e0e759dbd7af188d99eae881fdc02fc04d49524a75091c9064",
+      "bytes": 98284,
+      "duration_s": 3.07,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "AT LAST THEY CAME IN SIGHT OF LAND",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "3538-163619-0006",
+          "subset": "other/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-noisy-04",
+      "file": "audio/en-noisy-04.wav",
+      "sha256": "57a8342e48bba24eb086252e372694e70a4a95b17e9f96c03b799b6be7d00e97",
+      "bytes": 90924,
+      "duration_s": 2.84,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "WHAT ART THOU HE EXCLAIMED IN TERROR",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "8461-281231-0003",
+          "subset": "other/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-noisy-05",
+      "file": "audio/en-noisy-05.wav",
+      "sha256": "53a829e8f6345c9018b4e85f292a99d05984a1d06ff05cddb8a8aa82e7ef7f9a",
+      "bytes": 120684,
+      "duration_s": 3.77,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "BUT A WORD FURTHER CONCERNING THE EXPEDITION IN GENERAL",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "4077-13754-0001",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s; pink noise (seed 1) mixed in at 5 dB SNR"
+    },
+    {
+      "id": "en-noisy-06",
+      "file": "audio/en-noisy-06.wav",
+      "sha256": "6a2e875013896d338f41a0264c8a5bab52433e3a191d740a25089d9efd9668da",
+      "bytes": 99084,
+      "duration_s": 3.095,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "COME THEREFORE AND LET US FLING MUD AT THEM",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "1221-135767-0008",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s; pink noise (seed 2) mixed in at 5 dB SNR"
+    },
+    {
+      "id": "en-noisy-07",
+      "file": "audio/en-noisy-07.wav",
+      "sha256": "8f6750117c9174e0d635d583223a382272e52c1e276ba7b684b8125acf967151",
+      "bytes": 116524,
+      "duration_s": 3.64,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "OUT IN THE WOODS STOOD A NICE LITTLE FIR TREE",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "672-122797-0000",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s; pink noise (seed 3) mixed in at 5 dB SNR"
+    },
+    {
+      "id": "en-noisy-08",
+      "file": "audio/en-noisy-08.wav",
+      "sha256": "b39f62fe1f07d05fb7a0cbe67752758d5859f708bd755a48f6a285d9c6b240c2",
+      "bytes": 100524,
+      "duration_s": 3.14,
+      "language": "en-US",
+      "condition": "en-noisy",
+      "reference": "WE WISH TO TALK WITH HIM ANSWERED KENNETH TALK",
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "6829-68769-0010",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s; pink noise (seed 4) mixed in at 5 dB SNR"
+    },
+    {
+      "id": "en-accented-01",
+      "file": "audio/en-accented-01.wav",
+      "sha256": "280c038acfe16cdd634b078dd9de5752a2b16e15c2fa5052d4782baf73efdf01",
+      "bytes": 112066,
+      "duration_s": 3.501,
+      "language": "en-GB",
+      "condition": "en-accented",
+      "reference": "Last night, Mr Robertson said he was delighted.",
+      "source": [
+        {
+          "dataset": "CSTR VCTK Corpus 0.92",
+          "item": "p234_032_mic1",
+          "accent": "Scottish",
+          "via": "sanchit-gandhi/vctk row 6774",
+          "revision": "73ef4ee7d49a6fed4ea1efd65f82b4c95faeb9de",
+          "url": "https://huggingface.co/datasets/CSTR-Edinburgh/vctk",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s (from 48 kHz)"
+    },
+    {
+      "id": "en-accented-02",
+      "file": "audio/en-accented-02.wav",
+      "sha256": "3dd48aafc732a851fdeb2bb2efc3aed5ce9e65ca1e00da4e21ce0bde05965768",
+      "bytes": 131508,
+      "duration_s": 4.108,
+      "language": "en-GB",
+      "condition": "en-accented",
+      "reference": "They did not replace it with a conviction for culpable homicide.",
+      "source": [
+        {
+          "dataset": "CSTR VCTK Corpus 0.92",
+          "item": "p266_030_mic1",
+          "accent": "Irish",
+          "via": "sanchit-gandhi/vctk row 31068",
+          "revision": "73ef4ee7d49a6fed4ea1efd65f82b4c95faeb9de",
+          "url": "https://huggingface.co/datasets/CSTR-Edinburgh/vctk",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s (from 48 kHz)"
+    },
+    {
+      "id": "en-accented-03",
+      "file": "audio/en-accented-03.wav",
+      "sha256": "4b3af406a5337d4f5fdd6e4a7fd7f23e5fc980f2f6334aa93418f6d7216d0238",
+      "bytes": 151582,
+      "duration_s": 4.736,
+      "language": "en-GB",
+      "condition": "en-accented",
+      "reference": "Mr Ferguson became a minister after seven years as a journalist.",
+      "source": [
+        {
+          "dataset": "CSTR VCTK Corpus 0.92",
+          "item": "p251_034_mic1",
+          "accent": "Indian",
+          "via": "sanchit-gandhi/vctk row 18910",
+          "revision": "73ef4ee7d49a6fed4ea1efd65f82b4c95faeb9de",
+          "url": "https://huggingface.co/datasets/CSTR-Edinburgh/vctk",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s (from 48 kHz)"
+    },
+    {
+      "id": "en-accented-04",
+      "file": "audio/en-accented-04.wav",
+      "sha256": "6bf2396d5a99bd014137baeb852cdfd773690dbdcb1749c9f8e708537bd7dbe3",
+      "bytes": 122870,
+      "duration_s": 3.838,
+      "language": "en-GB",
+      "condition": "en-accented",
+      "reference": "However, they continued in their pursuit of victory.",
+      "source": [
+        {
+          "dataset": "CSTR VCTK Corpus 0.92",
+          "item": "p253_036_mic1",
+          "accent": "Welsh",
+          "via": "sanchit-gandhi/vctk row 20428",
+          "revision": "73ef4ee7d49a6fed4ea1efd65f82b4c95faeb9de",
+          "url": "https://huggingface.co/datasets/CSTR-Edinburgh/vctk",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s (from 48 kHz)"
+    },
+    {
+      "id": "de-01",
+      "file": "audio/de-01.wav",
+      "sha256": "6042450ecdef55c5f35c5683e71cd315ca28eda90d86e7d4cb4cccd02e56085f",
+      "bytes": 316524,
+      "duration_s": 9.89,
+      "language": "de-DE",
+      "condition": "de",
+      "reference": "alles was ich ihnen sagen kann ist dass wenn unter hundert chancen neunundneunzig gegen uns sind doch die hundertste uns gehört",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "4748_2620_000070",
+          "subset": "german/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "de-02",
+      "file": "audio/de-02.wav",
+      "sha256": "40f5730eb49d74afcf5bd5c734f05b05a718baf9d26aaf9af1ee2216eb445d38",
+      "bytes": 313964,
+      "duration_s": 9.81,
+      "language": "de-DE",
+      "condition": "de",
+      "reference": "du mußt hier etwas energischer zu werke gehn denn mein teures kind hat sich seit fünfundzwanzig jahren nicht gewaschen das heißt seit ihrer geburt nicht",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "4739_3957_000015",
+          "subset": "german/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "de-03",
+      "file": "audio/de-03.wav",
+      "sha256": "7dbae94084d42168e8867d899339b6b087b20e3704193f80349410875873a1fa",
+      "bytes": 297004,
+      "duration_s": 9.28,
+      "language": "de-DE",
+      "condition": "de",
+      "reference": "drei stunden widmete sie der beschäftigung mit goldfäden den rand eines viereckigen tuchstücks zu besticken welches für einen teppich beinahe groß genug gewesen wäre",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "8450_6660_000074",
+          "subset": "german/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "fr-01",
+      "file": "audio/fr-01.wav",
+      "sha256": "ff20aa8db96588f315867766b554e97a220891b2098844af0bcb71b902e7ebc9",
+      "bytes": 320044,
+      "duration_s": 10,
+      "language": "fr-FR",
+      "condition": "fr",
+      "reference": "schahriar y consentit et scheherazade reprenant son discours poursuivit de cette manière histoire du pêcheur",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "1406_1028_000019",
+          "subset": "french/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "fr-02",
+      "file": "audio/fr-02.wav",
+      "sha256": "aa96e1a7cff4fffb0d307589571fda69766e34dd860bd9e424adedf5a2df1227",
+      "bytes": 291564,
+      "duration_s": 9.11,
+      "language": "fr-FR",
+      "condition": "fr",
+      "reference": "eux paraissaient se chérir ne se quittaient point or un soir julien m'écrivit de venir dîner j'y allai",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "2154_2576_000024",
+          "subset": "french/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "fr-03",
+      "file": "audio/fr-03.wav",
+      "sha256": "1f721c601e8e38354b0de9788c52f0bfff22bf0cd3f2603a4d04739c5a55c3f9",
+      "bytes": 300204,
+      "duration_s": 9.38,
+      "language": "fr-FR",
+      "condition": "fr",
+      "reference": "une poussée énorme précipite les manifestants sur l'hôtel de ville où les mobiles bretons étaient entassés dans les escaliers",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "7400_2928_000012",
+          "subset": "french/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "es-01",
+      "file": "audio/es-01.wav",
+      "sha256": "8895913123e3530b3cd206e72deaaf3d20f59973a8404d00ff3ce2c845debcbc",
+      "bytes": 318444,
+      "duration_s": 9.95,
+      "language": "es-ES",
+      "condition": "es",
+      "reference": "y eran causa frecuente de un elogio como este bien ana muy bien bendito sea dios cómo vuelan esos deditos",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "12525_11991_000080",
+          "subset": "spanish/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "es-02",
+      "file": "audio/es-02.wav",
+      "sha256": "0584745dd38ccc79b99ee629b9124cd817b406820c74c004b1776c3ae3b289f8",
+      "bytes": 320044,
+      "duration_s": 10,
+      "language": "es-ES",
+      "condition": "es",
+      "reference": "no las quiso pasar en silencio de donde podrán tomar ejemplo los historiadores graves que nos cuentan las acciones tan corta y sucintamente",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "97_567_000029",
+          "subset": "spanish/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "es-03",
+      "file": "audio/es-03.wav",
+      "sha256": "6374596dae03f50d8a715e0084be624e09d0fd4cee1ecaa0eb5712bba2d93a33",
+      "bytes": 278124,
+      "duration_s": 8.69,
+      "language": "es-ES",
+      "condition": "es",
+      "reference": "y a un segundo esfuerzo para incorporarse se le erizó el cabello de terror no había podido ni aún moverse",
+      "source": [
+        {
+          "dataset": "Multilingual LibriSpeech (MLS)",
+          "item": "7510_7613_000025",
+          "subset": "spanish/test",
+          "revision": "2e83e61823b4c47dcbcb1980bb88601274127609",
+          "url": "https://huggingface.co/datasets/facebook/multilingual_librispeech",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s"
+    },
+    {
+      "id": "en-timing-01",
+      "file": "audio/en-timing-01.wav",
+      "sha256": "48ccc9a0bb30b83ec2279331ea6c2d589946b2b1548527c060eaa966ccfa2ce1",
+      "bytes": 643084,
+      "duration_s": 20.095,
+      "language": "en-US",
+      "condition": "en-timing",
+      "reference": "ONLY THERE ARE TWO SORTS OF CLOUD AND FIRE HE WANTED TO BEGIN AT THE TOP OF THE LADDER GIVE NOT SO EARNEST A MIND TO THESE MUMMERIES CHILD IF SHE COULD ONLY SEE PHRONSIE FOR JUST ONE MOMENT",
+      "segments": [
+        {
+          "start": 1,
+          "end": 4.705,
+          "text": "ONLY THERE ARE TWO SORTS OF CLOUD AND FIRE"
+        },
+        {
+          "start": 6.205,
+          "end": 9.415,
+          "text": "HE WANTED TO BEGIN AT THE TOP OF THE LADDER"
+        },
+        {
+          "start": 10.915,
+          "end": 14.525,
+          "text": "GIVE NOT SO EARNEST A MIND TO THESE MUMMERIES CHILD"
+        },
+        {
+          "start": 16.025,
+          "end": 19.095,
+          "text": "IF SHE COULD ONLY SEE PHRONSIE FOR JUST ONE MOMENT"
+        }
+      ],
+      "source": [
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "1188-133604-0029",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        },
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "4970-29093-0008",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        },
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "61-70968-0001",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        },
+        {
+          "dataset": "LibriSpeech ASR corpus",
+          "item": "237-126133-0004",
+          "subset": "clean/test",
+          "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+          "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "licence": "CC-BY-4.0",
+      "changes": "four clips, decoded to 16 kHz mono 16-bit PCM; silence at each end trimmed to 0.1 s, joined with 1 s of silence before, 1.5 s between and 1 s after; segment times are where each trimmed clip was placed"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "description": "ESCAPESUITE captions bake-off: on-device speech models scored on word error rate, caption timing, speed, size and memory over 30 short clips of clean, noisy and accented English and German, French and Spanish speech. Only recognisers that run on the user's own device are candidates; hosted speech APIs are out of scope.",
+  "suite": "escapesuite-captions",
+  "suite_version": 1,
+  "job": "captions",
+  "dataset": {
+    "path": "scripts/bakeoff/captions/dataset/",
+    "source": "LibriSpeech test-clean and test-other, Multilingual LibriSpeech test (German, French, Spanish) and the CSTR VCTK Corpus 0.92, one clip at a time by scripts/bakeoff/captions/make-dataset.mjs; attribution and changes in dataset/SOURCES.md",
+    "licence": "CC-BY-4.0 (LibriSpeech, Multilingual LibriSpeech, CSTR VCTK); the pink noise is generated for this suite",
+    "redistributable": true,
+    "personal_data": false,
+    "items": 30
+  },
+  "metrics": [
+    {
+      "name": "english_word_accuracy",
+      "higher_is_better": true,
+      "description": "100 minus the word error rate in % pooled over every English clip (clean, noisy, accented and the timing item), insertions included, floored at 0. The ledger's score."
+    },
+    {
+      "name": "wer_en_clean",
+      "higher_is_better": false,
+      "description": "Word error rate in % pooled over the 8 clean English clips (LibriSpeech test-clean)."
+    },
+    {
+      "name": "wer_en_noisy",
+      "higher_is_better": false,
+      "description": "Word error rate in % over the 8 noisy English clips (4 test-other, 4 test-clean with pink noise at 5 dB SNR)."
+    },
+    {
+      "name": "wer_en_accented",
+      "higher_is_better": false,
+      "description": "Word error rate in % over the 4 accented English clips (VCTK: Scottish, Irish, Indian, Welsh)."
+    },
+    {
+      "name": "wer_de",
+      "higher_is_better": false,
+      "description": "Word error rate in % over the 3 German clips (MLS)."
+    },
+    {
+      "name": "wer_fr",
+      "higher_is_better": false,
+      "description": "Word error rate in % over the 3 French clips (MLS)."
+    },
+    {
+      "name": "wer_es",
+      "higher_is_better": false,
+      "description": "Word error rate in % over the 3 Spanish clips (MLS)."
+    },
+    {
+      "name": "cer",
+      "higher_is_better": false,
+      "description": "Character error rate in % per language, on the normalised text with single spaces."
+    },
+    {
+      "name": "caption_timing_error_ms",
+      "higher_is_better": false,
+      "description": "Mean absolute start and end error in ms of the model's segments against the timing item's four reference segments, matched in order by overlap; unmatched segments counted."
+    },
+    {
+      "name": "real_time_factor",
+      "higher_is_better": false,
+      "description": "Transcription wall time over audio length on one CPU thread, loading excluded."
+    },
+    {
+      "name": "model_file_bytes",
+      "higher_is_better": false,
+      "description": "Total size of the model's pinned files (the runtime's own binary not included)."
+    },
+    {
+      "name": "peak_rss_mb",
+      "higher_is_better": false,
+      "description": "Peak resident memory of the process that loaded the model and transcribed every clip, Node included."
+    }
+  ],
+  "quality_floor": {
+    "metric": "wer_en_clean",
+    "value": 15,
+    "reason": "A word error rate above 15 % on clean English means about one word in seven is wrong, so most captions need fixing by hand. A model above it is never best value."
+  },
+  "grader": {
+    "kind": "metric",
+    "note": "Word and character error rates against the reference transcripts after normalisation (scripts/bakeoff/captions/score.mjs); no model grades."
+  },
+  "settings": {
+    "temperature": 0,
+    "reasoning_effort": "none",
+    "max_output_tokens": 448,
+    "provider_routing": {
+      "open_weight_providers": [
+        "local"
+      ],
+      "allow_fallbacks": false
+    }
+  },
+  "unit": "audio hour",
+  "run_command": "node scripts/bakeoff/captions/run.mjs --all --models-dir <folder>",
+  "add_model_command": "node scripts/bakeoff/captions/run.mjs --model {model} --append --models-dir <folder>"
+}

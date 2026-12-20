@@ -389,6 +389,11 @@ as a blob worker, and the file grew by about 97 KB (1,579,678 to 1,679,297 bytes
 shared 4-core development container, 3.3 times faster than real time; the CI number is in
 `docs/reference/performance-benchmarks.md`. The browser engine stays real time.
 
+**Which model to recommend (ESCSUITE-615).** The captions bake-off scores Whisper sizes
+through this engine, and other open-weight recognisers through sherpa-onnx, on word error rate,
+caption timing, speed, size and memory: [`docs/model-bakeoff.md`](../../../../docs/model-bakeoff.md)
+(suite in `scripts/bakeoff/captions/`). It has not been run yet.
+
 **Tests.** Unit: `src/core/speechModel/*.test.ts` (features against the golden, tokens, decoding
 rules, the long-form loop, the session's cache handling, the worker core with a fake runtime,
 including stop through a real `MessageChannel`, the engine's stop grace, folder matching and the

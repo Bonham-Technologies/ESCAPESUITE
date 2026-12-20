@@ -1,0 +1,515 @@
+{
+  "suite": "escapesuite-captions",
+  "suite_version": 1,
+  "checked": "2026-12-20",
+  "about": "Candidates of the captions bake-off. Licences and parameter counts are read from each model's own card (card, at card_revision); the weights are the ONNX export named in weights, pinned by revision, size and SHA-256. serve_memory_gb is blank: no card states a serving-memory figure (the run measures peak RSS instead, in notes).",
+  "runtimes": {
+    "artist-whisper": "ARTIST's own Whisper engine (apps/artist/src/core/speechModel), bundled for Node by apps/artist's Vite at run time, on onnxruntime-web 1.31.1's WebAssembly backend, one thread",
+    "sherpa-onnx": "sherpa-onnx-node 2.0.4, installed into a scratch folder at run time (never in the lockfile), CPU, one thread"
+  },
+  "candidates": [
+    {
+      "id": "whisper-tiny",
+      "name": "Whisper tiny",
+      "model": "openai/whisper-tiny",
+      "provider": "OpenAI",
+      "card": "https://huggingface.co/openai/whisper-tiny",
+      "card_revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+      "licence": "Apache-2.0",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "39M",
+      "params_active": "39M",
+      "serve_memory_gb": "",
+      "quantisation": "int8, dynamic (the onnx-community *_quantized export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "artist-whisper",
+      "weights": {
+        "repo": "onnx-community/whisper-tiny",
+        "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+        "files": [
+          {
+            "role": "config",
+            "path": "config.json",
+            "bytes": 2243,
+            "sha256": "46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d"
+          },
+          {
+            "role": "generation",
+            "path": "generation_config.json",
+            "bytes": 3772,
+            "sha256": "f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1"
+          },
+          {
+            "role": "vocab",
+            "path": "vocab.json",
+            "bytes": 1036584,
+            "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a"
+          },
+          {
+            "role": "encoder",
+            "path": "onnx/encoder_model_quantized.onnx",
+            "bytes": 10124990,
+            "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19"
+          },
+          {
+            "role": "decoder",
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "bytes": 30719241,
+            "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "whisper-base",
+      "name": "Whisper base",
+      "model": "openai/whisper-base",
+      "provider": "OpenAI",
+      "card": "https://huggingface.co/openai/whisper-base",
+      "card_revision": "e37978b90ca9030d5170a5c07aadb050351a65bb",
+      "licence": "Apache-2.0",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "74M",
+      "params_active": "74M",
+      "serve_memory_gb": "",
+      "quantisation": "int8, dynamic (the onnx-community *_quantized export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "artist-whisper",
+      "weights": {
+        "repo": "onnx-community/whisper-base",
+        "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+        "files": [
+          {
+            "role": "config",
+            "path": "config.json",
+            "bytes": 2243,
+            "sha256": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b"
+          },
+          {
+            "role": "generation",
+            "path": "generation_config.json",
+            "bytes": 3832,
+            "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0"
+          },
+          {
+            "role": "vocab",
+            "path": "vocab.json",
+            "bytes": 1036584,
+            "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a"
+          },
+          {
+            "role": "encoder",
+            "path": "onnx/encoder_model_quantized.onnx",
+            "bytes": 23201314,
+            "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46"
+          },
+          {
+            "role": "decoder",
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "bytes": 53693315,
+            "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b"
+          }
+        ]
+      },
+      "note": "the files ARTIST documents for its speech model folder (ESCSUITE-607)"
+    },
+    {
+      "id": "whisper-small",
+      "name": "Whisper small",
+      "model": "openai/whisper-small",
+      "provider": "OpenAI",
+      "card": "https://huggingface.co/openai/whisper-small",
+      "card_revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+      "licence": "Apache-2.0",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "244M",
+      "params_active": "244M",
+      "serve_memory_gb": "",
+      "quantisation": "int8, dynamic (the onnx-community *_quantized export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "artist-whisper",
+      "weights": {
+        "repo": "onnx-community/whisper-small",
+        "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+        "files": [
+          {
+            "role": "config",
+            "path": "config.json",
+            "bytes": 2227,
+            "sha256": "457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18"
+          },
+          {
+            "role": "generation",
+            "path": "generation_config.json",
+            "bytes": 3893,
+            "sha256": "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0"
+          },
+          {
+            "role": "vocab",
+            "path": "vocab.json",
+            "bytes": 1036584,
+            "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a"
+          },
+          {
+            "role": "encoder",
+            "path": "onnx/encoder_model_quantized.onnx",
+            "bytes": 92326160,
+            "sha256": "a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92"
+          },
+          {
+            "role": "decoder",
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "bytes": 156750845,
+            "sha256": "ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9"
+          }
+        ]
+      }
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper large-v3-turbo",
+      "model": "openai/whisper-large-v3-turbo",
+      "provider": "OpenAI",
+      "card": "https://huggingface.co/openai/whisper-large-v3-turbo",
+      "card_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "licence": "MIT",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "809M",
+      "params_active": "809M",
+      "serve_memory_gb": "",
+      "quantisation": "int8, dynamic (the onnx-community *_quantized export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "artist-whisper",
+      "weights": {
+        "repo": "onnx-community/whisper-large-v3-turbo",
+        "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",
+        "files": [
+          {
+            "role": "config",
+            "path": "config.json",
+            "bytes": 1332,
+            "sha256": "35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1"
+          },
+          {
+            "role": "generation",
+            "path": "generation_config.json",
+            "bytes": 3897,
+            "sha256": "16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f"
+          },
+          {
+            "role": "vocab",
+            "path": "vocab.json",
+            "bytes": 1036558,
+            "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387"
+          },
+          {
+            "role": "encoder",
+            "path": "onnx/encoder_model_quantized.onnx",
+            "bytes": 644822195,
+            "sha256": "d2f853dc3254fdc0079f55dd4433ea716ac98ec5574d3b475f288f2a77cebba9"
+          },
+          {
+            "role": "decoder",
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "bytes": 439936716,
+            "sha256": "61481bd3be3a445d5a4b9070e8f8b2c6cc4fbbbbdc9f0e7ed048a132b8b84e0d"
+          }
+        ]
+      }
+    },
+    {
+      "id": "moonshine-tiny",
+      "name": "Moonshine tiny",
+      "model": "moonshine-ai/moonshine-tiny",
+      "provider": "Useful Sensors (Moonshine AI)",
+      "card": "https://huggingface.co/moonshine-ai/moonshine-tiny",
+      "card_revision": "390624ed33d594443aa4aa221f5b9f283b545b5a",
+      "licence": "MIT",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "27M",
+      "params_active": "27M",
+      "serve_memory_gb": "",
+      "quantisation": "int8 (sherpa-onnx export; preprocess.onnx float32)",
+      "languages": [
+        "en"
+      ],
+      "runtime": "sherpa-onnx",
+      "sherpa": {
+        "kind": "moonshine"
+      },
+      "weights": {
+        "repo": "csukuangfj/sherpa-onnx-moonshine-tiny-en-int8",
+        "revision": "bf2b762c076d8ea61e2af0b3851c9564fb77552e",
+        "files": [
+          {
+            "role": "preprocessor",
+            "path": "preprocess.onnx",
+            "bytes": 6800738,
+            "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e"
+          },
+          {
+            "role": "encoder",
+            "path": "encode.int8.onnx",
+            "bytes": 18249187,
+            "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb"
+          },
+          {
+            "role": "uncachedDecoder",
+            "path": "uncached_decode.int8.onnx",
+            "bytes": 53216096,
+            "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41"
+          },
+          {
+            "role": "cachedDecoder",
+            "path": "cached_decode.int8.onnx",
+            "bytes": 45264830,
+            "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6"
+          },
+          {
+            "role": "tokens",
+            "path": "tokens.txt",
+            "bytes": 436688,
+            "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+          }
+        ]
+      },
+      "note": "run by sherpa-onnx, not ARTIST's runtime: ARTIST can load only Whisper today"
+    },
+    {
+      "id": "moonshine-base",
+      "name": "Moonshine base",
+      "model": "moonshine-ai/moonshine-base",
+      "provider": "Useful Sensors (Moonshine AI)",
+      "card": "https://huggingface.co/moonshine-ai/moonshine-base",
+      "card_revision": "7a73d8d55ac0ba2ef3ae761593f6784b51f96dcf",
+      "licence": "MIT",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "61M",
+      "params_active": "61M",
+      "serve_memory_gb": "",
+      "quantisation": "int8 (sherpa-onnx export; preprocess.onnx float32)",
+      "languages": [
+        "en"
+      ],
+      "runtime": "sherpa-onnx",
+      "sherpa": {
+        "kind": "moonshine"
+      },
+      "weights": {
+        "repo": "csukuangfj/sherpa-onnx-moonshine-base-en-int8",
+        "revision": "052b0798ad1bf046a140fdd4efcd9426530fa3f5",
+        "files": [
+          {
+            "role": "preprocessor",
+            "path": "preprocess.onnx",
+            "bytes": 14077290,
+            "sha256": "ffa630d395c5ccf76f5d4954be5b882df76aaf6491519ec01fd82ea7a3819fb2"
+          },
+          {
+            "role": "encoder",
+            "path": "encode.int8.onnx",
+            "bytes": 50311494,
+            "sha256": "7e38770f776f2e5583a53b052936005df2ba5c833d7e09c2a5fd796b94bf73e2"
+          },
+          {
+            "role": "uncachedDecoder",
+            "path": "uncached_decode.int8.onnx",
+            "bytes": 122120451,
+            "sha256": "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987"
+          },
+          {
+            "role": "cachedDecoder",
+            "path": "cached_decode.int8.onnx",
+            "bytes": 99983837,
+            "sha256": "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03"
+          },
+          {
+            "role": "tokens",
+            "path": "tokens.txt",
+            "bytes": 436688,
+            "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+          }
+        ]
+      },
+      "note": "run by sherpa-onnx, not ARTIST's runtime: ARTIST can load only Whisper today"
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "name": "Parakeet TDT 0.6B v3",
+      "model": "nvidia/parakeet-tdt-0.6b-v3",
+      "provider": "NVIDIA",
+      "card": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+      "card_revision": "541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+      "licence": "CC-BY-4.0",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "600M",
+      "params_active": "600M",
+      "serve_memory_gb": "",
+      "quantisation": "int8 (sherpa-onnx export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "sherpa-onnx",
+      "sherpa": {
+        "kind": "nemo-transducer"
+      },
+      "weights": {
+        "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+        "revision": "47ae16ffe8296c615b38407145d645adf5f9e8c0",
+        "files": [
+          {
+            "role": "encoder",
+            "path": "encoder.int8.onnx",
+            "bytes": 653312901,
+            "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8"
+          },
+          {
+            "role": "decoder",
+            "path": "decoder.int8.onnx",
+            "bytes": 11845274,
+            "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"
+          },
+          {
+            "role": "joiner",
+            "path": "joiner.int8.onnx",
+            "bytes": 6355277,
+            "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"
+          },
+          {
+            "role": "tokens",
+            "path": "tokens.txt",
+            "bytes": 93939,
+            "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+          }
+        ]
+      },
+      "note": "run by sherpa-onnx, not ARTIST's runtime: ARTIST can load only Whisper today"
+    },
+    {
+      "id": "canary-180m-flash",
+      "name": "Canary 180M Flash",
+      "model": "nvidia/canary-180m-flash",
+      "provider": "NVIDIA",
+      "card": "https://huggingface.co/nvidia/canary-180m-flash",
+      "card_revision": "b12ab418510d093e83890178fd0e8b0d0f7918a6",
+      "licence": "CC-BY-4.0",
+      "open_weight": "yes",
+      "self_hostable": "yes",
+      "params_total": "182M",
+      "params_active": "182M",
+      "serve_memory_gb": "",
+      "quantisation": "int8 (sherpa-onnx export)",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es"
+      ],
+      "runtime": "sherpa-onnx",
+      "sherpa": {
+        "kind": "canary"
+      },
+      "weights": {
+        "repo": "csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
+        "revision": "9077164e0d3dd1d5353743e89ceaa1d3a770838c",
+        "files": [
+          {
+            "role": "encoder",
+            "path": "encoder.int8.onnx",
+            "bytes": 132678643,
+            "sha256": "7a75b4e2a5857a6dcc0819503bbe3fad66943db4a3ccf21d3f27c633667d303f"
+          },
+          {
+            "role": "decoder",
+            "path": "decoder.int8.onnx",
+            "bytes": 74437848,
+            "sha256": "e41a2ab9c0c2fe81a1e8ade5a45fb02a74bc4db7d1f91b89a54a25e2cf79cba2"
+          },
+          {
+            "role": "tokens",
+            "path": "tokens.txt",
+            "bytes": 53555,
+            "sha256": "2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77"
+          }
+        ]
+      },
+      "note": "run by sherpa-onnx, not ARTIST's runtime: ARTIST can load only Whisper today"
+    }
+  ],
+  "not_tested": [
+    {
+      "id": "whisper-medium",
+      "name": "Whisper medium",
+      "card": "https://huggingface.co/openai/whisper-medium",
+      "licence": "Apache-2.0",
+      "params_total": "769M",
+      "reason": "not tested in v1: kept out to bound the first run's time on a laptop CPU, between small and large-v3-turbo in size; it can be added later with the add-model command"
+    },
+    {
+      "id": "whisper-large-v3",
+      "name": "Whisper large-v3",
+      "card": "https://huggingface.co/openai/whisper-large-v3",
+      "licence": "Apache-2.0",
+      "params_total": "1550M",
+      "reason": "not tested in v1: large-v3-turbo stands in for it (the same model with 4 decoder layers instead of 32, per its card) at about half the parameters"
+    },
+    {
+      "id": "canary-1b-flash",
+      "name": "Canary 1B Flash",
+      "card": "https://huggingface.co/nvidia/canary-1b-flash",
+      "licence": "CC-BY-4.0",
+      "params_total": "883M",
+      "reason": "not tested: no sherpa-onnx export of it on the date checked and ARTIST's runtime loads only Whisper, so neither runtime of this suite can run it; Canary 180M Flash stands in"
+    },
+    {
+      "id": "browser-chrome",
+      "name": "Chrome on-device speech recognition (Web Speech, processLocally)",
+      "reason": "not tested: the run cannot drive on-device Web Speech headless (Chromium's headless shell kills the page on SpeechRecognition.available(), and the language pack comes from the browser vendor)"
+    },
+    {
+      "id": "browser-edge",
+      "name": "Edge on-device speech recognition",
+      "reason": "not tested: as Chrome; MDN lists Edge as following Chrome, not verified"
+    },
+    {
+      "id": "browser-safari",
+      "name": "Safari speech recognition",
+      "reason": "not tested: Safari has no on-device mode ARTIST can use, and the run cannot drive it"
+    },
+    {
+      "id": "browser-firefox",
+      "name": "Firefox on-device speech recognition",
+      "reason": "not tested: the run cannot drive it headless; MDN listed it in beta when ARTIST's support table was written"
+    }
+  ]
+}
