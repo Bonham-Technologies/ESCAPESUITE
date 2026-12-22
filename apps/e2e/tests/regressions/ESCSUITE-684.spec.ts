@@ -3,7 +3,8 @@ import { ARTIST_URL } from '../../utils/artist'
 import { waitForAppReady } from '../../utils/ready'
 
 interface PickerWindow {
-  showSaveFilePicker(options: { suggestedName: string }): Promise<FileSystemFileHandle>
+  showSaveFilePicker(options: { suggestedName: string }): Promise<{ name: string; createWritable(): Promise<unknown> }>
+  files?: Map<string, Blob>
   picks: string[]
   release?: () => void
   commits: number
@@ -11,8 +12,10 @@ interface PickerWindow {
 
 async function readProject(page: Page, name: string) {
   const bytes = await page.evaluate(async (name) => {
-    const dir = await navigator.storage.getDirectory()
-    const file = await (await dir.getFileHandle(name)).getFile()
+    const { files } = window as unknown as PickerWindow
+    const file = files
+      ? files.get(name)!
+      : await (await (await navigator.storage.getDirectory()).getFileHandle(name)).getFile()
     return [...new Uint8Array(await file.arrayBuffer())]
   }, name)
   // These text-only projects contain the v2 header, then the JSON index and no media.
@@ -20,35 +23,42 @@ async function readProject(page: Page, name: string) {
   return { bytes, name: project.name }
 }
 
-test('ESCSUITE-684: a late save cannot redirect the next project to the old file', async ({ page }) => {
+test('ESCSUITE-684: a late save cannot redirect the next project to the old file', async ({ page, browserName }) => {
   // A stand-in picker over disposable origin-private files. Pause the first
   // real stream write, then observe commits independently of UI notices.
-  await page.addInitScript(() => {
+  await page.addInitScript((useMemory) => {
     const w = window as unknown as PickerWindow
+    // Playwright WebKit refuses origin-private file access in ephemeral
+    // contexts. Give it the same write-then-commit semantics in memory.
+    if (useMemory) w.files = new Map()
     w.picks = []
     w.commits = 0
     w.showSaveFilePicker = async ({ suggestedName }) => {
       w.picks.push(suggestedName)
-      const dir = await navigator.storage.getDirectory()
-      const handle = await dir.getFileHandle(suggestedName, { create: true })
-      const create = handle.createWritable.bind(handle)
-      handle.createWritable = async () => {
-        const stream = await create()
-        const write = stream.write.bind(stream)
-        const close = stream.close.bind(stream)
-        stream.write = async (data) => {
-          if (!w.commits) await new Promise<void>((resolve) => { w.release = resolve })
-          await write(data)
-        }
-        stream.close = async () => {
-          await close()
-          w.commits++
-        }
-        return stream
+      const dir = useMemory ? null : await navigator.storage.getDirectory()
+      const handle = await dir?.getFileHandle(suggestedName, { create: true })
+      return {
+        name: suggestedName,
+        async createWritable() {
+          const stream = await handle?.createWritable()
+          let pending: Blob
+          return {
+            async write(data: Blob) {
+              if (!w.commits) await new Promise<void>((resolve) => { w.release = resolve })
+              if (stream) await stream.write(data)
+              else pending = data
+            },
+            async close() {
+              if (stream) await stream.close()
+              else w.files!.set(suggestedName, pending)
+              w.commits++
+            },
+            async abort() { await stream?.abort() },
+          }
+        },
       }
-      return handle
     }
-  })
+  }, browserName === 'webkit')
   await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
   await waitForAppReady(page, 'artist')
   const title = page.getByRole('textbox', { name: 'Project name' })
