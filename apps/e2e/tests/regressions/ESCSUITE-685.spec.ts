@@ -129,7 +129,11 @@ test.describe('ESCSUITE-685: retry only the missing separate track', () => {
         await page.reload()
       }
       await recover(page).click()
-      await expect.poll(() => keptTakes(page), { timeout: 30_000 }).toEqual([])
+      // Cleanup can remove a file between listing the directory and
+      // reading its contents. Require a complete scan that finds no takes.
+      await expect(async () => {
+        expect(await keptTakes(page)).toEqual([])
+      }).toPass({ timeout: 30_000 })
       await page.reload()
       await expect(page.getByRole('button', { name: /Open .+ in Editor/ })).toHaveCount(3)
       const after = await media(page, 'library')

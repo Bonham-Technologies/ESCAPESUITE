@@ -54,7 +54,8 @@ export function RecoverTakeDialog({ startedAt, size, onRecover, onDiscard, onClo
           <p id="recover-description" className={styles.recoverText}>
             Some or all of the recording started {when} never reached your library.
             A temporary copy is on this device ({formatTakeSize(size)}). Recover saves the
-            missing parts. Discard deletes the temporary copy and leaves saved tracks in your library.
+            missing parts. Discard permanently deletes any parts not in your library.
+            Tracks already saved stay in your library.
           </p>
           <div className={styles.recoverActions}>
             <button type="button" className={styles.editorButton} onClick={onRecover}>
