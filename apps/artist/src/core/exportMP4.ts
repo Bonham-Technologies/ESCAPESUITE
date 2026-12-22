@@ -39,7 +39,7 @@ import {
   ExportError,
   exportErrorCodeOf,
   sourceMissingError,
-  MediaLoadTimeoutError,
+  mediaLoadFailureMessage,
   EXPORT_AUDIO_CHANNELS,
   EXPORT_AUDIO_SAMPLE_RATE,
   noAudioNote,
@@ -384,12 +384,9 @@ export async function exportToMP4(
       // Every load failure fails the export by name (ESCSUITE-328): a source
       // the browser neither decodes (`error`) nor reports on within the 15 s
       // deadline (ESCSUITE-325) would otherwise be dropped from the file
-      // without a word. The element exporters still warn and skip.
+      // without a word.
       const loadFailure = (e: unknown): ExportError => {
-        const message =
-          e instanceof MediaLoadTimeoutError
-            ? e.message
-            : `Could not read ${mediaName} \u2014 the browser could not decode it`;
+        const message = mediaLoadFailureMessage(mediaName, e);
         log('error', message);
         return new ExportError(message, exportLog);
       };

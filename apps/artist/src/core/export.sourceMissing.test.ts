@@ -9,7 +9,7 @@
 // fails such a job as a permanent input error — and release what they loaded.
 //
 // This is not a load failure (ESCSUITE-325 / 328): there the bytes exist and the
-// browser cannot read them, and WebM and GIF still warn and skip. Here there is
+// browser cannot read them. Here there is
 // nothing to try, in any exporter.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { exportToMP4 } from './exportMP4'
@@ -256,5 +256,38 @@ describe.each(EXPORTERS)('a %s export whose clip\'s source has no stored bytes (
     const result = await run([clipOf('kept')], [sourceOf('kept', 'Kept take'), sourceOf('gone', 'Gone take')])
 
     expect(result.blob.size).toBeGreaterThan(0)
+  })
+})
+
+describe.each(EXPORTERS.filter(([format]) => format !== 'mp4'))('unreadable input in %s (ESCSUITE-695)', (_, run) => {
+  it.each([
+    ['unsupported.avi', 'video/x-msvideo', 'video' as const],
+    ['damaged.png', 'image/png', 'image' as const],
+  ])('names %s, logs the failure and never starts encoding', async (name, mimeType, mediaType) => {
+    const source = sourceOf('bad', name, { mimeType, mediaType })
+    await storeVideo('bad', new Blob([new Uint8Array(8)], { type: mimeType }), source)
+    media.script({ video: { fail: true }, image: { fail: true } })
+    const error = await run([clipOf('bad')], [source]).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ExportError)
+    expect((error as ExportError).message).toContain('Could not read ' + name)
+    expect((error as ExportError).code).not.toBe('SOURCE_MISSING')
+    const log = (error as ExportError).exportLog
+    expect(log[log.length - 1]).toMatchObject({ phase: 'error', detail: (error as Error).message })
+    expect(nothingEncoded()).toBe(true)
+    expect(gif.frames).toBe(0)
+  })
+})
+
+describe.each([['webm', exportToWebM], ['gif', exportToGIF]] as const)('pictures needed in a %s range (ESCSUITE-695)', (format, encode) => {
+  it.each([false, true])('checks a future picture only when its transition needs it (fade %s)', async fade => {
+    const later = sourceOf('still', 'next.png', { mediaType: 'image', mimeType: 'image/png' })
+    await storeVideo('still', new Blob(['bad png'], { type: 'image/png' }), later)
+    media.script({ image: { fail: true } })
+    const first = clipOf('kept')
+    if (fade) first.transition = { type: 'fade', duration: CLIP_DURATION }
+    const output = encode([first, clipOf('still', 2)], [sourceOf('kept', 'first.webm'), later],
+      makeExportOptions({ format, timeRange: { start: 0, end: 0.15 } }), vi.fn(), [makeTrack()])
+    if (fade) await expect(output).rejects.toThrow('Could not read next.png')
+    else await expect(output).resolves.toBeDefined()
   })
 })

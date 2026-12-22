@@ -550,13 +550,11 @@ describe('exportToWebM rendering', () => {
     expect(ctx().argsFor('drawImage')[0][0]).toBe(media.images[0])
   })
 
-  it('gives up on media that loads as neither video nor image', async () => {
+  it('refuses a source that loads as neither video nor image before encoding', async () => {
     media.script({ video: { fail: true }, image: { fail: true } })
-
-    await run()
-
-    expect(warns).toHaveBeenCalledWith('Failed to load media video1')
-    expect(ctx().argsFor('drawImage')).toHaveLength(0)
+    await expect(run({ sources: [makeSourceVideo({ name: 'damaged.mov' })] }))
+      .rejects.toThrow('Could not read damaged.mov')
+    expect(webcodecs.videoEncoders).toHaveLength(0)
   })
 
   // ESCSUITE-330: a source with no bytes in storage used to be skipped here,

@@ -4,7 +4,7 @@
 // from the file without a word; and the image load itself had no deadline.
 // Now an `error` and a deadline end the export the same way — one ExportError
 // naming the source — and a `<video>` that fails is never retried as an image.
-// WebM and GIF keep the oracle's warn-and-skip rule (elementFrames.imageDeadline.test.ts).
+// WebM and GIF also fail by name (elementFrames.imageDeadline.test.ts).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { exportToMP4, ExportError } from './exportMP4'
 import type { ExportResult } from './exportTypes'

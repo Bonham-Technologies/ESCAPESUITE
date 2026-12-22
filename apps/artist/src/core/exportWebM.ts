@@ -229,7 +229,9 @@ export async function exportToWebM(
 
   // A clip whose source has no stored bytes refuses here, by name, the loader
   // freeing what it had loaded before it (ESCSUITE-330).
-  const sources = await loadElementSources(clips, sourceMap, exportLog);
+  const sources = await loadElementSources(clips, sourceMap, exportLog, {
+    tracks: exportTracks, start: rangeStart, frameRate, totalFrames,
+  });
 
   // From here on the media elements are this function's to free, so the `try`
   // starts at the load and not at the frame loop (ESCSUITE-156). Everything

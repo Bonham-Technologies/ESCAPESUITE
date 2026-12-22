@@ -298,6 +298,14 @@ export type ExportErrorCode =
   | 'TARGET_SIZE_UNREACHABLE'
   | 'TARGET_SIZE_EXCEEDED';
 
+// A decoder refusal and a timeout both leave a required picture missing.
+// Preserve the browser deadline detail, including the affected file's name.
+export function mediaLoadFailureMessage(name: string, error: unknown): string {
+  return error instanceof MediaLoadTimeoutError
+    ? error.message
+    : `Could not read ${name} — the browser could not decode it`;
+}
+
 /**
  * The refusal of a clip whose source has no stored bytes (ESCSUITE-330),
  * written to the export's trail and returned for the caller to throw.
@@ -305,10 +313,7 @@ export type ExportErrorCode =
  * The storage row is gone, or holds no blob: the bytes are shared by every
  * editor tab, and another tab's Clear All or Remove deleted them under this
  * one. This is not a load failure (ESCSUITE-325 / 328) — there the bytes exist
- * and the browser cannot read them — so it refuses in all three exporters,
- * where WebM and GIF still warn and skip a load failure: there is nothing here
- * to try, and an export that drew nothing for the clip used to report
- * "Export complete!" over black frames. `name` is the source's
+ * and the browser cannot read them — so it has a distinct error code. `name` is the source's
  * `SourceVideo.name`, or its id when the exporter was not handed the record.
  */
 export function sourceMissingError(name: string, exportLog: ExportLogEntry[]): ExportError {
