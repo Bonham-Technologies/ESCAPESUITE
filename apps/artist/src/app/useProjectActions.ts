@@ -111,7 +111,7 @@ export function useProjectActions({
   project,
   sourceVideos,
   clipCount,
-  resetProject,
+  resetProject: resetEditor,
   setProject,
   addSourceVideo,
   clearHistory,
@@ -121,9 +121,43 @@ export function useProjectActions({
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showProjectLoadDialog, setShowProjectLoadDialog] = useState(false);
-  // Held here rather than in `App`: the three dialog handlers below are the
-  // only readers, and the dialog itself is driven by showProjectLoadDialog.
-  const [pendingProjectFile, setPendingProjectFile] = useState<File | null>(null);
+  // The same File can be offered twice. Give each question its own identity
+  // and claim its answer synchronously, before React disables the buttons.
+  type Request = { file: File };
+  const [pendingProjectFile, setPendingProjectFile] = useState<Request | null>(null);
+  const decision = useRef<Request | null>(null);
+
+  // Cancelling a question revokes only the replacement, never the write.
+  // Keep all save entry points locked, including same-tick shortcuts, until
+  // that write settles. Ordinary Save and Save As manage their own busy
+  // indicator. A replacement must never clear it on the writer's behalf.
+  const activeSave = useRef<symbol | null>(null);
+  const withSaveLock = useCallback(async (run: () => Promise<void>, fromDialog = false) => {
+    if (isSaving || activeSave.current) return;
+    const owner = Symbol();
+    activeSave.current = owner;
+    if (fromDialog) setIsSaving(true);
+    try {
+      await run();
+    } finally {
+      if (!activeSave.current || activeSave.current === owner) {
+        activeSave.current = null;
+        if (fromDialog) setIsSaving(false);
+      }
+    }
+  }, [isSaving]);
+
+  const clearActions = useCallback(() => {
+    decision.current = null;
+    activeSave.current = null;
+    setPendingProjectFile(null);
+    setShowProjectLoadDialog(false);
+  }, []);
+  const resetProject = useCallback(() => {
+    resetEditor();
+    clearActions();
+  }, [resetEditor, clearActions]);
+
   // ESCSUITE-470: the file Save writes over, where the browser can write to
   // one: the file Open read through the picker, or the one the first save
   // picked. None after New Project, or after opening a file that arrived any
@@ -216,8 +250,13 @@ export function useProjectActions({
 
   // Two callbacks rather than a flag: both are handed straight to `onClick`,
   // which would pass its event as the flag.
-  const handleSaveProject = useCallback(() => save(false), [save]);
-  const handleSaveProjectAs = useCallback(() => save(true), [save]);
+  const handleSaveProject = useCallback(() => withSaveLock(() => save(false)), [save, withSaveLock]);
+  const handleSaveProjectAs = useCallback(() => withSaveLock(() => save(true)), [save, withSaveLock]);
+
+  const forgetHostProjectFile = useCallback(() => {
+    forgetProjectFile();
+    clearActions();
+  }, [forgetProjectFile, clearActions]);
 
   // Load a project file (shared by Ctrl+O and drag-drop paths)
   const loadProjectFile = useCallback(async (file: File) => {
@@ -306,9 +345,14 @@ export function useProjectActions({
   // handed one).
   const handleProjectFile = useCallback((file: File) => {
     if (clipCount > 0) {
-      setPendingProjectFile(file);
+      const request = { file };
+      decision.current = request;
+      setPendingProjectFile(request);
       setShowProjectLoadDialog(true);
     } else {
+      decision.current = null;
+      setPendingProjectFile(null);
+      setShowProjectLoadDialog(false);
       loadProjectFile(file);
     }
   }, [clipCount, loadProjectFile]);
@@ -322,12 +366,13 @@ export function useProjectActions({
   }, [handleProjectFile]);
 
   const handleProjectLoadCancel = useCallback(() => {
+    decision.current = null;
     setPendingProjectFile(null);
     setShowProjectLoadDialog(false);
   }, []);
 
-  const handleProjectLoadSaveAndLoad = useCallback(async () => {
-    const file = pendingProjectFile;
+  const saveAndLoad = useCallback(async () => {
+    const file = pendingProjectFile?.file;
     if (!file) {
       setShowProjectLoadDialog(false);
       return;
@@ -348,19 +393,26 @@ export function useProjectActions({
       );
       return;
     }
+    // Cancel, Escape or another selection can happen while the write is
+    // pending. The file may finish saving, but only this question can load.
+    if (decision.current !== pendingProjectFile) return;
+    decision.current = null;
     showNotification('Project saved', 'success');
     setShowProjectLoadDialog(false);
     setPendingProjectFile(null);
     await loadProjectFile(file);
   }, [pendingProjectFile, writeProject, loadProjectFile, showNotification]);
 
+  const handleProjectLoadSaveAndLoad = useCallback(async () => {
+    if (!pendingProjectFile || decision.current !== pendingProjectFile) return;
+    await withSaveLock(saveAndLoad, true);
+  }, [pendingProjectFile, saveAndLoad, withSaveLock]);
+
   const handleProjectLoadDiscardAndLoad = useCallback(async () => {
-    setShowProjectLoadDialog(false);
-    const file = pendingProjectFile;
-    setPendingProjectFile(null);
-    if (!file) return;
-    await loadProjectFile(file);
-  }, [pendingProjectFile, loadProjectFile]);
+    if (!pendingProjectFile || decision.current !== pendingProjectFile || isSaving || activeSave.current) return;
+    handleProjectLoadCancel();
+    await loadProjectFile(pendingProjectFile.file);
+  }, [pendingProjectFile, loadProjectFile, handleProjectLoadCancel, isSaving]);
 
   // Handle new project
   const handleNewProject = useCallback(async () => {
@@ -385,7 +437,7 @@ export function useProjectActions({
     showProjectLoadDialog,
     handleSaveProject,
     handleSaveProjectAs,
-    forgetProjectFile,
+    forgetProjectFile: forgetHostProjectFile,
     handleLoadProject,
     handleProjectFile,
     handleNewProject,

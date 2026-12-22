@@ -28,6 +28,13 @@ describe('ProjectLoadDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps only Cancel available during Save & Load', () => {
+    render(<ProjectLoadDialog isOpen isSaving {...handlers()} />)
+    expect(screen.getByTestId('project-load-save')).toBeDisabled()
+    expect(screen.getByTestId('project-load-discard')).toBeDisabled()
+    expect(screen.getByTestId('project-load-cancel')).toBeEnabled()
+  })
+
   it('reports a cancel and nothing else', async () => {
     const user = userEvent.setup()
     const spies = handlers()

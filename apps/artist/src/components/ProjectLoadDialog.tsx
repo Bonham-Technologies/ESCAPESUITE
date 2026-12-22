@@ -3,6 +3,7 @@ import styles from './ProjectLoadDialog.module.css';
 
 interface ProjectLoadDialogProps {
   isOpen: boolean;
+  isSaving?: boolean;
   onCancel: () => void;
   onSaveAndLoad: () => void;
   onDiscardAndLoad: () => void;
@@ -23,6 +24,7 @@ interface ProjectLoadDialogProps {
  */
 export function ProjectLoadDialog({
   isOpen,
+  isSaving,
   onCancel,
   onSaveAndLoad,
   onDiscardAndLoad,
@@ -59,6 +61,7 @@ export function ProjectLoadDialog({
             <button
               className={styles.saveButton}
               onClick={onSaveAndLoad}
+              disabled={isSaving}
               data-testid="project-load-save"
             >
               Save &amp; Load
@@ -66,6 +69,7 @@ export function ProjectLoadDialog({
             <button
               className={styles.discardButton}
               onClick={onDiscardAndLoad}
+              disabled={isSaving}
               data-testid="project-load-discard"
             >
               Discard &amp; Load
