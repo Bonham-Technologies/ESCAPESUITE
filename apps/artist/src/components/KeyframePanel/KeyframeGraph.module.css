@@ -2,14 +2,14 @@
   width: 100%;
   height: 200px;
   background: #1a1a1a;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: crosshair;
 }
 
 /* The graph is a single tab stop (role="listbox"), so it needs a focus ring of
    its own — the same one the easing select below it uses. */
 .graph:focus-visible {
-  outline: 1px solid #4a9eff;
+  outline: 1px solid var(--accent-on-dark);
   outline-offset: 1px;
 }
 
@@ -30,7 +30,7 @@
 
 .curve {
   fill: none;
-  stroke: #4a9eff;
+  stroke: var(--accent-on-dark);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -77,7 +77,7 @@
    selected ring — and a preset, which can be active but never selected, has
    this as the only thing marking it. */
 .keyframePoint.active {
-  stroke: #4a9eff;
+  stroke: var(--accent-on-dark);
   stroke-width: 2;
   stroke-dasharray: 3 2;
 }
@@ -125,11 +125,11 @@
   color: #ddd;
   background: #2a2a2a;
   border: 1px solid #444;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .easingSelect:focus-visible {
-  outline: 1px solid #4a9eff;
+  outline: 1px solid var(--accent-on-dark);
   outline-offset: 1px;
 }
 
