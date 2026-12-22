@@ -1014,6 +1014,76 @@ describe('saving to a file (ESCSUITE-470)', () => {
       expect(result.current.showProjectLoadDialog).toBe(true)
     })
 
+    it.each(['same handle', 'same entry', 'Save As', 'identity check failed'])('commits B last after reopening A (%s)', async (via) => {
+      const { result, rerender } = mountActions({ project: { ...deps.project, name: 'A' } })
+      const file = await openThroughPicker(result)
+      const alias = via === 'same handle' ? file.handle : {
+        ...file.handle,
+        isSameEntry: async (other: FileSystemHandle) => {
+          if (via === 'identity check failed') throw new Error('unavailable')
+          return other === file.handle
+        },
+      }
+      // Both handles write to the very same bytes. Hold A as early as the
+      // media check, before permission or a writable stream has been acquired.
+      let release!: () => void
+      vi.mocked(findMissingSources).mockImplementationOnce(() => new Promise((resolve) => {
+        release = () => resolve([])
+      }))
+      const write = async (handle: FileSystemFileHandle, project: typeof deps.project) => {
+        const stream = await handle.createWritable()
+        await stream.write(new Blob([project.name]))
+        await stream.close()
+        return []
+      }
+      vi.mocked(saveProjectToFile).mockImplementationOnce(write).mockImplementationOnce(write)
+      let a!: Promise<void>
+      await act(async () => { a = result.current.handleSaveProject() })
+      const reopened = projectFile()
+      rememberFileHandle(reopened, alias)
+      await act(async () => { result.current.handleProjectFile(reopened) })
+      deps.project = { ...deps.project, name: 'B' }
+      rerender()
+      picked = { ...file, handle: alias }
+      let b!: Promise<void>
+      await act(async () => {
+        b = via === 'Save As' ? result.current.handleSaveProjectAs() : result.current.handleSaveProject()
+      })
+      const busy = result.current.isSaving
+      await act(async () => { release(); await Promise.all([a, b]) })
+      expect(file.bytes()).toEqual([...new TextEncoder().encode('B')])
+      expect(busy).toBe(true)
+      expect(result.current.isSaving).toBe(false)
+      expect(deps.showNotification).toHaveBeenLastCalledWith('Project saved successfully', 'success')
+    })
+
+    it.each(['success', 'failure', 'cancel', 'picker error'])('reserves a picker before its destination is known (%s)', async (outcome) => {
+      const { result, rerender } = mountActions({ project: { ...deps.project, name: 'A' } })
+      let answer!: () => void
+      picker().mockImplementationOnce(() => new Promise((resolve, reject) => {
+        answer = () => {
+          if (outcome === 'cancel') reject(domError('AbortError'))
+          else if (outcome === 'picker error') reject(new Error('picker failed'))
+          else resolve(picked.handle)
+        }
+      }))
+      if (outcome === 'failure') vi.mocked(saveProjectToFile).mockRejectedValueOnce(new Error('disk full'))
+      let a!: Promise<void>
+      await act(async () => { a = result.current.handleSaveProject() })
+      await act(() => result.current.handleNewProject())
+      deps.project = { ...deps.project, name: 'B' }
+      rerender()
+      let b!: Promise<void>
+      await act(async () => { b = result.current.handleSaveProject() })
+      expect(picker()).toHaveBeenCalledTimes(2)
+      expect(saveProjectToFile).not.toHaveBeenCalled()
+      await act(async () => { answer(); await Promise.all([a, b]) })
+      expect(vi.mocked(saveProjectToFile).mock.calls.map(([, project]) => project.name))
+        .toEqual(outcome === 'cancel' || outcome === 'picker error' ? ['B'] : ['A', 'B'])
+      expect(result.current.isSaving).toBe(false)
+      expect(deps.showNotification).toHaveBeenLastCalledWith('Project saved successfully', 'success')
+    })
+
     it.each(['Save', 'Save & Load'])('shares one save lock when %s starts first', async (first) => {
       const { result } = mountActions({ clipCount: 1 })
       const startSave = () => result.current.handleSaveProject()

@@ -137,6 +137,11 @@ checked before anything is awaited, and the download path adds no `await` in fro
   success or failure there, release its save lock or continue a pending Save & Load. Cancelling
   New or refusing a file before reset leaves the original project and its save intact. A load
   that fails after reset leaves no destination, so the next Save asks.
+- **Writes to the same file finish in order.** Across document changes, each save reserves
+  its place before the picker or media check. A later save can open its picker or ask for
+  permission immediately. Before writing it waits for earlier pickers to identify their
+  destinations, then for saves to the same entry (including a different handle returned
+  by Open). Other files can save independently. Failure and cancellation release the wait.
 - **One save at a time per document.** Save, Save As, Ctrl+S and Save & Load ignore new requests while one is running (a
   ref, so a press in the same tick is caught): it would open a second picker and clear `isSaving`
   while the first still wrote.

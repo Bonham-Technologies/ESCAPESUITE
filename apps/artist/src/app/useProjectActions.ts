@@ -107,6 +107,49 @@ function leftOutNotice(leftOut: string[]): string {
   );
 }
 
+interface PendingWrite {
+  target: Promise<FileSystemFileHandle | null>;
+  done: Promise<void>;
+}
+
+async function sameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
+  if (a === b) return true;
+  try {
+    return await (a.isSameEntry?.(b) ?? b.isSameEntry?.(a) ?? (a.name === b.name));
+  } catch {
+    // If the browser cannot tell, wait rather than race a possible overwrite.
+    return true;
+  }
+}
+
+// Reserve before a picker or media check can yield. Opening the same file
+// can produce a different handle. Only writes to that entry need to queue,
+// and the picker and permission prompt still have the click's activation.
+function reserveFile(pending: Set<PendingWrite>) {
+  const earlier = [...pending];
+  let identify!: (file: FileSystemFileHandle | null) => void;
+  let finish!: () => void;
+  const entry = {
+    target: new Promise<FileSystemFileHandle | null>((resolve) => { identify = resolve; }),
+    done: new Promise<void>((resolve) => { finish = resolve; }),
+  };
+  pending.add(entry);
+  return {
+    identify,
+    async wait(file: FileSystemFileHandle) {
+      for (const previous of earlier) {
+        const other = await previous.target;
+        if (other && await sameFile(file, other)) await previous.done;
+      }
+    },
+    release() {
+      pending.delete(entry);
+      identify(null); // Also unblock a picker that cancelled or threw before identifying a file.
+      finish();
+    },
+  };
+}
+
 export function useProjectActions({
   project,
   sourceVideos,
@@ -132,6 +175,7 @@ export function useProjectActions({
   // A pending write can finish against its own file, but cannot install that
   // handle on the next document or release its save lock (ESCSUITE-684).
   const documentRef = useRef<{ file: FileSystemFileHandle | null; saving: boolean }>({ file: null, saving: false });
+  const pendingWrites = useRef(new Set<PendingWrite>());
   const forgetProjectFile = useCallback(() => {
     documentRef.current = { file: null, saving: false };
     setIsSaving(false);
@@ -153,41 +197,44 @@ export function useProjectActions({
     }
     const owner = documentRef.current;
     const current = saveAs ? null : owner.file;
-    if (current) {
-      // In place, every source or nothing (ESCSUITE-470), checked before the
-      // permission prompt (ESCSUITE-497): a save that would refuse asks for
-      // nothing. `saveProjectToFile` still refuses a source that went in the
-      // meantime.
-      const missing = await findMissingSources(project, sourceVideos);
-      if (missing.length > 0) throw missingSourcesRefusal(missing);
-      if (!(await mayWrite(current))) {
-        throw new FileWriteError(
-          `Not saved: permission to write to "${current.name}" was not given. Use Save Project As... to choose a file.`
-        );
+    const reservation = reserveFile(pendingWrites.current);
+    try {
+      if (current) {
+        reservation.identify(current);
+        // Refuse missing media before permission (ESCSUITE-497). The writer
+        // checks again after any wait, before replacing the file.
+        const missing = await findMissingSources(project, sourceVideos);
+        if (missing.length > 0) throw missingSourcesRefusal(missing);
+        if (!(await mayWrite(current))) {
+          throw new FileWriteError(
+            `Not saved: permission to write to "${current.name}" was not given. Use Save Project As... to choose a file.`
+          );
+        }
+        await reservation.wait(current);
+        await saveProjectToFile(current, project, sourceVideos, undefined, editor);
+        return [];
       }
-      await saveProjectToFile(current, project, sourceVideos, undefined, editor);
-      return [];
+      // Suggest a copy for Save As: Chromium empties the chosen file as
+      // soon as it is picked, before the write can check for missing media.
+      const base = project.name || 'project';
+      const suggestedName = saveAs && owner.file ? `${base} copy.veditor` : `${base}.veditor`;
+      const destination = await chooseSaveDestination(suggestedName, PROJECT_FILE_TYPE);
+      if (destination.kind === 'cancelled') return null;
+      if (destination.kind === 'download') {
+        reservation.identify(null);
+        await saveProject(project, sourceVideos, undefined, editor);
+        return [];
+      }
+      reservation.identify(destination.handle);
+      await reservation.wait(destination.handle);
+      const leftOut = await saveProjectToFile(destination.handle, project, sourceVideos, undefined, editor, {
+        leaveOutMissing: true,
+      });
+      owner.file = destination.handle;
+      return leftOut;
+    } finally {
+      reservation.release();
     }
-    // Save As from a project that has a file suggests another name, so the
-    // default answer is a copy rather than the project's own file: replacing
-    // it would empty it, and the media only it may hold would be left out
-    // (ESCSUITE-497). Known now, so the picker is still reached first.
-    const base = project.name || 'project';
-    const suggestedName = saveAs && owner.file ? `${base} copy.veditor` : `${base}.veditor`;
-    const destination = await chooseSaveDestination(suggestedName, PROJECT_FILE_TYPE);
-    if (destination.kind === 'cancelled') return null;
-    if (destination.kind === 'download') {
-      await saveProject(project, sourceVideos, undefined, editor);
-      return [];
-    }
-    // A file the picker just made (Chromium empties a chosen file as it is
-    // picked), so nothing in it can be lost: a source with no stored bytes is
-    // left out, as the download leaves it out, and the save says so.
-    const leftOut = await saveProjectToFile(destination.handle, project, sourceVideos, undefined, editor, {
-      leaveOutMissing: true,
-    });
-    owner.file = destination.handle;
-    return leftOut;
   }, [project, sourceVideos]);
 
   // Every Save entry point shares this document's lock. A ref catches
