@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ARTIST_URL, makeToneWav } from '../../utils/artist'
+import { ARTIST_URL, makeToneWav, seedTextClip } from '../../utils/artist'
 import { waitForAppReady } from '../../utils/ready'
 
 interface Picker {
+  reads?: number
+  saved?: boolean
   picks: number
   resume: () => void
 }
@@ -29,26 +31,36 @@ function project(name: string, tone: Buffer, broken = false) {
   })
 }
 
-async function storedTone(page: Page) {
-  return page.evaluate(() => new Promise<string | null>((resolve, reject) => {
-    const open = indexedDB.open('video-editor-db')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const row = db.transaction('videos').objectStore('videos').get('shared')
-      db.close()
-      row.onerror = () => reject(row.error)
-      row.onsuccess = async () => {
-        if (!row.result) return resolve(null)
-        const bytes = await (row.result.blob as Blob).arrayBuffer()
-        resolve(btoa(String.fromCharCode(...new Uint8Array(bytes))))
-      }
+async function storedProject(page: Page) {
+  return page.evaluate(async () => {
+    function read<T>(request: IDBRequest<T>): Promise<T> {
+      return new Promise((resolve, reject) => {
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => resolve(request.result)
+      })
     }
-  }))
+
+    const db = await read(indexedDB.open('video-editor-db'))
+    try {
+      const row = await read(db.transaction('videos').objectStore('videos').get('shared'))
+      const key = 'session:' + sessionStorage.getItem('escapeartist-tab-id')
+      const session = await read(db.transaction('settings').objectStore('settings').get(key))
+      const clips = session?.project.timeline.clips.length ?? 0
+      if (row === undefined) return { clips, tone: null }
+      // WebKit's ephemeral contexts store raw bytes instead of a Blob.
+      const bytes = 'blob' in row ? await row.blob.arrayBuffer() : row.bytes
+      if (!(bytes instanceof ArrayBuffer)) throw new Error('Missing media bytes for shared')
+      return { clips, tone: btoa(String.fromCharCode(...new Uint8Array(bytes))) }
+    } finally {
+      db.close()
+    }
+  })
 }
 
 test('Open waits for a failed import to roll back before another project can use the same source ID', async ({ page }) => {
-  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  // Two imports, a debounced autosave, a reload and session restoration.
+  test.setTimeout(90_000)
+  await page.goto(ARTIST_URL)
   await waitForAppReady(page, 'artist')
   const tone = makeToneWav(1, 8000, 660)
   const next = project('B', tone)
@@ -83,16 +95,19 @@ test('Open waits for a failed import to roll back before another project can use
   expect(await page.evaluate(() => (window as unknown as Picker).picks)).toBe(1)
   await page.evaluate(() => (window as unknown as Picker).resume())
   await expect(page.getByText(/Failed to load project: .*not base64/)).toBeVisible({ timeout: 15000 })
-  expect(await storedTone(page)).toBeNull()
+  expect((await storedProject(page)).tone).toBeNull()
 
   await page.keyboard.press('Control+o')
   await expect(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('B')
   await page.getByRole('button', { name: 'Add Text' }).click()
   await expect(page.getByText(/^2 clips ·/)).toBeVisible()
-  expect(await storedTone(page)).toBe(tone.toString('base64'))
+  await expect.poll(() => storedProject(page), { timeout: 15_000 }).toEqual({ clips: 2, tone: tone.toString('base64') })
   await page.reload()
-  await waitForAppReady(page, 'artist')
-  expect(await storedTone(page)).toBe(tone.toString('base64'))
+  const prompt = page.getByRole('dialog', { name: 'Resume Previous Session?' })
+  await prompt.getByRole('button', { name: 'Restore Session' }).click()
+  await expect(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('B')
+  await expect(page.getByText(/^2 clips ·/)).toBeVisible()
+  expect((await storedProject(page)).tone).toBe(tone.toString('base64'))
 })
 
 test('cancelling the native picker leaves the next Open available without a fallback dialog', async ({ page }) => {
@@ -115,4 +130,69 @@ test('cancelling the native picker leaves the next Open available without a fall
   await page.keyboard.press('Control+o')
   expect(await page.evaluate(() => (window as unknown as Picker).picks)).toBe(2)
   await expect(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('B')
+})
+
+test('a dismissed input that never reports cancel does not trap the next Open', async ({ page }) => {
+  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+  await page.evaluate((data) => {
+    Reflect.deleteProperty(window, 'showOpenFilePicker')
+    Object.defineProperty(navigator, 'userActivation', { value: undefined })
+    const picker = window as unknown as Picker
+    picker.picks = 0
+    HTMLInputElement.prototype.click = function () {
+      if (++picker.picks === 1) return // No cancel or change on dismissal.
+      Object.defineProperty(this, 'files', { value: [new File([data], 'B.veditor')] })
+      this.dispatchEvent(new Event('change'))
+    }
+  }, project('B', makeToneWav(1)))
+  await page.keyboard.press('Control+o')
+  await page.keyboard.press('Control+o')
+  expect(await page.evaluate(() => (window as unknown as Picker).picks)).toBe(2)
+  await expect(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('B')
+})
+
+test('a cancelled Save & Load cannot replace the next accepted project', async ({ page }) => {
+  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+  await seedTextClip(page)
+  await page.evaluate(() => {
+    const picker = window as unknown as Picker
+    picker.reads = 0
+    const slice = File.prototype.slice
+    File.prototype.slice = function (...args) {
+      if (this.name === 'A.veditor') picker.reads = (picker.reads ?? 0) + 1
+      return slice.apply(this, args)
+    }
+    Object.assign(window, {
+      showSaveFilePicker: async () => ({
+        name: 'outgoing.veditor',
+        createWritable: async () => ({
+          write: () => new Promise<void>((resolve) => { picker.resume = resolve }),
+          close: async () => { picker.saved = true },
+        }),
+      }),
+    })
+  })
+  const offer = (name: string) => page.locator('input[type="file"]').setInputFiles({
+    name: name + '.veditor', mimeType: 'application/json', buffer: Buffer.from(project(name, makeToneWav(1))),
+  })
+  await offer('A')
+  await page.getByTestId('project-load-save').click()
+  await page.waitForFunction(() => !!(window as unknown as Picker).resume)
+  await page.getByTestId('project-load-cancel').click()
+  await offer('B')
+  const discard = page.getByTestId('project-load-discard')
+  await expect(discard).toBeVisible()
+  const title = page.getByRole('textbox', { name: 'Project name' })
+  const canDiscard = await discard.isEnabled()
+  if (canDiscard) {
+    await discard.click()
+    await expect(title).toHaveValue('B')
+  }
+  await page.evaluate(() => (window as unknown as Picker).resume())
+  await page.waitForFunction(() => (window as unknown as Picker).saved)
+  if (!canDiscard) await discard.click()
+  await expect(title).toHaveValue('B')
+  expect(await page.evaluate(() => (window as unknown as Picker).reads)).toBe(0)
 })

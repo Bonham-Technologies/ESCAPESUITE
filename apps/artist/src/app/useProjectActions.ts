@@ -218,14 +218,13 @@ export function useProjectActions({
   const handleSaveProject = useCallback(() => save(false), [save]);
   const handleSaveProjectAs = useCallback(() => save(true), [save]);
 
-  // Reserve Open before the picker or the first read can yield. Waiting
-  // until activation to reject a second file would be too late: loadProject
-  // restores shared media, and a failure rolls its own writes back.
-  const opening = useRef<'picking' | 'loading' | null>(null);
+  // A picker or unsaved-work question can be superseded. A read cannot:
+  // loadProject restores shared media and rolls its own writes back on failure.
+  const opening = useRef<symbol | 'loading' | null>(null);
 
   // Load a project file (shared by Ctrl+O and drag-drop paths)
   const loadProjectFile = useCallback(async (file: File) => {
-    if (opening.current) return;
+    if (opening.current === 'loading') return;
     opening.current = 'loading';
     setIsLoading(true);
     // Set once `loadProject(file)` returns, so a throw between here and the
@@ -312,7 +311,8 @@ export function useProjectActions({
   // picks the file first) and the uploader's drop and pick paths (which are
   // handed one).
   const handleProjectFile = useCallback((file: File) => {
-    if (opening.current) return;
+    if (opening.current === 'loading') return;
+    opening.current = Symbol();
     if (clipCount > 0) {
       setPendingProjectFile(file);
       setShowProjectLoadDialog(true);
@@ -330,20 +330,20 @@ export function useProjectActions({
 
   // Handle load project (Ctrl+O / File menu)
   const handleLoadProject = useCallback(async () => {
-    if (opening.current || showProjectLoadDialog) return;
-    opening.current = 'picking';
-    let file: File | null;
-    try {
-      file = await showOpenProjectDialog();
-    } finally {
-      opening.current = null;
-    }
-    // No await between releasing the picker and claiming the read.
+    if (opening.current === 'loading' || showProjectLoadDialog) return;
+    // Older file inputs may never report dismissal. Let a new picker or
+    // drop take over and ignore any late answer from this one.
+    const request = Symbol();
+    opening.current = request;
+    const file = await showOpenProjectDialog();
+    if (opening.current !== request) return;
+    opening.current = null;
     if (file) receiveFile.current(file);
   }, [showProjectLoadDialog]);
 
   const handleProjectLoadCancel = useCallback(() => {
     setPendingProjectFile(null);
+    if (opening.current !== 'loading') opening.current = null;
     setShowProjectLoadDialog(false);
   }, []);
 
@@ -356,6 +356,7 @@ export function useProjectActions({
     // The dialog and its file stay put until the save settles: a save that
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
+    const request = opening.current;
     try {
       // A cancelled picker saved nothing, so nothing is loaded either. The
       // load's own notice follows at once, so a left-out source is not named
@@ -370,6 +371,9 @@ export function useProjectActions({
       return;
     }
     showNotification('Project saved', 'success');
+    // The save can finish after Cancel or a new Open. Only the original
+    // request may dismiss its question and start reading its file.
+    if (typeof request !== 'symbol' || opening.current !== request) return;
     setShowProjectLoadDialog(false);
     setPendingProjectFile(null);
     await loadProjectFile(file);

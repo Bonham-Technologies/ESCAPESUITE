@@ -915,8 +915,8 @@ export async function showOpenProjectDialog(): Promise<File | null> {
     }
   }
 
-  // A blocked click dispatches neither change nor cancel, and would leave
-  // Open locked. Older browsers without userActivation keep their fallback.
+  // A blocked click dispatches neither change nor cancel. Older browsers
+  // without userActivation keep their fallback and can retry a silent pick.
   if (navigator.userActivation?.isActive === false) return null;
   return new Promise((resolve) => {
     const input = document.createElement('input');
