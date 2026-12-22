@@ -29,7 +29,7 @@ clip's end, and a left half that kept it played it at the cut (ESCSUITE-482).
 |---|---|
 | Split (`Ctrl+B`, the razor, the inspector's Split) | Cuts every linked clip at the same time, one undo step |
 | Delete (`Delete`/`Backspace`, the toolbar, the inspector) | Removes the linked clips too, one undo step |
-| Ripple delete (ripple tool + `Delete`) | Removes them and closes the gap on each one's own row |
+| Ripple delete (ripple tool + `Delete`) | Removes the linked segment and shifts later clips and their partners by its full timeline span, in one undo step |
 | Ripple trim (ripple tool + an edge drag) | Moves the same edge of every linked clip by the same amount, the least any of them can follow, and closes the gap on each one's own row, one undo step (`useTrimDrag`, ESCSUITE-360) |
 | Remove silences (ESCSUITE-403) | Cuts each pause out of every row a link reaches and closes it there, one undo step; a pause is one only where every linked part with sound is silent ([`remove-silences.md`](remove-silences.md)) |
 | Speed (the inspector's Speed section, ESCSUITE-471) | Always sets every linked media clip to the same speed (there is no Alt variant), rescaling their offsets so they stay in step, and moves the clips after the group on each of their rows by the same time, one undo step; refused whole when a partner is on a locked track ([`clip-speed.md`](clip-speed.md)) |
@@ -44,6 +44,19 @@ has started, or use **Unlink**.
 A linked drag stops where its earliest clip reaches 0, so the partners never
 fall out of step against the left edge. A drag to another row moves every
 linked clip by the same number of rows.
+
+**Ripple delete** (ESCSUITE-693) measures the segment from the earliest
+linked start to the latest linked end, at each part's playback speed. The
+choice of row does not change that span. After a cut at 3 s, deleting the
+opening segment of a take whose microphone started at 0.5 s moves both
+remaining pieces back 3 s. They still start at 3 s of picture and 2.5 s of
+microphone audio in their respective files.
+
+Clips starting at or after the segment's end on the affected rows move
+together. Their linked partners move by the same amount, even on another row.
+The entire edit is refused if an affected track is locked or a clip would
+move before zero, onto a stationary neighbour or past it. Alt limits the
+delete and the shift to the selected clip and its row.
 
 **What Alt leaves behind.** An Alt-split cuts one clip and keeps both halves in
 the group, so a later linked drag moves both halves with the partners. An
@@ -69,5 +82,5 @@ inspector, mute and the inspector's per-clip settings all stay per clip.
 Tests: `src/store/linkedClips.test.ts`, the Alt cases in
 `useAppKeyboardShortcuts.test.ts` and `useClipDrag.test.ts`,
 `useTrimDrag.linked.test.ts`, `ClipEditor.unlink.test.tsx`, and the browser
-journeys `apps/e2e/tests/regressions/ESCSUITE-355.spec.ts` and
-`ESCSUITE-360.spec.ts`.
+journeys `apps/e2e/tests/regressions/ESCSUITE-355.spec.ts`,
+`ESCSUITE-360.spec.ts` and `ESCSUITE-693.spec.ts`.

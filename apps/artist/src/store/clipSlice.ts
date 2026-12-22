@@ -13,14 +13,14 @@ import { maxPresetDuration, scaleAnimationTime, splitAnimation, trimAnimation, K
 import { pushToHistory } from './storeHistory';
 import { createTrackAtTop, findEmptyTrack, calculateTimelineDuration } from './projectFactory';
 import { clipOnLockedTrack, isTrackLocked, lockedTrackIds } from './trackLock';
-import { deletableWithLinks, linkedPartners, withoutLink } from './linkedClips';
+import { deletableWithLinks, linkedPartners, withLinkedClips, withoutLink } from './linkedClips';
 import { pruneSelection } from './selectionPrune';
 import { cutEditorBlock, cutHeldByLock, cutTimeRanges, linkedRows, normaliseRanges, rowsToMove } from './rippleRanges';
 import { isSaneTransformWrite } from './transformGuard';
 import { redactionHolds } from './redaction';
 import { silenceTimeRange } from './silenceRange';
 import { isExtendableClip } from './extendableClip';
-import { overlapsSpan, startsAtOrAfter } from './timelineSnapping';
+import { overlapsSpan, startsAtOrAfter, trackRefusesDrop } from './timelineSnapping';
 import { canHaveSpeed, clipSpeed, clipTimelineLength, isValidClipSpeed, sourceTimeAt, speedGroup } from './clipSpeed';
 import { fitOnAddScale } from '../utils/canvasFit';
 import {
@@ -369,8 +369,7 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     const { clips, tracks } = get().project.timeline;
     if (clipOnLockedTrack(clips, tracks, clipId)) return false; // ESCSUITE-84
     // ESCSUITE-115: an id that names no clip is nothing to do — the same
-    // refusal `rippleDeleteClip` already gives (`if (!clipToDelete) return
-    // state`), generalised here to report it too (ESCSUITE-87).
+    // refusal `rippleDeleteClip` gives.
     if (!clips.some((c) => c.id === clipId)) return false;
 
     // ESCSUITE-355: the clips linked to it go too, except one a lock holds.
@@ -401,47 +400,48 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     return true;
   },
 
-  // Ripple delete: remove clip and shift all subsequent clips on the same track
-  rippleDeleteClip: (clipId: string, alone?: boolean) => set((state) => {
-    if (clipOnLockedTrack(state.project.timeline.clips, state.project.timeline.tracks, clipId)) return state; // ESCSUITE-84
-    const clipToDelete = state.project.timeline.clips.find((c) => c.id === clipId);
-    if (!clipToDelete) return state;
+  rippleDeleteClip: (clipId: string, alone?: boolean) => {
+    const { clips, tracks } = get().project.timeline;
+    const target = clips.find((c) => c.id === clipId);
+    if (!target) return false;
 
-    // ESCSUITE-355: every linked clip is deleted with it, and each closes the
-    // gap on its own row — so the pieces after the cut move left together and
-    // stay in sync. A partner a lock holds refuses the whole ripple: the
-    // locked row could not close its gap, and every later piece on it would
-    // fall out of step with the rows that did.
-    const partners = linkedPartners(state.project.timeline.clips, clipToDelete);
-    if (!alone && partners.some((p) => isTrackLocked(state.project.timeline.tracks, p.trackId))) return state;
-    const doomedIds = new Set([clipId, ...(alone ? [] : partners.map((p) => p.id))]);
-    const doomed = state.project.timeline.clips.filter((c) => doomedIds.has(c.id));
+    // ESCSUITE-693: the linked segment occupies one span on the timeline.
+    // Cutting 0–3 s also removes 3 s on a microphone row that started at
+    // 0.5 s, even though only 2.5 s of microphone audio was deleted.
+    const doomed = alone ? [target] : [target, ...linkedPartners(clips, target)];
+    const rows = new Set(doomed.map((c) => c.trackId));
+    if (tracks.some((t) => rows.has(t.id) && t.locked)) return false;
+    const start = Math.min(...doomed.map((c) => c.timelinePosition));
+    // Measure from the anchor directly. Subtracting it from the absolute
+    // end can round even a single clip's timeline length (ESCSUITE-364).
+    const shift = Math.max(...doomed.map((c) => c.timelinePosition - start + clipTimelineLength(c)));
+    const end = start + shift;
+    const doomedIds = new Set(doomed.map((c) => c.id));
+    const remaining = clips.filter((c) => !doomedIds.has(c.id));
 
-    const newClips = state.project.timeline.clips
-      .filter((c) => !doomedIds.has(c.id))
-      .map((clip) => {
-        // Shift clips on the same track that come after a deleted clip, by
-        // the length of every deleted clip before them on that row.
-        let shift = 0;
-        for (const gone of doomed) {
-          const goneDuration = clipTimelineLength(gone);
-          // ESCSUITE-364: within the overlap tolerance counts as after.
-          if (gone.trackId === clip.trackId && startsAtOrAfter(clip, gone.timelinePosition + goneDuration)) {
-            shift += goneDuration;
-          }
-        }
-        if (shift === 0) return clip;
-        return {
-          ...clip,
-          timelinePosition: Math.max(0, clip.timelinePosition - shift),
-        };
-      });
+    // Keep a later take together even if its camera is on a third row.
+    // Alt deliberately limits both the removal and the move to one row.
+    const later = remaining.filter((c) => rows.has(c.trackId) && startsAtOrAfter(c, end)).map((c) => c.id);
+    const moving = alone ? new Set(later) : withLinkedClips(remaining, later);
+    // Every mover shifts left by the same amount. It must stay after any
+    // stationary neighbour it started after, even if it would clear that
+    // neighbour completely and land in a gap on the other side.
+    const stationary = remaining.filter((c) => !moving.has(c.id));
+    for (const clip of remaining) {
+      if (!moving.has(clip.id)) continue;
+      if (!startsAtOrAfter(clip, shift) || trackRefusesDrop(tracks, clip.trackId)) return false;
+      const next = { timelinePosition: Math.max(0, clip.timelinePosition - shift) };
+      for (const other of stationary) {
+        if (other.trackId !== clip.trackId) continue;
+        const otherEnd = other.timelinePosition + other.duration;
+        if (startsAtOrAfter(clip, otherEnd) && !startsAtOrAfter(next, otherEnd)) return false;
+      }
+    }
 
-    // ESCSUITE-101: see removeClipFromTimeline above — the same generalisation
-    // of the old single-id ternary, now dropping clipId from selectedClipIds
-    // as well.
-    const pruned = pruneSelection(newClips, state.selectedClipId, state.selectedClipIds);
-    return {
+    const newClips = remaining.map((c) =>
+      moving.has(c.id) ? { ...c, timelinePosition: Math.max(0, c.timelinePosition - shift) } : c
+    );
+    set((state) => ({
       project: {
         ...state.project,
         modified: Date.now(),
@@ -451,11 +451,11 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(newClips),
         },
       },
-      selectedClipId: pruned.selectedClipId,
-      selectedClipIds: pruned.selectedClipIds,
+      ...pruneSelection(newClips, state.selectedClipId, state.selectedClipIds),
       history: pushToHistory(state),
-    };
-  }),
+    }));
+    return true;
+  },
 
   // ESCSUITE-403: "Remove silences". Every row of the take moves by the same
   // time at the same timeline time, so a lock on any of them refuses the whole

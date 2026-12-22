@@ -63,7 +63,7 @@ beforeEach(() => {
     redo: vi.fn(),
     selectedClipId: null,
     removeClipFromTimeline: vi.fn(() => true),
-    rippleDeleteClip: vi.fn(),
+    rippleDeleteClip: vi.fn(() => true),
     activeTool: 'select',
     duplicateClip: vi.fn(),
     handleSaveProject: vi.fn(),
@@ -429,6 +429,13 @@ describe('deleting', () => {
     expect(deps.rippleDeleteClip).toHaveBeenCalledWith('clip-1', false)
     expect(deps.removeClipFromTimeline).not.toHaveBeenCalled()
     expect(deps.showNotification).toHaveBeenCalledWith('Clip deleted (ripple)', 'info')
+  })
+
+  it('does not announce a deletion when the linked ripple was refused', () => {
+    mountShortcuts({ selectedClipId: 'clip-1', activeTool: 'ripple', rippleDeleteClip: () => false })
+    press('Delete')
+    expect(deps.showNotification).toHaveBeenCalledWith(expect.stringContaining('Could not ripple delete'), 'info')
+    expect(deps.showNotification).toHaveBeenCalledTimes(1)
   })
 
   it('Delete with nothing selected leaves the key to the browser', () => {

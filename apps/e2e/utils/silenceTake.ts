@@ -20,11 +20,11 @@ export const SILENCE_CUT = { start: SILENCE.start + 0.1, end: SILENCE.end - 0.1 
 /** The timeline's scale at the zoom of 1 a fresh editor opens at. */
 export const SILENCE_PPS = 50
 
-function takeParts(takeId: string, marks?: number[]) {
+function takeParts(takeId: string, marks: number[] | undefined, micOffset: number) {
   const common = { duration: SECONDS, mimeType: 'video/webm', source: 'recording', takeId, startOffset: 0 }
   return [
     { ...common, id: takeId, name: 'Talk', width: 640, height: 360, frameRate: 30, mediaType: 'video', recordedAt: 1_700_000_000_000, hasAudio: false, role: 'screen', ...(marks ? { marks } : {}) },
-    { ...common, id: `${takeId}-mic`, name: 'Talk — microphone', width: 0, height: 0, frameRate: 0, mediaType: 'audio', recordedAt: 1_700_000_000_001, hasAudio: true, role: 'mic' },
+    { ...common, startOffset: micOffset, duration: SECONDS - micOffset, id: `${takeId}-mic`, name: 'Talk — microphone', width: 0, height: 0, frameRate: 0, mediaType: 'audio', recordedAt: 1_700_000_000_001, hasAudio: true, role: 'mic' },
   ]
 }
 
@@ -32,8 +32,9 @@ function takeParts(takeId: string, marks?: number[]) {
  * Seed the take as `takeId` and open the editor on it: two clips on two rows.
  * `marks` are the take's marks in seconds (ESCSUITE-567), stored on the screen
  * part as ESCAPECRAFT stores them; the editor draws a marker for each.
+ * A late microphone starts at `micOffset` seconds and ends with the picture.
  */
-export async function openSilenceTake(page: Page, takeId: string, marks?: number[]): Promise<void> {
+export async function openSilenceTake(page: Page, takeId: string, marks?: number[], micOffset = 0): Promise<void> {
   await page.goto(ARTIST_URL)
   const base64 = readFileSync(AV_FIXTURE_WEBM).toString('base64')
   await page.evaluate(
@@ -61,7 +62,7 @@ export async function openSilenceTake(page: Page, takeId: string, marks?: number
           tx.onerror = () => reject(new Error(`seed write failed: ${String(tx.error)}`))
         }
       }),
-    { dbName: DB_NAME, dbVersion: DB_VERSION, parts: takeParts(takeId, marks), base64 }
+    { dbName: DB_NAME, dbVersion: DB_VERSION, parts: takeParts(takeId, marks, micOffset), base64 }
   )
   await page.goto(`${ARTIST_URL}?loadVideo=${takeId}&suppressRestore=1`)
   await expect(page.getByText(/^2 clips · 2 tracks$/)).toBeVisible({ timeout: 15_000 })
