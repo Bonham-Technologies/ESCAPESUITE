@@ -1,5 +1,8 @@
 /* Global styles for Video Editor */
 
+/* The suite's accent and square corners, shared with the hub and ESCAPECRAFT. */
+@import '@escapesuite/shared/theme/tokens.css';
+
 :root {
   /* Colors */
   --bg-primary: #1a1a2e;
@@ -11,26 +14,27 @@
   --text-secondary: #a0a0a0;
   --text-muted: #8f8fa2;
 
-  --accent-primary: #4a9eff;
-  /* Ink for text/icons on an --accent-primary fill — white only reaches 2.75:1
-     there. Applied to the toolbar, export and track controls, and to the
-     session-restore and project-load dialogs' primary buttons (the axe audits
-     added with their focus traps caught both); any accent-filled button still
-     on white is a remaining #275 follow-up. */
-  --accent-on-fill: #0b1220;
-  /* An --accent-primary fill under the pointer: --accent-on-fill is 5.61:1 on
-     it (ESCSUITE-422). Needs no light value: --accent-primary and
-     --accent-on-fill are the same in both palettes (ESCSUITE-436). */
-  --accent-fill-hover: #3a8eef;
+  /* The accent is the suite's teal, from the tokens the hub and ESCAPECRAFT
+     read too (ESCSUITE-544). They are theme-aware there, so the light block
+     below restates none of these. The names stay apart by role, each with its
+     own promise (docs/reference/theme-colours.md). */
+  --accent-primary: var(--suite-accent);
+  /* Ink for text/icons on an --accent-primary fill, hovered too: dark on the
+     dark theme's light teal (white is 1.97:1 there), white on the light
+     theme's dark one. */
+  --accent-on-fill: var(--suite-accent-on-fill);
+  /* An --accent-primary fill under the pointer (ESCSUITE-422). */
+  --accent-fill-hover: var(--suite-accent-hover);
   /* The accent as text (headings, labels, the active tab) rather than as a
-     fill or border. On the dark surfaces it is --accent-primary itself; the
-     light theme darkens it (ESCSUITE-405). */
-  --accent-text: #4a9eff;
-  /* The accent as a focus indicator: the border or outline a focused field
-     or menu row draws (WCAG 1.4.11 asks 3:1 of it against what is next to
-     it). --accent-primary itself on the dark surfaces; the light theme
-     darkens it (ESCSUITE-421). */
-  --accent-ring: #4a9eff;
+     fill or border: 4.5:1 on every surface (ESCSUITE-405). */
+  --accent-text: var(--suite-accent);
+  /* The accent as a focus indicator or a state mark: the border or outline a
+     focused field or menu row draws, a progress fill. WCAG 1.4.11 asks 3:1 of
+     it against what is next to it (ESCSUITE-421). */
+  --accent-ring: var(--suite-accent);
+  /* The accent on a part that is dark in both themes: the keyframe panel, the
+     preview box, the loading scrim. */
+  --accent-on-dark: var(--suite-accent-on-dark);
   --accent-secondary: #7c4dff;
   --accent-success: #4caf50;
   --accent-warning: #ff9800;
@@ -54,6 +58,7 @@
   --timeline-bg: #0f0f1a;
   --timeline-track-bg: #1a1a2e;
   --timeline-clip-bg: #3a5a8a;
+  /* A video clip's own colour, brighter: a clip colour, not the accent. */
   --timeline-clip-selected: #4a9eff;
   --timeline-playhead: #ff4444;
   --timeline-ruler: #2a2a4a;
@@ -66,9 +71,9 @@
   --spacing-xl: 32px;
 
   /* Border radius */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-sm: var(--suite-radius);
+  --radius-md: var(--suite-radius);
+  --radius-lg: var(--suite-radius);
 
   /* Transitions */
   --transition-fast: 0.1s ease;
@@ -117,18 +122,6 @@
      lighter than --text-secondary (ESCSUITE-421). */
   --text-muted: #576375;
 
-  /* Keep accent colors consistent */
-  --accent-primary: #4a9eff;
-  /* #4a9eff as text is 2.57:1 on --bg-secondary here, under WCAG AA. This is
-     the same hue, darkened: 6.25:1 on --bg-primary, 5.82:1 on --bg-secondary,
-     5.27:1 on --bg-tertiary, 4.84:1 on --bg-hover (ESCSUITE-405). */
-  --accent-text: #155fb8;
-  /* #4a9eff as a focus border is 2.75:1 on --bg-primary and 2.57:1 on
-     --bg-secondary here, under WCAG 1.4.11's 3:1. The same hue, darkened, but
-     lighter than --accent-text so a ring still reads as the accent: 4.42:1 on
-     --bg-primary, 4.12:1 on --bg-secondary, 3.73:1 on --bg-tertiary (the
-     fields' own fill), 3.42:1 on --bg-hover (a focused menu row). */
-  --accent-ring: #2378d8;
   --accent-secondary: #7c4dff;
   --accent-success: #22c55e;
   --accent-warning: #f59e0b;
@@ -208,7 +201,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -285,7 +278,7 @@ body {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #3a8eef;
+  background: var(--accent-fill-hover);
 }
 
 .btn-secondary {
@@ -370,7 +363,7 @@ select:focus {
 .drop-zone:hover,
 .drop-zone.drag-over {
   border-color: var(--accent-ring);
-  background: rgba(74, 158, 255, 0.1);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
 }
 
 .drop-zone-icon {
@@ -433,7 +426,7 @@ select:focus {
 .progress-bar {
   height: 4px;
   background: var(--bg-tertiary);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 

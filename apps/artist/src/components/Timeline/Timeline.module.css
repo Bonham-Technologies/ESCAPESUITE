@@ -181,7 +181,7 @@
   height: 14px;
   padding: 0;
   border: none;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--bg-tertiary);
   color: var(--text-muted);
   font-size: 8px;
@@ -261,7 +261,7 @@
   writing-mode: vertical-lr;
   direction: rtl;
   background: transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .trackVolumeSlider::-webkit-slider-thumb {
@@ -269,12 +269,9 @@
   appearance: none;
   width: 12px;
   height: 8px;
-  border-radius: 2px;
-  /* --accent-ring, not --accent-primary: in the light theme #4a9eff is 1.87-2.32:1
-     on the tracks a fill or thumb sits on, under WCAG 1.4.11's 3:1 for a
-     graphical object that shows state; the ring colour is 3:1 or more there
-     (docs/reference/theme-colours.md).
-     Dark theme: the two are the same colour (ESCSUITE-423). */
+  border-radius: var(--radius-sm);
+  /* --accent-ring: a graphical object that shows state needs 3:1 on its track
+     (WCAG 1.4.11, ESCSUITE-423; docs/reference/theme-colours.md). */
   background: var(--accent-ring);
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
@@ -283,13 +280,13 @@
 .trackVolumeSlider::-webkit-slider-runnable-track {
   width: 4px;
   background: linear-gradient(to top, var(--bg-primary), var(--bg-hover));
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .trackVolumeSlider::-moz-range-thumb {
   width: 12px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--accent-ring);
   border: none;
   cursor: pointer;
@@ -299,7 +296,7 @@
 .trackVolumeSlider::-moz-range-track {
   width: 4px;
   background: linear-gradient(to top, var(--bg-primary), var(--bg-hover));
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 /* Mute button below volume slider */
@@ -405,9 +402,8 @@
   background: #4a6a9a;
 }
 
-/* The ring is --accent-ring: --accent-primary in the dark theme, and in the
-   light one a darker blue at 3:1 or more on the track (#4a9eff was 2.57:1 on
-   --timeline-track-bg, under WCAG 1.4.11; ESCSUITE-422). */
+/* The ring is --accent-ring, 3:1 or more on the track (WCAG 1.4.11,
+   ESCSUITE-422). */
 .clipSelected {
   background: var(--timeline-clip-selected);
   box-shadow: 0 0 0 2px var(--accent-ring), var(--shadow-md);
@@ -456,7 +452,7 @@
 }
 
 .clipPreview {
-  background: rgba(74, 144, 226, 0.3);
+  background: color-mix(in srgb, var(--accent-primary) 30%, transparent);
   border: 2px dashed var(--accent-ring);
   pointer-events: none;
 }
@@ -645,7 +641,7 @@
   width: 14px;
   height: 14px;
   background: var(--timeline-playhead);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   transform: translateX(-50%) rotate(45deg);
   margin-left: 50%;
   margin-top: -4px;
@@ -761,7 +757,7 @@
   line-height: 16px;
   text-align: center;
   color: white;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   user-select: none;
 }
 

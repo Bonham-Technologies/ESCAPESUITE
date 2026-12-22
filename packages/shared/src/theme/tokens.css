@@ -1,0 +1,27 @@
+/* What the three apps' stylesheets have in common: ESCAPE Suite's accent and its square corners,
+   from the Bonham Technologies design system (ESCSUITE-493, ESCSUITE-544). Each app's own
+   stylesheet imports this file and maps its token names onto these; every other colour is the
+   app's own. Dark (Night) is the default block and light (Daylight) is [data-theme="light"], as
+   the shared theme module switches them.
+   Contrast is pinned where the tokens are used: each app's themeTokens.test.ts. */
+
+:root {
+  /* Teal: safe as text and as a focus or state mark on every surface of the three apps. */
+  --suite-accent: #6cc7c9;
+  /* The accent under the pointer. */
+  --suite-accent-hover: #8fd6d8;
+  /* Text or an icon on an --suite-accent or --suite-accent-hover fill. */
+  --suite-accent-on-fill: #0f1113;
+  /* The accent on a part that is painted dark in both themes: the Night value, so the light
+     block leaves it alone. */
+  --suite-accent-on-dark: #6cc7c9;
+
+  /* Square corners. Real circles are 50% in the rule that draws them, not a token. */
+  --suite-radius: 0;
+}
+
+:root[data-theme="light"] {
+  --suite-accent: #0f6b70;
+  --suite-accent-hover: #0b5357;
+  --suite-accent-on-fill: #ffffff;
+}

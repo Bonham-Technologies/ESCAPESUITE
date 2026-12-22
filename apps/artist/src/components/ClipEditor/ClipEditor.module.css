@@ -376,9 +376,7 @@
    attribute is already the state. */
 .resetButton[aria-pressed='true'] {
   background: var(--accent-primary);
-  /* --accent-ring is --accent-primary in the dark theme (no change) and a
-     darker blue in the light one, where the fill alone is 2.3-2.6:1 on the
-     inspector and a pressed button needs an edge at 3:1 (ESCSUITE-422). */
+  /* A pressed button's edge needs 3:1 on the inspector (ESCSUITE-422). */
   border-color: var(--accent-ring);
   color: var(--accent-on-fill);
 }
@@ -432,7 +430,7 @@
   flex: 1;
   height: 4px;
   background: var(--bg-tertiary);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   appearance: none;
   cursor: pointer;
 }
@@ -441,11 +439,8 @@
   appearance: none;
   width: 12px;
   height: 12px;
-  /* --accent-ring, not --accent-primary: in the light theme #4a9eff is 1.87-2.32:1
-     on the tracks a fill or thumb sits on, under WCAG 1.4.11's 3:1 for a
-     graphical object that shows state; the ring colour is 3:1 or more there
-     (docs/reference/theme-colours.md).
-     Dark theme: the two are the same colour (ESCSUITE-423). */
+  /* --accent-ring: a graphical object that shows state needs 3:1 on its track
+     (WCAG 1.4.11, ESCSUITE-423; docs/reference/theme-colours.md). */
   background: var(--accent-ring);
   border-radius: 50%;
   cursor: pointer;
@@ -536,9 +531,7 @@
 
 .lockButton.locked {
   background: var(--accent-primary);
-  /* --accent-ring is --accent-primary in the dark theme (no change) and a
-     darker blue in the light one, where the fill alone is 2.3-2.6:1 on the
-     inspector and a pressed button needs an edge at 3:1 (ESCSUITE-422). */
+  /* A pressed button's edge needs 3:1 on the inspector (ESCSUITE-422). */
   border-color: var(--accent-ring);
   color: var(--accent-on-fill);
 }
@@ -693,9 +686,7 @@
 
 .styleButton.active {
   background: var(--accent-primary);
-  /* --accent-ring is --accent-primary in the dark theme (no change) and a
-     darker blue in the light one, where the fill alone is 2.3-2.6:1 on the
-     inspector and a pressed button needs an edge at 3:1 (ESCSUITE-422). */
+  /* A pressed button's edge needs 3:1 on the inspector (ESCSUITE-422). */
   border-color: var(--accent-ring);
   color: var(--accent-on-fill);
 }
@@ -730,7 +721,7 @@
 }
 
 .colorInput input[type="color"]::-webkit-color-swatch {
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   border: none;
 }
 
@@ -764,9 +755,7 @@
 
 .noFillButton.active {
   background: var(--accent-primary);
-  /* --accent-ring is --accent-primary in the dark theme (no change) and a
-     darker blue in the light one, where the fill alone is 2.3-2.6:1 on the
-     inspector and a pressed button needs an edge at 3:1 (ESCSUITE-422). */
+  /* A pressed button's edge needs 3:1 on the inspector (ESCSUITE-422). */
   border-color: var(--accent-ring);
   color: var(--accent-on-fill);
 }
@@ -837,9 +826,7 @@
 
 .keyframeButton.active {
   background: var(--accent-primary);
-  /* --accent-ring is --accent-primary in the dark theme (no change) and a
-     darker blue in the light one, where the fill alone is 2.3-2.6:1 on the
-     inspector and a pressed button needs an edge at 3:1 (ESCSUITE-422). */
+  /* A pressed button's edge needs 3:1 on the inspector (ESCSUITE-422). */
   border-color: var(--accent-ring);
   color: var(--accent-on-fill);
 }
@@ -859,7 +846,7 @@
   font-weight: 600;
   background: var(--accent-primary);
   color: var(--accent-on-fill);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   margin-left: auto;
 }
 
