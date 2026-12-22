@@ -140,7 +140,7 @@ describe('useTakeRecovery', () => {
     expect(deps.saveRecording).toHaveBeenCalledWith(
       expect.any(Blob), 7, companions, A.journal.captured,
       // The marks made before the crash go with it (ESCSUITE-567).
-      { createdAt: 1, systemAudioShared: false, marks: [1.5, 6.25] }
+      { takeId: A.journal.takeId, createdAt: 1, systemAudioShared: false, marks: [1.5, 6.25] }
     )
     expect(recovery.discardUnfinishedTake).toHaveBeenCalledWith(A)
     expect(deps.setNotice).not.toHaveBeenCalled()

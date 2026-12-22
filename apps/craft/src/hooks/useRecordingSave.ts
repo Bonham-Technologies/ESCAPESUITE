@@ -73,6 +73,7 @@ const NOTHING_CAPTURED: CapturedTake = {
  * is doing now, so they come from the take's journal instead.
  */
 export interface RecoveredSave {
+  takeId?: string;
   createdAt: number;
   systemAudioShared: boolean;
   /** The marks read back from the take's copy on disk (ESCSUITE-567). */
@@ -449,7 +450,7 @@ export function useRecordingSave({
     folderFiles.unshift(folderFile(sourceVideo.name, blob));
     // ESCSUITE-579: the folder setting shows the copy running and landing off
     // `trackFolderCopy`, and asks before the tab closes on one still running.
-    void trackFolderCopy(copyTakeToFolder(folderFiles, marks)).then((outcome) => {
+    void trackFolderCopy(copyTakeToFolder(folderFiles, marks, recovered?.takeId)).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));

@@ -104,6 +104,7 @@ export function useTakeRecovery({
           recovered.companions.length > 0 ? recovered.companions : null,
           journal.captured,
           {
+            takeId: journal.takeId,
             createdAt: journal.startedAt,
             systemAudioShared: journal.systemAudioShared,
             marks: recovered.marks,
