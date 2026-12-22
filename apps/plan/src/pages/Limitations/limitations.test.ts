@@ -72,6 +72,14 @@ describe('LIMITATIONS', () => {
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)
   })
 
+  // ESCSUITE-659: a ticket's status goes stale (ESCSUITE-295 was "parked" long
+  // after it closed), so a label names the ticket and nothing else.
+  it('gives no ticket a status in its label', () => {
+    const tickets = LIMITATIONS.flatMap((l) => l.sources).filter((s) => s.label.startsWith('ESCSUITE-'))
+    expect(tickets.length).toBeGreaterThan(0)
+    for (const { label } of tickets) expect(label).toMatch(/^ESCSUITE-\d+$/)
+  })
+
   // ESCSUITE-564: the per-browser differences of the player page.
   it('says where the player page picks a folder, what a download can rename, and what is untested', () => {
     const body = LIMITATIONS.find((l) => l.id === 'player-page')!.body.join(' ')
