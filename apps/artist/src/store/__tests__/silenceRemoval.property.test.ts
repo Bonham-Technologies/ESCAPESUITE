@@ -24,7 +24,7 @@
 // way; a locked row stays put; and one undo restores the markers and points
 // with the project.
 import { beforeEach, describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { useEditorStore } from '../projectStore'
 import { SOURCES, checkInvariants, checkUndoRedoIdentity, resetModel } from '../../test/timelineModel'
 import { cutTime, normaliseRanges } from '../rippleRanges'
@@ -72,9 +72,9 @@ const EPS = 1e-6
 describe('Remove silences (property-based, ESCSUITE-403)', () => {
   beforeEach(() => resetModel())
 
-  it('keeps the take aligned and the ESCSUITE-349 invariants true for any set of cuts', () => {
+  it('keeps the take aligned and the ESCSUITE-349 invariants true for any set of cuts', async () => {
     let cutSomething = 0
-    fc.assert(
+    await fc.assert(
       fc.property(scenario, (s) => {
         resetModel()
         for (const source of [SCREEN, MIC, OTHER]) state().addSourceVideo(structuredClone(source))
