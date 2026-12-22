@@ -1,0 +1,186 @@
+{
+  "id": "artist-export-a-video",
+  "title": "ESCAPEARTIST: export a video",
+  "demoPath": "/artist/",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "take": {
+    "clipId": "take",
+    "sourceId": "take",
+    "width": 1920,
+    "height": 1080
+  },
+  "steps": [
+    {
+      "id": "point-export",
+      "at": 0.5
+    },
+    {
+      "id": "open-dialog",
+      "at": 3
+    },
+    {
+      "id": "point-advanced",
+      "at": 4.1
+    },
+    {
+      "id": "open-advanced",
+      "at": 6.5
+    },
+    {
+      "id": "point-size",
+      "at": 7.9
+    },
+    {
+      "id": "point-save",
+      "at": 11
+    }
+  ],
+  "anchors": [
+    {
+      "id": "export-button",
+      "role": "button",
+      "name": "Export video",
+      "box": {
+        "x": 1828.421875,
+        "y": 10.5,
+        "width": 75.578125,
+        "height": 26
+      },
+      "tolerance": 4,
+      "step": "point-export"
+    },
+    {
+      "id": "advanced-options",
+      "step": "point-advanced",
+      "role": "button",
+      "name": "Advanced options",
+      "box": {
+        "x": 784,
+        "y": 720,
+        "width": 352,
+        "height": 15
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "file-size",
+      "step": "point-size",
+      "role": "combobox",
+      "name": "File size",
+      "box": {
+        "x": 784,
+        "y": 808,
+        "width": 344,
+        "height": 36
+      },
+      "tolerance": 6
+    },
+    {
+      "id": "export-webm-button",
+      "step": "point-save",
+      "role": "button",
+      "name": "Export WebM…",
+      "box": {
+        "x": 784,
+        "y": 931,
+        "width": 344,
+        "height": 34
+      },
+      "tolerance": 6
+    }
+  ],
+  "items": {
+    "highlight-export": "point-export",
+    "highlight-advanced-options": "point-advanced",
+    "highlight-file-size": "point-size",
+    "highlight-export-webm": "point-save",
+    "label-export": "point-export",
+    "label-advanced-options": "point-advanced",
+    "label-file-size": "point-size",
+    "label-export-webm": "point-save",
+    "caption-1": "point-export",
+    "caption-2": "open-dialog",
+    "caption-3": "point-advanced",
+    "caption-4": "point-size",
+    "caption-5": "point-save"
+  },
+  "highlights": {
+    "highlight-export": {
+      "anchor": "export-button",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-advanced-options": {
+      "anchor": "advanced-options",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-file-size": {
+      "anchor": "file-size",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-export-webm": {
+      "anchor": "export-webm-button",
+      "padding": 12,
+      "zoomed": "point-size"
+    }
+  },
+  "zooms": [
+    {
+      "step": "point-export",
+      "start": 0.5,
+      "region": {
+        "x": 1280,
+        "y": 0,
+        "width": 640,
+        "height": 360
+      },
+      "settings": {
+        "hold": 1.5,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "export-button"
+    },
+    {
+      "step": "point-advanced",
+      "start": 4.1,
+      "region": {
+        "x": 480,
+        "y": 400,
+        "width": 960,
+        "height": 540
+      },
+      "settings": {
+        "hold": 1.4,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "advanced-options"
+    },
+    {
+      "step": "point-size",
+      "start": 7.9,
+      "region": {
+        "x": 576,
+        "y": 648,
+        "width": 768,
+        "height": 432
+      },
+      "settings": {
+        "hold": 5.1,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "file-size"
+    }
+  ],
+  "poster": {
+    "step": "point-size",
+    "at": 9.6
+  }
+}

@@ -23,8 +23,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  // A take is about twelve seconds, and the render that follows it runs a
-  // Chromium of its own.
+  // For one video: a take of 11 to 27 seconds, the clip it edits if it needs
+  // one made first, and a render of each in a Chromium of its own. The longest,
+  // artist-edit-a-video, measures 1.7 minutes.
   timeout: 5 * 60_000,
   reporter: [['list']],
   outputDir: 'howto-out/test-results',
