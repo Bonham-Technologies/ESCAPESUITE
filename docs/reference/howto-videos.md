@@ -140,7 +140,6 @@ A run that cannot record fails. It never falls back to anything else, and it fai
 
 - no open tab, or more than one, holds the title as a capture starts;
 - the library holds no new take, two, or one with other marks than the run made;
-
 - the take is missing or empty;
 - the take is not the size in `callouts.json`;
 - a mark is missing or out of order;

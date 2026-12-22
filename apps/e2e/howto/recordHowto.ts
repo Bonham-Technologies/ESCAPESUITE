@@ -78,7 +78,8 @@ export interface HowtoVideo {
 /**
  * What a video's steps may do with the title Chromium picks a tab by. Only a
  * demo that asks to share a tab itself, ESCAPECRAFT, needs it: the demo holds
- * the title when it is recorded, and would be given itself to record.
+ * the title when it is recorded, and ESCAPECRAFT leaves its own tab out of the
+ * tabs it offers, so the title must be on another tab by the time it asks.
  */
 export interface HowtoCapture {
   /**

@@ -304,7 +304,7 @@ test('checkTake refuses a missing, empty or wrong-size take', () => {
   assert.doesNotThrow(() => checkTake({ size: 10, width: 1280, height: 720, duration: 5 }, expected))
 })
 
-// --- Anchors ------------------------------------------------------------------
+// --- Which tab is captured, and which take is the video's -------------------
 
 test('checkOneTarget needs exactly one open tab holding the title Chromium picks by', () => {
   assert.doesNotThrow(() => checkOneTarget(['ESCAPECRAFT', HOWTO_TARGET_TITLE, 'about:blank']))
@@ -347,6 +347,8 @@ test('a take is picked against the library as it was just before Stop, and a han
     assert.match(source, /await capture\.checkOneTarget\(\)\n\s*await start\(demo\)\.click\(\)/, file)
   }
 })
+
+// --- Anchors ------------------------------------------------------------------
 
 test('checkAnchors accepts controls within tolerance and reports moved ones with their new boxes', () => {
   const { callouts } = fixture()
