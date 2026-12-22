@@ -69,7 +69,7 @@ export interface ElementSources {
    * for the rest of the export. Every loaded video source has an entry,
    * empty until a frame needs a second element. A failed load ends the export.
    */
-  extraVideoElements: Map<string, (HTMLVideoElement | null)[]>;
+  extraVideoElements: Map<string, HTMLVideoElement[]>;
   /**
    * The name each loaded `<video>`'s source is known by — its `SourceVideo.name`,
    * or its id when the export was not handed its record — for the refusal a
@@ -100,7 +100,7 @@ function forEachVideoElement(sources: ElementSources, visit: (video: HTMLVideoEl
   sources.videoElements.forEach((video) => visit(video));
   sources.extraVideoElements.forEach((extras) => {
     for (const video of extras) {
-      if (video) visit(video);
+      visit(video);
     }
   });
 }
@@ -183,7 +183,7 @@ export async function loadElementSources(
 ): Promise<ElementSources> {
   const videoElements: Map<string, HTMLVideoElement> = new Map();
   const imageElements: Map<string, HTMLImageElement> = new Map();
-  const extraVideoElements: Map<string, (HTMLVideoElement | null)[]> = new Map();
+  const extraVideoElements: Map<string, HTMLVideoElement[]> = new Map();
   const sourceNames: Map<string, string> = new Map();
   const frameRates: Map<string, number> = new Map();
 
@@ -218,7 +218,7 @@ export async function loadElementSources(
           // report image.onload for a movie that draws only transparent pixels.
           const tracks = await containerTracks(blob);
           if (tracks === 'audio') continue;
-          tryImage = tracks !== 'video';
+          tryImage = tracks === 'unknown';
           failure = error;
           if (tryImage) console.warn(`Failed to load video ${sourceId}, trying as image:`, error);
         }
@@ -592,7 +592,6 @@ export function createFrameComposer({
     const own = videoElements.get(sourceId)!;
     const wedgedUrl = own.src;
     for (const video of [own, ...(extraVideoElements.get(sourceId) ?? [])]) {
-      if (!video) continue;
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -630,7 +629,7 @@ export function createFrameComposer({
    * URL its own element reads. A second simultaneous use of a source is
    * just as necessary to the picture as its first use.
    */
-  const growSlots = async (sourceId: string, extras: (HTMLVideoElement | null)[], slot: number) => {
+  const growSlots = async (sourceId: string, extras: HTMLVideoElement[], slot: number) => {
     const url = videoElements.get(sourceId)!.src;
     const name = sourceNames.get(sourceId) ?? sourceId;
     while (extras.length < slot) {
@@ -738,7 +737,7 @@ export function createFrameComposer({
     for (const video of videoElements.values()) pauseIfIdle(video);
     for (const extras of extraVideoElements.values()) {
       for (const video of extras) {
-        if (video) pauseIfIdle(video);
+        pauseIfIdle(video);
       }
     }
 

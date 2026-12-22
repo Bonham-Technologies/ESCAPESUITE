@@ -153,6 +153,33 @@ function childrenOf(bytes: Uint8Array, start: number, end: number): Child[] | nu
   return out;
 }
 
+/**
+ * Check the original track declarations before treating a failed video load
+ * as a microphone take. A demuxer can omit a compressed picture entirely.
+ * Restrict the probe to a complete Tracks element in the recorder header.
+ */
+export async function onlyAudioTracksInWebm(blob: Blob, count: number): Promise<boolean> {
+  const head = await bytesAt(blob, 0, HEAD_BYTES);
+  const ebml = readHeader(head, 0);
+  if (ebml?.id !== EBML_ID) return false;
+  const segment = readHeader(head, ebml.dataStart + ebml.size);
+  if (segment?.id !== SEGMENT_ID) return false;
+  const end = Math.min(head.length, segment.dataStart + segment.size);
+  for (let pos = segment.dataStart; pos < end; ) {
+    const element = readHeader(head, pos);
+    if (!element || element.id === CLUSTER_ID || element.dataStart + element.size > end) return false;
+    pos = element.dataStart + element.size;
+    if (element.id !== TRACKS_ID) continue;
+    const entries = childrenOf(head, element.dataStart, pos)?.filter(entry => entry.id === TRACK_ENTRY_ID);
+    if (entries?.length !== count) return false;
+    return entries.every(entry => {
+      const types = childrenOf(head, entry.dataStart, entry.end)?.filter(field => field.id === TRACK_TYPE_ID);
+      return types?.length === 1 && types[0].size <= 8 && readUint(head, types[0]) === 2;
+    });
+  }
+  return false;
+}
+
 /** The track numbers of the video tracks a Tracks element lists. */
 function videoTracksIn(head: Uint8Array, tracks: ElementHeader): Set<number> | null {
   const entries = childrenOf(head, tracks.dataStart, tracks.dataStart + tracks.size);

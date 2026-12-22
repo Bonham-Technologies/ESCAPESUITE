@@ -279,6 +279,7 @@ describe.each(['webm', 'gif', 'png'] as const)('%s with zero picture dimensions 
       return (await run(clips, [source])).blob
     }
     await expect(render('unsupported-picture.mp4', 'video/mp4')).rejects.toThrow('Could not read unsupported-picture.mp4')
+    await expect(render('program.mpg', 'video/mpeg')).rejects.toThrow('Could not read program.mpg')
     expect(nothingEncoded()).toBe(true)
     const blob = await render('narration.webm', 'video/webm;codecs=vp9,opus')
     expect(blob.size).toBeGreaterThan(0)

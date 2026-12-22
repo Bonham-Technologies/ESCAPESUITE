@@ -1272,8 +1272,8 @@ export const TAB_VISIBLE_NOTE = 'needs this tab visible';
 
 /**
  * Thrown when a `<video>` neither reports `loadeddata` nor `error` within
- * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-325). A distinct class so the MP4
- * exporter can fail by name on it where every other load failure is skipped.
+ * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-325). A distinct class lets exporters
+ * distinguish a stalled decoder from an explicit load error.
  */
 export class MediaLoadTimeoutError extends Error {
   constructor(message: string) {

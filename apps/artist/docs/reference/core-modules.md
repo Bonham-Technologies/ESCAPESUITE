@@ -251,8 +251,10 @@
   without media). Missing bytes stop the export. A video can load with sound but no
   picture. When that happens, the loader releases the element. On the first load,
   `containerTracks.ts` checks the track list so older microphone recordings
-  labelled as video can still supply sound. A video track with an unknown codec
-  still requires a picture. Only unidentified files get the image fallback because
+  labelled as video can still supply sound. It checks WebM, Matroska, MP4,
+  QuickTime and Ogg declarations for omitted tracks, and requires raw MP3 or
+  ADTS frames to start immediately after any ID3 tags. A movie with an
+  unsupported or missing track still requires a picture. Only unidentified files get the image fallback because
   WebKit can load a movie as an image without drawing any pixels. If a required
   picture remains unreadable, the export stops and names the file. The remaining
   functions are `rewindElementSources` (pause and seek every

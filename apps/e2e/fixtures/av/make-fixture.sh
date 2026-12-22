@@ -35,3 +35,9 @@ ffmpeg -hide_banner -loglevel error -y \
 # Microphone-only takes can be labelled video/webm by older CRAFT versions.
 ffmpeg -hide_banner -loglevel error -y \
   -f lavfi -i 'sine=frequency=440:duration=1' -c:a libopus -b:a 24k narration.webm
+
+# ESCSUITE-695. Audio frame scanning alone mistakes this movie for MP2.
+ffmpeg -hide_banner -loglevel error -y \
+  -f lavfi -i 'color=c=blue:size=64x64:rate=25:duration=1' \
+  -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=1' \
+  -c:v mpeg1video -c:a mp2 -b:a 64k -shortest program.mpg
