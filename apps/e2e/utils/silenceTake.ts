@@ -37,8 +37,11 @@ function takeParts(takeId: string, marks: number[] | undefined, micOffset: numbe
 export async function openSilenceTake(page: Page, takeId: string, marks?: number[], micOffset = 0): Promise<void> {
   await page.goto(ARTIST_URL)
   const base64 = readFileSync(AV_FIXTURE_WEBM).toString('base64')
+  // Playwright's ephemeral WebKit sessions refuse Blobs in IndexedDB. Use
+  // shared storage's StoredBlob fallback there (ESCSUITE-397).
+  const useBytes = page.context().browser()?.browserType().name() === 'webkit'
   await page.evaluate(
-    ({ dbName, dbVersion, parts, base64 }) =>
+    ({ dbName, dbVersion, parts, base64, useBytes }) =>
       new Promise<void>((resolve, reject) => {
         const binary = atob(base64)
         const data = new Uint8Array(binary.length)
@@ -55,14 +58,16 @@ export async function openSilenceTake(page: Page, takeId: string, marks?: number
         request.onsuccess = () => {
           const tx = request.result.transaction('videos', 'readwrite')
           for (const metadata of parts) {
-            const blob = new Blob([data], { type: metadata.mimeType })
-            tx.objectStore('videos').put({ id: metadata.id, blob, metadata: { ...metadata, size: blob.size } })
+            const stored = useBytes
+              ? { bytes: data.buffer, type: metadata.mimeType }
+              : { blob: new Blob([data], { type: metadata.mimeType }) }
+            tx.objectStore('videos').put({ id: metadata.id, ...stored, metadata: { ...metadata, size: data.byteLength } })
           }
           tx.oncomplete = () => resolve()
           tx.onerror = () => reject(new Error(`seed write failed: ${String(tx.error)}`))
         }
       }),
-    { dbName: DB_NAME, dbVersion: DB_VERSION, parts: takeParts(takeId, marks, micOffset), base64 }
+    { dbName: DB_NAME, dbVersion: DB_VERSION, parts: takeParts(takeId, marks, micOffset), base64, useBytes }
   )
   await page.goto(`${ARTIST_URL}?loadVideo=${takeId}&suppressRestore=1`)
   await expect(page.getByText(/^2 clips · 2 tracks$/)).toBeVisible({ timeout: 15_000 })
