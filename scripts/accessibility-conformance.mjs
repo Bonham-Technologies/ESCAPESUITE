@@ -291,7 +291,7 @@ export function reportProblems(reports, root = repoRoot, { videos } = {}) {
 // -------------------------------------------------------------- rendering
 
 const nameOf = Object.fromEntries(CATALOG.chapters.flatMap((c) => c.criteria));
-const cell = (text) => text.replace(/\|/g, '\\|').replace(/</g, '&lt;');
+const cell = (text) => text.replace(/[\\|]/g, '\\$&').replace(/</g, '&lt;');
 const fileLink = ({ path, title }) => `[\`${path}\`](../${path})${title ? `: "${cell(title)}"` : ''}`;
 const anchor = (heading) => heading.toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
 
