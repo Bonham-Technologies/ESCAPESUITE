@@ -17,6 +17,44 @@
         "The home page opens again. Now click Open the editor.",
         "ESCAPEARTIST opens in the same tab. Trim your video, add text and export it."
       ]
+    },
+    {
+      "page": "docs/user/editing.md",
+      "id": "artist-edit-a-video",
+      "title": "Edit a video: add it, trim it and put text on it",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/artist-edit-a-video.webm",
+      "bytes": 7116358,
+      "width": 1920,
+      "height": 1080,
+      "poster": "/docs-media/artist-edit-a-video/poster.jpg",
+      "captions": "/docs-media/artist-edit-a-video/captions.vtt",
+      "transcript": [
+        "This video has no spoken words. Its captions say what to do.",
+        "Start with a video of your own. ESCAPEARTIST is open with nothing in it yet. Drop it on the Media Library, or click there to browse. The drop zone is at the top of the Media Library, the panel on the left.",
+        "It appears in the library. Press + to put it on the timeline. The + button is beside the file's name and is called Add to timeline. The video now shows in the preview and as a clip on the timeline.",
+        "To trim it, drag the end of the clip. End of the clip means its right-hand edge. Dragged to the left, it makes this eight-second clip about five seconds long.",
+        "Click the timeline where your text should start. The Timeline is at the bottom of the screen; click the empty space under the clip. The red playhead moves there.",
+        "Press Add Text. It is in the Inspector, the panel on the right. Type your words. They show in the preview too. The Text box is in the Inspector, under Text content. Here the words are “My first video”.",
+        "When it is ready, press Export. Export is at the top right."
+      ]
+    },
+    {
+      "page": "docs/user/export.md",
+      "id": "artist-export-a-video",
+      "title": "Export your video as a WebM file",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/artist-export-a-video.webm",
+      "bytes": 5838890,
+      "width": 1920,
+      "height": 1080,
+      "poster": "/docs-media/artist-export-a-video/poster.jpg",
+      "captions": "/docs-media/artist-export-a-video/captions.vtt",
+      "transcript": [
+        "This video has no spoken words. Its captions say what to do.",
+        "When your video is ready, press Export. It is at the top right of ESCAPEARTIST. The Export Video dialog opens.",
+        "Open Advanced options. It is at the bottom of the dialog.",
+        "The dialog scrolls down to File size. File size sets a limit: under 10, 25 or 100 MB, or your own size. Here it stays at No limit.",
+        "Press Export WebM… Your browser asks where to save the file. This Export WebM… button is under File size and uses the settings above it. The video ends before it is pressed. In a browser that cannot ask, the button reads Download WebM and the file goes to your downloads."
+      ]
     }
   ]
 }

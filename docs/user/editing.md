@@ -13,8 +13,9 @@ More on the editor:
 - From ESCAPECRAFT, press **Open in Editor** on a recording
   ([Recording with ESCAPECRAFT](recording.md)). Its marks arrive as markers on the timeline.
 - Or drop video, image and audio files on the **Media Library**'s drop zone, or click it to
-  browse. They appear in the Media Library, and you can drag them onto the timeline. Caption files
-  (`.srt`, `.vtt`) go onto the Captions track instead ([Captions](captions.md)).
+  browse. They appear in the Media Library. Press the **+** beside one (**Add to timeline**) to put
+  it on the timeline. Caption files (`.srt`, `.vtt`) go onto the Captions track instead
+  ([Captions](captions.md)).
 - Or, with nothing to import yet, press **Try a sample project** in the empty Media Library. It
   makes a five-second clip in your browser (a still picture where the browser cannot make video)
   and puts it on the timeline with a caption, a Redact box over a made-up account number and a

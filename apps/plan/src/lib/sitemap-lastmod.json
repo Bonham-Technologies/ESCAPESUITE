@@ -47,22 +47,24 @@
     "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-22",
     "sources": [
       "../../docs/user/editing.md",
+      "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "349f56d55dd7d4a9936dabc46c23e9c2a9c2ca4c76438ceab6bf6b80da618c08"
+    "sha256": "f5d60fb2dd2cfbc6ccdbdbf635cc3ee2a0c743180b23fa8462fc684747122209"
   },
   "/docs/export": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-22",
     "sources": [
       "../../docs/user/export.md",
+      "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "4a0de3d4088a90e3e617ddaec501f52fa78ef8754e288c609aaa01e526181d21"
+    "sha256": "3ea88fd634055fb182cf8a149bf201234afdc18b2ab5c558417024c8d948df33"
   },
   "/docs/faq": {
     "lastmod": "2026-12-18",
@@ -81,7 +83,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "7654531107dc10c82f95f7eb3b1050aeb5b4a04018c8c0472d151278e0c82f7b"
+    "sha256": "1ea75708e4cd14c5bd2119c8f961bb1668d2c1d67f25d6cc2e62c742940df903"
   },
   "/docs/offline": {
     "lastmod": "2026-12-18",
