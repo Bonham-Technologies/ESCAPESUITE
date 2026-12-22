@@ -128,7 +128,16 @@ export function useProjectActions({
   // one: the file Open read through the picker, or the one the first save
   // picked. None after New Project, or after opening a file that arrived any
   // other way (a drop, the `<input>` fallback), so the next save asks.
-  const projectFileRef = useRef<FileSystemFileHandle | null>(null);
+  // A new object per document, even if a host or Open reuses a project id.
+  // A pending write can finish against its own file, but cannot install that
+  // handle on the next document or release its save lock (ESCSUITE-684).
+  const documentRef = useRef<{ file: FileSystemFileHandle | null; saving: boolean }>({ file: null, saving: false });
+  const forgetProjectFile = useCallback(() => {
+    documentRef.current = { file: null, saving: false };
+    setIsSaving(false);
+    setPendingProjectFile(null);
+    setShowProjectLoadDialog(false);
+  }, []);
 
   // Write the project: over the file it came from, to a file picked now, or
   // (in a browser with no picker) as a download. Null when the user cancelled
@@ -142,7 +151,8 @@ export function useProjectActions({
       await saveProject(project, sourceVideos, undefined, editor);
       return [];
     }
-    const current = saveAs ? null : projectFileRef.current;
+    const owner = documentRef.current;
+    const current = saveAs ? null : owner.file;
     if (current) {
       // In place, every source or nothing (ESCSUITE-470), checked before the
       // permission prompt (ESCSUITE-497): a save that would refuse asks for
@@ -163,7 +173,7 @@ export function useProjectActions({
     // it would empty it, and the media only it may hold would be left out
     // (ESCSUITE-497). Known now, so the picker is still reached first.
     const base = project.name || 'project';
-    const suggestedName = saveAs && projectFileRef.current ? `${base} copy.veditor` : `${base}.veditor`;
+    const suggestedName = saveAs && owner.file ? `${base} copy.veditor` : `${base}.veditor`;
     const destination = await chooseSaveDestination(suggestedName, PROJECT_FILE_TYPE);
     if (destination.kind === 'cancelled') return null;
     if (destination.kind === 'download') {
@@ -176,26 +186,33 @@ export function useProjectActions({
     const leftOut = await saveProjectToFile(destination.handle, project, sourceVideos, undefined, editor, {
       leaveOutMissing: true,
     });
-    projectFileRef.current = destination.handle;
+    owner.file = destination.handle;
     return leftOut;
   }, [project, sourceVideos]);
 
-  const forgetProjectFile = useCallback(() => {
-    projectFileRef.current = null;
+  // Every Save entry point shares this document's lock. A ref catches
+  // another click or shortcut even before React renders the disabled buttons.
+  const beginSave = useCallback(() => {
+    const owner = documentRef.current;
+    if (owner.saving) return null;
+    owner.saving = true;
+    setIsSaving(true);
+    const isCurrent = () => owner === documentRef.current;
+    return {
+      isCurrent,
+      finish() {
+        owner.saving = false;
+        if (isCurrent()) setIsSaving(false);
+      },
+    };
   }, []);
 
-  // One save at a time, whichever way it was asked for (the button, the menu,
-  // Ctrl+S): a second one would open a second picker, and its `finally` would
-  // clear isSaving while the first was still writing. A ref, not the state,
-  // so a press in the same tick as the first is refused too.
-  const savingRef = useRef(false);
   const save = useCallback(async (saveAs: boolean) => {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setIsSaving(true);
+    const attempt = beginSave();
+    if (!attempt) return;
     try {
       const leftOut = await writeProject(saveAs);
-      if (!leftOut) return;
+      if (!leftOut || !attempt.isCurrent()) return;
       analytics.projectSaved();
       if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
       else showNotification('Project saved successfully', 'success');
@@ -203,16 +220,16 @@ export function useProjectActions({
       // sits in (only the session's first save or import actually asks).
       void requestStoragePersistence();
     } catch (error) {
+      if (!attempt.isCurrent()) return;
       console.error('Save failed:', error);
       showNotification(
         error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
         'error'
       );
     } finally {
-      savingRef.current = false;
-      setIsSaving(false);
+      attempt.finish();
     }
-  }, [writeProject, showNotification]);
+  }, [beginSave, writeProject, showNotification]);
 
   // Two callbacks rather than a flag: both are handed straight to `onClick`,
   // which would pass its event as the flag.
@@ -253,6 +270,8 @@ export function useProjectActions({
       // this callback does not also revoke `sourceVideos`, or the same URLs
       // would be freed twice.
       resetProject();
+      // From here even a partial load must never save over the old project.
+      forgetProjectFile();
       setProject(parsed.project);
       // A plain `forEach` would leave `mintedButNotYetOwned` covering every
       // source until the whole loop finished — if `addSourceVideo` threw
@@ -272,7 +291,7 @@ export function useProjectActions({
       if (parsed.editor) applyEditorBlock(parsed.editor);
 
       // Save now writes back over this file, where it came through the picker.
-      projectFileRef.current = openedFrom;
+      documentRef.current.file = openedFrom;
 
       // ESCSUITE-164: resetProject() and setProject() each push a history
       // entry (addSourceVideo pushes none; it grafts its source into every
@@ -298,7 +317,7 @@ export function useProjectActions({
     } finally {
       setIsLoading(false);
     }
-  }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification]);
+  }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification, forgetProjectFile]);
 
   // Given a project file: ask before replacing work in progress, load it
   // straight away when there is none. Shared by Ctrl+O / the File menu (which
@@ -332,6 +351,8 @@ export function useProjectActions({
       setShowProjectLoadDialog(false);
       return;
     }
+    const attempt = beginSave();
+    if (!attempt) return;
     // The dialog and its file stay put until the save settles: a save that
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
@@ -339,20 +360,23 @@ export function useProjectActions({
       // A cancelled picker saved nothing, so nothing is loaded either. The
       // load's own notice follows at once, so a left-out source is not named
       // here: the project it was in is being closed.
-      if (!(await writeProject(false))) return;
+      if (!(await writeProject(false)) || !attempt.isCurrent()) return;
     } catch (error) {
+      if (!attempt.isCurrent()) return;
       console.error('Failed to save current project:', error);
       showNotification(
         error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
         'error'
       );
       return;
+    } finally {
+      attempt.finish();
     }
     showNotification('Project saved', 'success');
     setShowProjectLoadDialog(false);
     setPendingProjectFile(null);
     await loadProjectFile(file);
-  }, [pendingProjectFile, writeProject, loadProjectFile, showNotification]);
+  }, [pendingProjectFile, beginSave, writeProject, loadProjectFile, showNotification]);
 
   const handleProjectLoadDiscardAndLoad = useCallback(async () => {
     setShowProjectLoadDialog(false);
@@ -370,14 +394,13 @@ export function useProjectActions({
       }
     }
     resetProject();
+    forgetProjectFile();
     clearHistory();
-    // A new project has no file yet: its first save asks for one.
-    projectFileRef.current = null;
     // This tab's own slot, and no other tab's (ESCSUITE-274).
     clearSession();
     analytics.projectCreated();
     showNotification('New project created', 'info');
-  }, [clipCount, resetProject, clearHistory, showNotification, clearSession]);
+  }, [clipCount, resetProject, clearHistory, showNotification, clearSession, forgetProjectFile]);
 
   return {
     isSaving,

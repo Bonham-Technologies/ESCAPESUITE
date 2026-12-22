@@ -398,6 +398,7 @@ function App() {
       {/* Project load safety dialog */}
       <ProjectLoadDialog
         isOpen={showProjectLoadDialog}
+        isSaving={isSaving}
         onCancel={handleProjectLoadCancel}
         onSaveAndLoad={handleProjectLoadSaveAndLoad}
         onDiscardAndLoad={handleProjectLoadDiscardAndLoad}
