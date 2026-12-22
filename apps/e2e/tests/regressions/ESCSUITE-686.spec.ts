@@ -8,6 +8,8 @@ import { waitForAppReady } from '../../utils/ready'
 test.use({ timezoneId: 'America/Denver' })
 
 const stem = 'recording_2026-11-01_01-25-12'
+const markedAt = Date.parse('2026-11-01T07:25:12.341Z')
+const plainAt = Date.parse('2026-11-01T08:25:12.845Z')
 
 async function openCraft(page: Page) {
   await mockSyntheticMedia(page)
@@ -17,8 +19,9 @@ async function openCraft(page: Page) {
   await waitForAppReady(page, 'craft')
 }
 
-async function stopAt(page: Page, time: string) {
-  await page.clock.setFixedTime(new Date(time))
+async function stopAt(page: Page, time: number) {
+  // Playwright's clock is shared across tabs. Pin the save timestamp only in this page.
+  await page.evaluate(now => { Date.now = () => now }, time)
   await page.getByRole('button', { name: 'Stop recording' }).click()
   await expect(page.getByText('Saved to “Takes”.')).toBeVisible({ timeout: 30_000 })
   const downloaded = page.waitForEvent('download')
@@ -50,10 +53,27 @@ test('ESCSUITE-686: two tabs saving in the repeated hour keep both takes and the
   await page.getByRole('button', { name: 'Mark this moment' }).click()
   await page.waitForTimeout(800)
   const [marked, plain] = await Promise.all([
-    stopAt(page, '2026-11-01T07:25:12.341Z'),
-    stopAt(other, '2026-11-01T08:25:12.845Z'),
+    stopAt(page, markedAt),
+    stopAt(other, plainAt),
   ])
   expect(marked).not.toBe(plain)
+  const saved = await page.evaluate(() => new Promise<{ recordedAt: number; marks: number }[]>((resolve, reject) => {
+    const open = indexedDB.open('video-editor-db')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const rows = open.result.transaction('videos').objectStore('videos').getAll()
+      open.result.close()
+      rows.onerror = () => reject(rows.error)
+      rows.onsuccess = () => resolve(rows.result.map(({ metadata }) => ({
+        recordedAt: metadata.recordedAt,
+        marks: metadata.marks?.length ?? 0,
+      })))
+    }
+  }))
+  expect(saved.sort((a, b) => a.recordedAt - b.recordedAt)).toEqual([
+    { recordedAt: markedAt, marks: 1 },
+    { recordedAt: plainAt, marks: 0 },
+  ])
   const files = await page.evaluate(async () => {
     const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Takes')
     const files: Record<string, string> = {}
