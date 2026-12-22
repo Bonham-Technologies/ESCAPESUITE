@@ -161,10 +161,10 @@
   text. `src/lib/docVideos.ts` checks the manifest and renders the player; `loadUserDocs` puts it
   inside that page's `html` only (no new key on any doc), and takes `videos: 'player' |
   'transcript'`: `singleFile` and the intranet build (`analyticsSwitch()` off) get the transcript
-  alone. Three pages have one: `/docs/getting-started` (`plan-open-the-tools`, ESCSUITE-642),
-  `/docs/editing` (`artist-edit-a-video`) and `/docs/export` (`artist-export-a-video`, both
-  ESCSUITE-644). Manifest format, checks, hosted policy and the
-  owner's release steps: `docs/reference/howto-videos.md` § On a docs page.
+  alone. Four pages have one: `/docs/getting-started` (`plan-open-the-tools`, ESCSUITE-642),
+  `/docs/recording` (`craft-record-your-screen`, ESCSUITE-643), `/docs/editing`
+  (`artist-edit-a-video`) and `/docs/export` (`artist-export-a-video`, both ESCSUITE-644).
+  Manifest format, checks, hosted policy and the owner's release steps: `docs/reference/howto-videos.md` § On a docs page.
 
 ## Design (ESCSUITE-493)
 
