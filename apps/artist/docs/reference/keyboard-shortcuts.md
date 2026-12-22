@@ -68,8 +68,8 @@ for any new hint, never a literal "Ctrl". A chord whose ⌘ form macOS or the br
 it: Go to Previous Marker is the one bound today, as ⌘M minimises the window.
 
 **The sheet's colours meet AA in both themes.** The group headings use `--accent-text`, the accent
-as text: `#4a9eff` (= `--accent-primary`) in the dark theme and `#155fb8` in the light one, where
-`#4a9eff` was 2.56:1 on `--bg-secondary` (ESCSUITE-405; now 5.82:1). Use `--accent-text`, never
+as text: teal, `#6cc7c9` in the dark theme (8.06:1 on `--bg-secondary`) and `#0f6b70` in the light
+one (5.83:1; ESCSUITE-405, ESCSUITE-544). Use `--accent-text`, never
 `--accent-primary`, for accent-coloured text anywhere in ARTIST: the inspector's clip type, the
 toolbar's multi-select label, the export dialog's phase line and advanced Download button, and
 the storage buttons' hover take it too (so does `App.module.css`' `.tabButton.activeTab`, a rule

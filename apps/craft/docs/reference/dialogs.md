@@ -92,6 +92,19 @@ caught it; the fix (`#606d80`, 4.90:1) and a numeric pin in `src/themeTokens.tes
 same shape as `--error-text`'s. The lesson generalises: a palette token can fail AA in one
 theme only, and a single-theme or single-browser axe run can miss it either way.
 
+**The accent and the corners are the suite's** (ESCSUITE-544). `index.css` imports
+`@escapesuite/shared/theme/tokens.css`, which the hub and ESCAPEARTIST read too: `--accent`
+(`#6cc7c9` dark, `#0f6b70` light), `--accent-hover`, `--accent-on-fill` and square `--radius-*`
+corners. The accent is 7.49:1 or more on the dark surfaces and 4.84:1 or more on the light ones.
+Anything written on an accent fill, and the knob of a switch that is on, takes `--accent-on-fill`
+(dark ink on the dark theme's teal, where white is 1.97:1; white on the light one), and an
+accent-filled button restates its fill and ink under `:hover`, because `index.css`'s
+`button:hover` out-ranks a plain class. Red stays red: the idle record button is `--record`
+(`#e94560`) and a deleting button is `--danger-fill` under white text; neither is the accent.
+Every rectangle's corner is a `--radius-*` token and every real circle is `50%`. The webcam
+overlay's own radius is drawn into the recording (`core/overlayGeometry.ts`) and is not a token.
+`src/themeTokens.test.ts` pins all of it.
+
 `apps/e2e/tests/accessibility/keyboard-navigation.spec.ts` proves the round trip in a real
 browser: open Help from the keyboard, Tab six times without leaving it, Escape, focus back on
 the Help button.

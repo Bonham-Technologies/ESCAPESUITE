@@ -267,6 +267,8 @@ function captureRequestFailed(
  * - selfBrowserSurface: "exclude" prevents selecting the CRAFT tab
  * - preferCurrentTab: false discourages selecting current tab
  * - monitorTypeSurfaces: "include" enables monitor/screen selection
+ * - audioSelection: "preferred", only with system audio, asks the picker to steer
+ *   the user towards sharing audio (Chrome 152+, ignored elsewhere)
  */
 export async function requestScreenCapture(
   withSystemAudio: boolean,
@@ -289,6 +291,7 @@ export async function requestScreenCapture(
     preferCurrentTab?: boolean;
     monitorTypeSurfaces?: string;
     surfaceSwitching?: string;
+    audioSelection?: 'preferred';
   } = {
     video: videoConstraints,
     audio: withSystemAudio,
@@ -302,6 +305,8 @@ export async function requestScreenCapture(
     // except for a region take (ESCSUITE-566): its crop is drawn on one
     // surface, so the browser must not offer "Share this tab instead".
     surfaceSwitching: options.lockSurface ? 'exclude' : 'include',
+    // The enum has the one value, so "no preference" is the member left out.
+    ...(withSystemAudio && { audioSelection: 'preferred' as const }),
   };
 
   try {

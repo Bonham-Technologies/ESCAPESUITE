@@ -42,6 +42,9 @@ initializeTheme(themeStorage)
 - `type ThemePreference` - `'light' | 'dark' | 'system'`
 - `type ThemeStorage` - Storage adapter interface
 
+`@escapesuite/shared/theme/tokens.css` holds the accent and square corners the three apps share
+(`--suite-*`); import it at the top of an app's stylesheet.
+
 ---
 
 ### Config (`@escapesuite/shared/config`)

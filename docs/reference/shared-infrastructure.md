@@ -51,6 +51,14 @@
   declining discards this tab's own (or the legacy) saved session — another tab's is left where it is
   since ESCSUITE-306, because the tab may only be discarded, not gone. See each app's CLAUDE.md
   "Dialogs" note
+- **Shared accent and corners** (`packages/shared/src/theme/tokens.css`, ESCSUITE-544): the design
+  system's teal (`--suite-accent`, `--suite-accent-hover`), the ink on it
+  (`--suite-accent-on-fill`), the accent for parts that are dark in both themes
+  (`--suite-accent-on-dark`) and `--suite-radius` (0), with the light values under
+  `:root[data-theme="light"]`. Each app's stylesheet starts with
+  `@import '@escapesuite/shared/theme/tokens.css'` and maps its own names onto them; every other
+  colour is the app's own. Each app's `themeTokens.test.ts` pins the mapping, and the tools' pin
+  the contrast on their surfaces too.
 - **Shared error boundary**: `ErrorBoundary` (`packages/shared/src/components`), available as
   `@escapesuite/shared/components` for a host app, is the one React error boundary for all three
   apps. `bootstrapApp()` mounts it around `<App />` for CRAFT and ARTIST; ESCAPEPLAN, which

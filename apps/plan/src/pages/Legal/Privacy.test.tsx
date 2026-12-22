@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { RELEASE_VIDEO_SOURCES } from '../../../../../scripts/release-videos.mjs'
 import Privacy from './Privacy'
 
 describe('Privacy', () => {
@@ -12,6 +13,43 @@ describe('Privacy', () => {
     expect(document.title).toBe('Privacy Policy — ESCAPE Suite')
     const canonical = document.head.querySelector('link[rel="canonical"]')
     expect(canonical).toHaveAttribute('href', 'https://escapesuite.tech/privacy')
+  })
+})
+
+// ESCSUITE-651: a how-to video in /docs is a GitHub release asset, so pressing
+// play tells GitHub the reader's address. The owner approved this wording.
+describe('Privacy §5 third-party services (ESCSUITE-651)', () => {
+  const VIDEO_PARAGRAPH =
+    'If you press play on a how-to video in our documentation, your browser loads that video from GitHub. ' +
+    "GitHub receives your IP address and browser details with that request, and GitHub's Privacy Statement " +
+    'applies to it. Nothing loads from GitHub until you press play.'
+
+  const paragraphs = () =>
+    [...document.querySelectorAll('p')].map((p) => (p.textContent ?? '').replace(/\s+/g, ' ').trim())
+
+  it('keeps the GitHub paragraph for as long as the site can load a video from GitHub', () => {
+    render(<Privacy />)
+    // The addresses a /docs video may load from (ESCSUITE-641): `videos.json`
+    // refuses any other, and the page policy admits no other.
+    expect(RELEASE_VIDEO_SOURCES.some((source) => /github/.test(source))).toBe(true)
+    expect(paragraphs()).toContain(VIDEO_PARAGRAPH)
+  })
+
+  it('puts it right under the table of services, whose line says one service runs the site', () => {
+    render(<Privacy />)
+    const table = screen.getByRole('table')
+    expect(table.previousElementSibling).toHaveTextContent(/^One third-party service runs this site:$/)
+    expect(table.nextElementSibling).toHaveTextContent(VIDEO_PARAGRAPH)
+    expect(document.body.textContent).not.toMatch(/We use one third-party service/)
+  })
+
+  it("links GitHub's own Privacy Statement", () => {
+    render(<Privacy />)
+    const paragraph = screen.getByRole('table').nextElementSibling as HTMLElement
+    expect(within(paragraph).getByRole('link', { name: "GitHub's Privacy Statement" })).toHaveAttribute(
+      'href',
+      'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement'
+    )
   })
 })
 
@@ -55,7 +93,7 @@ describe('Privacy §2.1 usage analytics (ESCSUITE-407)', () => {
 
   it('bumps the last-updated date', () => {
     render(<Privacy />)
-    expect(screen.getByText(/^Last updated:/)).toHaveTextContent('Last updated: December 11, 2026')
+    expect(screen.getByText(/^Last updated:/)).toHaveTextContent('Last updated: December 22, 2026')
   })
 
   // ESCSUITE-598: since ESCSUITE-467 each offline file carries a CSP that
