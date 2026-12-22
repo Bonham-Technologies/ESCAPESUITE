@@ -61,6 +61,8 @@ afterEach(() => {
 
 const take = (...names: string[]) => names.map((name) => ({ name, blob: new Blob([`bytes of ${name}`]) }))
 
+const recovered = (recoveryId: string, files: ReturnType<typeof take>) => files.map(file => ({ ...file, recoveryId }))
+
 describe('canSaveToFolder', () => {
   it('is false where the browser has no directory picker', () => {
     expect(canSaveToFolder()).toBe(false)
@@ -217,12 +219,13 @@ describe('copyTakeToFolder', () => {
 
   it('writes no marks file for a take without marks', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
-    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'), [], 'same-take')).toEqual({
+    const files = recovered('same-take', take('recording_2026-12-06_10-00-00.webm'))
+    expect(await copyTakeToFolder(files, [])).toEqual({
       kind: 'copied',
       folderName: 'Takes',
       count: 1,
     })
-    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'), undefined, 'same-take')).toEqual({
+    expect(await copyTakeToFolder(files)).toEqual({
       kind: 'copied',
       folderName: 'Takes',
       count: 1,
@@ -438,15 +441,15 @@ describe('folder name collisions (ESCSUITE-686)', () => {
   })
 
   it('reuses only a complete unchanged recovery, even after an earlier stem becomes free', async () => {
-    await copyTakeToFolder(parts('A'), [1], 'journal-1')
-    await copyTakeToFolder(parts('A'), [1], 'journal-2')
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
     expect(folder.committedNames()).toHaveLength(10)
     for (const suffix of [...suffixes, '_marks.txt']) await folder.removeEntry(stem + suffix)
-    await copyTakeToFolder(parts('A'), [1], 'journal-2')
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
     expect(folder.writes).toBe(10)
     const marks = await folder.getFileHandle(stem + '-2_marks.txt')
     marks.committed = new Blob(['custom!!!'])
-    await copyTakeToFolder(parts('A'), [1], 'journal-2')
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
     expect(await folder.text(marks.name)).toBe('custom!!!')
     expect(await folder.text(stem + '_marks.txt')).toBe('0:01 Mark 1\n')
   })
@@ -488,9 +491,9 @@ describe('folder name collisions (ESCSUITE-686)', () => {
   })
 
   it('reserves a fresh stem for a partial recovery, keeping earlier files', async () => {
-    await copyTakeToFolder(parts('A'), [1], 'journal-1')
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
     await folder.removeEntry(stem + '_microphone.webm')
-    await copyTakeToFolder(parts('A'), [1], 'journal-1')
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
     expect(await folder.text(stem + '-2_microphone.webm')).toBe('A_microphone.webm')
     expect(folder.committedNames()).toHaveLength(9)
   })
@@ -535,10 +538,10 @@ describe('folder name collisions (ESCSUITE-686)', () => {
   })
 
   it('never treats equal size or an extra companion as proof of a retry', async () => {
-    await copyTakeToFolder(parts('A').slice(0, 1), [], 'journal')
-    await copyTakeToFolder(parts('B').slice(0, 1), [], 'journal')
+    await copyTakeToFolder(recovered('journal', parts('A').slice(0, 1)), [])
+    await copyTakeToFolder(recovered('journal', parts('B').slice(0, 1)), [])
     await folder.getFileHandle(stem + '-2_webcam.webm', { create: true })
-    await copyTakeToFolder(parts('B').slice(0, 1), [], 'journal')
+    await copyTakeToFolder(recovered('journal', parts('B').slice(0, 1)), [])
     expect(await folder.text(stem + '.webm')).toBe('A.webm')
     expect(await folder.text(stem + '-2.webm')).toBe('B.webm')
     expect(await folder.text(stem + '-3.webm')).toBe('B.webm')
@@ -547,8 +550,8 @@ describe('folder name collisions (ESCSUITE-686)', () => {
   it('still copies to fresh names if the retry history cannot be read or saved', async () => {
     vi.mocked(getSetting).mockResolvedValueOnce(folder).mockRejectedValueOnce(new Error('blocked'))
     vi.mocked(setSetting).mockRejectedValueOnce(new Error('full'))
-    expect(await copyTakeToFolder(take('a.webm'), [], 'journal')).toMatchObject({ kind: 'copied' })
-    expect(await copyTakeToFolder(take('a.webm'), [], 'journal')).toMatchObject({ kind: 'copied' })
+    expect(await copyTakeToFolder(recovered('journal', take('a.webm')), [])).toMatchObject({ kind: 'copied' })
+    expect(await copyTakeToFolder(recovered('journal', take('a.webm')), [])).toMatchObject({ kind: 'copied' })
     expect(folder.committedNames()).toEqual(['a-2.webm', 'a.webm'])
   })
 

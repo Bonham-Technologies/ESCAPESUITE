@@ -149,6 +149,8 @@ export async function allowFolder(handle: FileSystemDirectoryHandle): Promise<Pe
 export interface TakeFile {
   name: string
   blob: Blob
+  /** The stable journal ID when copying a recovered take. */
+  recoveryId?: string
 }
 
 export type FolderCopyOutcome =
@@ -342,11 +344,7 @@ function marksFile(primaryName: string | undefined, marks: readonly number[]): T
  * the caller turns a failure into one notice (`folderCopyFailed`). Every file
  * is tried, so one that fails costs only itself.
  */
-export async function copyTakeToFolder(
-  takeFiles: TakeFile[],
-  marks: readonly number[] = [],
-  journalId?: string,
-): Promise<FolderCopyOutcome> {
+export async function copyTakeToFolder(takeFiles: TakeFile[], marks: readonly number[] = []): Promise<FolderCopyOutcome> {
   const folder = await loadFolder()
   if (!folder) return { kind: 'off' }
   const folderName = folder.name
@@ -360,6 +358,7 @@ export async function copyTakeToFolder(
     return { kind: 'failed', folderName, reason: FOLDER_PERMISSION_LAPSED, failedCount: count, count }
   }
 
+  const journalId = takeFiles[0]?.recoveryId
   const stem = takeFiles[0]?.name.replace(/\.webm$/, '')
   if (!stem) return { kind: 'copied', folderName, count }
   let firstError: unknown
