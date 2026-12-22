@@ -225,6 +225,15 @@ async function startTake(result: { current: ReturnType<typeof useRecordingContro
   })
 }
 
+/** A recorder whose initialize() is held open until the test lets go. */
+function parkedInitialize(): () => void {
+  let release!: () => void
+  recorderFactory.nextInitializeGate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  return release
+}
+
 /** Mount, start with no countdown, and hand back the recorder now running. */
 async function startLiveTake() {
   const view = mountController({ countdownSeconds: 0 })
@@ -1514,6 +1523,63 @@ describe('useRecordingController picture-in-picture', () => {
     }
   )
 
+  it('cancels a PiP take when sharing ends during recorder initialization (ESCSUITE-690)', async () => {
+    const release = parkedInitialize()
+    const display = createTrackDouble('video')
+    const { result } = mountController(
+      { webcamEnabled: true, countdownSeconds: 3 },
+      { screen: createStreamDouble([display]), webcam: webcamStream() }
+    )
+    let start!: Promise<void>
+    await act(async () => { start = result.current.handleStartRecording() })
+    const recorder = recorderFactory.last()
+    const canvas = recorder.initializeCalls[0].screen!.getVideoTracks()[0]
+    expect(canvas).not.toBe(display)
+    expect(state()).toBe('preparing')
+
+    act(() => display.end())
+    expect(state()).toBe('idle')
+    expect(recorder.dispose).toHaveBeenCalledTimes(1)
+    expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
+    expect(display.listenerCount('ended')).toBe(0)
+
+    release()
+    await act(async () => { await start })
+    expect(state()).toBe('idle')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(harness.saveRecording).not.toHaveBeenCalled()
+    harness.deps.compositorRef.current!.dispose()
+  })
+
+  it('keeps the new PiP take running when a cancelled setup finally resolves (ESCSUITE-690)', async () => {
+    const release = parkedInitialize()
+    const { result } = mountController({ webcamEnabled: true, countdownSeconds: 0 })
+    let first!: Promise<void>
+    await act(async () => { first = result.current.handleStartRecording() })
+    expect(recorderFactory.last().initializeCalls).toHaveLength(1)
+    act(() => result.current.handleCancelRecording())
+
+    // The first take used the raw screen. Its late handoff must not detach
+    // the PiP listener, even though the new start has cleared its token.
+    const display = createTrackDouble('video')
+    harness.streams.screen = createStreamDouble([display])
+    harness.streams.webcam = webcamStream()
+    await startTake(result)
+    const newer = recorderFactory.last()
+    expect(state()).toBe('recording')
+    release()
+    await act(async () => { await first })
+
+    expect(newer.start).toHaveBeenCalledTimes(1)
+    expect(display.listenerCount('ended')).toBe(1)
+    await act(async () => { display.end() })
+    expect(newer.stop).toHaveBeenCalledTimes(1)
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('idle')
+    harness.deps.compositorRef.current!.dispose()
+  })
+
   it('detaches the display on cancel and ignores its late end during the next take', async () => {
     const first = createTrackDouble('video')
     const { result } = mountController(
@@ -2268,15 +2334,6 @@ describe('useRecordingController teardown', () => {
   // underneath a handleStartRecording that is parked (ESCSUITE-73). The take
   // that resumes afterwards belongs to nobody.
   describe('when a take is thrown away mid-start', () => {
-    /** A recorder whose initialize() is held open until the test lets go. */
-    function parkedInitialize(): () => void {
-      let release!: () => void
-      recorderFactory.nextInitializeGate = new Promise<void>(resolve => {
-        release = resolve
-      })
-      return release
-    }
-
     it('starts no countdown for a take that was thrown away mid-initialize', async () => {
       const release = parkedInitialize()
       const { result, unmount } = mountController({ countdownSeconds: 3 })

@@ -14,7 +14,7 @@ test('Stop sharing ends a picture-in-picture take and releases the devices', asy
   // sharing while the microphone prompt is still open there.
   const duringSetup = browserName === 'webkit'
   await mockSyntheticMedia(page)
-  await page.addInitScript(holdMic => {
+  await page.addInitScript(({ holdMic, firefox }) => {
     const capture = window as unknown as Capture
     const media = navigator.mediaDevices
     capture.devices = []
@@ -22,6 +22,15 @@ test('Stop sharing ends a picture-in-picture take and releases the devices', asy
       async getDisplayMedia(options) {
         const stream = await media.getDisplayMedia(options)
         capture.display = stream.getVideoTracks()[0]
+        if (firefox) {
+          // Firefox ignores script-dispatched events on capture tracks unless
+          // addEventListener's fourth argument (wantsUntrusted) is true.
+          // Opt in only on this synthetic display, keeping native dispatch.
+          const display: EventTarget = capture.display
+          const add = display.addEventListener
+          display.addEventListener = (type, listener, options) =>
+            Reflect.apply(add, display, [type, listener, options ?? false, true])
+        }
         return stream
       },
       async getUserMedia(options) {
@@ -34,7 +43,7 @@ test('Stop sharing ends a picture-in-picture take and releases the devices', asy
         return stream
       },
     })
-  }, duringSetup)
+  }, { holdMic: duringSetup, firefox: browserName === 'firefox' })
   await page.goto('http://localhost:5174')
   await waitForAppReady(page, 'craft')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
