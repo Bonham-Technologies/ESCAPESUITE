@@ -269,7 +269,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
 - Playwright browsers are cached across runs (~1min savings); `e2e` also runs on
   pushes to `main`, so the cache is written from the base branch and fresh PR
   branches can restore it. `services/headless-artist` pins the same Playwright
-  version (1.66.0) as `apps/e2e`, so its Chromium tests share that cache
+  version (1.66.1) as `apps/e2e`, so its Chromium tests share that cache
 - Playwright browser download and apt system-deps are separate steps, each with
   a plain-bash retry, so an apt stall fails fast instead of hanging the job.
   The browser download step has `timeout-minutes: 8`. Every system-deps step
