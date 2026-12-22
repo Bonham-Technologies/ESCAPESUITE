@@ -2506,6 +2506,27 @@ describe('useRecordingController teardown', () => {
         expect(state()).toBe('countdown')
       })
 
+      it('discards a capture that wins the race just before Cancel (ESCSUITE-691)', async () => {
+        const { result } = mountController(
+          { webcamEnabled: true, microphoneEnabled: true },
+          { screen: screenStreamWithAudio(), webcam: webcamStream(), mic: micStreamWithTrack() }
+        )
+        let grant!: (streams: AcquisitionDoubles) => void
+        const request = new Promise<AcquisitionDoubles>(resolve => { grant = resolve })
+        harness.acquireStreams.mockReturnValueOnce(request)
+
+        await act(async () => {
+          const start = result.current.handleStartRecording()
+          // Resolve the request first, then cancel in the same turn before
+          // the controller can publish the winning result. No partial was sent.
+          grant(harness.streams)
+          result.current.handleCancelRecording()
+          await start
+        })
+
+        expectNothingLive()
+      })
+
       it('releases the capture when the screen goes away before it arrived', async () => {
         const { result, unmount, release } = mountParked()
         let start!: Promise<void>
