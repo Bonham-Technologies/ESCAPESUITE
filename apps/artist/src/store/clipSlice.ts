@@ -20,7 +20,7 @@ import { isSaneTransformWrite } from './transformGuard';
 import { redactionHolds } from './redaction';
 import { silenceTimeRange } from './silenceRange';
 import { isExtendableClip } from './extendableClip';
-import { overlapsSpan, startsAtOrAfter, trackRefusesDrop } from './timelineSnapping';
+import { overlapsSpan, startsAtOrAfter } from './timelineSnapping';
 import { canHaveSpeed, clipSpeed, clipTimelineLength, isValidClipSpeed, sourceTimeAt, speedGroup } from './clipSpeed';
 import { fitOnAddScale } from '../utils/canvasFit';
 import {
@@ -138,6 +138,33 @@ function splitHalves(clip: Clip, splitTime: number, sourceVideos: SourceVideo[])
   };
 
   return [firstClip, secondClip];
+}
+
+/**
+ * Limit the whole ripple to the shortest distance to zero or to a stationary
+ * predecessor. A linked partner on another row can have a stationary clip
+ * between it and the next partner. Sweep ends past starts once in time order
+ * so each mover sees its own predecessor, without checking every pair.
+ */
+function availableRippleShift(movers: Clip[], stationary: Clip[], shift: number): number {
+  if (movers.length === 0) return shift;
+  const end = (c: Clip) => c.timelinePosition + c.duration;
+  stationary.sort((a, b) => end(a) - end(b));
+  movers.sort((a, b) => a.timelinePosition - b.timelinePosition);
+  const previousEnd = new Map<string, number>();
+  let i = 0;
+  for (const clip of movers) {
+    // Cues already overlapping the mover are not predecessors (ESCSUITE-308).
+    while (i < stationary.length && startsAtOrAfter(clip, end(stationary[i]))) {
+      const other = stationary[i++];
+      previousEnd.set(other.trackId, end(other));
+    }
+    const floor = previousEnd.get(clip.trackId) ?? 0;
+    if (startsAtOrAfter({ timelinePosition: floor }, clip.timelinePosition)) return 0;
+    // Keep the original length when the two edges differ only by a float bit.
+    if (!startsAtOrAfter(clip, floor + shift)) shift = clip.timelinePosition - floor;
+  }
+  return shift;
 }
 
 export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (set, get) => ({
@@ -409,33 +436,47 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // Cutting 0–3 s also removes 3 s on a microphone row that started at
     // 0.5 s, even though only 2.5 s of microphone audio was deleted.
     const doomed = alone ? [target] : [target, ...linkedPartners(clips, target)];
-    const rows = new Set(doomed.map((c) => c.trackId));
-    if (tracks.some((t) => rows.has(t.id) && t.locked)) return false;
+    const editable = new Set(tracks.filter((t) => !t.locked).map((t) => t.id));
     const start = Math.min(...doomed.map((c) => c.timelinePosition));
-    // Measure from the anchor directly. Subtracting it from the absolute
-    // end can round even a single clip's timeline length (ESCSUITE-364).
-    const shift = Math.max(...doomed.map((c) => c.timelinePosition - start + clipTimelineLength(c)));
-    const end = start + shift;
+    const rowEnds = new Map<string, number>();
+    let span = 0;
+    for (const clip of doomed) {
+      if (!editable.has(clip.trackId)) return false;
+      const length = clipTimelineLength(clip);
+      // An Alt-split can leave several pieces of a group on one row.
+      rowEnds.set(clip.trackId, Math.max(rowEnds.get(clip.trackId) ?? 0, clip.timelinePosition + length));
+      // Measure from the anchor directly to preserve the exact length (ESCSUITE-364).
+      span = Math.max(span, clip.timelinePosition - start + length);
+    }
     const doomedIds = new Set(doomed.map((c) => c.id));
     const remaining = clips.filter((c) => !doomedIds.has(c.id));
 
-    // Keep a later take together even if its camera is on a third row.
-    // Alt deliberately limits both the removal and the move to one row.
-    const later = remaining.filter((c) => rows.has(c.trackId) && startsAtOrAfter(c, end)).map((c) => c.id);
-    const moving = alone ? new Set(later) : withLinkedClips(remaining, later);
-    // Every mover shifts left by the same amount. It must stay after any
-    // stationary neighbour it started after, even if it would clear that
-    // neighbour completely and land in a gap on the other side.
-    const stationary = remaining.filter((c) => !moving.has(c.id));
+    // The picture can have an outro before the microphone has finished.
+    // Find later clips from each row's own end, then bring their partners.
+    const later = new Set<string>();
+    let limit = span;
     for (const clip of remaining) {
-      if (!moving.has(clip.id)) continue;
-      if (!startsAtOrAfter(clip, shift) || trackRefusesDrop(tracks, clip.trackId)) return false;
-      const next = { timelinePosition: Math.max(0, clip.timelinePosition - shift) };
-      for (const other of stationary) {
-        if (other.trackId !== clip.trackId) continue;
-        const otherEnd = other.timelinePosition + other.duration;
-        if (startsAtOrAfter(clip, otherEnd) && !startsAtOrAfter(next, otherEnd)) return false;
-      }
+      const end = rowEnds.get(clip.trackId);
+      if (end === undefined || !startsAtOrAfter(clip, end)) continue;
+      later.add(clip.id);
+      // A direct follower can fill the cut, but not a gap before the take.
+      if (!startsAtOrAfter(clip, start + limit)) limit = clip.timelinePosition - start;
+    }
+    const moving = alone ? later : withLinkedClips(remaining, later);
+    const movers: Clip[] = [];
+    const stationary: Clip[] = [];
+    for (const clip of remaining) {
+      if (!moving.has(clip.id)) stationary.push(clip);
+      else if (!editable.has(clip.trackId)) return false;
+      else movers.push(clip);
+    }
+    const shift = availableRippleShift(movers, stationary, limit);
+    if (shift <= 0 && moving.size > 0) {
+      // An overlapping caption can leave no gap to close. The cue itself
+      // can still be removed without disturbing its neighbours.
+      const cue = !target.linkGroupId && target.overlayType === 'text' &&
+        tracks.some((t) => t.id === target.trackId && t.kind === 'captions');
+      if (!cue) return false;
     }
 
     const newClips = remaining.map((c) =>

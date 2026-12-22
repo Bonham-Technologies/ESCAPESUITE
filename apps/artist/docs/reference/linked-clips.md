@@ -29,7 +29,7 @@ clip's end, and a left half that kept it played it at the cut (ESCSUITE-482).
 |---|---|
 | Split (`Ctrl+B`, the razor, the inspector's Split) | Cuts every linked clip at the same time, one undo step |
 | Delete (`Delete`/`Backspace`, the toolbar, the inspector) | Removes the linked clips too, one undo step |
-| Ripple delete (ripple tool + `Delete`) | Removes the linked segment and shifts later clips and their partners by its full timeline span, in one undo step |
+| Ripple delete (ripple tool + `Delete`) | Removes the linked segment and shifts later clips and their partners by the same amount, in one undo step |
 | Ripple trim (ripple tool + an edge drag) | Moves the same edge of every linked clip by the same amount, the least any of them can follow, and closes the gap on each one's own row, one undo step (`useTrimDrag`, ESCSUITE-360) |
 | Remove silences (ESCSUITE-403) | Cuts each pause out of every row a link reaches and closes it there, one undo step; a pause is one only where every linked part with sound is silent ([`remove-silences.md`](remove-silences.md)) |
 | Speed (the inspector's Speed section, ESCSUITE-471) | Always sets every linked media clip to the same speed (there is no Alt variant), rescaling their offsets so they stay in step, and moves the clips after the group on each of their rows by the same time, one undo step; refused whole when a partner is on a locked track ([`clip-speed.md`](clip-speed.md)) |
@@ -52,11 +52,20 @@ opening segment of a take whose microphone started at 0.5 s moves both
 remaining pieces back 3 s. They still start at 3 s of picture and 2.5 s of
 microphone audio in their respective files.
 
-Clips starting at or after the segment's end on the affected rows move
-together. Their linked partners move by the same amount, even on another row.
-The entire edit is refused if an affected track is locked or a clip would
-move before zero, onto a stationary neighbour or past it. Alt limits the
-delete and the shift to the selected clip and its row.
+Each row has its own cut point at the end of the last deleted part on that
+row. Clips starting there or later move together with their linked partners,
+even on other rows. An outro at the end of a 10 s screen recording therefore
+moves even if the microphone ran 0.04 s longer.
+
+The shared shift starts at the full span. A clip following a deleted part
+stops at the earliest start of the deleted segment, preserving any empty
+space before the take. Every moving clip also stops at zero or a stationary
+predecessor on its row. The tightest limit applies to all of them. Deleting a
+take that starts at 10 s moves a pasted copy from 20 s to 10 s, leaving its
+microphone half a second late at 10.5 s. A lock on any affected row or no room to shift
+the linked clips refuses the whole edit. A lone imported caption whose
+overlapping neighbour leaves no gap can still be deleted in place. Alt limits
+the delete and the shift to the selected clip and its row.
 
 **What Alt leaves behind.** An Alt-split cuts one clip and keeps both halves in
 the group, so a later linked drag moves both halves with the partners. An

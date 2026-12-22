@@ -4,6 +4,7 @@
 // the microphone whole and the cut speech kept playing under the wrong frames.
 import { describe, it, expect, beforeEach } from 'vitest'
 import { addClip, resetStoreForTest, store, video } from '../test/fixtures/projectStore'
+import { captionStyleFor } from '../core/captions'
 import { audioSource } from '../test/renderPreview'
 import { parseProject } from './projectMigration'
 import { withLinkedClips } from './linkedClips'
@@ -242,44 +243,114 @@ describe('one timeline shift for a linked ripple delete (ESCSUITE-693)', () => {
     expect(row(cameraRow)).toEqual([[1.5, 1, 3]])
   })
 
-  it('refuses to jump a later clip over a stationary clip after a short microphone', () => {
-    const { screen, micRow } = placeTake(0, 6)
-    addClip('first', 7, 1, micRow)
-    addClip('last', 10, 1, micRow)
-    store().setSelectedClipId(screen.id)
-    const before = store()
-    // The last clip would land at 0–1 s, completely clear of the clip at
-    // 7–8 s but on the wrong side of it.
-    const deleted = store().rippleDeleteClip(screen.id)
-    expect(row(micRow)).toEqual([[0, 0, 6], [7, 0, 1], [10, 0, 1]])
-    expect(deleted).toBe(false)
-    expect(store().project).toBe(before.project)
-    expect(store().history).toBe(before.history)
-    expect(store().selectedClipId).toBe(screen.id)
+  it('closes the picture gap even when a linked microphone runs longer', () => {
+    const { mic, screenRow } = placeTake(0, 10.04)
+    addClip('outro', 10, 1, screenRow)
+    expect(store().rippleDeleteClip(mic.id)).toBe(true)
+    expect(row(screenRow)).toEqual([[0, 0, 1]])
   })
 
-  it('permits a shift that lands immediately after the stationary clip', () => {
-    const { screen, micRow } = placeTake(0, 6)
-    addClip('first', 7, 1, micRow)
-    addClip('last', 18, 1, micRow)
+  it('moves the right half when a split within 1 ms of the microphone end leaves it whole', () => {
+    const { screen, screenRow, micRow } = placeTake(0, 3.0005)
+    store().splitClip(screen.id, 3)
+    expect(row(micRow)).toEqual([[0, 0, 3.0005]])
+    expect(store().rippleDeleteClip(clipsOn(screenRow)[0].id)).toBe(true)
+    expect(row(screenRow)).toEqual([[0, 3, 10]])
+    expect(row(micRow)).toEqual([])
+  })
+
+  it.each([
+    { start: 0, offset: 0.5 },
+    { start: 0, offset: 0.05 },
+    { start: 10, offset: 0.5 },
+  ])('moves a pasted take to $start with its microphone still $offset s late', ({ start, offset }) => {
+    const { screen, mic, screenRow, micRow } = placeTake(offset, 10)
+    store().selectClipsInRange([screen.id, mic.id])
+    if (start) store().moveSelectedClips(start, 0)
+    store().copySelectedClips()
+    store().setCurrentTime(start + 10)
+    store().pasteClips()
+    const before = [row(screenRow), row(micRow)]
+    expect(before).toEqual([
+      [[start, 0, 10], [start + 10, 0, 10]],
+      [[start + offset, 0, 10], [start + 10 + offset, 0, 10]],
+    ])
     expect(store().rippleDeleteClip(screen.id)).toBe(true)
-    expect(row(micRow)).toEqual([[7, 0, 1], [8, 0, 1]])
+    const after = [[[start, 0, 10]], [[expect.closeTo(start + offset, 9), 0, 10]]]
+    expect([row(screenRow), row(micRow)]).toEqual(after)
+    store().undo()
+    expect([row(screenRow), row(micRow)]).toEqual(before)
+    store().redo()
+    expect([row(screenRow), row(micRow)]).toEqual(after)
   })
 
-  it.each(['collision', 'locked partner', 'locked later row', 'before zero'])(
+  it.each([10, 18])('moves both clips after a short microphone in order, with the last at %s s', (last) => {
+    const { screen, micRow } = placeTake(0, 6)
+    addClip('first', 7, 1, micRow)
+    addClip('last', last, 1, micRow)
+    expect(store().rippleDeleteClip(screen.id)).toBe(true)
+    expect(row(micRow)).toEqual([[0, 0, 1], [last - 7, 0, 1]])
+  })
+
+  it('stops every mover at the tightest stationary predecessor, even between two partners on a third row', () => {
+    const { screen, screenRow } = placeTake()
+    const otherRow = store().addTrack().id
+    for (const at of [12, 18]) {
+      const part = { sourceVideoId: video.id, name: 'part', startTime: 0, endTime: 1, duration: 1, linkGroupId: String(at) }
+      store().addClipToTimeline({ ...part, id: 's' + at }, screenRow, at)
+      store().addClipToTimeline({ ...part, id: 'c' + at }, otherRow, at)
+    }
+    addClip('stationary', 15, 1, otherRow)
+    expect(store().rippleDeleteClip(screen.id)).toBe(true)
+    expect(row(screenRow)).toEqual([[10, 0, 1], [16, 0, 1]])
+    expect(row(otherRow)).toEqual([[10, 0, 1], [15, 0, 1], [16, 0, 1]])
+  })
+
+  it('stops both halves when a linked partner on another row reaches zero first', () => {
+    const { screen, screenRow, micRow } = placeTake(0.5)
+    store().splitClip(screen.id, 3)
+    const moved = clipsOn(micRow)[1]
+    const otherRow = store().addTrack().id
+    store().moveClipToTrack(moved.id, otherRow)
+    store().setClipTimelinePosition(moved.id, 2.75)
+    expect(store().rippleDeleteClip(clipsOn(screenRow)[0].id)).toBe(true)
+    expect(row(screenRow)).toEqual([[0.25, 3, 10]])
+    expect(row(otherRow)).toEqual([[0, 2.5, 9.5]])
+  })
+
+  it('stops both halves against an intro on the late microphone row', () => {
+    const { screen, screenRow, micRow } = placeTake(0.5)
+    store().splitClip(screen.id, 3)
+    addClip('intro', 0, 0.5, micRow)
+    expect(store().rippleDeleteClip(clipsOn(screenRow)[0].id)).toBe(true)
+    expect(row(screenRow)).toEqual([[0.5, 3, 10]])
+    expect(row(micRow)).toEqual([[0, 0, 0.5], [0.5, 2.5, 9.5]])
+  })
+
+  it('can delete an imported caption even when the preceding cue overlaps it up to the next cue', () => {
+    const { trackId } = store().addCaptionCues([
+      { start: 0, end: 3, text: 'earlier' },
+      { start: 1, end: 3, text: 'delete' },
+      { start: 3, end: 4, text: 'later' },
+    ], captionStyleFor({ width: 1920, height: 1080 }))!
+    expect(store().rippleDeleteClip(clipsOn(trackId)[1].id)).toBe(true)
+    expect(row(trackId)).toEqual([[0, 0, 3], [3, 0, 1]])
+  })
+
+  it.each(['collision', 'locked partner', 'locked later row', 'at zero'])(
     '%s leaves the project, selection and history unchanged', (reason) => {
       const { screen, screenRow, micRow } = placeTake(0.5)
       store().splitClip(screen.id, 3)
       const first = clipsOn(screenRow)[0]
       store().setSelectedClipId(first.id)
-      if (reason === 'collision') addClip('intro', 0, 0.5, micRow)
       if (reason === 'locked partner') store().updateTrack(micRow, { locked: true })
-      if (reason === 'locked later row' || reason === 'before zero') {
+      else {
         const moved = clipsOn(micRow)[1]
         const otherRow = store().addTrack().id
         store().moveClipToTrack(moved.id, otherRow)
+        if (reason === 'collision') addClip('intro', 2, 1, otherRow)
         if (reason === 'locked later row') store().updateTrack(otherRow, { locked: true })
-        else store().setClipTimelinePosition(moved.id, 2.75)
+        if (reason === 'at zero') store().setClipTimelinePosition(moved.id, 0)
       }
       const before = store()
       expect(store().rippleDeleteClip(first.id)).toBe(false)

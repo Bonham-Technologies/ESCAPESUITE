@@ -431,6 +431,12 @@ describe('deleting', () => {
     expect(deps.showNotification).toHaveBeenCalledWith('Clip deleted (ripple)', 'info')
   })
 
+  it('stays silent when the ripple selection is stale', () => {
+    mountShortcuts({ selectedClipId: 'gone', activeTool: 'ripple', rippleDeleteClip: () => false })
+    press('Delete')
+    expect(deps.showNotification).not.toHaveBeenCalled()
+  })
+
   it('does not announce a deletion when the linked ripple was refused', () => {
     mountShortcuts({ selectedClipId: 'clip-1', activeTool: 'ripple', rippleDeleteClip: () => false })
     press('Delete')

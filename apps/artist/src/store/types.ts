@@ -870,9 +870,11 @@ export interface EditorState {
   placeTakeOnTimeline: (parts: TakeClipPart[], marks?: readonly number[]) => void;
   /**
    * `alone` (ESCSUITE-355) acts on `clipId` only. Without it every clip linked
-   * to `clipId` is removed and later clips and their partners shift by the
-   * group's full timeline span. Returns false and changes nothing if the clip
-   * is missing or a lock, the timeline start or a stationary neighbour blocks the edit.
+   * to `clipId` is removed. Clips following each row's last deleted part and
+   * their partners shift together by up to the group's timeline span. A direct
+   * follower stops at the cut's start, and every mover stops at zero or a
+   * stationary predecessor. Returns false and changes nothing
+   * for a missing clip, a lock or no room to move the linked clips.
    */
   rippleDeleteClip: (clipId: string, alone?: boolean) => boolean;
   /**

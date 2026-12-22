@@ -102,7 +102,7 @@ Pitch-preserving time-stretch is out of scope. The resampler
 |---|---|
 | Trim | The pointer's travel is scaled into the source by the speed (`computeTrimUpdate`, `TrimOrigin.speed`); the minimum length and the neighbour clamp are timeline lengths |
 | Split | Cuts at `sourceTimeAt(clip, splitTime)`; both halves keep the speed |
-| Ripple delete | Closes the gap by the clip's timeline length |
+| Ripple delete | Uses each part's speed to find its end, then shifts later clips and their partners together by up to the [linked segment's timeline span](linked-clips.md) |
 | Crop, mask, transform, effects | Unaffected (static, or keyed in timeline time) |
 | Keyframes | Stay in timeline time; a speed change rescales them (above) |
 | Transitions | Play over the clip's timeline end; each side's frame is fetched through its own speed |

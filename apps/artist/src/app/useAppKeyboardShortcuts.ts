@@ -283,7 +283,8 @@ export function useAppKeyboardShortcuts({
           if (activeTool === 'ripple') {
             if (rippleDeleteClip(selectedClipId, e.altKey)) {
               showNotification('Clip deleted (ripple)', 'info');
-            } else {
+            } else if (useEditorStore.getState().project.timeline.clips.some((c) => c.id === selectedClipId)) {
+              // As for a plain delete, a stale selection has nothing to announce.
               showNotification('Could not ripple delete. Check for locked tracks or clips in the way.', 'info');
             }
           } else if (removeClipFromTimeline(selectedClipId, e.altKey)) {
