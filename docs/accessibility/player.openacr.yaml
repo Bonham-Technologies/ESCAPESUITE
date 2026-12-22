@@ -1,0 +1,750 @@
+# OpenACR source for Player page. After an edit, run:
+#   node scripts/accessibility-conformance.mjs --write
+# That script's header explains the "Evidence:" and "Related:" lines and the rules.
+title: "Player page: accessibility conformance report"
+product:
+  name: Player page
+  version: 2.24.0
+  description: The HTML page ESCAPEARTIST can write beside an exported video, versioned with ESCAPEARTIST
+author:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+vendor:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+report_date: "2026-12-22"
+last_modified_date: "2026-12-22"
+version: 1
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
+legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
+license: Apache-2.0
+repository: https://github.com/Bonham-Technologies/ESCAPESUITE
+feedback: https://github.com/Bonham-Technologies/ESCAPESUITE/issues
+catalog: 2.5-edition-wcag-2.2-508-en
+chapters:
+  success_criteria_level_a:
+    criteria:
+      - num: 1.1.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 1.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Depends on the video its author exports. The page has no place for a text alternative beyond the transcript made from the captions.
+                Related: apps/artist/docs/reference/player-page.md
+      - num: 1.2.2
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Shows the captions its author made, which can be switched off and on and, with two tracks, changed by language. A page made from a project with no captions has none, and nothing on it says so.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: with no captions and no markers, the page still plays and leaves those panels out
+      - num: 1.2.3
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                The page cannot carry an audio description. Its transcript holds only the captions, not what is seen.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 1.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 1.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 1.3.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 1.4.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Uses of colour, such as the mark on the current transcript line, have not been checked.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing plays until the viewer starts it.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.1.1
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                A test jumps to a chapter from the keyboard. The other controls are standard buttons, a menu and the browser's own video controls, which are not tested from the keyboard.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+      - num: 2.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test walks every stop with the keyboard to show that focus can always leave.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 2.1.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page has no keyboard shortcuts of its own.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.2.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing on the page has a time limit.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.2.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing moves until the viewer plays the video, which can be paused.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Depends on the video its author exports, which is not checked for flashing.
+                Related: apps/artist/docs/reference/player-page.md
+      - num: 2.4.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: it is one file, opened by itself. There is no block repeated across pages.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.4.2
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                The page title is the project's name, so it describes the video only as well as its author named the project. With no name it is "Video".
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+                Evidence: apps/artist/src/core/playerPage.test.ts :: falls back to a plain title when the project has none
+      - num: 2.4.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 2.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 2.5.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page has buttons and a menu only. The browser draws the video controls.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.5.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not every pointer action has been checked for a way to cancel it.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 2.5.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Visible labels have not been compared with accessible names across the product.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 2.5.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing responds to moving the device.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.1.1
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                The page always declares English, the language of its own labels. When the project's name or chapters are in another language, that is wrong for them.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+      - num: 3.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that moving focus never changes context.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 3.2.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that changing a setting never changes context.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 3.2.6
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: it is one file, opened by itself.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 3.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 3.3.7
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page takes no input.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 4.1.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                Always satisfied: W3C says to treat this criterion as met for HTML in WCAG 2.0 and 2.1, and WCAG 2.2 removed it.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 4.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+  success_criteria_level_aa:
+    criteria:
+      - num: 1.2.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page plays one recorded video.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 1.2.5
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                The page cannot carry an audio description.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 1.3.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested in both orientations.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.3.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: no field asks for information about the user.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 1.4.3
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The automated audit, colour contrast included, finds no failure on the page with and without captions. The page has one colour scheme. What the author puts in the video is not covered.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: with no captions and no markers, the page still plays and leaves those panels out
+      - num: 1.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested at 200% zoom.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.5
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The page draws no picture of text itself. Text in the author's video has not been considered.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.10
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested at a width of 320 CSS pixels.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.11
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The contrast of button edges and the focus outline has not been measured.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.12
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the text spacing the criterion sets.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 1.4.13
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Content that appears on hover or focus has not been listed or checked.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 2.4.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: it is one file, opened by itself.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.4.6
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 2.4.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The page sets a focus outline for its buttons and menu, but no test checks it.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 2.4.11
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks whether a focused control can be hidden behind other content.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 2.5.7
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing the page adds is dragged. The browser draws the video's seek bar.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 2.5.8
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Target sizes have not been measured.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 3.1.2
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Each transcript carries its caption track's language when the project knows it, and none when it does not. The title and chapters are never marked.
+                Evidence: apps/artist/src/core/playerPage.test.ts :: lists each chapter and each cue as a button carrying its time, the first track shown
+                Evidence: apps/artist/src/core/playerPage.test.ts :: offers no language menu for one track, and leaves out a language it does not know
+      - num: 3.2.3
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: it is one file, opened by itself.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.2.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: it is one file, opened by itself.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.3.3
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page takes no text input.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.3.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: the page takes no commitments, payments or data.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 3.3.8
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: there is no sign-in.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: 4.1.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+  success_criteria_level_aaa:
+    notes: Level AAA has not been evaluated.
+    disabled: true
+    criteria: []
+  functional_performance_criteria:
+    notes: The functional performance criteria have not been evaluated.
+    disabled: true
+    criteria: []
+  hardware:
+    notes: The product is a web page, not hardware.
+    disabled: true
+    criteria: []
+  software:
+    criteria:
+      - num: 502.2.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 502.2.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 502.3.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.3
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.4
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.5
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.6
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.7
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.8
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.9
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.10
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.11
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.12
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.13
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: 502.3.14
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/export/player-page.spec.ts
+      - num: "502.4"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The browser provides these platform features; how the product behaves with them has not been tested.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: "503.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the system's colour, contrast, font and focus settings changed. The page has one light colour scheme.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: "503.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No alternative interface is offered as assistive technology; the provision has not been assessed.
+                Related: apps/artist/src/core/playerPage.ts
+      - num: 503.4.1
+        components:
+          - name: none
+            adherence:
+              level: partially-supports
+              notes: |-
+                A Captions button on the page switches captions off and on. The volume control is the browser's own, and whether the two are at the same level has not been assessed.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+      - num: 503.4.2
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                There is no audio description, so there is no control for one.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: "504.2"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: the page is not an authoring tool.
+                Evidence: apps/artist/docs/reference/player-page.md
+      - num: 504.2.1
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: the page converts no files.
+                Evidence: apps/artist/docs/reference/player-page.md
+      - num: 504.2.2
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: the page plays a video. It creates no files.
+                Evidence: apps/artist/src/core/playerPage.ts
+      - num: "504.3"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: the page is not an authoring tool.
+                Evidence: apps/artist/docs/reference/player-page.md
+      - num: "504.4"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: the page is not an authoring tool and offers no templates.
+                Evidence: apps/artist/docs/reference/player-page.md
+  support_documentation_and_services:
+    criteria:
+      - num: "602.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The user guide lists the main keyboard shortcuts but has no section on accessibility features. Whether it covers them all has not been checked.
+                Related: docs/user/README.md
+      - num: "602.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The guide is web pages. Automated audits run on them, but their conformance to all of Level A and AA has not been assessed.
+                Related: docs/user/README.md
+                Related: apps/e2e/tests/accessibility/core.spec.ts
+      - num: "602.4"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: there is no non-electronic documentation. The guide is web pages and Markdown files.
+                Evidence: docs/user/README.md
+      - num: "603.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. What it tells people about accessibility features has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx
+      - num: "603.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. Whether that meets the communication needs of people with disabilities has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx

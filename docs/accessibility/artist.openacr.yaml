@@ -1,0 +1,757 @@
+# OpenACR source for ESCAPEARTIST. After an edit, run:
+#   node scripts/accessibility-conformance.mjs --write
+# That script's header explains the "Evidence:" and "Related:" lines and the rules.
+title: "ESCAPEARTIST: accessibility conformance report"
+product:
+  name: ESCAPEARTIST
+  version: 2.24.0
+  description: Video editor that runs in the browser
+author:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+vendor:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+report_date: "2026-12-22"
+last_modified_date: "2026-12-22"
+version: 1
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
+legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
+license: Apache-2.0
+repository: https://github.com/Bonham-Technologies/ESCAPESUITE
+feedback: https://github.com/Bonham-Technologies/ESCAPESUITE/issues
+catalog: 2.5-edition-wcag-2.2-508-en
+chapters:
+  success_criteria_level_a:
+    criteria:
+      - num: 1.1.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The built-in sample project makes a silent five-second video with no text alternative. Whether it needs one has not been assessed. Other media is the user's own.
+                Related: apps/artist/docs/reference/sample-project.md
+      - num: 1.2.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for captions in what it exports, see 504.2).
+                Evidence: apps/artist/docs/reference/sample-project.md
+      - num: 1.2.3
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for descriptions in what it exports, see 504.2).
+                Evidence: apps/artist/docs/reference/sample-project.md
+      - num: 1.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.3.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.4.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Uses of colour, such as clip types and keyframes, have not been listed and checked.
+                Related: apps/artist/src/components/Timeline/TimelineTrack.tsx
+      - num: 1.4.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                Playback starts only when asked for, and one key or button pauses it.
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
+      - num: 2.1.1
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Tests work the File menu, playback and the keyframe panel from the keyboard. On the timeline, clips cannot take keyboard focus: selecting one already there (except a caption, through "Check captions"), moving it and trimming it need a pointer. Other controls are not all tested.
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: arrow keys move focus inside the File menu
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: the keyframe panel is operable from the keyboard and passes axe
+                Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+      - num: 2.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test walks every stop with the keyboard to show that focus can always leave.
+                Related: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts
+      - num: 2.1.4
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. They cannot be turned off or changed.
+                Evidence: apps/artist/src/app/useAppKeyboardShortcuts.ts
+      - num: 2.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether notices that disappear after a few seconds count as time limits has not been assessed.
+                Related: apps/artist/src/app/useNotification.ts
+      - num: 2.2.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Progress animations and other moving parts have not all been assessed.
+                Related: apps/artist/src/styles/index.css
+      - num: 2.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Flashing has not been measured, in the interface or in the user's own media.
+                Related: apps/artist/src/styles/index.css
+      - num: 2.4.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The app is one page with header and main landmarks, so assistive technology can go straight to the main content.
+                Evidence: apps/e2e/tests/accessibility/screen-reader.spec.ts :: ESCAPEARTIST has proper landmarks
+      - num: 2.4.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The page title names the app. The test runs on the offline file, built from the same page.
+                Evidence: apps/e2e/tests/standalone/artist.spec.ts :: has page title
+      - num: 2.4.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 2.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 2.5.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether any pointer action depends on the path drawn has not been assessed.
+                Related: apps/artist/src/components/Timeline/TimelineTrack.tsx
+      - num: 2.5.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Clips and handles respond as the mouse button goes down. Undo covers edits, but not every pointer action has been checked for a way to cancel it.
+                Related: apps/artist/src/components/Timeline/TimelineTrack.tsx
+      - num: 2.5.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Visible labels have not been compared with accessible names across the product.
+                Related: apps/artist/src/App.tsx
+      - num: 2.5.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing responds to moving the device.
+                Evidence: apps/artist/src/App.tsx
+      - num: 3.1.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The page declares its language. The automated audit fails when it is missing or not valid.
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: editor UI passes axe-core audit (${theme} theme)
+      - num: 3.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that moving focus never changes context.
+                Related: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts
+      - num: 3.2.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that changing a setting never changes context.
+                Related: apps/artist/src/App.tsx
+      - num: 3.2.6
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 3.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 3.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 3.3.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether any step asks for the same thing twice has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 4.1.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                Always satisfied: W3C says to treat this criterion as met for HTML in WCAG 2.0 and 2.1, and WCAG 2.2 removed it.
+                Evidence: apps/artist/index.html
+      - num: 4.1.2
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                Clips, trim handles and the playhead on the timeline are plain elements with no role, and which clip is selected is shown by style alone. The rest needs a manual pass with a screen reader, which has not been done.
+                Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+                Evidence: apps/artist/src/components/Timeline/TimelinePlayhead.tsx
+  success_criteria_level_aa:
+    criteria:
+      - num: 1.2.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: there is no live media.
+                Evidence: apps/artist/docs/reference/sample-project.md
+      - num: 1.2.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for descriptions in what it exports, see 504.2).
+                Evidence: apps/artist/docs/reference/sample-project.md
+      - num: 1.3.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The editor renders with its Export button in portrait and in landscape. No code or style locks the orientation.
+                Evidence: apps/e2e/tests/responsive/artist.spec.ts :: editor renders on mobile
+                Evidence: apps/e2e/tests/responsive/artist.spec.ts :: editor works in landscape
+      - num: 1.3.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: no field asks for information about the user, and there are no accounts.
+                Evidence: apps/artist/src/App.tsx
+      - num: 1.4.3
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Automated contrast checks pass on the idle editor, on the light theme with a clip selected, and on the Export button in both themes. They leave out the preview canvas, and other dialogs, panels and hover states are only partly checked. What the user puts in a video is up to them.
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: ESCAPEARTIST has adequate color contrast
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: ESCAPEARTIST has adequate color contrast in the light theme with a clip selected (ESCSUITE-421)
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: the header Export button's label meets AA, hovered too (${theme} theme, ESCSUITE-421)
+      - num: 1.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested at 200% zoom.
+                Related: apps/artist/src/styles/index.css
+      - num: 1.4.5
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Icons and pictures have not been checked for text.
+                Related: apps/artist/src/App.tsx
+      - num: 1.4.10
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Tests use widths down to 375 CSS pixels, not the 320 the criterion sets.
+                Related: apps/e2e/tests/responsive/artist.spec.ts
+      - num: 1.4.11
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Tests measure at least 3 to 1 for accent-filled controls, the export progress bar and the inspector's slider thumbs, in both themes. Other controls, icons, waveforms, clip edges and keyframes are not measured.
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: accent-filled controls keep their labels and edges readable (${theme} theme, ESCSUITE-422)
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: the export progress fill and the inspector's slider thumbs stand out from their tracks (${theme} theme, ESCSUITE-423)
+      - num: 1.4.12
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the text spacing the criterion sets.
+                Related: apps/artist/src/styles/index.css
+      - num: 1.4.13
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Content that appears on hover or focus has not been listed or checked.
+                Related: apps/artist/src/styles/index.css
+      - num: 2.4.5
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 2.4.6
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done. Automated tests check the order of headings, not whether they describe their content.
+                Related: apps/e2e/tests/accessibility/core.spec.ts
+      - num: 2.4.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks the focus indicator on every control.
+                Related: apps/artist/src/styles/index.css
+      - num: 2.4.11
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks whether a focused control can be hidden behind other content.
+                Related: apps/artist/src/styles/index.css
+      - num: 2.5.7
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                Moving a clip along the timeline and trimming its ends are done by dragging, with no number field or button that does the same. Position and size also have sliders in the inspector, and crop has number fields.
+                Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+      - num: 2.5.8
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. Tests check the height of six other buttons only.
+                Evidence: apps/artist/src/components/Timeline/Timeline.module.css
+      - num: 3.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Captions and translations in another language, as the editor shows them, have not been checked for language marks.
+                Related: apps/artist/src/App.tsx
+      - num: 3.2.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 3.2.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 3.3.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Error messages have not been checked for suggestions.
+                Related: apps/artist/src/App.tsx
+      - num: 3.3.4
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Deleting a clip from the inspector asks first, and Cancel or Escape keeps it. Other ways to remove or replace saved work have not all been listed and tested.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-448.spec.ts :: Cancel and Escape keep the clip and give focus back to Delete clip
+      - num: 3.3.8
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: there is no sign-in.
+                Evidence: apps/artist/src/App.tsx
+      - num: 4.1.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done. Tests check that some announcements are present, not how they are read out.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+  success_criteria_level_aaa:
+    notes: Level AAA has not been evaluated.
+    disabled: true
+    criteria: []
+  functional_performance_criteria:
+    notes: The functional performance criteria have not been evaluated.
+    disabled: true
+    criteria: []
+  hardware:
+    notes: The product is a web page, not hardware.
+    disabled: true
+    criteria: []
+  software:
+    criteria:
+      - num: 502.2.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/artist/src/App.tsx
+      - num: 502.2.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/artist/src/App.tsx
+      - num: 502.3.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand. Row 4.1.2 names a gap already known.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.3
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.4
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.5
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.6
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.7
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.8
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.9
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.10
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.11
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.12
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand. Clips on the timeline cannot take keyboard focus (see 2.1.1).
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.13
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.14
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: "502.4"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The browser provides these platform features; how the product behaves with them has not been tested.
+                Related: apps/artist/src/App.tsx
+      - num: "503.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the system's colour, contrast, font and focus settings changed.
+                Related: apps/artist/src/styles/index.css
+      - num: "503.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No alternative interface is offered as assistive technology; the provision has not been assessed.
+                Related: apps/artist/src/App.tsx
+      - num: 503.4.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The preview has no volume control and no caption controls. Whether the provision applies to it has not been assessed.
+                Related: apps/artist/src/components/Preview/PlaybackControls.tsx
+      - num: 503.4.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The preview has no volume control and no audio description controls. Whether the provision applies to it has not been assessed.
+                Related: apps/artist/src/components/Preview/PlaybackControls.tsx
+      - num: "504.2"
+        components:
+          - name: none
+            adherence:
+              level: partially-supports
+              notes: |-
+                Captions can be made, and a tested export writes a page that plays the video with switchable captions and a transcript. There is no way to author an audio description, only a voice-over mixed into the sound. WebM and MP4 files carry no caption track: captions are drawn into the picture or saved as separate files.
+                Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
+                Evidence: apps/artist/docs/reference/captions.md
+      - num: 504.2.1
+        components:
+          - name: none
+            adherence:
+              level: partially-supports
+              notes: |-
+                Caption text and times survive a save and re-read as SRT or WebVTT. Importing a caption file drops speaker names, positions and styling, and an exported WebM or MP4 carries no caption track.
+                Evidence: apps/artist/src/core/captions.test.ts :: round-trips what it parsed, through either format
+                Evidence: apps/artist/src/core/captions.test.ts :: drops a voice tag and its speaker name, keeping the words
+      - num: 504.2.2
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: projects export as WebM, MP4, GIF or a PNG frame. There is no PDF export.
+                Evidence: apps/artist/src/components/Export/ExportDialog.tsx
+      - num: "504.3"
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                Nothing prompts the user to add captions or an audio description. "Check captions" and the export dialog comment only on captions that already exist.
+                Evidence: apps/artist/src/core/captionCheck.ts
+                Evidence: apps/artist/src/components/Export/ExportDialog.tsx
+      - num: "504.4"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                There are no project templates. Whether the sample project and the text and animation presets count as templates has not been assessed.
+                Related: apps/artist/docs/reference/sample-project.md
+  support_documentation_and_services:
+    criteria:
+      - num: "602.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The user guide lists the main keyboard shortcuts but has no section on accessibility features. Whether it covers them all has not been checked.
+                Related: docs/user/README.md
+      - num: "602.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The guide is web pages. Automated audits run on them, but their conformance to all of Level A and AA has not been assessed.
+                Related: docs/user/README.md
+                Related: apps/e2e/tests/accessibility/core.spec.ts
+      - num: "602.4"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: there is no non-electronic documentation. The guide is web pages and Markdown files.
+                Evidence: docs/user/README.md
+      - num: "603.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. What it tells people about accessibility features has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx
+      - num: "603.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. Whether that meets the communication needs of people with disabilities has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx

@@ -1,0 +1,756 @@
+# OpenACR source for ESCAPECRAFT. After an edit, run:
+#   node scripts/accessibility-conformance.mjs --write
+# That script's header explains the "Evidence:" and "Related:" lines and the rules.
+title: "ESCAPECRAFT: accessibility conformance report"
+product:
+  name: ESCAPECRAFT
+  version: 2.23.0
+  description: Screen and webcam recorder that runs in the browser
+author:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+vendor:
+  name: Bonham Technologies, LLC
+  company_name: Bonham Technologies, LLC
+  email: support@bonham.tech
+  website: https://bonham.tech
+report_date: "2026-12-22"
+last_modified_date: "2026-12-22"
+version: 1
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
+legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
+license: Apache-2.0
+repository: https://github.com/Bonham-Technologies/ESCAPESUITE
+feedback: https://github.com/Bonham-Technologies/ESCAPESUITE/issues
+catalog: 2.5-edition-wcag-2.2-508-en
+chapters:
+  success_criteria_level_a:
+    criteria:
+      - num: 1.1.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.2.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPECRAFT ships no audio or video. It plays back only the user's own recordings, with no captions or descriptions (see 503.4.1 and 504.2).
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 1.2.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no captions (see 503.4.1 and 504.2).
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 1.2.3
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no descriptions (see 503.4.2 and 504.2).
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 1.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.3.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 1.4.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Uses of colour, such as the recording state and level meters, have not been listed and checked.
+                Related: apps/craft/src/index.css
+      - num: 1.4.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                Playback in the recordings player can be paused or muted, from the keyboard too.
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space toggles play/pause when focus is on the dialog body
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: M key toggles mute
+      - num: 2.1.1
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Tests switch a recording source with Enter and with Space, and seek in the player with the arrow keys. No test covers every control.
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Enter toggles recording buttons
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space toggles toggle switches
+                Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Arrow keys seek video
+      - num: 2.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test walks every stop with the keyboard to show that focus can always leave.
+                Related: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts
+      - num: 2.1.4
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list. They cannot be turned off or changed.
+                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.ts
+                Evidence: apps/craft/docs/reference/keyboard-shortcuts.md
+      - num: 2.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether the countdown before a take and any other timed message count as time limits has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 2.2.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The recording indicator, timer, level meters and other moving parts have not been assessed.
+                Related: apps/craft/src/index.css
+      - num: 2.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Flashing has not been measured, in the interface or in what the user captures.
+                Related: apps/craft/src/index.css
+      - num: 2.4.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The app is one page with header and main landmarks, so assistive technology can go straight to the main content.
+                Evidence: apps/e2e/tests/accessibility/screen-reader.spec.ts :: ESCAPECRAFT has proper landmarks
+      - num: 2.4.2
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The page title names the app.
+                Evidence: apps/e2e/tests/escapecraft/recording-flow.spec.ts :: page has title
+      - num: 2.4.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 2.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 2.5.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether any pointer action depends on the path drawn has not been assessed.
+                Related: apps/craft/src/components/CaptureRegion/RegionSelector.tsx
+      - num: 2.5.2
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked.
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 2.5.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Visible labels have not been compared with accessible names across the product.
+                Related: apps/craft/src/App.tsx
+      - num: 2.5.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: nothing responds to moving the device.
+                Evidence: apps/craft/src/App.tsx
+      - num: 3.1.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The page declares its language. The automated audit fails when it is missing or not valid.
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: recording UI passes axe-core audit
+      - num: 3.2.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that moving focus never changes context.
+                Related: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts
+      - num: 3.2.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks that changing a setting never changes context.
+                Related: apps/craft/src/App.tsx
+      - num: 3.2.6
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 3.3.1
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 3.3.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 3.3.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Whether any step asks for the same thing twice has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 4.1.1
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                Always satisfied: W3C says to treat this criterion as met for HTML in WCAG 2.0 and 2.1, and WCAG 2.2 removed it.
+                Evidence: apps/craft/index.html
+      - num: 4.1.2
+        components:
+          - name: web
+            adherence:
+              level: does-not-support
+              notes: |-
+                The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done.
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+  success_criteria_level_aa:
+    criteria:
+      - num: 1.2.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: there is no live broadcast. The live preview shows the user their own capture, muted.
+                Evidence: apps/craft/src/components/RecordingPreview/RecordingPreview.tsx
+      - num: 1.2.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no descriptions (see 503.4.2 and 504.2).
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 1.3.4
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                The recorder renders with its Start button in portrait and in landscape. No code or style locks the orientation.
+                Evidence: apps/e2e/tests/responsive/craft.spec.ts :: recording UI renders on mobile
+                Evidence: apps/e2e/tests/responsive/craft.spec.ts :: works in landscape orientation
+      - num: 1.3.5
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: no field asks for information about the user, and there are no accounts.
+                Evidence: apps/e2e/tests/escapecraft/recording-flow.spec.ts
+      - num: 1.4.3
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Automated contrast checks pass on the recorder when idle in its default theme and during a take in both themes. Other panels, dialogs and hover states are only partly checked.
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: ESCAPECRAFT has adequate color contrast
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: ESCAPECRAFT has adequate color contrast during a live take
+                Evidence: apps/e2e/tests/accessibility/core.spec.ts :: a take in progress passes axe-core audit (${theme} theme)
+      - num: 1.4.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested at 200% zoom.
+                Related: apps/craft/src/index.css
+      - num: 1.4.5
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Icons and pictures have not been checked for text.
+                Related: apps/craft/src/App.tsx
+      - num: 1.4.10
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Tests use widths down to 375 CSS pixels, not the 320 the criterion sets.
+                Related: apps/e2e/tests/responsive/craft.spec.ts
+      - num: 1.4.11
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The contrast of controls, icons and level meters has not been measured.
+                Related: apps/craft/src/index.css
+      - num: 1.4.12
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the text spacing the criterion sets.
+                Related: apps/craft/src/index.css
+      - num: 1.4.13
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Content that appears on hover or focus has not been listed or checked.
+                Related: apps/craft/src/index.css
+      - num: 2.4.5
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 2.4.6
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done. Automated tests check the order of headings, not whether they describe their content.
+                Related: apps/e2e/tests/accessibility/core.spec.ts
+      - num: 2.4.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks the focus indicator on every control.
+                Related: apps/craft/src/index.css
+      - num: 2.4.11
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No test checks whether a focused control can be hidden behind other content.
+                Related: apps/craft/src/index.css
+      - num: 2.5.7
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                A capture region can be typed as numbers and the progress bar can be clicked, but not every drag action has been checked for another way.
+                Related: apps/craft/src/components/CaptureRegion/RegionSelector.tsx
+                Related: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 2.5.8
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                In a phone-sized window every button of the recordings player is at least 44 by 44 CSS pixels. The other controls, and the player at desktop size, are not fully measured.
+                Evidence: apps/e2e/tests/responsive/craft.spec.ts :: VideoPlayer controls accessible on mobile
+      - num: 3.1.2
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Text in another language has not been looked for or checked.
+                Related: apps/craft/src/App.tsx
+      - num: 3.2.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 3.2.4
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The app is one page. Whether the hosted site counts as a set of pages for this criterion has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 3.3.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Error messages have not been checked for suggestions.
+                Related: apps/craft/src/App.tsx
+      - num: 3.3.4
+        components:
+          - name: web
+            adherence:
+              level: partially-supports
+              notes: |-
+                Deleting a recording asks first, and Cancel or Escape keeps it. Discarding a take recovered after a crash deletes it on one press, and other ways to lose a take have not been listed.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-483.spec.ts :: Cancel and Escape keep the take; confirming deletes it (${theme} theme)
+                Evidence: apps/craft/src/components/RecoverTakeDialog/RecoverTakeDialog.tsx
+      - num: 3.3.8
+        components:
+          - name: web
+            adherence:
+              level: supports
+              notes: |-
+                No such content: there is no sign-in.
+                Evidence: apps/e2e/tests/escapecraft/recording-flow.spec.ts
+      - num: 4.1.3
+        components:
+          - name: web
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Needs a manual pass with a screen reader, which has not been done. Tests check that some announcements are present, not how they are read out.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+  success_criteria_level_aaa:
+    notes: Level AAA has not been evaluated.
+    disabled: true
+    criteria: []
+  functional_performance_criteria:
+    notes: The functional performance criteria have not been evaluated.
+    disabled: true
+    criteria: []
+  hardware:
+    notes: The product is a web page, not hardware.
+    disabled: true
+    criteria: []
+  software:
+    criteria:
+      - num: 502.2.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/craft/src/App.tsx
+      - num: 502.2.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested against the accessibility settings of any operating system or browser.
+                Related: apps/craft/src/App.tsx
+      - num: 502.3.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.2
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.3
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.4
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.5
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.6
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.7
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.8
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.9
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.10
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.11
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.12
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.13
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: 502.3.14
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                What the browser passes to assistive technology has not been checked by hand.
+                Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+      - num: "502.4"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The browser provides these platform features; how the product behaves with them has not been tested.
+                Related: apps/craft/src/App.tsx
+      - num: "503.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Not tested with the system's colour, contrast, font and focus settings changed.
+                Related: apps/craft/src/index.css
+      - num: "503.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                No alternative interface is offered as assistive technology; the provision has not been assessed.
+                Related: apps/craft/src/App.tsx
+      - num: 503.4.1
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                The recordings player has volume controls but no caption controls, and recordings carry no captions.
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: 503.4.2
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                The recordings player has volume controls but no audio description controls, and recordings carry no audio description.
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+      - num: "504.2"
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                A recording cannot be given captions or an audio description in ESCAPECRAFT. Captions can be added afterwards in ESCAPEARTIST; an audio description cannot be authored in either.
+                Evidence: apps/craft/src/App.tsx
+                Evidence: docs/user/recording.md
+      - num: 504.2.1
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Recordings hold no captions or descriptions to lose. What conversion to MP4 or M4A keeps has not been assessed against this provision.
+                Related: apps/craft/src/core/converter.ts
+      - num: 504.2.2
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: recordings are saved as WebM, MP4 or M4A. There is no PDF export.
+                Evidence: docs/user/recording.md
+      - num: "504.3"
+        components:
+          - name: none
+            adherence:
+              level: does-not-support
+              notes: |-
+                Nothing prompts the user to add captions or a description to a recording.
+                Evidence: apps/craft/src/App.tsx
+      - num: "504.4"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: ESCAPECRAFT offers no templates.
+                Evidence: apps/craft/src/App.tsx
+  support_documentation_and_services:
+    criteria:
+      - num: "602.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The user guide lists the main keyboard shortcuts but has no section on accessibility features. Whether it covers them all has not been checked.
+                Related: docs/user/README.md
+      - num: "602.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                The guide is web pages. Automated audits run on them, but their conformance to all of Level A and AA has not been assessed.
+                Related: docs/user/README.md
+                Related: apps/e2e/tests/accessibility/core.spec.ts
+      - num: "602.4"
+        components:
+          - name: none
+            adherence:
+              level: supports
+              notes: |-
+                Does not apply: there is no non-electronic documentation. The guide is web pages and Markdown files.
+                Evidence: docs/user/README.md
+      - num: "603.2"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. What it tells people about accessibility features has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx
+      - num: "603.3"
+        components:
+          - name: none
+            adherence:
+              level: not-evaluated
+              notes: |-
+                Support is by email. Whether that meets the communication needs of people with disabilities has not been assessed.
+                Related: apps/plan/src/pages/Legal/Privacy.tsx
