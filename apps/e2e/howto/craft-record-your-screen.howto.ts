@@ -40,7 +40,7 @@ test('ESCAPECRAFT: record your screen', async ({ context }) => {
         await start(demo).hover()
         await capture.handTitleTo(shown!, homeReady)
       },
-      start: async (demo, capture) => {
+      'press-start': async (demo, capture) => {
         await capture.checkOneTarget()
         await start(demo).click()
       },

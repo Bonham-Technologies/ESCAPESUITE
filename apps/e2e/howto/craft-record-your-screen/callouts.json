@@ -22,7 +22,7 @@
       "at": 4.4
     },
     {
-      "id": "start",
+      "id": "press-start",
       "at": 6.8
     },
     {
@@ -167,7 +167,7 @@
     "highlight-editor": "point-editor",
     "label-screen": "point-screen",
     "label-start-recording": "point-start",
-    "label-countdown": "start",
+    "label-countdown": "press-start",
     "label-mark": "point-mark",
     "label-mark-in-header": "mark",
     "label-stop-recording": "point-stop",
@@ -177,8 +177,8 @@
     "caption-1": "start",
     "caption-2": "point-screen",
     "caption-3": "point-start",
-    "caption-4": "start",
-    "caption-5": "start",
+    "caption-4": "press-start",
+    "caption-5": "press-start",
     "caption-6": "point-mark",
     "caption-7": "mark",
     "caption-8": "point-stop",

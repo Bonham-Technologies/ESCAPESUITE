@@ -582,6 +582,12 @@ test('checkPageChanges refuses anything still up when a step opens another page,
   assert.doesNotThrow(() => checkPageChanges(project, callouts, still))
 })
 
+test('checkCallouts refuses a step called start, the name of the video\'s own beginning', () => {
+  const { project, callouts } = fixture()
+  callouts.steps[0].id = 'start'
+  assert.throws(() => checkCallouts(project, callouts), /no step may be called "start"/)
+})
+
 test('checkCallouts refuses a page change or a poster on a step that does not exist', () => {
   const { project, callouts } = fixture()
   callouts.leaves = ['three']

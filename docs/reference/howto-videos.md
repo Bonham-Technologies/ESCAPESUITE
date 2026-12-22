@@ -175,8 +175,9 @@ A mark is a click event dispatched on CRAFT's **Mark this moment** button, so CR
 records it, exactly as a person's click would. It is dispatched rather than clicked through
 Playwright's actionability wait, which can hold a click for hundreds of milliseconds.
 Each clip listed in `items` moves by its step's offset (measured mark minus plan). So does each
-zoom's four keyframes on the take clip. A clip on step `start` does not move. The shifted copy is
-written only to `howto-out/`.
+zoom's four keyframes on the take clip. A clip on step `start` does not move:
+it is the beginning of the video, so no step of your own may have that name. The shifted copy is written
+only to `howto-out/`.
 
 ## When the UI changes
 

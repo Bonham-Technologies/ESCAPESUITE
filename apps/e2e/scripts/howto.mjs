@@ -406,6 +406,8 @@ export function checkCallouts(project, callouts) {
   if (take.sourceVideoId !== callouts.take.sourceId) {
     throw new Error(`the take clip uses source "${take.sourceVideoId}", callouts.json names "${callouts.take.sourceId}"`)
   }
+  // `start` is the implicit step at time 0 (`stepOffsets`): a step of that name would move what is pinned to it.
+  if (callouts.steps.some((s) => s.id === 'start')) throw new Error('no step may be called "start": that is the start of the video')
   const stepIds = new Set(['start', ...callouts.steps.map((s) => s.id)])
   const anchors = new Map(callouts.anchors.map((a) => [a.id, a]))
   for (const anchor of callouts.anchors) {
