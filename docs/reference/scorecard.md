@@ -135,7 +135,7 @@ npm commands as pinned. The 34 action refs that run already counted are tags too
 reason for the difference.
 
 - **The kit's base image: pinned.** `services/headless-artist/Dockerfile`'s `FROM` now reads
-  `mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd3848…` (the digest of that tag's
+  `mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecaf…` (the digest of that tag's
   multi-arch index). `services/headless-artist/scripts/dockerfile-from.mjs` makes the kit
   assembler refuse a `FROM` without the exact tag for the installed Playwright and a sha256
   digest; the Dockerfile's header says how to read the digest on a Playwright bump, which is a
@@ -144,7 +144,7 @@ reason for the difference.
   `npm install --omit=dev --omit=optional --ignore-scripts`. Scorecard asks for an install
   from a lockfile, and the kit ships none: the image is built from an unpacked kit as well as
   from a checkout, and the kit's `package.json` is all it carries. What gets installed is still
-  fixed: the one runtime dependency, `playwright`, is an exact version (`1.66.0`), and its only
+  fixed: the one runtime dependency, `playwright`, is an exact version (`1.66.1`), and its only
   dependency, `playwright-core`, is pinned exactly by it; `--ignore-scripts` runs no install
   scripts. The ranges in that `package.json` stay out of the image: devDependencies by
   `--omit=dev`, and the optional `@aws-sdk/client-s3` (a `^3` range) by `--omit=optional`. Someone who
