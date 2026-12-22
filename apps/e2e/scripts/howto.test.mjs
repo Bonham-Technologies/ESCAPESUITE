@@ -18,6 +18,7 @@ import {
   HOWTO_LAUNCH_ARGS,
   HOWTO_TARGET_TITLE,
   MAX_STEP_DRIFT,
+  anchorTarget,
   buildBundle,
   buildJob,
   buildManifest,
@@ -26,6 +27,9 @@ import {
   checkCallouts,
   checkPageChanges,
   checkTake,
+  checkZoomedHighlights,
+  clipJob,
+  clipProject,
   highlightGeometry,
   posterTime,
   prepareRender,
@@ -182,6 +186,24 @@ test('no how-to source swaps the page\'s capture for a stand-in', () => {
   }
 })
 
+// A video may have a clip made before it is recorded, and tests of the kit would
+// happily read any file. The clip must come out of CRAFT in the same run.
+test('the clip a how-to video edits is recorded by CRAFT in the run, never a committed or generated file', () => {
+  const FIXTURE = /fixtures\/|\/dev\/|\bffmpeg\b|MediaRecorder|new Blob\(|\.(mp4|mov|png|jpg)['"`]/
+  for (const standIn of ["join(E2E_ROOT, 'fixtures/av/clip.webm')", "'clip.mp4'", 'new MediaRecorder(stream)']) {
+    assert.match(standIn, FIXTURE)
+  }
+  for (const file of howtoSources()) {
+    // recordHowto.ts names the poster it writes, and nothing else.
+    const source = readFileSync(file, 'utf8').replace(/(['`])poster\.jpg\1/g, '')
+    assert.doesNotMatch(source, FIXTURE, `${file} must take its clip from CRAFT`)
+    if (/setInputFiles/.test(source)) assert.match(source, /recordClip\(/, `${file} gives the page a file recordClip did not make`)
+  }
+  const record = readFileSync(join(howtoDir, 'recordHowto.ts'), 'utf8')
+  const clip = record.slice(record.indexOf('export async function recordClip('), record.indexOf('async function writePoster('))
+  assert.match(clip, /await startTake\(craft, shown\)[\s\S]*await stopTake\(craft, startedAt, takeFile\)[\s\S]*renderWithKit\(jobPath\)/)
+})
+
 // --- Step offsets from CRAFT's marks ----------------------------------------
 
 test('step offsets: the first mark is the start, each step is measured from it', () => {
@@ -301,6 +323,28 @@ test('checkAnchors refuses a zoom region that no longer holds its control', () =
   )
 })
 
+test('anchorTarget finds a control by role and name, or by a selector, never both or neither', () => {
+  const { callouts } = fixture()
+  assert.deepEqual(anchorTarget(callouts.anchors[0]), { role: 'button', name: 'Go', label: 'button "Go"' })
+  const zone = { id: 'zone', step: 'one', selector: '[data-zone]', box: callouts.anchors[0].box, tolerance: 4 }
+  assert.deepEqual(anchorTarget(zone), { selector: '[data-zone]', label: 'selector [data-zone]' })
+  assert.throws(() => anchorTarget({ ...zone, role: 'button', name: 'Go' }), /"zone" has a selector as well as a role or name/)
+  assert.throws(() => anchorTarget({ ...zone, name: 'Go' }), /"zone" has a selector as well as a role or name/)
+  assert.throws(() => anchorTarget({ ...zone, selector: ' ' }), /"zone" has an empty selector/)
+  assert.throws(() => anchorTarget({ ...zone, selector: undefined }), /"zone" needs a role and a name, or a selector/)
+  assert.throws(() => anchorTarget({ ...zone, selector: undefined, role: 'button' }), /"zone" needs a role and a name/)
+})
+
+test('checkCallouts refuses an anchor nothing could find, and checks a selector anchor like any other', () => {
+  const { project, callouts } = fixture()
+  const [button] = callouts.anchors
+  callouts.anchors[0] = { id: 'button', step: 'one', selector: '[data-go]', box: button.box, tolerance: 4 }
+  assert.doesNotThrow(() => checkCallouts(project, callouts))
+  assert.throws(() => checkAnchors(callouts, { button: { ...button.box, x: 300 } }), /"button" moved/)
+  delete callouts.anchors[0].selector
+  assert.throws(() => checkCallouts(project, callouts), /"button" needs a role and a name, or a selector/)
+})
+
 test('takeScale is take pixels per page pixel, and refuses an uneven scale', () => {
   const { callouts } = fixture()
   assert.equal(takeScale(callouts), 1)
@@ -397,6 +441,71 @@ test('checkCallouts holds a zoomed highlight to its zoom: the magnified control,
 
   callouts.items.hl = 'one'
   assert.throws(() => checkCallouts(project, callouts), /"hl" is zoomed, but its step has no zoom on "button"/)
+})
+
+/** The fixture with a second control, pointed at in step two inside the zoom that step one opened. */
+function laterInTheZoom() {
+  const { project, callouts } = fixture()
+  callouts.steps[1].at = 4
+  callouts.anchors.push({ id: 'next', step: 'two', role: 'button', name: 'Next', box: { x: 300, y: 200, width: 40, height: 20 }, tolerance: 4 })
+  // Up from 2.5 s to 7.5 s.
+  callouts.zooms = [{ step: 'one', start: 2, region: { x: 0, y: 0, width: 640, height: 360 }, settings: { hold: 5, transition: 0.5, easing: 'ease-in-out' }, anchor: 'button' }]
+  const keyframes = clipById(project, 'take').animation.keyframes
+  for (const track of Object.values(keyframes)) [2, 2.5, 7.5, 8].forEach((time, i) => (track[i].time = time))
+  const box = zoomedBox(callouts.anchors[1].box, callouts, callouts.zooms[0])
+  const hl = {
+    ...clipById(project, 'label'),
+    id: 'hl',
+    trackId: 'c',
+    timelinePosition: 6,
+    duration: 1.4,
+    overlayType: 'shape',
+    textData: undefined,
+    shapeData: { type: 'rectangle', ...highlightGeometry(box, 6, { width: 1280, height: 720 }) },
+  }
+  project.timeline.clips.push(hl)
+  callouts.items.hl = 'two'
+  callouts.highlights.hl = { anchor: 'next', padding: 6, zoomed: 'one' }
+  return { project, callouts, hl }
+}
+
+test('a highlight may sit in the zoom an earlier step opened: that zoom frames it, and must still be up', () => {
+  const { project, callouts, hl } = laterInTheZoom()
+  assert.doesNotThrow(() => checkCallouts(project, callouts))
+
+  hl.timelinePosition = 6.5
+  assert.throws(() => checkCallouts(project, callouts), /"hl" is not inside its zoom's hold \(2\.50 s to 7\.50 s\)/)
+  hl.timelinePosition = 6
+  hl.shapeData.x += 0.01
+  assert.throws(() => checkCallouts(project, callouts), /"hl".*does not frame "next"/)
+
+  callouts.highlights.hl.zoomed = 'two'
+  assert.throws(() => checkCallouts(project, callouts), /"hl" is zoomed by step "two", which has 0 zooms, not one/)
+  callouts.highlights.hl.zoomed = 'one'
+  callouts.zooms.push({ ...callouts.zooms[0], start: 9 })
+  assert.throws(() => checkCallouts(project, callouts), /"hl" is zoomed by step "one", which has 2 zooms, not one/)
+})
+
+test('a run whose steps drift apart cannot leave a highlight up after its zoom, and the zoom must hold its control', () => {
+  const { project, callouts } = laterInTheZoom()
+  const run = (two, measured = {}) => () =>
+    prepareRender({
+      project,
+      callouts,
+      marks: [1, 3, two],
+      take: { size: 100, width: 1280, height: 720, duration: 12 },
+      measured: { button: callouts.anchors[0].box, next: callouts.anchors[1].box, ...measured },
+      takeFile: '/out/demo/take.webm',
+      outDir: '/out/demo',
+    })
+  assert.doesNotThrow(run(5))
+  // Step two 0.2 s late: its highlight would run past the end of the hold, 7.5 s.
+  assert.throws(run(5.2), /"hl" is not inside its zoom's hold/)
+  // The zoom moves with its own step, not the highlight's.
+  const shifted = shiftProject(project, callouts, { start: 0, one: 0.3, two: 0.3 })
+  assert.doesNotThrow(() => checkZoomedHighlights(shifted, callouts, { one: 0.3, two: 0.3 }))
+  callouts.anchors[1].tolerance = 1000
+  assert.throws(run(5, { next: { x: 630, y: 200, width: 40, height: 20 } }), /the zoom at 2\.00 s.*does not hold "next"/)
 })
 
 // --- Page changes -------------------------------------------------------------
@@ -545,6 +654,38 @@ test('prepareRender refuses a run whose steps left a call-out over the next page
     })
   assert.doesNotThrow(run([1, 3, 6]))
   assert.throws(run([1, 3.4, 6]), /"label".*wrong page/)
+})
+
+// --- The clip a video edits on camera -----------------------------------------
+
+const clipArgs = { sourceId: 'take', name: 'my-recording', startTime: 0.5, length: 8, takeDuration: 9.2, width: 1920, height: 1080 }
+
+test('clipProject is exactly the length asked for, from the take, at the take\'s size', () => {
+  const project = clipProject(clipArgs)
+  assert.deepEqual(project.resolution, { width: 1920, height: 1080 })
+  assert.equal(project.timeline.duration, 8)
+  assert.equal(project.timeline.clips.length, 1)
+  const [clip] = project.timeline.clips
+  assert.deepEqual(
+    [clip.sourceVideoId, clip.startTime, clip.endTime, clip.duration, clip.timelinePosition],
+    ['take', 0.5, 8.5, 8, 0]
+  )
+  // The same clip from a take of another length.
+  assert.deepEqual(clipProject({ ...clipArgs, takeDuration: 11 }), project)
+})
+
+test('clipProject refuses a take too short to cut the clip from', () => {
+  assert.throws(() => clipProject({ ...clipArgs, takeDuration: 8.4 }), /too short for the clip: 8\.40 s recorded, 8\.50 s needed/)
+  assert.doesNotThrow(() => clipProject({ ...clipArgs, takeDuration: 8.5 }))
+})
+
+test('clipJob names the file after the clip, as ESCAPEARTIST will show it', () => {
+  assert.deepEqual(clipJob('my-recording', '/out/clip/manifest.json', '/out/clip'), {
+    jobId: 'my-recording',
+    input: { manifest: { path: '/out/clip/manifest.json' } },
+    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    output: { sink: 'volume', config: { dir: '/out/clip' } },
+  })
 })
 
 // --- The committed how-to videos --------------------------------------------
