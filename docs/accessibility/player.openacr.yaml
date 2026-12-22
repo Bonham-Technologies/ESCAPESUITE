@@ -325,9 +325,9 @@ chapters:
         components:
           - name: web
             adherence:
-              level: supports
+              level: partially-supports
               notes: |-
-                The automated audit, colour contrast included, finds no failure on the page with and without captions. The page has one colour scheme. What the author puts in the video is not covered.
+                The automated audit, colour contrast included, finds no failure on the page with and without captions. The page has one colour scheme. Hover states and the message shown when the video does not load are not checked. What the author puts in the video is not covered.
                 Evidence: apps/e2e/tests/export/player-page.spec.ts :: plays from file:// with switchable captions, chapters and a transcript, and reaches no network
                 Evidence: apps/e2e/tests/export/player-page.spec.ts :: with no captions and no markers, the page still plays and leaves those panels out
       - num: 1.4.4

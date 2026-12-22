@@ -49,18 +49,20 @@ chapters:
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for captions in what it exports, see 504.2).
-                Evidence: apps/artist/docs/reference/sample-project.md
+                The sample video the app makes is silent. The preview also plays the user's own media, with sound, and shows captions only if the user adds them (for what it exports, see 504.2). Whether the criterion reaches media that only its editor plays here has not been assessed.
+                Related: apps/artist/docs/reference/sample-project.md
+                Related: apps/artist/src/components/Preview/usePreviewMedia.ts
       - num: 1.2.3
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for descriptions in what it exports, see 504.2).
-                Evidence: apps/artist/docs/reference/sample-project.md
+                The sample video the app makes is silent. The preview also plays the user's own media, with sound and no audio description (for what it exports, see 504.2). Whether the criterion reaches media that only its editor plays here has not been assessed.
+                Related: apps/artist/docs/reference/sample-project.md
+                Related: apps/artist/src/components/Preview/usePreviewMedia.ts
       - num: 1.3.1
         components:
           - name: web
@@ -99,15 +101,16 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                Playback starts only when asked for, and one key or button pauses it.
+                Playback starts only when asked for, and one key or button pauses it, sound included.
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
+                Evidence: apps/artist/src/components/Preview/PreviewPlayer.playback.test.tsx :: pauses every element when the transport stops
       - num: 2.1.1
         components:
           - name: web
             adherence:
               level: partially-supports
               notes: |-
-                Tests work the File menu, playback and the keyframe panel from the keyboard. On the timeline, clips cannot take keyboard focus: selecting one already there (except a caption, through "Check captions"), moving it and trimming it need a pointer. Other controls are not all tested.
+                Tests work the File menu, playback and the keyframe panel from the keyboard. On the timeline, clips cannot take keyboard focus: selecting one already there (except a caption, through "Check captions") and trimming its ends need a pointer. To move one from the keyboard, copy it once it is selected and paste it at the playhead. Other controls are not all tested.
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: arrow keys move focus inside the File menu
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: the keyframe panel is operable from the keyboard and passes axe
@@ -156,9 +159,9 @@ chapters:
         components:
           - name: web
             adherence:
-              level: supports
+              level: partially-supports
               notes: |-
-                The app is one page with header and main landmarks, so assistive technology can go straight to the main content.
+                The page has header and main landmarks, which assistive technology can use to move around. There is no skip link for people who use the keyboard alone, and whether the header is a repeated block on the hosted site has not been assessed.
                 Evidence: apps/e2e/tests/accessibility/screen-reader.spec.ts :: ESCAPEARTIST has proper landmarks
       - num: 2.4.2
         components:
@@ -297,16 +300,17 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: there is no live media.
-                Evidence: apps/artist/docs/reference/sample-project.md
+                No such content: nothing is broadcast. The preview plays files in the media library, and a voice-over is recorded, not played live.
+                Evidence: apps/artist/src/components/Preview/usePreviewMedia.ts
       - num: 1.2.5
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPEARTIST ships no media with sound. Its sample video is silent, and other media is the user's own (for descriptions in what it exports, see 504.2).
-                Evidence: apps/artist/docs/reference/sample-project.md
+                The sample video the app makes is silent. The preview also plays the user's own media, with sound and no audio description (for what it exports, see 504.2). Whether the criterion reaches media that only its editor plays here has not been assessed.
+                Related: apps/artist/docs/reference/sample-project.md
+                Related: apps/artist/src/components/Preview/usePreviewMedia.ts
       - num: 1.3.4
         components:
           - name: web
@@ -364,7 +368,7 @@ chapters:
             adherence:
               level: partially-supports
               notes: |-
-                Tests measure at least 3 to 1 for accent-filled controls, the export progress bar and the inspector's slider thumbs, in both themes. Other controls, icons, waveforms, clip edges and keyframes are not measured.
+                Tests measure at least 3 to 1 for the play button, a pressed style button, the active tool, the selected clip's ring, the export progress bar and one inspector slider's thumb, in both themes. Other controls, icons, waveforms, unselected clips and keyframes are not measured.
                 Evidence: apps/e2e/tests/accessibility/core.spec.ts :: accent-filled controls keep their labels and edges readable (${theme} theme, ESCSUITE-422)
                 Evidence: apps/e2e/tests/accessibility/core.spec.ts :: the export progress fill and the inspector's slider thumbs stand out from their tracks (${theme} theme, ESCSUITE-423)
       - num: 1.4.12

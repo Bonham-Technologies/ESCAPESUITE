@@ -41,26 +41,26 @@ chapters:
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPECRAFT ships no audio or video. It plays back only the user's own recordings, with no captions or descriptions (see 503.4.1 and 504.2).
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                The app has no audio or video of its own. It plays back the user's own recordings, sound-only ones included, with no transcript. Whether the criterion reaches a recording that only its maker plays here has not been assessed.
+                Related: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
       - num: 1.2.2
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no captions (see 503.4.1 and 504.2).
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                The app has no video of its own. It plays back the user's own recordings, with sound and no captions (see 503.4.1 and 504.2). Whether the criterion reaches a recording that only its maker plays here has not been assessed.
+                Related: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
       - num: 1.2.3
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no descriptions (see 503.4.2 and 504.2).
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                The app has no video of its own. It plays back the user's own recordings, with no audio description (see 503.4.2 and 504.2). Whether the criterion reaches a recording that only its maker plays here has not been assessed.
+                Related: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
       - num: 1.3.1
         components:
           - name: web
@@ -99,7 +99,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                Playback in the recordings player can be paused or muted, from the keyboard too.
+                Opening a recording plays it at once. It can be paused or muted, from the keyboard too. Nothing else in the app plays sound.
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space toggles play/pause when focus is on the dialog body
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: M key toggles mute
       - num: 2.1.1
@@ -157,9 +157,9 @@ chapters:
         components:
           - name: web
             adherence:
-              level: supports
+              level: partially-supports
               notes: |-
-                The app is one page with header and main landmarks, so assistive technology can go straight to the main content.
+                The page has header and main landmarks, which assistive technology can use to move around. There is no skip link for people who use the keyboard alone, and whether the header is a repeated block on the hosted site has not been assessed.
                 Evidence: apps/e2e/tests/accessibility/screen-reader.spec.ts :: ESCAPECRAFT has proper landmarks
       - num: 2.4.2
         components:
@@ -297,16 +297,16 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: there is no live broadcast. The live preview shows the user their own capture, muted.
+                No such content: nothing is broadcast, and no live sound is played. The live preview shows the user their own capture, muted.
                 Evidence: apps/craft/src/components/RecordingPreview/RecordingPreview.tsx
       - num: 1.2.5
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: ESCAPECRAFT ships no video. It plays back only the user's own recordings, with no descriptions (see 503.4.2 and 504.2).
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                The app has no video of its own. It plays back the user's own recordings, with no audio description (see 503.4.2 and 504.2). Whether the criterion reaches a recording that only its maker plays here has not been assessed.
+                Related: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
       - num: 1.3.4
         components:
           - name: web
@@ -469,8 +469,9 @@ chapters:
             adherence:
               level: partially-supports
               notes: |-
-                Deleting a recording asks first, and Cancel or Escape keeps it. Discarding a take recovered after a crash deletes it on one press, and other ways to lose a take have not been listed.
+                Deleting a recording asks first, and Cancel or Escape keeps it. Pressing Escape during a take throws it away with no question, and Discard on a take found after a crash deletes it on one press. Other ways to lose a take have not been listed.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-483.spec.ts :: Cancel and Escape keep the take; confirming deletes it (${theme} theme)
+                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.ts
                 Evidence: apps/craft/src/components/RecoverTakeDialog/RecoverTakeDialog.tsx
       - num: 3.3.8
         components:

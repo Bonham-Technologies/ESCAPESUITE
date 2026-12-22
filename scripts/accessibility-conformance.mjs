@@ -28,6 +28,8 @@
  *   name the file that shows it and are counted apart;
  * - the MANUAL_ONLY rows never claim support, in whole or in part;
  * - axe is not cited for what its runs did not check;
+ * - CRAFT and ARTIST play the user's own media, so their rows on recorded media
+ *   (USER_MEDIA) cannot say "No such content:";
  * - "No such content:" fails when the source gains such content (ABSENT), and
  *   the hub's media rows do when docs/user/videos.json lists a video.
  */
@@ -95,6 +97,9 @@ const absenceOf = (remark) => ABSENCE.find(([prefix]) => remark.startsWith(prefi
 
 /** Hub rows that rest on the docs carrying no video (docs/user/videos.json). */
 const HUB_MEDIA = new Set(['1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.4.2', '2.2.2', '2.3.1']);
+
+/** Recorded-media rows CRAFT and ARTIST cannot settle by absence: both play the user's own media, with sound. */
+const USER_MEDIA = new Set(['1.2.1', '1.2.2', '1.2.3', '1.2.5']);
 
 /**
  * What must stay out of a product's source while its row says "No such
@@ -233,6 +238,7 @@ function rowProblems(product, row, root, videos) {
 
   // Absence that stopped being true.
   if (level === 'supports' && remark.startsWith('No such content:')) {
+    if (['craft', 'artist'].includes(product) && USER_MEDIA.has(num)) fail('"No such content:" but the app plays the user\'s own media');
     if (product === 'hub' && HUB_MEDIA.has(num) && videos.length) fail(`${VIDEOS_PATH} lists a video, so review this row`);
     for (const [nums, pattern] of ABSENT) {
       if (!nums.includes(num)) continue;

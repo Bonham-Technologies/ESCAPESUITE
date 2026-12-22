@@ -261,6 +261,20 @@ describe('the rules bite', () => {
     );
   });
 
+  test('"No such content:" for recorded media in an app that plays the user\'s own', () => {
+    for (const product of ['craft', 'artist']) {
+      for (const num of ['1.2.1', '1.2.2', '1.2.3', '1.2.5']) {
+        bites(
+          problemsAfter(product, num, (a) => {
+            a.level = 'supports';
+            a.notes = 'No such content: it ships none.\nEvidence: apps/craft/index.html';
+          }),
+          new RegExp(`${product} ${num.replaceAll('.', '\\.')}: .*user's own media`),
+        );
+      }
+    }
+  });
+
   test('a file with no date, version, commit or "self-assessed", or dates that disagree', () => {
     const broken = (change) => {
       const copy = structuredClone(reports);
