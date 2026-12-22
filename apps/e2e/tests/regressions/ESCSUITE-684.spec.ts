@@ -99,3 +99,38 @@ test('ESCSUITE-684: a late save cannot redirect the next project to the old file
   expect(await readProject(page, 'A.veditor')).toEqual(original)
   expect((await readProject(page, 'B.veditor')).name).toBe('B')
 })
+
+test('ESCSUITE-684: a disk failure after New still names the earlier file', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as PickerWindow
+    w.showSaveFilePicker = async () => ({
+      name: 'earlier.veditor',
+      async createWritable() {
+        return {
+          async write() {
+            await new Promise<void>(resolve => { w.release = resolve })
+            throw new DOMException('Failed write', 'QuotaExceededError')
+          },
+          async close() {},
+          async abort() {},
+        }
+      },
+    })
+  })
+  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+  const title = page.getByRole('textbox', { name: 'Project name' })
+  await title.fill('A')
+  await page.getByRole('button', { name: 'Add Text', exact: true }).click()
+  await page.getByRole('button', { name: 'Save project', exact: true }).click()
+  await page.waitForFunction(() => !!(window as unknown as PickerWindow).release)
+  await page.getByRole('button', { name: 'File menu' }).click()
+  await page.getByRole('menuitem', { name: 'New Project' }).click()
+  await page.getByRole('button', { name: 'Start new project' }).click()
+  await expect(title).toHaveValue('Untitled Project')
+  await title.fill('B')
+  await page.evaluate(() => (window as unknown as PickerWindow).release!())
+  await expect(page.getByText(/"A".*earlier\.veditor.*disk is full/).first()).toBeVisible()
+  await expect(title).toHaveValue('B')
+  await expect(page.getByRole('button', { name: 'Save project', exact: true })).toBeEnabled()
+})

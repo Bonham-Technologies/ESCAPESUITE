@@ -111,6 +111,22 @@ describe('saving', () => {
     expect(requestStoragePersistence).not.toHaveBeenCalled()
   })
 
+  it('names the earlier project when a download fails after replacement', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: (error: Error) => void
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject }))
+    const { result, rerender } = mountActions({ project: { ...deps.project, name: 'A' } })
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleSaveProject() })
+    act(() => result.current.forgetProjectFile())
+    deps.project = { ...deps.project, name: 'B' }
+    rerender()
+    await act(async () => { fail(new Error('download refused')); await saving })
+    expect(deps.showNotification).toHaveBeenCalledWith(expect.stringMatching(/"A".*Failed to save project/), 'error')
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('"A"'), expect.any(Error))
+    expect(result.current.isSaving).toBe(false)
+  })
+
   it('holds isSaving up for as long as the write takes', async () => {
     let finishSave!: () => void
     vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
@@ -950,11 +966,11 @@ describe('saving to a file (ESCSUITE-470)', () => {
 
   describe('save ownership (ESCSUITE-684)', () => {
     // Hold the write itself, after the picker has handed the file over.
-    async function holdWrite(start: () => Promise<void>) {
+    async function holdWrite(start: () => Promise<void>, missing: string[] = []) {
       let finish!: () => void
       let fail!: () => void
       vi.mocked(saveProjectToFile).mockImplementationOnce(() => new Promise((resolve, reject) => {
-        finish = () => resolve([])
+        finish = () => resolve(missing)
         fail = () => reject(new Error('disk full'))
       }))
       let saving!: Promise<void>
@@ -984,11 +1000,13 @@ describe('saving to a file (ESCSUITE-470)', () => {
     })
 
     it.each([
-      ['New', 'success'], ['New', 'failure'], ['host', 'success'], ['host', 'failure'],
-    ])('lets %s save while A is writing and ignores A’s late %s', async (via, outcome) => {
-      const { result, rerender } = mountActions()
+      ['New', 'success'], ['New', 'failure'], ['host', 'success'], ['host', 'failure'], ['host', 'missing'],
+    ])('keeps the %s save independent of A’s late %s', async (via, outcome) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { result, rerender } = mountActions({ project: { ...deps.project, name: 'A' } })
       vi.spyOn(analytics, 'projectSaved').mockImplementation(() => {})
-      const finishA = await holdWrite(result.current.handleSaveProject)
+      const finishA = await holdWrite(result.current.handleSaveProject, outcome === 'missing' ? ['"lost.mov"'] : [])
       if (via === 'New') await act(() => result.current.handleNewProject())
       else act(() => result.current.forgetProjectFile())
       deps.project = { ...deps.project, name: 'B' }
@@ -1000,7 +1018,13 @@ describe('saving to a file (ESCSUITE-470)', () => {
       expect(picker()).toHaveBeenLastCalledWith(expect.objectContaining({ suggestedName: 'B.veditor' }))
       vi.mocked(deps.showNotification).mockClear()
       await finishA(outcome === 'failure')
-      expect(deps.showNotification).not.toHaveBeenCalled()
+      if (outcome === 'failure') {
+        expect(deps.showNotification).toHaveBeenCalledWith(expect.stringMatching(/"A".*Failed to save project/), 'error')
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('"A"'), expect.any(Error))
+      } else if (outcome === 'missing') {
+        expect(deps.showNotification).toHaveBeenCalledWith(expect.stringMatching(/"A".*lost.mov/), 'info')
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/"A".*lost.mov/))
+      } else expect(deps.showNotification).not.toHaveBeenCalled()
       expect(requestStoragePersistence).not.toHaveBeenCalled()
       expect(analytics.projectSaved).not.toHaveBeenCalled()
       expect(result.current.isSaving).toBe(true)
@@ -1127,15 +1151,26 @@ describe('saving to a file (ESCSUITE-470)', () => {
       expect(saveProjectToFile).toHaveBeenLastCalledWith(picked.handle, deps.project, deps.sourceVideos, undefined, editor, newFile)
     })
 
-    it.each(['success', 'failure'])('ignores a late Save & Load %s after a host replacement', async (outcome) => {
-      const { result } = mountActions({ clipCount: 1 })
+    it.each(['success', 'failure', 'missing'])('keeps the new dialog after a late Save & Load %s', async (outcome) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { result, rerender } = mountActions({ clipCount: 1, project: { ...deps.project, name: 'A' } })
       act(() => result.current.handleProjectFile(projectFile()))
-      const finish = await holdWrite(result.current.handleProjectLoadSaveAndLoad)
+      const finish = await holdWrite(result.current.handleProjectLoadSaveAndLoad, outcome === 'missing' ? ['"lost.mov"'] : [])
       act(() => result.current.forgetProjectFile())
+      deps.project = { ...deps.project, name: 'B' }
+      rerender()
+      act(() => result.current.handleProjectFile(new File(['{}'], 'next.veditor')))
       await finish(outcome === 'failure')
       expect(loadProject).not.toHaveBeenCalled()
-      expect(result.current.showProjectLoadDialog).toBe(false)
-      expect(deps.showNotification).not.toHaveBeenCalled()
+      expect(result.current.showProjectLoadDialog).toBe(true)
+      if (outcome === 'failure') {
+        expect(deps.showNotification).toHaveBeenCalledWith(expect.stringMatching(/"A".*Failed to save project/), 'error')
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('"A"'), expect.any(Error))
+      } else if (outcome === 'missing') {
+        expect(deps.showNotification).toHaveBeenCalledWith(expect.stringMatching(/"A".*lost.mov/), 'info')
+      } else expect(deps.showNotification).not.toHaveBeenCalled()
+      act(() => result.current.handleProjectLoadCancel())
       await save(result)
       expect(picker()).toHaveBeenCalledTimes(2)
     })

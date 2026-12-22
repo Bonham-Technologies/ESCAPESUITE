@@ -133,8 +133,9 @@ checked before anything is awaited, and the download path adds no `await` in fro
   `setProject` it hands `useHostIntegration` with `forgetProjectFile`), so the next Save asks.
 - **Each document owns its file and save status** (ESCSUITE-684). New, Open and a host
   replacement start with a fresh save destination and lock. A write already in progress can
-  finish on its original file. Its result cannot change the new project's destination, announce
-  success or failure there, release its save lock or continue a pending Save & Load. Cancelling
+  finish on its original file. A failed write or a save that omitted media still shows and
+  logs a warning naming the earlier project. An ordinary success stays quiet. Neither outcome
+  changes the new project's destination, releases its save lock or continues a pending Save & Load. Cancelling
   New or refusing a file before reset leaves the original project and its save intact. A load
   that fails after reset leaves no destination, so the next Save asks.
 - **Writes to the same file finish in order.** Across document changes, each save reserves

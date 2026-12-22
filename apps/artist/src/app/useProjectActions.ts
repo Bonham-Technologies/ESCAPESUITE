@@ -245,21 +245,39 @@ export function useProjectActions({
     owner.saving = true;
     setIsSaving(true);
     const isCurrent = () => owner === documentRef.current;
+    // A user who has moved on still needs to know if the old project
+    // never made it to disk, or if the saved file left out media.
+    const earlier = `Earlier save of "${project.name || 'Untitled Project'}" — `;
     return {
-      isCurrent,
+      accept(leftOut: string[]) {
+        if (isCurrent()) return true;
+        if (leftOut.length > 0) {
+          const message = earlier + leftOutNotice(leftOut);
+          console.warn(message);
+          showNotification(message, 'info');
+        }
+        return false;
+      },
+      reportFailure(error: unknown, context: string) {
+        const prefix = isCurrent() ? '' : earlier;
+        console.error(prefix + context, error);
+        const reason = error instanceof ProjectFileError || error instanceof FileWriteError
+          ? error.message : 'Failed to save project';
+        showNotification(prefix + reason, 'error');
+      },
       finish() {
         owner.saving = false;
         if (isCurrent()) setIsSaving(false);
       },
     };
-  }, []);
+  }, [project.name, showNotification]);
 
   const save = useCallback(async (saveAs: boolean) => {
     const attempt = beginSave();
     if (!attempt) return;
     try {
       const leftOut = await writeProject(saveAs);
-      if (!leftOut || !attempt.isCurrent()) return;
+      if (!leftOut || !attempt.accept(leftOut)) return;
       analytics.projectSaved();
       if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
       else showNotification('Project saved successfully', 'success');
@@ -267,12 +285,7 @@ export function useProjectActions({
       // sits in (only the session's first save or import actually asks).
       void requestStoragePersistence();
     } catch (error) {
-      if (!attempt.isCurrent()) return;
-      console.error('Save failed:', error);
-      showNotification(
-        error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
-        'error'
-      );
+      attempt.reportFailure(error, 'Save failed:');
     } finally {
       attempt.finish();
     }
@@ -407,14 +420,10 @@ export function useProjectActions({
       // A cancelled picker saved nothing, so nothing is loaded either. The
       // load's own notice follows at once, so a left-out source is not named
       // here: the project it was in is being closed.
-      if (!(await writeProject(false)) || !attempt.isCurrent()) return;
+      const leftOut = await writeProject(false);
+      if (!leftOut || !attempt.accept(leftOut)) return;
     } catch (error) {
-      if (!attempt.isCurrent()) return;
-      console.error('Failed to save current project:', error);
-      showNotification(
-        error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
-        'error'
-      );
+      attempt.reportFailure(error, 'Failed to save current project:');
       return;
     } finally {
       attempt.finish();
