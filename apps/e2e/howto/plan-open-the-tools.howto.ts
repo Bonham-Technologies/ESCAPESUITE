@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { homeReady } from './homePage'
 import { makeHowtoVideo } from './recordHowto'
 
 /**
@@ -14,14 +15,6 @@ test('ESCAPEPLAN: open the tools', async ({ context }) => {
   // CRAFT's own link. The browser's Back button is not in a recording of a tab.
   const backToSuite = (demo: Page) => demo.getByRole('link', { name: '← ESCAPE Suite', exact: true })
 
-  // The home page is pre-rendered, so its buttons show before they work.
-  // `ESCAPE_THEME` is set by the layout's mount effect, which runs after every
-  // effect inside it, the page's own title included (lib/seo.ts).
-  const homeReady = async (demo: Page) => {
-    await expect(openTheEditor(demo)).toBeVisible({ timeout: 30_000 })
-    await demo.waitForFunction(() => 'ESCAPE_THEME' in window)
-    await demo.evaluate(() => document.fonts.ready)
-  }
   const appOpen = (demo: Page, name: string) =>
     expect(demo.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout: 30_000 })
 

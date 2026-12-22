@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
+import { homeReady } from './homePage'
 import { recordClip } from './recordHowto'
 
 /**
@@ -10,12 +11,7 @@ export const recordHomePageClip = (context: BrowserContext, outDir: string): Pro
   recordClip(context, outDir, {
     name: 'my-recording',
     path: '/',
-    // The home page is pre-rendered; see plan-open-the-tools.howto.ts.
-    ready: async (page) => {
-      await expect(page.getByRole('button', { name: 'Open the editor', exact: true })).toBeVisible({ timeout: 30_000 })
-      await page.waitForFunction(() => 'ESCAPE_THEME' in window)
-      await page.evaluate(() => document.fonts.ready)
-    },
+    ready: homeReady,
     length: 8,
     size: { width: 1920, height: 1080 },
   })

@@ -72,6 +72,16 @@ export const HOWTO_LAUNCH_ARGS: string[]
 export const HOWTO_PORT: number
 export const MAX_STEP_DRIFT: number
 
+/** Throws unless exactly one of the open tabs' titles holds HOWTO_TARGET_TITLE. */
+export function checkOneTarget(titles: readonly string[]): void
+/** The one take saved since `before`, null while there is none; throws on two, or on one with other marks. */
+export function newTake<T extends { id: string; name: string; marks?: readonly number[] }>(args: {
+  /** The ids the library held as Stop was pressed. */
+  before: readonly string[]
+  takes: readonly T[]
+  /** How many marks the run made in its own ESCAPECRAFT. */
+  marks: number
+}): T | null
 export function stepOffsets(
   steps: HowtoStep[],
   marks: readonly number[] | undefined,

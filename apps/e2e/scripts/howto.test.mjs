@@ -25,12 +25,14 @@ import {
   captionsVtt,
   checkAnchors,
   checkCallouts,
+  checkOneTarget,
   checkPageChanges,
   checkTake,
   checkZoomedHighlights,
   clipJob,
   clipProject,
   highlightGeometry,
+  newTake,
   posterTime,
   prepareRender,
   shiftProject,
@@ -201,7 +203,7 @@ test('the clip a how-to video edits is recorded by CRAFT in the run, never a com
   }
   const record = readFileSync(join(howtoDir, 'recordHowto.ts'), 'utf8')
   const clip = record.slice(record.indexOf('export async function recordClip('), record.indexOf('async function writePoster('))
-  assert.match(clip, /await startTake\(craft, shown\)[\s\S]*await stopTake\(craft, startedAt, takeFile\)[\s\S]*renderWithKit\(jobPath\)/)
+  assert.match(clip, /await startTake\(craft, shown\)[\s\S]*await stopTake\(craft, 0, takeFile\)[\s\S]*renderWithKit\(jobPath\)/)
 })
 
 // --- Step offsets from CRAFT's marks ----------------------------------------
@@ -303,6 +305,48 @@ test('checkTake refuses a missing, empty or wrong-size take', () => {
 })
 
 // --- Anchors ------------------------------------------------------------------
+
+test('checkOneTarget needs exactly one open tab holding the title Chromium picks by', () => {
+  assert.doesNotThrow(() => checkOneTarget(['ESCAPECRAFT', HOWTO_TARGET_TITLE, 'about:blank']))
+  assert.throws(() => checkOneTarget([]), /0 of 0 do/)
+  assert.throws(() => checkOneTarget(['ESCAPECRAFT', 'ESCAPE Suite']), /exactly one open tab must hold the title .* 0 of 2 do/)
+  // Chromium matches part of a title, so a longer one counts as well.
+  assert.throws(() => checkOneTarget([HOWTO_TARGET_TITLE, `${HOWTO_TARGET_TITLE} (2)`, 'ESCAPECRAFT']), /2 of 3 do/)
+})
+
+test('newTake picks the one take saved since Stop was pressed, and no other', () => {
+  const take = (id, marks) => ({ id, name: `Recording ${id}`, marks })
+  const demo = take('demo', [1.2])
+  const clip = { id: 'clip', name: 'Recording clip' }
+  const mine = take('mine', [0.1, 1, 2, 3])
+  const pick = (before, takes, marks = 4) => newTake({ before, takes, marks })
+  // The right one, wherever it stands in the library and whatever was in it before.
+  assert.equal(pick(['clip', 'demo'], [mine, clip, demo]), mine)
+  assert.equal(pick([], [mine]), mine)
+  // A take with no marks at all: a clip's.
+  assert.equal(pick(['demo'], [demo, clip], 0), clip)
+  // Nothing new yet: still saving.
+  assert.equal(pick(['clip', 'demo'], [clip, demo]), null)
+  assert.equal(pick([], []), null)
+  // Two new ones: nothing says which is the video's.
+  assert.throws(() => pick(['clip'], [clip, demo, mine]), /2 new takes \("Recording demo" and "Recording mine"\), expected one/)
+  // The demo's own take saved late, alone: never taken for the video's.
+  assert.throws(() => pick(['clip'], [clip, demo]), /"Recording demo" has 1 mark\(s\), this recording made 4/)
+})
+
+test('a take is picked against the library as it was just before Stop, and a hand-over ends with one target', () => {
+  const record = readFileSync(join(howtoDir, 'recordHowto.ts'), 'utf8')
+  assert.match(
+    record,
+    /const before = \(await libraryTakes\(craft\)\)\.map\(\(take\) => take\.id\)\n\s*await craft\.getByRole\('button', \{ name: 'Stop recording' \}\)\.click\(\)/
+  )
+  for (const file of howtoSources().filter((name) => name.endsWith('.howto.ts'))) {
+    const source = readFileSync(file, 'utf8')
+    if (!source.includes('handTitleTo(')) continue
+    // Nothing between the check and the press that makes the demo ask for a tab.
+    assert.match(source, /await capture\.checkOneTarget\(\)\n\s*await start\(demo\)\.click\(\)/, file)
+  }
+})
 
 test('checkAnchors accepts controls within tolerance and reports moved ones with their new boxes', () => {
   const { callouts } = fixture()
