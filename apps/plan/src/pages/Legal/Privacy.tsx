@@ -8,7 +8,7 @@ export default function Privacy() {
     <div className={styles.legal}>
       <header className={styles.header}>
         <h1 className={styles.title}>Privacy Policy</h1>
-        <p className={styles.lastUpdated}>Last updated: December 11, 2026</p>
+        <p className={styles.lastUpdated}>Last updated: December 22, 2026</p>
       </header>
 
       <div className={styles.content}>
@@ -109,7 +109,7 @@ export default function Privacy() {
         </p>
 
         <h2>5. Third-Party Services</h2>
-        <p>We use one third-party service:</p>
+        <p>One third-party service runs this site:</p>
 
         <table className={styles.table}>
           <thead>
@@ -127,6 +127,19 @@ export default function Privacy() {
             </tr>
           </tbody>
         </table>
+
+        <p>
+          If you press play on a how-to video in our documentation, your browser loads that video
+          from GitHub. GitHub receives your IP address and browser details with that request, and{' '}
+          <a
+            href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub's Privacy Statement
+          </a>{' '}
+          applies to it. Nothing loads from GitHub until you press play.
+        </p>
 
         <p>
           Vercel has its own privacy policy, which we encourage you to review. We do not sell your

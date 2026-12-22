@@ -336,7 +336,8 @@ export function registerMain(config) {
       'background:var(--bg-secondary, #16213e)',
       'color:var(--text-primary, #e8e8e8)',
       'border:1px solid var(--border, #2a2a4a)',
-      'border-radius:8px',
+      // The tools' corners are square (ESCSUITE-544); the hub has no --radius-* tokens.
+      'border-radius:var(--radius-md, 8px)',
       'box-shadow:0 4px 12px rgba(0,0,0,0.3)',
       'font:14px/1.4 system-ui, -apple-system, sans-serif',
     ].join(';');
@@ -348,7 +349,7 @@ export function registerMain(config) {
       'background:transparent',
       'color:inherit',
       'border:1px solid var(--border, #2a2a4a)',
-      'border-radius:4px',
+      'border-radius:var(--radius-sm, 4px)',
       'padding:4px 8px',
       'font:inherit',
       'cursor:pointer',

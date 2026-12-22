@@ -8,7 +8,12 @@
    they keep working: --bg-primary is the ground, --bg-secondary the surface, --bg-tertiary
    the raised or sunken step, --accent the product accent (safe as text and as a focus mark).
    Night is the default block and Daylight is [data-theme="light"], because that is how the
-   shared theme module switches; with no stored choice it follows the system. */
+   shared theme module switches; with no stored choice it follows the system.
+
+   The accent, its hover shade and the square corners live in the shared tokens.css, which
+   ESCAPECRAFT and ESCAPEARTIST read too (ESCSUITE-544). */
+
+@import '@escapesuite/shared/theme/tokens.css';
 
 @font-face {
   font-family: 'Archivo';
@@ -41,10 +46,10 @@
   --bg-tertiary: #1f2327;
   --text-primary: #ede9e0;
   --text-secondary: #a6acb0;
-  --accent: #6cc7c9;
-  --accent-hover: #8fd6d8;
-  --accent-link: #6cc7c9;
-  --accent-link-hover: #8fd6d8;
+  --accent: var(--suite-accent);
+  --accent-hover: var(--suite-accent-hover);
+  --accent-link: var(--suite-accent);
+  --accent-link-hover: var(--suite-accent-hover);
   --accent-tint: #14292b;
   --signal-fill: #ff6a1f;
   --signal-fill-hover: #ff7f3d;
@@ -99,10 +104,6 @@
   --bg-tertiary: #e8e4d9;
   --text-primary: #16181a;
   --text-secondary: #4f5559;
-  --accent: #0f6b70;
-  --accent-hover: #0b5357;
-  --accent-link: #0f6b70;
-  --accent-link-hover: #0b5357;
   --accent-tint: #dcebe9;
   --signal-fill: #ec5308;
   --signal-fill-hover: #d54a07;
@@ -171,7 +172,7 @@ a:focus-visible {
 
 /* The secondary button: outlined, on the surface. */
 button {
-  border-radius: 0;
+  border-radius: var(--suite-radius);
   border: 1px solid var(--line-strong);
   padding: 0.75em 1.5em;
   /* WCAG 2.5.8 touch target — keep interactive controls comfortably tappable */

@@ -192,7 +192,10 @@ Tokens live in `apps/plan/src/index.css` and keep the names the shared component
 (`--bg-primary` ground, `--bg-secondary` surface, `--bg-tertiary` raised or sunken, `--text-*`,
 `--border`, `--accent`), so `ThemeToggle` and `ErrorBoundary` follow the palette without a change
 to `packages/shared`. Night is `:root` and Daylight is `:root[data-theme="light"]`, as the shared
-theme module switches them. ESCAPECRAFT and ESCAPEARTIST keep their own look.
+theme module switches them. The accent, its hover shade and the square corners come from
+`packages/shared/src/theme/tokens.css` (`--suite-*`), which `index.css` imports and ESCAPECRAFT and
+ESCAPEARTIST read too (ESCSUITE-544), so change them there; `src/themeTokens.test.ts` fails if the
+hub spells its own. The tools keep their own backgrounds, type and other colours.
 
 Fonts are self-hosted from `apps/plan/src/assets/fonts/` (latin subsets, SIL Open Font License;
 the licences are served from `/licenses/` and named in `NOTICE`). `public/og.png` is

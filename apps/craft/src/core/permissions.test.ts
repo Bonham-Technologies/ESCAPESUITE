@@ -305,6 +305,26 @@ describe('permissions', () => {
       )
     })
 
+    it('asks the picker to steer the user towards sharing audio when System Audio is on (ESCSUITE-658)', async () => {
+      vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(new MediaStream())
+
+      await requestScreenCapture(true)
+
+      expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledWith(
+        expect.objectContaining({ audio: true, audioSelection: 'preferred' })
+      )
+    })
+
+    it('leaves the audio hint out altogether when System Audio is off (ESCSUITE-658)', async () => {
+      vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(new MediaStream())
+
+      await requestScreenCapture(false)
+
+      const [options] = vi.mocked(navigator.mediaDevices.getDisplayMedia).mock.calls[0]
+      expect(options).toMatchObject({ audio: false })
+      expect(options).not.toHaveProperty('audioSelection')
+    })
+
     it('offers surface switching to an ordinary take', async () => {
       vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(new MediaStream())
 

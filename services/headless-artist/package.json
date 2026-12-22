@@ -35,13 +35,13 @@
     "test:e2e": "cross-env HEADLESS_BUILD=1 vitest run chromium.test",
     "test:perf": "cross-env HEADLESS_BUILD=1 vitest run src/perf.bench.test.ts"
   },
-  "dependencies": { "playwright": "1.66.0" },
+  "dependencies": { "playwright": "1.66.1" },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "cross-env": "^10.1.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",

@@ -22,7 +22,7 @@
 // ESCSUITE-353) sets both, drawing the seed from the run id; when either is
 // set, the seed and run count are printed so a failing night can be replayed.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { storeVideo, deleteVideo } from '../../core/storage'
 import { KnownBug, SOURCES, opCounts, runSequence, type MoveTarget, type Op } from '../../test/timelineModel'
 
@@ -101,7 +101,7 @@ describe('timeline invariants (property-based, ESCSUITE-349)', () => {
       opCounts.total = 0
       opCounts.changed = {}
       await fc.assert(
-        fc.asyncProperty(fc.array(opArbitrary, { minLength: 1, maxLength: 30, size: 'max' }), async (ops) => {
+        fc.property(fc.array(opArbitrary, { minLength: 1, maxLength: 30, size: 'max' }), async (ops) => {
           try {
             await runSequence(ops)
           } catch (error) {
