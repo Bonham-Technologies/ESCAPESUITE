@@ -856,8 +856,8 @@ test.describe('ESCAPEARTIST Accessibility', () => {
   // `?theme=` is the app's own override and does not persist.
   // ESCSUITE-405: the group headings ("Tools", "Playback", ...) are audited
   // too. They were --accent-primary, #4a9eff at 2.56:1 on the light
-  // --bg-secondary; they are now --accent-text, whose light value is a darker
-  // blue that clears 4.5:1.
+  // --bg-secondary; they are now --accent-text, which clears 4.5:1 in both
+  // themes.
   test('keyboard shortcuts sheet passes axe-core audit (light theme)', async ({ page }) => {
     await page.goto('http://localhost:5175?suppressRestore=1&theme=light')
     await waitForAppReady(page, 'artist')
