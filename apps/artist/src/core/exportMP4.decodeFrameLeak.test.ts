@@ -1,7 +1,7 @@
-// ESCSUITE-123: an MP4 export leaks one decoded VideoFrame per frame of every
+// ESCSUITE-123: an MP4 export leaked one decoded VideoFrame per frame of every
 // transition, because `frameManager`'s cleanup map used to key frames by
 // `${sourceId}:${timestamp}` — a key that is not unique when the outgoing clip
-// of a whole-clip transition is fetched twice in the same export frame (once
+// of a whole-clip transition was fetched twice in the same export frame (once
 // as an ordinary "active clip", once as the transition's own outgoing side).
 //
 // `exportMP4.test.ts` drives the same transition shape but never exercises
@@ -28,7 +28,7 @@ import {
   resetFrameRegistry,
   type WebCodecsDoubles,
 } from '../test/doubles/webcodecs'
-import { makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
+import { crossTrackFade, makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
 
 vi.mock('mediabunny', async () => {
   const { createMediabunnyDouble } = await import('../test/doubles/mediabunny')
@@ -122,8 +122,8 @@ describe('exportToMP4 decoded-frame ownership (ESCSUITE-123)', () => {
   it('closes every decoded VideoFrame across a whole-clip transition, with no survivors', async () => {
     // Clip 'a' is entirely a transition (transition.duration === clip.duration),
     // so it is both an "active clip" in the media pass AND the transition's own
-    // outgoing clip at the very same source time — the exact double fetch the
-    // finding describes.
+    // outgoing clip at the very same source time. ESCSUITE-694 now reuses
+    // the active frame. Every frame still needs to be closed.
     const clips = [
       makeClip({
         id: 'a',
@@ -157,3 +157,20 @@ describe('exportToMP4 decoded-frame ownership (ESCSUITE-123)', () => {
     expect(allFramesClosed()).toBe(true)
   })
 })
+
+it.each(['already playing', 'future'])(
+  'ESCSUITE-694: fetches one frame per clip when the incoming clip is %s',
+  async mode => {
+    const { clips, tracks } = crossTrackFade()
+    if (mode === 'future') {
+      clips[1].trackId = clips[0].trackId
+      clips[1].timelinePosition = 1
+    }
+    await exportToMP4(
+      clips, [makeSourceVideo()], makeExportOptions({ timeRange: { start: 0.75, end: 0.76 } }),
+      vi.fn(), tracks
+    )
+    expect(decoder.frames.map(f => f.timestamp).sort()).toEqual([0.75, mode === 'future' ? 5 : 6.5])
+    expect(allFramesClosed()).toBe(true)
+  }
+)

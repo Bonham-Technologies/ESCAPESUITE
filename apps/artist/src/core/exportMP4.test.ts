@@ -40,6 +40,7 @@ import {
   type WebCodecsDoubles,
 } from '../test/doubles/webcodecs'
 import {
+  crossTrackFade,
   makeClip,
   makeExportOptions,
   makeShapeData,
@@ -1638,12 +1639,9 @@ describe('exportToMP4 on a source that cannot seek', () => {
     expect(webcodecs.videoEncoders[0].encodes).toHaveLength(3)
   })
 
-  // Review round 1, MINOR 4: during a transition the outgoing clip's frame is
-  // fetched twice — once as an active clip, started first and awaited last,
-  // and once as the transition's own side, awaited at once. When the awaited
-  // fetch refuses the source, the other one must not reject with nobody
-  // listening.
-  it('fails by name with no unhandled rejection when the refusal lands on one of two fetches of a frame', async () => {
+  // Both sides are fetched together. One rejecting must leave the other
+  // with a rejection handler even if it is still seeking.
+  it('fails by name with no unhandled rejection when a transition frame is refused', async () => {
     await storeSource('video2')
     const unhandled: unknown[] = []
     const onUnhandled = (reason: unknown) => unhandled.push(reason)
@@ -1683,4 +1681,13 @@ describe('exportToMP4 on a source that cannot seek', () => {
       process.off('unhandledRejection', onUnhandled)
     }
   })
+})
+
+it('ESCSUITE-694: keeps two independent playheads through a cross-track fade', async () => {
+  await run({ ...crossTrackFade(), options: { timeRange: { start: 0.75, end: 0.76 } } })
+  const draws = ctx().argsFor('drawImage')
+  expect(draws).toHaveLength(2)
+  expect(draws[0][0]).not.toBe(draws[1][0])
+  expect((draws[0][0] as HTMLVideoElement).currentTime).toBeCloseTo(0.75, 2)
+  expect((draws[1][0] as HTMLVideoElement).currentTime).toBeCloseTo(6.5, 2)
 })

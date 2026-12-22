@@ -37,6 +37,7 @@ import {
   type WebCodecsDoubles,
 } from '../test/doubles/webcodecs'
 import {
+  crossTrackFade,
   makeClip,
   makeExportOptions,
   makeShapeData,
@@ -1769,4 +1770,13 @@ describe('exportToWebM on a source that cannot seek', () => {
 
     expect(result).toMatchObject({ framesEncoded: 6 })
   })
+})
+
+it('ESCSUITE-694: keeps two independent playheads through a cross-track fade', async () => {
+  await run({ ...crossTrackFade(), options: { timeRange: { start: 0.75, end: 0.76 } } })
+  const draws = ctx().argsFor('drawImage')
+  expect(draws).toHaveLength(2)
+  expect(draws[0][0]).not.toBe(draws[1][0])
+  expect((draws[0][0] as HTMLVideoElement).currentTime).toBeCloseTo(0.75, 2)
+  expect((draws[1][0] as HTMLVideoElement).currentTime).toBeCloseTo(6.5, 2)
 })
