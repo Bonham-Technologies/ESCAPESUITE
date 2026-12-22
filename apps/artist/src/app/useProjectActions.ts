@@ -93,6 +93,11 @@ export interface ProjectActions {
   handleProjectLoadDiscardAndLoad: () => Promise<void>;
 }
 
+function reportSave(leftOut: string[], showNotification: ShowNotification) {
+  if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
+  else showNotification('Project saved successfully', 'success');
+}
+
 /**
  * What a save that wrote a new file without some sources' media says
  * (ESCSUITE-497). `leftOut` holds each source's quoted name. It does not say
@@ -131,10 +136,11 @@ export function useProjectActions({
   // Keep all save entry points locked, including same-tick shortcuts, until
   // that write settles. Ordinary Save and Save As manage their own busy
   // indicator. A replacement must never clear it on the writer's behalf.
-  const activeSave = useRef<symbol | null>(null);
+  type Save = { question: Request | null; leftOut?: string[] };
+  const activeSave = useRef<Save | null>(null);
   const withSaveLock = useCallback(async (run: () => Promise<void>, fromDialog = false) => {
     if (isSaving || activeSave.current) return;
-    const owner = Symbol();
+    const owner: Save = { question: fromDialog ? decision.current : null };
     activeSave.current = owner;
     if (fromDialog) setIsSaving(true);
     try {
@@ -170,7 +176,7 @@ export function useProjectActions({
   // because their media is no longer stored (ESCSUITE-497), usually none. The
   // picker needs the click's activation, so it is reached before anything is
   // awaited.
-  const writeProject = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
+  const writeFile = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
     const editor = currentEditorBlock();
     if (!canPickSaveFile()) {
       await saveProject(project, sourceVideos, undefined, editor);
@@ -213,6 +219,14 @@ export function useProjectActions({
     projectFileRef.current = destination.handle;
     return leftOut;
   }, [project, sourceVideos]);
+  // A dialog may disappear before its write settles. Keep the result on
+  // that write, so the original question can still report any omitted media.
+  const writeProject = useCallback(async (saveAs: boolean) => {
+    const owner = activeSave.current;
+    const leftOut = await writeFile(saveAs);
+    if (owner?.question && leftOut) owner.leftOut = leftOut;
+    return leftOut;
+  }, [writeFile]);
 
   const forgetProjectFile = useCallback(() => {
     projectFileRef.current = null;
@@ -231,8 +245,7 @@ export function useProjectActions({
       const leftOut = await writeProject(saveAs);
       if (!leftOut) return;
       analytics.projectSaved();
-      if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
-      else showNotification('Project saved successfully', 'success');
+      reportSave(leftOut, showNotification);
       // ESCSUITE-468: ask the browser to keep the library the project's media
       // sits in (only the session's first save or import actually asks).
       void requestStoragePersistence();
@@ -291,8 +304,17 @@ export function useProjectActions({
       // revoking the OUTGOING library's thumbnails itself (ESCSUITE-113) —
       // this callback does not also revoke `sourceVideos`, or the same URLs
       // would be freed twice.
+      // This load's question was already answered before the read. A
+      // question still open now belongs to a later selection, so carry it
+      // across the document reset and leave that choice to the user.
+      const next = decision.current;
       resetProject();
       setProject(parsed.project);
+      if (next) {
+        decision.current = next;
+        setPendingProjectFile(next);
+        setShowProjectLoadDialog(true);
+      }
       // A plain `forEach` would leave `mintedButNotYetOwned` covering every
       // source until the whole loop finished — if `addSourceVideo` threw
       // partway through, the catch below would revoke sources that had
@@ -381,8 +403,8 @@ export function useProjectActions({
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
     try {
-      // A cancelled picker saved nothing, so nothing is loaded either. The
-      // load's own notice follows at once, so a left-out source is not named
+      // A cancelled picker saves nothing. If the question was dismissed,
+      // report the save below. Only a load that goes ahead skips the warning
       // here: the project it was in is being closed.
       if (!(await writeProject(false))) return;
     } catch (error) {
@@ -395,7 +417,13 @@ export function useProjectActions({
     }
     // Cancel, Escape or another selection can happen while the write is
     // pending. The file may finish saving, but only this question can load.
-    if (decision.current !== pendingProjectFile) return;
+    if (decision.current !== pendingProjectFile) {
+      const save = activeSave.current;
+      if (save?.question === pendingProjectFile && save.leftOut) {
+        reportSave(save.leftOut, showNotification);
+      }
+      return;
+    }
     decision.current = null;
     showNotification('Project saved', 'success');
     setShowProjectLoadDialog(false);

@@ -240,9 +240,11 @@ both trap focus: each is a question with buttons that waits for an answer.
 
 **Cancelling Save & Load (ESCSUITE-687).** Each selection has its own identity, even when the
 same file is selected twice. While saving, the dialog disables both replacement buttons and
-keeps Cancel and Escape available. Cancelling lets the write finish but revokes permission
-to load the selected file. Save, Save As and Save & Load in this document stay locked
-until the write finishes, even after dismissal. A later selection needs its own answer. A failed save or dismissed
+moves focus to Cancel. Escape also dismisses the question. The write can finish after
+dismissal and reports its result, including any omitted media. The dismissed question
+can no longer load its file. Save, Save As and Save & Load in this document stay locked
+until the write finishes. If a later selection has opened a new question, finishing the
+earlier load leaves that question for the user to answer. A failed save or dismissed
 save picker leaves the original question open for another choice, unless already cancelled.
 
 **There is one `ProjectLoadDialog`, served from `useProjectActions`** (ESCSUITE-63). It used to
