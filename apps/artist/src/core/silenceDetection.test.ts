@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Clip, SourceVideo, Track, WaveformPeak } from '../store/types';
 import { DEFAULT_EFFECTS, DEFAULT_TRANSFORM, DEFAULT_TRANSITION } from '../store/types';
 import { linkedRows } from '../store/rippleRanges';
@@ -475,7 +475,7 @@ describe('findTakeSilences: every clip the cut touches is listened to (ESCSUITE-
     expect(findTakeSilences(clips, [mic, system, unread], 'm', options)).toEqual([]);
   });
 
-  it('never cuts where any audible clip on a touched row has sound (property)', () => {
+  it('never cuts where any audible clip on a touched row has sound (property)', async () => {
     // Up to four rows of clips, some linked, each a 10 peaks-a-second source
     // of random loud and quiet buckets (or no sound, or sound it cannot read).
     // A row plays, or is muted or hidden (ESCSUITE-435): only what plays counts.
@@ -495,7 +495,7 @@ describe('findTakeSilences: every clip the cut touches is listened to (ESCSUITE-
     });
     const rowStatesArb = fc.array(fc.constantFrom('plays', 'plays', 'plays', 'muted', 'hidden'), { minLength: ROWS.length, maxLength: ROWS.length });
     let cutSomething = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(clipArb, { minLength: 1, maxLength: 8 }), fc.nat(), fc.integer({ min: 0, max: 10 }), rowStatesArb, (specs, pick, gap, rowStates) => {
         const tracks = ROWS.map((id, i) => track(id, { muted: rowStates[i] === 'muted', visible: rowStates[i] !== 'hidden' }));
         const sources: SourceVideo[] = [];
