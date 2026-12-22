@@ -118,8 +118,6 @@
 .exportButton {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
-  /* White on this fill is 2.75:1 in both themes — see --accent-on-fill in
-     styles/index.css: 6.80:1 here (ESCSUITE-421). */
   color: var(--accent-on-fill);
 }
 
@@ -127,7 +125,7 @@
    more specific rule and turns the label --text-primary, which in the dark
    theme is #e8e8e8 at 2.72:1 on this fill. The ink stays 5.61:1 here. */
 .exportButton:hover:not(:disabled) {
-  background: #3a8eef;
+  background: var(--accent-fill-hover);
   color: var(--accent-on-fill);
 }
 
@@ -336,7 +334,7 @@
   width: 48px;
   height: 3px;
   background: var(--border-color);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   transition: background var(--transition-fast);
 }
 
@@ -408,10 +406,7 @@
 }
 
 .addTrackButton:hover {
-  /* Was var(--accent-hover, #3a7bc8): no --accent-hover exists, and the ink
-     is 4.32:1 on #3a7bc8. The hover fill every other accent button uses keeps
-     it at 5.61:1 (ESCSUITE-422). */
-  background: #3a8eef;
+  background: var(--accent-fill-hover);
   transform: scale(1.02);
 }
 
@@ -485,7 +480,7 @@
   width: 40px;
   height: 40px;
   border: 3px solid var(--border-color);
-  border-top-color: var(--accent-primary);
+  border-top-color: var(--accent-on-dark);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -547,13 +542,11 @@
 .sessionRestoreButton {
   background: var(--accent-primary);
   border: 1px solid var(--accent-primary);
-  /* White on this fill is 2.75:1 — see --accent-on-fill in styles/index.css.
-     Caught by the session-prompt axe audit added with the focus trap. */
   color: var(--accent-on-fill);
 }
 
 .sessionRestoreButton:hover {
-  background: #3a8eef;
+  background: var(--accent-fill-hover);
 }
 
 .sessionDeclineButton {
@@ -625,7 +618,6 @@
   border-radius: 50%;
   background: var(--accent-primary);
   border: none;
-  /* The icon on this fill: white is 2.75:1, under 1.4.11's 3:1 (ESCSUITE-422). */
   color: var(--accent-on-fill);
   cursor: pointer;
   z-index: var(--z-modal);
@@ -636,7 +628,7 @@
 }
 
 .mobileInspectorToggle:hover {
-  background: #3a8eef;
+  background: var(--accent-fill-hover);
   transform: scale(1.05);
 }
 

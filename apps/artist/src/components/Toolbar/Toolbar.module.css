@@ -59,9 +59,8 @@
 .toolButton.active {
   background: var(--accent-primary);
   color: var(--accent-on-fill);
-  /* An inset edge in --accent-ring: invisible in the dark theme (same colour as
-     the fill), 3:1 or more on the light surfaces, where the fill alone is
-     2.3:1 on --bg-tertiary (ESCSUITE-422). */
+  /* An inset edge in --accent-ring, which has to be 3:1 on every surface;
+     --accent-primary, the fill, does not (ESCSUITE-422). */
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 

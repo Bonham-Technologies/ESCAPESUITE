@@ -5,6 +5,21 @@ overrides it. A colour token left out of the light block is inherited from the d
 added to `:root` alone ships a value tuned for navy surfaces onto near-white ones. Give every new
 colour token a light value, or say in a comment why it needs none.
 
+## The accent and the corners are the suite's (ESCSUITE-544)
+
+`index.css` imports `@escapesuite/shared/theme/tokens.css`, which the hub and ESCAPECRAFT read too:
+the design system's teal, its hover shade, the ink on both, and square corners. The `--accent-*`
+tokens and `--radius-*` below are `var()`s on it. The shared file has the light values, so the light
+block here does not restate them. The accent tokens keep their separate names because each has its
+own role and promise. Every rectangle's corner is a `--radius-*` token (0) and every real circle is
+`50%`; the test fails on any other `border-radius`. A radius drawn into the user's picture (a
+rounded mask, a webcam overlay) is project data, not one of these.
+
+Not the accent, though they look near the blue it was: the selected video clip's fill
+(`--timeline-clip-selected`, `#4a9eff`, a clip colour like the audio, image and text ones), the
+waveform on a video clip, the generated audio thumbnail (saved with the import), and the `#2196F3`
+selection, crop and inline-text frames drawn over the picture.
+
 ## What each token promises
 
 Every pair below is pinned numerically in `src/styles/themeTokens.test.ts`, in both palettes.
@@ -12,22 +27,27 @@ Every pair below is pinned numerically in `src/styles/themeTokens.test.ts`, in b
 | Token | Use it for | Dark | Light | Promise |
 |---|---|---|---|---|
 | `--text-muted` | The quietest text: labels, metadata, hints | `#8f8fa2` | `#576375` | 4.5:1 on all four surfaces |
-| `--accent-text` | Accent-coloured text (headings, the active tab) | `#4a9eff` | `#155fb8` | 4.5:1 (see `keyboard-shortcuts.md`) |
-| `--accent-ring` | An edge that carries meaning: focus, a pressed button, the selected clip, a drop target; and a graphical object that shows state: a progress fill, a slider thumb | `#4a9eff` | `#2378d8` | 3:1 on all four surfaces, both timeline surfaces and `--border-color` (WCAG 1.4.11) |
-| `--accent-on-fill` | Text or icons on an `--accent-primary` fill | `#0b1220` | (inherited) | 4.5:1 on the fill and on the `#3a8eef` hover fill |
-| `--accent-fill-hover` | An `--accent-primary` fill under the pointer | `#3a8eef` | (inherited) | `--accent-on-fill` at 4.5:1 on it |
-| `--accent-primary` | Fills, and borders that only decorate | `#4a9eff` | `#4a9eff` | None as text or as a focus indicator |
+| `--accent-text` | Accent-coloured text (headings, the active tab) | `#6cc7c9` | `#0f6b70` | 4.5:1 on all four surfaces |
+| `--accent-ring` | An edge that carries meaning: focus, a pressed button, the selected clip, a drop target; and a graphical object that shows state: a progress fill, a slider thumb | `#6cc7c9` | `#0f6b70` | 3:1 on all four surfaces, both timeline surfaces and `--border-color` (WCAG 1.4.11) |
+| `--accent-on-fill` | Text or icons on an `--accent-primary` fill | `#0f1113` | `#ffffff` | 4.5:1 on the fill and on the hover fill |
+| `--accent-fill-hover` | An `--accent-primary` fill under the pointer | `#8fd6d8` | `#0b5357` | `--accent-on-fill` at 4.5:1 on it |
+| `--accent-on-dark` | The accent on a part that is dark in both themes | `#6cc7c9` | `#6cc7c9` | 3:1 on the keyframe panel's greys |
+| `--accent-primary` | Fills, and borders that only decorate | `#6cc7c9` | `#0f6b70` | None as text or as a focus indicator |
 | `--warning-ink` | The warning colour as text or a state graphic: the storage-nearly-full text and fill, the Clear Unused hover | `#ff9800` | `#924600` | 4.5:1 as text on the orange-tinted warning panel, 3:1 on `--border-color` |
 | `--danger-ink` | The danger colour as text: the storage bar's Clear All / Remove hover, Remove silences' refused alert; and the edge of a field that does not read | `#ff8a80` | `#a81b1b` | 4.5:1 on the hover's red tint, over the plain bar and the warning tint; 4.5:1 on all four surfaces |
 
 The four surfaces are `--bg-primary`, `--bg-secondary`, `--bg-tertiary` and `--bg-hover`.
 
-Measured ratios in the light palette (ESCSUITE-421):
+Measured ratios:
 
-| Pair | primary `#ffffff` | secondary `#f5f7fa` | tertiary `#e8ecf1` | hover `#dde3eb` |
+| Pair | primary | secondary | tertiary | hover |
 |---|---|---|---|---|
-| `--text-muted` `#576375` (was `#718096`) | 6.09 (4.02) | 5.68 (3.74) | 5.13 (3.38) | 4.72 (3.11) |
-| `--accent-ring` `#2378d8` (was `#4a9eff`) | 4.42 (2.75) | 4.12 (2.57) | 3.73 (2.32) | 3.42 (2.13) |
+| light `--text-muted` `#576375` (was `#718096`) | 6.09 (4.02) | 5.68 (3.74) | 5.13 (3.38) | 4.72 (3.11) |
+| light accent `#0f6b70` | 6.25 | 5.83 | 5.27 | 4.84 |
+| dark accent `#6cc7c9` | 8.65 | 8.06 | 9.65 | 7.49 |
+
+`--accent-on-fill` is 9.60:1 on the dark theme's fill and 11.51:1 on its hover fill, 6.25:1 and
+8.79:1 in the light one. The accent is 6.97:1 (dark) and 4.24:1 (light) on `--border-color`.
 
 The light `--text-muted` is `#718096`'s hue and saturation at a lower lightness, and stays lighter
 than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as two levels.
@@ -35,24 +55,19 @@ than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as tw
 ## Rules
 
 - **Text or an icon on an accent fill takes `--accent-on-fill`, never white, in both themes.**
-  White is 2.75:1 on `#4a9eff`, under 4.5:1 for text and 3:1 for an icon. Since ESCSUITE-422 no
-  rule in ARTIST's stylesheets draws white on an accent fill: the play button, the pressed
-  inspector buttons (B / I, lock, no-fill, keyframe editor, reset), their badges, the media
+  It is white in the light theme, but white is 1.97:1 on the dark theme's teal. The play button, the
+  pressed inspector buttons (B / I, lock, no-fill, keyframe editor, reset), their badges, the media
   library's Add and audio badge, the mobile inspector toggle and the hover fills of Add overlay
   and Set all take it. `themeTokens.test.ts` reads every rule and fails on a white label beside an
   accent fill. Where a more specific `:hover` rule would repaint the label (`.headerButton:hover`,
   `.controlButton:hover`), the accent button restates its ink under `:hover`. The one hover fill
-  is `#3a8eef` (5.61:1); `var(--accent-hover, #3a7bc8)` named a token that does not exist and
-  put the ink at 4.32:1, so it is gone. Since ESCSUITE-436 that fill is the token
-  `--accent-fill-hover`, which Remove silences' Remove all and the transcribe notice's Download
-  language pack use; the older rules still spell `#3a8eef` out, and the test reads both forms.
+  is `--accent-fill-hover`; there is no `--accent-hover` here.
 - **An edge that carries meaning takes `--accent-ring`.** That is every `:focus`/`:focus-visible`
   border or outline, the timeline's inline track-name field, the selected and multi-selected
   clip's 2px ring, the timeline's drop preview, the media library's drop zone while a file is
   dragged over it, and the edge of a pressed button: a 1px border on the inspector's pressed
-  buttons, an inset 1px ring on the borderless toolbar tools and track controls. In the dark theme
-  `--accent-ring` is `--accent-primary`, so none of this changes there; in the light one the fill
-  alone is 2.3–2.6:1 on the surfaces it sits on, and the edge reaches 3.4–4.1:1.
+  buttons, an inset 1px ring on the borderless toolbar tools and track controls. `--accent-ring` and
+  `--accent-primary` are the same teal today; only the ring promises 3:1.
 - **Left on `--accent-primary`, judged decorative or out of scope.** Hover borders that are never
   the only sign of anything (the resolution select, the keyframe editor button, the media
   library's storage buttons, Add overlay and Set, whose label and fill change too) and the export
@@ -60,22 +75,19 @@ than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as tw
   plain hover shares the drag-over rule, so it takes the ring too.
 - **A progress fill or a slider thumb takes `--accent-ring`** (ESCSUITE-423). They show state (how
   far an export has got, how full storage is, where a slider is), so WCAG 1.4.11 asks 3:1 against
-  the track and the surface. `#4a9eff` was 1.87:1 on the media library's storage track
-  (`--border-color`, `#d1d5db`), 2.32:1 on the export dialog's track and the inspector sliders'
-  (`--bg-tertiary`) and 2.13:1 at the light end of the track volume slider's gradient
-  (`--bg-hover`). `#2378d8` is 3.00:1, 3.73:1 and 3.42:1 there. That covers the storage and
+  the track and the surface: the media library's storage track (`--border-color`), the export
+  dialog's track and the inspector sliders' (`--bg-tertiary`), and the light end of the track volume
+  slider's gradient (`--bg-hover`). That covers the storage and
   export fills, the global `.progress-bar-fill`, the track volume slider's thumb (and its
   `accent-color`) and the thumb of every inspector slider inside a `.transformRow`. The upload
   bar takes the ring too, for consistency, but it is not a measure: its fill is always 100% wide
-  and pulses down to 50% opacity (1.70:1 on its track at the dip) beside a "Processing..." status,
+  and pulses down to 50% opacity beside a "Processing..." status,
   which carries the state, as with the spinners below. The storage bar's warning state
   has its own token, `--warning-ink` (below).
-- **The spinners are decorative and stay on `--accent-primary`.** The preview's spinner sits
-  beside "Loading videos..." and the project-load overlay's beside "Loading project..." (that one
-  is `aria-hidden`), so the words carry the state and the spinner adds no information WCAG 1.4.11
-  asks to be perceivable. The overlay's spinner sits on an 80% black scrim, where `--accent-ring`
-  would be darker against it than the fill it has now. `index.css`'s global `.spinner` is not used
-  by any component.
+- **The spinners are decorative.** The preview's spinner sits beside "Loading videos..." and the
+  project-load overlay's beside "Loading project..." (that one is `aria-hidden`), so the words carry
+  the state. The preview box and the overlay's 80% black scrim are dark in both themes, so both take
+  `--accent-on-dark`. `index.css`'s global `.spinner` is not used by any component.
 - **Warning text or a warning fill takes `--warning-ink`** (ESCSUITE-425). When storage is nearly
   full (under 100 MB left) the media library's storage bar tints its panel
   `rgba(255, 152, 0, 0.15)` and drew its text and fill in a hard-coded `#ff9800`: 1.8:1 as text on
@@ -97,7 +109,8 @@ than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as tw
 - **A surface that is dark in both themes does not read theme text tokens.** The preview's empty
   and loading placeholder sits on `.videoWrapper`'s `#111`, so it hard-codes the dark `--text-muted`
   (`#8f8fa2`, 5.95:1); the light value would be 3.10:1 there. The keyframe panel is painted dark
-  whatever the theme is and uses its own greys for the same reason.
+  whatever the theme is and uses its own greys for the same reason, with `--accent-on-dark` for its
+  focus rings, curve and scrubber (the light accent is 2.78:1 there).
 
 ## Tests
 

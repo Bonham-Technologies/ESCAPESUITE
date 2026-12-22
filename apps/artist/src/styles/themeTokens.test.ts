@@ -22,14 +22,21 @@ const css = readFileSync(join(process.cwd(), 'src/styles/index.css'), 'utf8').re
   ''
 )
 
+// The accent and the corners come from the tokens the three apps share
+// (ESCSUITE-544), so a token here can be a var() on one there.
+const sharedCss = readFileSync(join(process.cwd(), '../../packages/shared/src/theme/tokens.css'), 'utf8').replace(
+  /\/\*[\s\S]*?\*\//g,
+  ''
+)
+
 const DARK = ':root'
 const LIGHT = ':root[data-theme="light"]'
 
 /** The `--name: value` declarations directly inside one selector's block. */
-function tokensIn(selector: string): Map<string, string> {
-  const start = css.indexOf(`${selector} {`)
-  expect(start, `no \`${selector}\` block in index.css`).toBeGreaterThan(-1)
-  const block = css.slice(start, css.indexOf('\n}', start))
+function tokensIn(selector: string, sheet = css): Map<string, string> {
+  const start = sheet.indexOf(`${selector} {`)
+  expect(start, `no \`${selector}\` block in the stylesheet`).toBeGreaterThan(-1)
+  const block = sheet.slice(start, sheet.indexOf('\n}', start))
   const tokens = new Map<string, string>()
   for (const [, name, value] of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
     tokens.set(name, value.trim())
@@ -37,11 +44,21 @@ function tokensIn(selector: string): Map<string, string> {
   return tokens
 }
 
-/** A token's value in a palette; the light one inherits what it leaves out. */
+/** A token's value in a palette, var()s followed; the light one inherits what it leaves out. */
+function resolved(selector: string, name: string): string {
+  const value = [css, sharedCss]
+    .flatMap((sheet) => [tokensIn(selector, sheet).get(name), tokensIn(DARK, sheet).get(name)])
+    .find(Boolean)
+  expect(value, `${selector} ${name}`).toBeTruthy()
+  const reference = (value as string).match(/^var\((--[a-z-]+)\)$/)
+  return reference ? resolved(selector, reference[1]) : (value as string)
+}
+
+/** A colour token's `#rrggbb` in a palette. */
 function token(selector: string, name: string): string {
-  const value = tokensIn(selector).get(name) ?? tokensIn(DARK).get(name)
+  const value = resolved(selector, name)
   expect(value, `${selector} ${name}`).toMatch(/^#[0-9a-f]{6}$/i)
-  return value as string
+  return value
 }
 
 /** WCAG 2 relative luminance of a `#rrggbb` colour. */
@@ -137,15 +154,116 @@ describe('ESCAPEARTIST theme tokens', () => {
 })
 
 /**
+ * ESCSUITE-544: the accent and the square corners are the hub's, read from the
+ * tokens the three apps share. The contrast tests above and below judge the
+ * resolved colours.
+ */
+describe('the shared accent and corners', () => {
+  const ALIASES: [string, string][] = [
+    ['--accent-primary', '--suite-accent'],
+    ['--accent-text', '--suite-accent'],
+    ['--accent-ring', '--suite-accent'],
+    ['--accent-fill-hover', '--suite-accent-hover'],
+    ['--accent-on-fill', '--suite-accent-on-fill'],
+    ['--accent-on-dark', '--suite-accent-on-dark'],
+    ['--radius-sm', '--suite-radius'],
+    ['--radius-md', '--suite-radius'],
+    ['--radius-lg', '--suite-radius'],
+  ]
+
+  it('reads each one from the shared tokens, once for both themes', () => {
+    for (const [name, shared] of ALIASES) {
+      expect(tokensIn(DARK).get(name), name).toBe(`var(${shared})`)
+      expect(tokensIn(LIGHT).has(name), `${name} in the light block`).toBe(false)
+    }
+  })
+
+  it('resolves them to the design system teal and square corners', () => {
+    expect(token(DARK, '--accent-primary')).toBe('#6cc7c9')
+    expect(token(LIGHT, '--accent-primary')).toBe('#0f6b70')
+    for (const palette of [DARK, LIGHT]) {
+      for (const name of ['--radius-sm', '--radius-md', '--radius-lg']) expect(resolved(palette, name), name).toBe('0')
+    }
+  })
+
+  // An accent tint behind accent text: the storage buttons' hover, on the plain
+  // storage bar.
+  for (const palette of [DARK, LIGHT]) {
+    it(`keeps --accent-text at 4.5:1 on the accent's own 10% tint (${palette})`, () => {
+      const tint = over(token(palette, '--accent-primary'), 0.1, token(palette, '--bg-tertiary'))
+      expect(contrastRatio(token(palette, '--accent-text'), tint)).toBeGreaterThanOrEqual(4.5)
+    })
+
+    // The badge lies over a thumbnail, so what is under its last 10% can be anything.
+    it(`keeps the audio badge's label at 4.5:1 over any thumbnail (${palette})`, () => {
+      const badge = declaration(moduleCss('src/components/VideoUploader.module.css'), '.audioBadge', 'background')
+      expect(badge).toBe('color-mix(in srgb, var(--accent-primary) 90%, transparent)')
+      for (const under of ['#000000', '#ffffff']) {
+        const fill = over(token(palette, '--accent-primary'), 0.9, under)
+        expect(contrastRatio(token(palette, '--accent-on-fill'), fill), under).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  // The keyframe panel, the preview box and the loading scrim are dark in both
+  // themes, where the light theme's accent would be 2.8:1.
+  it('paints the parts that are dark in both themes with --accent-on-dark', () => {
+    const PARTS: [string, string, string][] = [
+      ['src/components/KeyframePanel/KeyframeGraph.module.css', '.graph:focus-visible', 'outline'],
+      ['src/components/KeyframePanel/KeyframeGraph.module.css', '.curve', 'stroke'],
+      ['src/components/KeyframePanel/KeyframeGraph.module.css', '.keyframePoint.active', 'stroke'],
+      ['src/components/KeyframePanel/KeyframeGraph.module.css', '.easingSelect:focus-visible', 'outline'],
+      ['src/components/KeyframePanel/KeyframeTrack.module.css', '.label:focus-visible', 'outline'],
+      ['src/components/KeyframePanel/ClipPreview.module.css', '.scrubberFill', 'background'],
+      ['src/components/Preview/PreviewPlayer.module.css', '.spinner', 'border-top-color'],
+      ['src/App.module.css', '.spinner', 'border-top-color'],
+    ]
+    for (const [file, selector, property] of PARTS) {
+      expect(declaration(moduleCss(file), selector, property), `${file} ${selector}`).toContain('var(--accent-on-dark)')
+    }
+    for (const palette of [DARK, LIGHT]) {
+      // The panel's greys, from its body to a selected row, and the scrubber's groove.
+      for (const ground of ['#1a1a1a', '#1e1e1e', '#2a2a2a', '#2a3a2e', '#333333']) {
+        expect(contrastRatio(token(palette, '--accent-on-dark'), ground), ground).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('spells the old blue nowhere but the selected clip, a clip colour', () => {
+    const OLD = /#(?:4a9eff|3a8eef|3a7bc8|155fb8|2378d8)|rgba\(\s*74\s*,\s*158\s*,\s*255/gi
+    const found = cssFiles(join(process.cwd(), 'src')).flatMap((file) =>
+      moduleCss(file)
+        .split('\n')
+        .filter((line) => line.match(OLD))
+        .map((line) => line.trim())
+    )
+    expect(found).toEqual(['--timeline-clip-selected: #4a9eff;', '--timeline-clip-selected: #4a9eff;'])
+  })
+
+  it('draws every corner from a radius token, or as a circle', () => {
+    const corners = cssFiles(join(process.cwd(), 'src')).flatMap((file) =>
+      [...moduleCss(file).matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+);/g)].map(([, value]) => ({
+        file: relative(process.cwd(), file),
+        value: value.trim(),
+      }))
+    )
+    expect(corners.length).toBeGreaterThan(100)
+    expect(corners.filter(({ value }) => value !== '50%' && !/^var\(--radius-(sm|md|lg)\)$/.test(value))).toEqual([])
+  })
+})
+
+/**
  * ESCSUITE-422: every accent fill in ARTIST's stylesheets, read rule by rule.
- * White on --accent-primary (#4a9eff) is 2.75:1, under both 4.5:1 for text and
- * 3:1 for an icon, and a label that sat on the fill white had been missed rule
+ * White on the dark theme's --accent-primary (#6cc7c9) is 1.97:1 (2.75:1 on the
+ * blue it was until ESCSUITE-544), under both 4.5:1 for text and 3:1 for an
+ * icon, and a label that sat on the fill white had been missed rule
  * by rule (#275, ESCSUITE-421, the play button and the pressed inspector
  * buttons here). The ink on an accent fill is --accent-on-fill, in both
- * themes, and so is the ink on the one hover fill the stylesheets use.
+ * themes (dark ink on the light teal, white on the dark one), and so is the ink
+ * on the one hover fill the stylesheets use.
  */
 describe('accent fills across the stylesheets', () => {
-  const ACCENT_FILL = /background(?:-color)?\s*:\s*(?:var\(--accent-primary\)|var\(--accent-fill-hover\)|#4a9eff|#3a8eef|rgba\(\s*74\s*,\s*158\s*,\s*255)/i
+  const ACCENT_FILL = /background(?:-color)?\s*:\s*(?:var\(--accent-primary\)|var\(--accent-fill-hover\)|color-mix\(in srgb, var\(--accent-primary\) 90%)/i
   const WHITE_INK = /(?:^|[;{\s])color\s*:\s*(?:white|#fff(?:fff)?)\s*(?:!important)?\s*(?:;|$)/i
 
   const rules = cssFiles(join(process.cwd(), 'src')).flatMap((file) =>
@@ -167,13 +285,9 @@ describe('accent fills across the stylesheets', () => {
   })
 
   it('uses one hover fill, which keeps --accent-on-fill at 4.5:1', () => {
-    // var(--accent-hover, #3a7bc8) named a token that does not exist, and its
-    // fallback put the ink at 4.32:1.
+    // var(--accent-hover, ...) names a token that does not exist here.
     expect(rules.filter((r) => /--accent-hover/.test(r.body)).map((r) => r.where)).toEqual([])
     for (const palette of [DARK, LIGHT]) {
-      expect(contrastRatio(token(palette, '--accent-on-fill'), '#3a8eef')).toBeGreaterThanOrEqual(4.5)
-      // ESCSUITE-436: the hover fill as a token, the same colour in both palettes.
-      expect(token(palette, '--accent-fill-hover')).toBe('#3a8eef')
       expect(contrastRatio(token(palette, '--accent-on-fill'), token(palette, '--accent-fill-hover'))).toBeGreaterThanOrEqual(4.5)
     }
   })
@@ -184,7 +298,7 @@ describe('accent fills across the stylesheets', () => {
  * field's border in a hard-coded #f87171, 2.57:1 as text on the light dialog
  * (--bg-secondary) and 2.3:1 as a border on the light field (--bg-tertiary).
  * Both take --danger-ink. Its Remove all hover and the transcribe notice's
- * Download hover were a hard-coded #3a8eef; they take --accent-fill-hover.
+ * Download hover were a hard-coded blue; they take --accent-fill-hover.
  */
 describe('Remove silences and the transcribe notice', () => {
   const DIALOG = 'src/components/SilenceDialog.module.css'
@@ -218,9 +332,8 @@ describe('Remove silences and the transcribe notice', () => {
 /**
  * ESCSUITE-423: the progress fills and slider thumbs are graphical objects
  * that show state (how far an export or upload has got, where a slider is),
- * so WCAG 1.4.11 asks 3:1 of them against what they sit on. --accent-primary
- * was 1.87-2.32:1 on the light tracks; they take --accent-ring, which is the
- * same colour in the dark theme.
+ * so WCAG 1.4.11 asks 3:1 of them against what they sit on. The blue accent
+ * was 1.87-2.32:1 on the light tracks, so they take --accent-ring.
  */
 describe('progress fills and slider thumbs', () => {
   // [stylesheet, selector, the track token it runs on]
@@ -252,11 +365,11 @@ describe('progress fills and slider thumbs', () => {
 
   it('pins the light pairs it was measured at', () => {
     const ring = token(LIGHT, '--accent-ring')
-    expect(contrastRatio(ring, token(LIGHT, '--border-color'))).toBeCloseTo(3.0, 2)
-    expect(contrastRatio(ring, token(LIGHT, '--bg-tertiary'))).toBeCloseTo(3.73, 2)
-    expect(contrastRatio(ring, token(LIGHT, '--bg-hover'))).toBeCloseTo(3.42, 2)
-    // What they were on --accent-primary.
-    expect(contrastRatio(token(LIGHT, '--accent-primary'), token(LIGHT, '--border-color'))).toBeLessThan(3)
+    expect(contrastRatio(ring, token(LIGHT, '--border-color'))).toBeCloseTo(4.24, 2)
+    expect(contrastRatio(ring, token(LIGHT, '--bg-tertiary'))).toBeCloseTo(5.27, 2)
+    expect(contrastRatio(ring, token(LIGHT, '--bg-hover'))).toBeCloseTo(4.84, 2)
+    // What they were on the blue accent.
+    expect(contrastRatio('#4a9eff', token(LIGHT, '--border-color'))).toBeLessThan(3)
   })
 })
 
@@ -269,15 +382,6 @@ describe('progress fills and slider thumbs', () => {
  */
 describe('the storage-nearly-full warning', () => {
   const UPLOADER = 'src/components/VideoUploader.module.css'
-
-  /** `top` at `alpha` composited over the opaque `bottom`. */
-  function over(top: string, alpha: number, bottom: string): string {
-    const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
-    return `#${[0, 1, 2]
-      .map((i) => Math.round(channel(top, i) * alpha + channel(bottom, i) * (1 - alpha)))
-      .map((v) => v.toString(16).padStart(2, '0'))
-      .join('')}`
-  }
 
   it('paints the warning text, fill and Clear Unused hover with --warning-ink', () => {
     const sheet = moduleCss(UPLOADER)
@@ -374,6 +478,15 @@ describe('the storage-nearly-full warning', () => {
     expect(token(DARK, '--warning-ink')).toBe('#ff9800')
   })
 })
+
+/** `top` at `alpha` composited over the opaque `bottom`. */
+function over(top: string, alpha: number, bottom: string): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+  return `#${[0, 1, 2]
+    .map((i) => Math.round(channel(top, i) * alpha + channel(bottom, i) * (1 - alpha)))
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`
+}
 
 /** A stylesheet's text with its comments removed. */
 function moduleCss(file: string): string {

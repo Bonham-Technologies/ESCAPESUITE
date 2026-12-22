@@ -34,7 +34,7 @@
      look and keep the cell's. */
   background: none;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   margin: 0;
   padding: 0;
   height: 100%;
@@ -51,7 +51,7 @@
 }
 
 .label:focus-visible {
-  outline: 2px solid #4a9eff;
+  outline: 2px solid var(--accent-on-dark);
   outline-offset: 0;
 }
 
@@ -61,7 +61,7 @@
   position: relative;
   margin: 0 12px;
   background: #2a2a2a;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   cursor: crosshair;
   box-sizing: border-box;
 }

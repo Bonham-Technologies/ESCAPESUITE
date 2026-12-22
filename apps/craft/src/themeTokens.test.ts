@@ -13,8 +13,8 @@
 // hands a `.css` import to its CSS pipeline (and `?raw` to the jsdom
 // transformer) rather than back as text. Vitest's cwd is the package root.
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
 const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8')
 
@@ -177,4 +177,132 @@ describe('ESCAPECRAFT theme tokens', () => {
     const block = appCss.slice(start, appCss.indexOf('\n}', start))
     expect(block).toMatch(/(?<!-)color:\s*var\(--text-muted\);/)
   })
+
+  // ESCSUITE-544: the accent and the square corners are the hub's, read from
+  // the tokens the three apps share.
+  for (const [theme, accent] of [
+    ['dark', '#6cc7c9'],
+    ['light', '#0f6b70'],
+  ] as const) {
+    it(`takes its accent from the shared tokens (${theme})`, () => {
+      expect(tokensIn(':root').get('--accent')).toBe('var(--suite-accent)')
+      expect(resolved(theme, '--accent')).toBe(accent)
+    })
+
+    it(`has square corners (${theme})`, () => {
+      for (const name of ['--radius-sm', '--radius-md', '--radius-lg']) {
+        expect(tokensIn(':root').get(name), name).toBe('var(--suite-radius)')
+        expect(resolved(theme, name), name).toBe('0')
+      }
+    })
+
+    // The accent is a focus ring, a button's hover edge, a switch, a progress
+    // fill and a list marker: text at 4.5:1 covers the 3:1 the rest need.
+    it(`keeps the accent at 4.5:1 on every surface (${theme})`, () => {
+      for (const surface of ['--bg-primary', '--bg-secondary', '--bg-tertiary', '--bg-hover']) {
+        expect(
+          contrastRatio(resolved(theme, '--accent'), resolved(theme, surface)),
+          `${theme} --accent on ${surface}`
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`keeps the conversion progress fill at 3:1 on its --border track (${theme})`, () => {
+      expect(contrastRatio(resolved(theme, '--accent'), resolved(theme, '--border'))).toBeGreaterThanOrEqual(3)
+    })
+
+    it(`keeps --accent-on-fill at 4.5:1 on the accent fill and its hover (${theme})`, () => {
+      for (const fill of ['--accent', '--accent-hover']) {
+        expect(
+          contrastRatio(resolved(theme, '--accent-on-fill'), resolved(theme, fill)),
+          `${theme} --accent-on-fill on ${fill}`
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`keeps white at 4.5:1 on the destructive button, hovered too (${theme})`, () => {
+      for (const fill of ['--danger-fill', '--danger-fill-hover']) {
+        expect(contrastRatio('#ffffff', resolved(theme, fill)), `${theme} white on ${fill}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  it('keeps recording and deleting red, not the accent', () => {
+    const app = rulesOf('src/App.module.css')
+    expect(app.get('.recordButton')).toMatch(/background-color: var\(--record\)/)
+    expect(app.get('.confirmDanger')).toMatch(/background: var\(--danger-fill\)/)
+    expect(resolved('dark', '--record')).toBe('#e94560')
+    expect(resolved('light', '--record')).toBe('#e94560')
+  })
+
+  it('draws every label on an accent fill in --accent-on-fill', () => {
+    const labelled = cssFiles().flatMap((file) =>
+      [...rulesOf(file)]
+        .filter(([, body]) => /background(?:-color)?:\s*var\(--accent(?:-hover)?\)/.test(body))
+        .map(([selector, body]) => ({ where: `${file} ${selector}`, inked: /(?<!-)color:\s*var\(--accent-on-fill\)/.test(body) }))
+    )
+    // Fills with nothing written on them: progress fills, slider thumbs, and
+    // the switch, whose knob is its own rule (below).
+    const bare = /\.(conversionProgressFill|progressFilled|slider::-webkit-slider-thumb|toggle\.active[^ ]*)$/
+    expect(labelled.length).toBeGreaterThan(8)
+    expect(labelled.filter((r) => !r.inked && !bare.test(r.where)).map((r) => r.where)).toEqual([])
+    expect(rulesOf('src/App.module.css').get('.toggle.active .toggleKnob')).toMatch(
+      /background-color: var\(--accent-on-fill\)/
+    )
+  })
+
+  // index.css's `button:hover:not(:disabled)` out-ranks a plain class, so an
+  // accent-filled button that says nothing of its own hover would keep its ink
+  // and lose the fill under it.
+  it('gives every accent-filled button its own hover fill', () => {
+    const app = rulesOf('src/App.module.css')
+    for (const button of ['.editorButton', '.positionButton.active', '.shapeButton.active', '.toggle.active']) {
+      expect(app.get(`${button}:hover:not(:disabled)`), button).toMatch(/background(?:-color)?: var\(--accent-hover\)/)
+    }
+    expect(
+      rulesOf('src/components/CaptureRegion/CaptureRegion.module.css').get('.primary:hover:not(:disabled)')
+    ).toMatch(/background-color: var\(--accent-hover\)/)
+  })
+
+  it('draws every corner from a radius token, or as a circle', () => {
+    const corners = cssFiles().flatMap((file) =>
+      [...rulesOf(file)].flatMap(([selector, body]) =>
+        [...body.matchAll(/border(?:-[a-z]+)*-radius:\s*([^;]+);/g)].map(([, value]) => ({
+          where: `${file} ${selector}`,
+          value: value.trim(),
+        }))
+      )
+    )
+    expect(corners.length).toBeGreaterThan(30)
+    expect(corners.filter(({ value }) => value !== '50%' && !/^var\(--radius-(sm|md|lg)\)$/.test(value))).toEqual([])
+  })
 })
+
+/** A colour or radius token's value in a theme, `var()`s followed into the shared tokens. */
+function resolved(theme: 'dark' | 'light', name: string): string {
+  const shared = readFileSync(join(process.cwd(), '../../packages/shared/src/theme/tokens.css'), 'utf8')
+  const find = (sheet: string, selector: string) => {
+    const start = sheet.indexOf(`${selector} {`)
+    return sheet.slice(start, sheet.indexOf('\n}', start)).match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+  const selectors = theme === 'light' ? [':root[data-theme="light"]', ':root'] : [':root']
+  const value = [css, shared].flatMap((sheet) => selectors.map((s) => find(sheet, s))).find(Boolean)
+  expect(value, `${theme} ${name}`).toBeTruthy()
+  const reference = (value as string).match(/^var\((--[a-z-]+)\)$/)
+  return reference ? resolved(theme, reference[1]) : (value as string)
+}
+
+/** Every stylesheet under `src`, from the package root. */
+function cssFiles(dir = join(process.cwd(), 'src')): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) return cssFiles(path)
+    return entry.name.endsWith('.css') ? [relative(process.cwd(), path)] : []
+  })
+}
+
+/** A stylesheet's rules, comments dropped: selector to declarations (the last wins). */
+function rulesOf(file: string): Map<string, string> {
+  const text = readFileSync(join(process.cwd(), file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  return new Map([...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => [selector.trim(), body]))
+}
