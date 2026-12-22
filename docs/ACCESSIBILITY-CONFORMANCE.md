@@ -49,20 +49,20 @@ VPAT is a registered mark of the Information Technology Industry Council (ITI). 
 
 | Level | ESCAPEPLAN (the hub) | ESCAPECRAFT | ESCAPEARTIST | Player page |
 |---|---:|---:|---:|---:|
-| Supports, shown by a test | 3 | 4 | 4 | 0 |
-| Supports, "No such content:" | 18 | 4 | 4 | 18 |
+| Supports, shown by a test | 10 | 4 | 4 | 0 |
+| Supports, "No such content:" | 10 | 4 | 4 | 18 |
 | Supports, "Does not apply:" | 6 | 3 | 2 | 6 |
 | Supports, "Always satisfied:" | 1 | 1 | 1 | 1 |
 | Partially supports | 1 | 5 | 7 | 7 |
 | Does not support | 0 | 7 | 5 | 3 |
-| Not evaluated | 58 | 63 | 64 | 52 |
+| Not evaluated | 59 | 63 | 64 | 52 |
 | All rows | 87 | 87 | 87 | 87 |
 
 ## Known gaps
 
 Every row that says "Does not support" or "Partially supports". A row that is not evaluated may hide more.
 
-**ESCAPEPLAN (the hub)** (58 more rows are not evaluated)
+**ESCAPEPLAN (the hub)** (59 more rows are not evaluated)
 
 - **Partially supports** 1.4.3 Contrast (Minimum): Automated contrast checks pass on the landing page in its default theme, and on the docs, privacy, terms, Known limitations and not-found pages in both themes. The landing page in the light theme, and hover states, are not checked.
 
@@ -121,20 +121,20 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | Row | Level | Remarks | Files |
 |---|---|---|---|
 | 1.1.1 Non-text Content | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. The landing page has no picture that carries meaning, by our reading. | Not proof, see [`apps/plan/src/pages/Home.tsx`](../apps/plan/src/pages/Home.tsx) |
-| 1.2.1 Audio-only and Video-only (Prerecorded) | **Supports** | No such content: no audio or video is published on the hub. Its docs list none. | [`docs/user/videos.json`](../docs/user/videos.json) |
-| 1.2.2 Captions (Prerecorded) | **Supports** | No such content: no video is published on the hub. Its docs list none. | [`docs/user/videos.json`](../docs/user/videos.json) |
-| 1.2.3 Audio Description or Media Alternative (Prerecorded) | **Supports** | No such content: no video is published on the hub. Its docs list none. | [`docs/user/videos.json`](../docs/user/videos.json) |
+| 1.2.1 Audio-only and Video-only (Prerecorded) | **Supports** | One docs page (Getting started) has a how-to video. Its sound track is silent, so it is video-only, and a written transcript under the player says what it shows and which controls to use. A test checks that the transcript is there and opens from the keyboard; that it matches the video was checked by reading it. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 1.2.2 Captions (Prerecorded) | **Supports** | The one video has no speech or other sound to caption. Its on-screen instructions are still given as a caption track, on by default, which a test checks loads and has text. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play" |
+| 1.2.3 Audio Description or Media Alternative (Prerecorded) | **Supports** | The one video has no sound, so there is no narration to add a description to. The transcript under the player says in words what the picture shows. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
 | 1.3.1 Info and Relationships | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 1.3.2 Meaningful Sequence | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 1.3.3 Sensory Characteristics | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 1.4.1 Use of Color | **Not evaluated** | Uses of colour have not been listed and checked. | Not proof, see [`apps/plan/src/index.css`](../apps/plan/src/index.css) |
-| 1.4.2 Audio Control | **Supports** | No such content: nothing on the hub plays sound. | [`docs/user/videos.json`](../docs/user/videos.json) |
+| 1.4.2 Audio Control | **Supports** | Nothing on the hub plays by itself. The one video starts only when you press play, and its sound track is silent. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
 | 2.1.1 Keyboard | **Not evaluated** | Tests reach the skip link, navigation links and buttons with the keyboard, but no test covers every control on every page. | Not proof, see [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts) |
 | 2.1.2 No Keyboard Trap | **Not evaluated** | No test walks every stop with the keyboard to show that focus can always leave. | Not proof, see [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts) |
 | 2.1.4 Character Key Shortcuts | **Supports** | No such content: the hub has no keyboard shortcuts of its own. | [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
 | 2.2.1 Timing Adjustable | **Supports** | No such content: nothing on the hub has a time limit. | [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
-| 2.2.2 Pause, Stop, Hide | **Supports** | No such content: nothing on the hub moves, blinks, scrolls or updates by itself. | [`apps/plan/src/index.css`](../apps/plan/src/index.css) |
-| 2.3.1 Three Flashes or Below Threshold | **Supports** | No such content: the hub has no video and no animation. | [`apps/plan/src/index.css`](../apps/plan/src/index.css)<br>[`docs/user/videos.json`](../docs/user/videos.json) |
+| 2.2.2 Pause, Stop, Hide | **Supports** | Nothing on the hub moves, blinks, scrolls or updates by itself. The one video starts only when you press play, and the browser's player can pause it. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 2.3.1 Three Flashes or Below Threshold | **Not evaluated** | The hub has no animation, but one docs page has a 20-second video, which has not been run through a flash analysis tool. Sampled 15 times a second, it showed page changes and half-second zooms, and no flashing. | Not proof, see [`docs/user/videos.json`](../docs/user/videos.json) |
 | 2.4.1 Bypass Blocks | **Supports** | A "Skip to main content" link is the first Tab stop and moves focus into the main content. The layout every page shares puts it there. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "the skip link is the first Tab stop and moves focus into main"<br>[`apps/plan/src/components/Layout/Layout.test.tsx`](../apps/plan/src/components/Layout/Layout.test.tsx): "renders the skip link on every route" |
 | 2.4.2 Page Titled | **Supports** | Every page in the sitemap is served with one title, and no two share one. | [`apps/e2e/tests/production/route-heads.spec.ts`](../apps/e2e/tests/production/route-heads.spec.ts): "each route has one title, description and self-referencing canonical before JavaScript" |
 | 2.4.3 Focus Order | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
@@ -157,8 +157,8 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 
 | Row | Level | Remarks | Files |
 |---|---|---|---|
-| 1.2.4 Captions (Live) | **Supports** | No such content: there is no live media. | [`docs/user/videos.json`](../docs/user/videos.json) |
-| 1.2.5 Audio Description (Prerecorded) | **Supports** | No such content: no video is published on the hub. Its docs list none. | [`docs/user/videos.json`](../docs/user/videos.json) |
+| 1.2.4 Captions (Live) | **Supports** | There is no live media: the one video is a recorded file. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 1.2.5 Audio Description (Prerecorded) | **Supports** | The one video has no sound, so there is no narration to add a description to; this criterion covers video with sound. The transcript says in words what the picture shows. There is no audio description track. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
 | 1.3.4 Orientation | **Not evaluated** | No test renders the hub in both orientations. | Not proof, see [`apps/e2e/tests/responsive/plan.spec.ts`](../apps/e2e/tests/responsive/plan.spec.ts) |
 | 1.3.5 Identify Input Purpose | **Supports** | No such content: the hub has no form field. | [`apps/plan/src/pages/Home.tsx`](../apps/plan/src/pages/Home.tsx) |
 | 1.4.3 Contrast (Minimum) | **Partially supports** | Automated contrast checks pass on the landing page in its default theme, and on the docs, privacy, terms, Known limitations and not-found pages in both themes. The landing page in the light theme, and hover states, are not checked. | [`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "ESCAPEPLAN has adequate color contrast"<br>[`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "${path} passes axe-core audit (${theme} theme)"<br>[`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "/limitations passes axe-core audit (${theme} theme)"<br>[`apps/e2e/tests/regressions/ESCSUITE-455.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-455.spec.ts): "the not-found page passes axe-core (${theme} theme)" |
@@ -205,8 +205,8 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 502.4 Platform Accessibility Features | **Not evaluated** | The browser provides these platform features; how the product behaves with them has not been tested. | Not proof, see [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
 | 503.2 User Preferences | **Not evaluated** | Not tested with the system's colour, contrast, font and focus settings changed. | Not proof, see [`apps/plan/src/index.css`](../apps/plan/src/index.css) |
 | 503.3 Alternative User Interfaces | **Not evaluated** | No alternative interface is offered as assistive technology; the provision has not been assessed. | Not proof, see [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
-| 503.4.1 Caption Controls | **Not evaluated** | No video is published yet. A docs page that carries one would use the browser's own video controls, which have not been assessed. | Not proof, see [`apps/plan/src/lib/docVideos.ts`](../apps/plan/src/lib/docVideos.ts) |
-| 503.4.2 Audio Description Controls | **Not evaluated** | No video is published yet. A docs page that carries one would use the browser's own video controls, which have not been assessed. | Not proof, see [`apps/plan/src/lib/docVideos.ts`](../apps/plan/src/lib/docVideos.ts) |
+| 503.4.1 Caption Controls | **Not evaluated** | One docs page has a video, shown in the browser's own player. In Chromium the player's bar shows volume but no captions button beside it. Other browsers have not been checked, and the provision has not been assessed. | Not proof, see [`apps/plan/src/lib/docVideos.ts`](../apps/plan/src/lib/docVideos.ts) |
+| 503.4.2 Audio Description Controls | **Not evaluated** | One docs page has a video, shown in the browser's own player. It has no audio description track, so there is no such control to assess. | Not proof, see [`apps/plan/src/lib/docVideos.ts`](../apps/plan/src/lib/docVideos.ts) |
 | 504.2 Content Creation or Editing | **Supports** | Does not apply: the hub is not an authoring tool. | [`apps/plan/src/App.tsx`](../apps/plan/src/App.tsx) |
 | 504.2.1 Preservation of Information Provided for Accessibility in Format Conversion | **Supports** | Does not apply: the hub converts no files. | [`apps/plan/src/App.tsx`](../apps/plan/src/App.tsx) |
 | 504.2.2 PDF Export | **Supports** | Does not apply: the hub creates no documents or files. | [`apps/plan/src/App.tsx`](../apps/plan/src/App.tsx) |
