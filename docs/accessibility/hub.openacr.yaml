@@ -19,7 +19,7 @@ vendor:
 report_date: "2026-12-22"
 last_modified_date: "2026-12-22"
 version: 1
-notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the changes that put how-to videos on docs pages. The how-to videos reviewed are plan-open-the-tools (docs-videos-v1), artist-edit-a-video (docs-videos-v1), artist-export-a-video (docs-videos-v1).
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the changes that put how-to videos on docs pages. The how-to videos reviewed are plan-open-the-tools (docs-videos-v1), artist-edit-a-video (docs-videos-v1), artist-export-a-video (docs-videos-v1), craft-record-your-screen (docs-videos-v1).
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
 legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
 license: Apache-2.0
@@ -43,7 +43,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                Three docs pages (Getting started, Editing and Export) have a how-to video each. Their sound tracks were measured and are silent, so they are video-only. A written transcript under each player gives the same steps. Tests check that each transcript is there, opens from the keyboard and says everything its video's captions and labels say, in order. That each matches the rest of the picture was checked by reading it against frames of the video, not by a test.
+                Four docs pages (Getting started, Recording, Editing and Export) have a how-to video each. Their sound tracks were measured and are silent, so they are video-only. A written transcript under each player gives the same steps. Tests check that each transcript is there, opens from the keyboard and says everything its video's captions and labels say, in order. That each matches the rest of the picture was checked by reading it against frames of the video, not by a test.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
                 Evidence: apps/e2e/scripts/howto.test.mjs :: the transcript on a docs page says everything its video's captions and labels say, in order
       - num: 1.2.2
@@ -52,7 +52,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                The three videos have no speech or other sound to caption. Their written instructions are a caption track, on by default. Tests check that each track loads and has text, and, on a page with a test video, that the track shows.
+                The four videos have no speech or other sound to caption. Their written instructions are a caption track, on by default. Tests check that each track loads and has text, and, on a page with a test video, that the track shows.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
       - num: 1.2.3
@@ -61,7 +61,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                The transcript under each of the three videos is its media alternative: it says in words what the picture shows, and the videos have no sound to transcribe. Tests check that each transcript is there and says everything its video's captions and labels say, in order.
+                The transcript under each of the four videos is its media alternative: it says in words what the picture shows, and the videos have no sound to transcribe. Tests check that each transcript is there and says everything its video's captions and labels say, in order.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
                 Evidence: apps/e2e/scripts/howto.test.mjs :: the transcript on a docs page says everything its video's captions and labels say, in order
       - num: 1.3.1
@@ -102,7 +102,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                Nothing on the hub plays by itself. The three videos start only when you press play, and their sound tracks were measured and are silent.
+                Nothing on the hub plays by itself. The four videos start only when you press play, and their sound tracks were measured and are silent.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
       - num: 2.1.1
@@ -143,7 +143,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                Nothing on the hub moves, blinks, scrolls or updates by itself. The three videos start only when you press play, and the browser's player can pause them.
+                Nothing on the hub moves, blinks, scrolls or updates by itself. The four videos start only when you press play, and the browser's player can pause them.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
                 Evidence: apps/plan/src/index.css
@@ -153,7 +153,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                The hub has no animation, but three docs pages have a video each, 15 to 27 seconds long. They have not been run through a flash analysis tool. Sampled 15 times a second, they showed page and dialog changes, half-second zooms and a clip that brightens once while it is trimmed, and no flashing.
+                The hub has no animation, but four docs pages have a video each, 15 to 27 seconds long. They have not been run through a flash analysis tool. Sampled 15 times a second, they showed page and dialog changes, half-second zooms, a clip that brightens once while it is trimmed and a preview that dims for a countdown and brightens once when it ends, and no flashing.
                 Related: docs/user/videos.json
       - num: 2.4.1
         components:
@@ -302,7 +302,7 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                There is no live media: the three videos are recorded files.
+                There is no live media: the four videos are recorded files.
                 Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
       - num: 1.2.5
         components:
@@ -310,7 +310,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                The three videos have no audio description track. The criterion covers video with sound, and these videos' sound tracks were measured and are silent, but no test shows that. Transcripts say in words what the pictures show.
+                The four videos have no audio description track. The criterion covers video with sound, and these videos' sound tracks were measured and are silent, but no test shows that. Transcripts say in words what the pictures show.
                 Related: docs/user/videos.json
       - num: 1.3.4
         components:
@@ -663,7 +663,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                Three docs pages have a video each, shown in the browser's own player. In Chromium the player's bar shows volume but no captions button beside it. Other browsers have not been checked, and the provision has not been assessed.
+                Four docs pages have a video each, shown in the browser's own player. In Chromium the player's bar shows volume but no captions button beside it. Other browsers have not been checked, and the provision has not been assessed.
                 Related: apps/plan/src/lib/docVideos.ts
       - num: 503.4.2
         components:
@@ -671,7 +671,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                Three docs pages have a video each, shown in the browser's own player. None has an audio description track, so there is no such control to assess.
+                Four docs pages have a video each, shown in the browser's own player. None has an audio description track, so there is no such control to assess.
                 Related: apps/plan/src/lib/docVideos.ts
       - num: "504.2"
         components:
