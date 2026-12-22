@@ -12,12 +12,14 @@ import { act, renderHook } from '@testing-library/react'
 import { useRecordingSave, type RecordingSaveDeps, type CapturedTake } from './useRecordingSave'
 import {
   getRecordingsMetadata,
+  getVideoBlob,
   getThumbnail,
   storeVideo,
   storeThumbnail,
   requestStoragePersistence,
   getSetting,
 } from '../core/storage'
+import { preserveBlobsInStorage } from '../test/blobStorage'
 import { clearAllRecordings } from '../test/recordingsDb'
 import { converterModule, thumbnailModule, resetAppDoubles } from '../test/appDoubles'
 import { useRecorderStore } from '../store/recorderStore'
@@ -40,6 +42,7 @@ vi.mock('../core/storage', async (importOriginal) => {
   return {
     ...actual,
     storeVideo: vi.fn(actual.storeVideo),
+    getVideoBlob: vi.fn(actual.getVideoBlob),
     storeThumbnail: vi.fn(actual.storeThumbnail),
     // ESCSUITE-468: the request itself is the shared module's, tested there.
     requestStoragePersistence: vi.fn(async () => false),
@@ -710,6 +713,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
       RAW, 6, parts, captured({ separateTracks: true }), { takeId: 'journal-id', createdAt: 1, systemAudioShared: true }
     )
     vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(getVideoBlob).mockClear()
     const store = vi.mocked(storeVideo).mockClear()
     try {
       store.mockImplementation(async (id, blob, metadata) => {
@@ -736,8 +740,29 @@ describe('useRecordingSave for a separate-tracks take', () => {
       expect(rows).toHaveLength(4)
       expect(rows).toEqual(expect.arrayContaining(before))
       expect(added).toHaveLength(4)
+      await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
+      expect(getVideoBlob).not.toHaveBeenCalled()
     } finally {
       store.mockImplementation(write)
+    }
+  })
+
+  it.each([null, 'Another notice'])('clears only this take’s own warning after same-tab recovery (%s)', async other => {
+    recorderTypeRef.current = 'webcodecs'
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    vi.mocked(storeVideo).mockImplementationOnce(write).mockRejectedValueOnce(new Error('quota'))
+    const { result } = mountSave()
+    const take = captured({ separateTracks: true })
+    await result.current(RAW, 6, [companionPart], take, undefined, 'same-tab')
+    const warning = notices[0]
+    expect(warning).toContain('webcam')
+    useRecorderStore.setState({ notice: other ?? warning })
+    try {
+      await result.current(RAW, 6, [companionPart], take, { takeId: 'same-tab', createdAt: 1, systemAudioShared: true })
+      expect(notices).toEqual(other ? [warning] : [warning, null])
+    } finally {
+      useRecorderStore.setState({ notice: null })
     }
   })
 
@@ -1034,6 +1059,7 @@ describe('useRecordingSave for a recovered take', () => {
 // ESCSUITE-530: a take saved while a folder is chosen is also written there,
 // under the name Download gives it, after it is in the library.
 describe('useRecordingSave copies the take to the chosen folder', () => {
+  preserveBlobsInStorage()
   let folder: PickedFolderDouble
   let realGetSetting: typeof getSetting
 
@@ -1091,6 +1117,45 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     expect(folder.committedNames()).toHaveLength(4)
     const mic = added.find((r) => r.role === 'mic')!
     expect(await folder.text(`${downloadFileStem(mic.name, mic.createdAt)}.webm`)).toBe('mic-bytes')
+  })
+
+  it.each([false, true])('backs up committed media and marks on retry (read fails: %s)', async readFails => {
+    recorderTypeRef.current = 'webcodecs'
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    vi.mocked(storeVideo).mockImplementationOnce(write).mockImplementationOnce(write)
+      .mockRejectedValueOnce(new DOMException('quota', 'QuotaExceededError'))
+    const parts = [
+      { role: 'webcam' as const, blob: new Blob(['camera']), startOffset: 0 },
+      { role: 'mic' as const, blob: new Blob(['original mic']), startOffset: 0 },
+    ]
+    const { result } = mountSave()
+    const take = captured({ separateTracks: true })
+    useRecorderStore.setState({ takeMarks: [1, 4] })
+    await result.current(RAW, 6, parts, take, undefined, 'live-take')
+    await vi.waitFor(() => expect(folder.committedNames()).toHaveLength(3))
+    const stem = downloadNames()[0].replace(/\.webm$/, '')
+    if (readFails) vi.mocked(getVideoBlob).mockRejectedValueOnce(new Error('unreadable'))
+    const retry = await result.current(new Blob(['repaired screen']), 3, [
+      parts[0], { ...parts[1], blob: new Blob(['repaired mic']) },
+    ], take, { takeId: 'live-take', createdAt: 1, systemAudioShared: true, marks: [1] })
+    expect(retry.failed).toEqual([])
+    expect(await getRecordingsMetadata()).toHaveLength(3)
+    await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
+    const checkOriginals = async (name: string) => {
+      expect(await folder.text(`${name}.webm`)).toBe('recorded-bytes')
+      expect(await folder.text(`${name}_microphone.webm`)).toBe('original mic')
+      expect(await folder.text(`${name}_marks.txt`)).toBe('0:01 Mark 1\n0:04 Mark 2\n')
+    }
+    await checkOriginals(stem)
+    if (readFails) {
+      expect(notices.at(-1)).toMatch(/not copied/)
+      expect(folder.committedNames()).toHaveLength(3)
+    } else {
+      const camera = folder.committedNames().find(name => name.endsWith('_webcam.webm'))!
+      expect(await folder.text(camera)).toBe('camera')
+      await checkOriginals(camera.slice(0, -'_webcam.webm'.length))
+    }
   })
 
   it('keeps the take in the library and says why when permission has lapsed', async () => {

@@ -6,9 +6,9 @@
 // through refs rather than arguments, because the recorder's onStop fires from
 // callbacks captured one render earlier: a value passed down then would be the
 // one from before the take started.
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { getAllVideoMetadata, storeVideo, storeThumbnail, createBlobUrl, requestStoragePersistence } from '../core/storage';
+import { getAllVideoMetadata, getVideoBlob, storeVideo, storeThumbnail, createBlobUrl, requestStoragePersistence } from '../core/storage';
 import { generateThumbnail, extractVideoMetadata } from '../core/thumbnailGenerator';
 import { fixWebMMetadata } from '../core/converter';
 import { useRecorderStore } from '../store/recorderStore';
@@ -21,7 +21,7 @@ import {
 } from '../utils/recordingMetadata';
 import { COMPANION_PARTS } from '../utils/companionParts';
 import { marksWithin } from '../core/takeMarks';
-import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
+import { copyTakeToFolder, loadFolder, type FolderCopyOutcome, type TakeFile } from '../core/recordingFolder';
 import { trackFolderCopy } from '../core/folderCopyStatus';
 import { downloadFileStem } from '../utils/recordingFormat';
 import { NOT_SEEKABLE, partialSaveNotice, folderCopyFailed } from '../utils/notices';
@@ -115,6 +115,9 @@ export function useRecordingSave({
   addRecording,
   setNotice,
 }: RecordingSaveDeps): SaveRecording {
+  // An immediate retry can succeed without a reload. Clear only the
+  // warning this hook still owns, never a later notice for another take.
+  const partialWarning = useRef<{ id: string; text: string } | null>(null);
   // Save recording to storage
   const saveRecording = useCallback(async (
     rawBlob: Blob,
@@ -347,7 +350,6 @@ export function useRecordingSave({
     // ESCSUITE-530: every file of the take that reached the library, under the
     // name its own Download would give it, for the chosen folder (if any).
     const folderFiles: TakeFile[] = [];
-    let wrotePart = !primary;
     const folderFile = (name: string, bytes: Blob): TakeFile => ({
       name: `${downloadFileStem(name, now)}.webm`,
       blob: bytes,
@@ -360,7 +362,6 @@ export function useRecordingSave({
     for (const companion of [...(companions ?? [])].reverse()) {
       const stored = storedParts.find(row => row.role === companion.role);
       if (stored) {
-        folderFiles.push(folderFile(stored.name, companion.blob));
         saved.push(companion.role);
         continue;
       }
@@ -429,7 +430,6 @@ export function useRecordingSave({
         }
 
         await storeVideo(companionId, companion.blob, companionSourceVideo);
-        wrotePart = true;
 
         // The thumbnail is cosmetic here as it is for the primary (ESCSUITE-107):
         // the bytes are already stored, so a rejected thumbnail write must not
@@ -463,7 +463,14 @@ export function useRecordingSave({
     }
 
     const lostAPart = failed.length > 0;
-    if (lostAPart) setNotice(partialSaveNotice(saved, failed, !!recovered));
+    if (lostAPart) {
+      const text = partialSaveNotice(saved, failed, !!recovered);
+      partialWarning.current = { id, text };
+      setNotice(text);
+    } else if (partialWarning.current?.id === id) {
+      if (useRecorderStore.getState().notice === partialWarning.current.text) setNotice(null);
+      partialWarning.current = null;
+    }
 
     if (!primary) addRecording(buildRecordingEntry({
       sourceVideo,
@@ -485,11 +492,37 @@ export function useRecordingSave({
     // failure goes to the console only.
     // A folder copy needs the entire group, including the primary and
     // marks. Skip it when this attempt added no files to the library.
-    if (!wrotePart) return { saved, failed };
-    folderFiles.unshift(folderFile(sourceVideo.name, blob));
+    if (primary && !folderFiles.length) return { saved, failed };
+    if (!primary) folderFiles.unshift(folderFile(sourceVideo.name, blob));
+    const copy = async (): Promise<FolderCopyOutcome> => {
+      // Recovery can trim the WebM and its marks. For an existing library
+      // row the original bytes are authoritative. Keep these reads inside
+      // the optional copy, independent of the library save and OPFS cleanup.
+      if (storedParts.length) {
+        const folder = await loadFolder();
+        if (!folder) return { kind: 'off' };
+        const count = folderFiles.length + storedParts.length + (sourceVideo.marks?.length ? 1 : 0);
+        try {
+          for (const row of storedParts) {
+            const original = await getVideoBlob(row.id);
+            if (!original) throw new Error('Missing library file');
+            const file = folderFile(row.name, original);
+            if (row.id === id) folderFiles.unshift(file);
+            else folderFiles.push(file);
+          }
+        } catch (error) {
+          console.warn('Could not read the saved recording for its folder copy:', error);
+          return {
+            kind: 'failed', folderName: folder.name, count, failedCount: count,
+            reason: 'a saved track could not be read',
+          };
+        }
+      }
+      return copyTakeToFolder(folderFiles, sourceVideo.marks);
+    };
     // ESCSUITE-579: the folder setting shows the copy running and landing off
     // `trackFolderCopy`, and asks before the tab closes on one still running.
-    void trackFolderCopy(copyTakeToFolder(folderFiles, marks)).then((outcome) => {
+    void trackFolderCopy(copy()).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));
