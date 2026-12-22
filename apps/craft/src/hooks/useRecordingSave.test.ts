@@ -23,7 +23,7 @@ import { converterModule, thumbnailModule, resetAppDoubles } from '../test/appDo
 import { useRecorderStore } from '../store/recorderStore'
 import { getLastCanvasContext, resetCanvasContextDouble } from '../test/doubles/canvas'
 import type { Recording, RecordingState } from '../store/types'
-import { SEPARATE_TRACK_NOT_SAVED } from '../utils/notices'
+import { partialSaveNotice } from '../utils/notices'
 import { FOLDER_SETTING_KEY } from '../core/recordingFolder'
 import { folderCopyStatus } from '../core/folderCopyStatus'
 import { downloadFileStem } from '../utils/recordingFormat'
@@ -271,7 +271,7 @@ describe('useRecordingSave thumbnails', () => {
     vi.mocked(storeThumbnail).mockRejectedValueOnce(new Error('quota exceeded'))
     const { result } = mountSave()
 
-    await expect(result.current(RAW, 4)).resolves.toBeUndefined()
+    await expect(result.current(RAW, 4)).resolves.toEqual({ saved: ['primary'], failed: [] })
 
     // SAVE_FAILED is the controller's notice for a promise that rejects
     // (useRecordingController.ts) — this hook resolving is what keeps the
@@ -701,6 +701,56 @@ describe('useRecordingSave for a separate-tracks take', () => {
     expect(added).toHaveLength(1)
   })
 
+  it.each(['webcam', 'mic', 'system'] as const)('retries only %s across recovery visits', async (failed) => {
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    const parts = (['webcam', 'mic', 'system'] as const).map(role => ({
+      role, blob: new Blob([role]), startOffset: 0,
+    }))
+    const save = () => mountSave().result.current(
+      RAW, 6, parts, captured({ separateTracks: true }), { takeId: 'journal-id', createdAt: 1, systemAudioShared: true }
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = vi.mocked(storeVideo).mockClear()
+    try {
+      store.mockImplementation(async (id, blob, metadata) => {
+        if (metadata.role === failed) throw new DOMException('full', 'QuotaExceededError')
+        await write(id, blob, metadata)
+      })
+      const saved = ['screen', 'system', 'mic', 'webcam'].filter(role => role !== failed)
+      expect(await save()).toEqual({ saved, failed: [failed] })
+      expect(notices[0]).toContain('reload to retry')
+      const before = await getRecordingsMetadata()
+      expect(before).toHaveLength(3)
+      store.mockClear()
+      expect(await save()).toEqual({ saved, failed: [failed] })
+      expect(store).toHaveBeenCalledTimes(1)
+      store.mockImplementation(write).mockClear()
+      const complete = await save()
+      expect(complete.failed).toEqual([])
+      expect(complete.saved.sort()).toEqual(['mic', 'screen', 'system', 'webcam'])
+      expect(store).toHaveBeenCalledTimes(1)
+      expect(store.mock.calls[0][1]).toBe(parts.find(part => part.role === failed)!.blob)
+      await save()
+      expect(store).toHaveBeenCalledTimes(1)
+      const rows = await getRecordingsMetadata()
+      expect(rows).toHaveLength(4)
+      expect(rows).toEqual(expect.arrayContaining(before))
+      expect(added).toHaveLength(4)
+    } finally {
+      store.mockImplementation(write)
+    }
+  })
+
+  it('does not overwrite a different library item when a journal ID collides', async () => {
+    const { result } = mountSave()
+    await result.current(RAW, 4)
+    const [prior] = await getRecordingsMetadata()
+    await expect(result.current(RAW, 6, [companionPart], captured({ separateTracks: true }), {
+      takeId: prior.id, createdAt: 1, systemAudioShared: false,
+    })).rejects.toThrow('another library item')
+    expect(await getRecordingsMetadata()).toEqual([prior])
+  })
+
   // A companion may never cost the take its primary. Here the companion's
   // own metadata extraction throws (standing in for any failure in its
   // metadata/thumbnail/storeVideo/storeThumbnail chain) — the primary must
@@ -722,7 +772,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
     expect(stored).toHaveLength(1)
     expect(consoleWarn).toHaveBeenCalledTimes(1)
     expect(consoleWarn).toHaveBeenCalledWith('Webcam track could not be saved:', expect.any(Error))
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual([partialSaveNotice(['screen'], ['webcam'], false)])
   })
 
   // ESCSUITE-107. The primary's thumbnail write happens before the companion
@@ -801,7 +851,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
       await result.current(RAW, 6, [companionPart])
 
       expect(added.map(entry => entry.role)).toEqual(['screen'])
-      expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+      expect(notices).toEqual([partialSaveNotice(['screen'], ['webcam'], false)])
       expect(consoleWarn).toHaveBeenCalledWith('Webcam track could not be saved:', expect.any(Error))
       expect(consoleWarn).not.toHaveBeenCalledWith('Webcam thumbnail could not be saved:', expect.anything())
     })
@@ -945,9 +995,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
       'Webcam track could not be saved:',
       expect.any(Error)
     )
-    // One sentence however many parts were lost: there is one notice channel,
-    // and "which one" is what the log is for.
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual(['A separate track could not be saved. Your library has the screen, system audio, and microphone. Still missing the webcam.'])
   })
 })
 
@@ -1096,7 +1144,7 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
         'Saved in your library, but 1 of its 2 files was not copied to the folder “Takes”: the disk is full.',
       ),
     )
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual([partialSaveNotice(['screen', 'webcam'], ['mic'], false)])
     expect(folder.committedNames()).toHaveLength(1)
   })
 
