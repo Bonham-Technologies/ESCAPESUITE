@@ -280,7 +280,7 @@ export function useSessionRestore({
         // again: a release followed at once by an `ifAvailable` request for the
         // same lock can find it not yet let go and offer nothing. (It is not a
         // fresh `findOfferableSlot` run, so a slot another tab has left since,
-        // newer still, is not considered, and the media check is not repeated.)
+        // newer still, is not considered.)
         offeredSlotRef.current = { ...offered, slot: atAnswer };
         setPendingSession(atAnswer.session);
         showNotification(SESSION_NEWER_NOTICE, 'info');
