@@ -1,0 +1,172 @@
+{
+  "id": "plan-open-the-tools",
+  "title": "ESCAPEPLAN: open the tools",
+  "demoPath": "/",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "take": {
+    "clipId": "take",
+    "sourceId": "take",
+    "width": 1920,
+    "height": 1080
+  },
+  "steps": [
+    {
+      "id": "point-record",
+      "at": 1.5
+    },
+    {
+      "id": "open-craft",
+      "at": 5.1
+    },
+    {
+      "id": "point-home",
+      "at": 8.8
+    },
+    {
+      "id": "go-home",
+      "at": 12
+    },
+    {
+      "id": "point-editor",
+      "at": 12.9
+    },
+    {
+      "id": "open-artist",
+      "at": 16.1
+    }
+  ],
+  "leaves": [
+    "open-craft",
+    "go-home",
+    "open-artist"
+  ],
+  "anchors": [
+    {
+      "id": "start-recording-button",
+      "step": "point-record",
+      "role": "button",
+      "name": "Start recording",
+      "box": {
+        "x": 352.5,
+        "y": 559,
+        "width": 159.484375,
+        "height": 48
+      },
+      "tolerance": 8
+    },
+    {
+      "id": "suite-link",
+      "step": "point-home",
+      "role": "link",
+      "name": "← ESCAPE Suite",
+      "box": {
+        "x": 16,
+        "y": 9.75,
+        "width": 117.09375,
+        "height": 27.5
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "open-the-editor-button",
+      "step": "point-editor",
+      "role": "button",
+      "name": "Open the editor",
+      "box": {
+        "x": 523.984375,
+        "y": 559,
+        "width": 162.921875,
+        "height": 48
+      },
+      "tolerance": 8
+    }
+  ],
+  "items": {
+    "highlight-start-recording": "point-record",
+    "label-start-recording": "point-record",
+    "highlight-suite-link": "point-home",
+    "label-suite-link": "point-home",
+    "highlight-open-the-editor": "point-editor",
+    "label-open-the-editor": "point-editor",
+    "caption-1": "start",
+    "caption-2": "point-record",
+    "caption-3": "open-craft",
+    "caption-4": "point-home",
+    "caption-5": "point-editor",
+    "caption-6": "open-artist"
+  },
+  "highlights": {
+    "highlight-start-recording": {
+      "anchor": "start-recording-button",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-suite-link": {
+      "anchor": "suite-link",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-open-the-editor": {
+      "anchor": "open-the-editor-button",
+      "padding": 12,
+      "zoomed": true
+    }
+  },
+  "zooms": [
+    {
+      "step": "point-record",
+      "start": 1.5,
+      "region": {
+        "x": 100,
+        "y": 300,
+        "width": 960,
+        "height": 540
+      },
+      "settings": {
+        "hold": 2.2,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "start-recording-button"
+    },
+    {
+      "step": "point-home",
+      "start": 8.8,
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 640,
+        "height": 360
+      },
+      "settings": {
+        "hold": 1.8,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "suite-link"
+    },
+    {
+      "step": "point-editor",
+      "start": 12.9,
+      "region": {
+        "x": 100,
+        "y": 300,
+        "width": 960,
+        "height": 540
+      },
+      "settings": {
+        "hold": 1.8,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "open-the-editor-button"
+    }
+  ],
+  "poster": {
+    "step": "point-record",
+    "at": 3.8
+  }
+}

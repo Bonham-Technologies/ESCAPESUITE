@@ -15,12 +15,18 @@
  * - `trimTake` starts the take clip at the first mark;
  * - `checkTake` and `checkAnchors` refuse a take that is missing, empty or the
  *   wrong size, and a control that moved since the project was authored;
+ * - `checkPageChanges` refuses a call-out, caption or zoom that would still be
+ *   up after the step that leaves its page;
  * - `buildManifest` and `buildJob` write the headless kit's input, and
- *   `buildBundle` a `.veditor` of the finished project to open in ARTIST.
+ *   `buildBundle` a `.veditor` of the finished project to open in ARTIST;
+ * - `captionsVtt` writes the finished project's captions as the page's caption
+ *   file, and `posterTime` says which moment of the video is its poster.
  *
  * The committed project is never written to: every function returns a copy.
  * See `docs/reference/howto-videos.md`.
  */
+
+import { MAX_RELEASE_VIDEO_BYTES } from '../../../scripts/release-videos.mjs'
 
 /** The title the demo tab takes just before CRAFT asks to share a tab. */
 export const HOWTO_TARGET_TITLE = 'ESCAPESUITE-HOWTO-TARGET'
@@ -157,6 +163,37 @@ export function shiftProject(project, callouts, offsets) {
   return out
 }
 
+/**
+ * Refuses a clip or a zoom that would show over the wrong page. `callouts.leaves`
+ * lists the steps whose action opens another page; everything anchored to an
+ * earlier step must be gone when such a step begins, and everything anchored
+ * to it or a later one must not have come up yet. `project` is the shifted
+ * copy, `offsets` what it was shifted by.
+ */
+export function checkPageChanges(project, callouts, offsets) {
+  const order = new Map([['start', -1], ...callouts.steps.map((step, i) => [step.id, i])])
+  const spans = Object.entries(callouts.items).map(([clipId, step]) => {
+    const clip = project.timeline.clips.find((c) => c.id === clipId)
+    return { what: `clip "${clipId}"`, step, start: clip.timelinePosition, end: clip.timelinePosition + clip.duration }
+  })
+  for (const zoom of callouts.zooms ?? []) {
+    const start = zoom.start + offsets[zoom.step]
+    const end = start + zoom.settings.transition * 2 + zoom.settings.hold
+    spans.push({ what: `the zoom at ${seconds(zoom.start)}`, step: zoom.step, start, end })
+  }
+  for (const id of callouts.leaves ?? []) {
+    const leaving = callouts.steps[order.get(id)]
+    const at = leaving.at + offsets[id]
+    for (const { what, step, start, end } of spans) {
+      if (order.get(step) < order.get(id) ? end > at + EPSILON : start < at - EPSILON) {
+        throw new Error(
+          `${what} (${seconds(start)} to ${seconds(end)}) would show over the wrong page: step "${id}" opens another one at ${seconds(at)}`
+        )
+      }
+    }
+  }
+}
+
 /** A copy of `project` whose take clip starts at the first mark `m0`. */
 export function trimTake(project, callouts, m0, takeDuration) {
   const out = clone(project)
@@ -215,6 +252,16 @@ export function takeScale(callouts) {
 
 const scaled = (box, k) => ({ x: box.x * k, y: box.y * k, width: box.width * k, height: box.height * k })
 
+/**
+ * Where a control's box (page pixels) is in the finished frame (take pixels)
+ * while `zoom` holds: the zoom fills the frame with its region.
+ */
+export function zoomedBox(box, callouts, zoom) {
+  const { x, y, width, height } = scaled(box, takeScale(callouts))
+  const k = callouts.take.width / zoom.region.width
+  return scaled({ x: x - zoom.region.x, y: y - zoom.region.y, width, height }, k)
+}
+
 const contains = (outer, inner) =>
   inner.x >= outer.x - EPSILON &&
   inner.y >= outer.y - EPSILON &&
@@ -270,11 +317,24 @@ export function checkCallouts(project, callouts) {
     if (!project.timeline.clips.some((c) => c.id === clipId)) throw new Error(`items names unknown clip "${clipId}"`)
     if (!stepIds.has(step)) throw new Error(`clip "${clipId}" names unknown step "${step}"`)
   }
-  for (const [clipId, { anchor, padding }] of Object.entries(callouts.highlights ?? {})) {
+  for (const id of callouts.leaves ?? []) {
+    if (id === 'start' || !stepIds.has(id)) throw new Error(`leaves names unknown step "${id}"`)
+  }
+  for (const [clipId, { anchor, padding, zoomed }] of Object.entries(callouts.highlights ?? {})) {
     const clip = project.timeline.clips.find((c) => c.id === clipId)
     const box = anchors.get(anchor)?.box
     if (!clip?.shapeData || !box) throw new Error(`highlight "${clipId}" names no shape clip or no anchor "${anchor}"`)
-    const want = highlightGeometry(box, padding, callouts.viewport)
+    let want = highlightGeometry(box, padding, callouts.viewport)
+    if (zoomed) {
+      const zoom = (callouts.zooms ?? []).find((z) => z.anchor === anchor && z.step === callouts.items[clipId])
+      if (!zoom) throw new Error(`highlight "${clipId}" is zoomed, but its step has no zoom on "${anchor}"`)
+      const from = zoom.start + zoom.settings.transition
+      const to = from + zoom.settings.hold
+      if (clip.timelinePosition < from - EPSILON || clip.timelinePosition + clip.duration > to + EPSILON) {
+        throw new Error(`highlight "${clipId}" is not inside its zoom's hold (${seconds(from)} to ${seconds(to)})`)
+      }
+      want = highlightGeometry(zoomedBox(box, callouts, zoom), padding, callouts.take)
+    }
     const off = ['x', 'y', 'width', 'height'].some((k) => Math.abs(clip.shapeData[k] - want[k]) > 1e-4)
     if (off) {
       throw new Error(`highlight "${clipId}" does not frame "${anchor}": expected ${JSON.stringify(want)}`)
@@ -284,6 +344,44 @@ export function checkCallouts(project, callouts) {
     if (!stepIds.has(zoom.step)) throw new Error(`a zoom names unknown step "${zoom.step}"`)
     if (!anchors.has(zoom.anchor)) throw new Error(`a zoom names unknown anchor "${zoom.anchor}"`)
   }
+  if (!stepIds.has(callouts.poster?.step)) throw new Error(`the poster names unknown step "${callouts.poster?.step}"`)
+}
+
+/** The moment of the finished video its poster shows, in seconds: `poster.at`, moved by its step's offset. */
+export function posterTime(callouts, offsets, length) {
+  const at = round(callouts.poster.at + offsets[callouts.poster.step])
+  if (!(at >= 0 && at < length)) throw new Error(`the poster at ${seconds(at)} is outside the video (${seconds(length)})`)
+  return at
+}
+
+/** `seconds` as a WebVTT time, `hh:mm:ss.mmm`. */
+function vttTime(value) {
+  const ms = Math.max(0, Math.round(value * 1000))
+  const pad = (n, width = 2) => String(n).padStart(width, '0')
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`
+}
+
+/**
+ * The project's captions (the text clips on its Captions tracks) as a WebVTT
+ * file, in time order: what ESCAPEARTIST's own caption export writes for them
+ * (`serializeCaptions`; `howtoProjects.test.ts` reads the committed files back
+ * with ARTIST's parser). Given the shifted project, the times are the video's.
+ */
+export function captionsVtt(project) {
+  const tracks = new Set(project.timeline.tracks.filter((track) => track.kind === 'captions').map((track) => track.id))
+  const clips = project.timeline.clips
+    .filter((clip) => tracks.has(clip.trackId) && clip.overlayType === 'text')
+    .sort((a, b) => a.timelinePosition - b.timelinePosition)
+  if (clips.length === 0) throw new Error('the project has no captions')
+  const cues = clips.map((clip) => {
+    const text = clip.textData.text
+      .split('\n')
+      .map((line) => line.replace(/-->/g, '\u2192').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').trim())
+      .filter((line) => line !== '')
+    if (text.length === 0) throw new Error(`caption "${clip.id}" has no words`)
+    return `${vttTime(clip.timelinePosition)} --> ${vttTime(clip.timelinePosition + clip.duration)}\n${text.join('\n')}\n`
+  })
+  return `WEBVTT\n\n${cues.join('\n')}`
 }
 
 /** The headless kit's manifest: the project inline and the take as its one source. */
@@ -294,6 +392,18 @@ export function buildManifest(project, callouts, takeFile) {
       { id: callouts.take.sourceId, file: takeFile, mimeType: 'video/webm', name: takeFile.split('/').pop() },
     ],
   }
+}
+
+/**
+ * A copy of `project` with its Captions tracks hidden: what the kit renders.
+ * The docs page shows the captions from their own file (`captionsVtt`), as
+ * captions a viewer can turn off or restyle; drawn into the picture as well,
+ * every line would show twice, one over the other.
+ */
+export function withoutCaptions(project) {
+  const out = clone(project)
+  for (const track of out.timeline.tracks) if (track.kind === 'captions') track.visible = false
+  return out
 }
 
 /**
@@ -318,33 +428,39 @@ export function buildBundle(project, callouts, takeBytes) {
 
 /**
  * The headless kit's job: WebM (Linux Chromium has no AAC encoder, and the
- * take carries an audio track), at the project's own size, into `outDir`.
+ * take carries an audio track), at the project's own size, into `outDir`, and
+ * no bigger than a docs page may carry (`docs/user/videos.json`'s budget).
  */
 export function buildJob(jobId, manifestPath, outDir) {
   return {
     jobId,
     input: { manifest: { path: manifestPath } },
-    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    options: { format: 'webm', quality: 'high', resolution: 'project', fitUnderBytes: MAX_RELEASE_VIDEO_BYTES },
     output: { sink: 'volume', config: { dir: outDir } },
   }
 }
 
 /**
  * Every check and transform a run makes, in order: the take, the anchors, the
- * step offsets, the shift and the trim. Returns the project to render and the
- * kit's manifest and job; the caller writes them under `outDir`.
+ * step offsets, the shift, the page changes and the trim. Returns the finished
+ * project, the kit's manifest (which hides the captions) and job, the caption
+ * file and the poster's moment; the caller writes them under `outDir`.
  */
 export function prepareRender({ project, callouts, marks, take, measured, takeFile, outDir }) {
   checkCallouts(project, callouts)
   checkTake(take, callouts.take)
   checkAnchors(callouts, measured)
   const { m0, offsets } = stepOffsets(callouts.steps, marks)
-  const rendered = trimTake(shiftProject(project, callouts, offsets), callouts, m0, take.duration)
+  const shifted = shiftProject(project, callouts, offsets)
+  checkPageChanges(shifted, callouts, offsets)
+  const rendered = trimTake(shifted, callouts, m0, take.duration)
   return {
     project: rendered,
     offsets,
     m0,
-    manifest: buildManifest(rendered, callouts, takeFile),
+    manifest: buildManifest(withoutCaptions(rendered), callouts, takeFile),
     job: buildJob(callouts.id, `${outDir}/manifest.json`, outDir),
+    captions: captionsVtt(rendered),
+    posterAt: posterTime(callouts, offsets, takeClipOf(rendered, callouts).duration),
   }
 }

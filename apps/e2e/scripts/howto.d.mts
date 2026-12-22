@@ -41,8 +41,13 @@ export interface HowtoCallouts {
   steps: HowtoStep[]
   anchors: HowtoAnchor[]
   items: Record<string, string>
-  highlights?: Record<string, { anchor: string; padding: number }>
+  /** `padding` is in the frame's pixels; `zoomed` when it frames the control inside its step's zoom. */
+  highlights?: Record<string, { anchor: string; padding: number; zoomed?: boolean }>
   zooms?: HowtoZoom[]
+  /** The steps whose action opens another page. */
+  leaves?: string[]
+  /** The moment of the finished video the poster shows, as planned, and the step it moves with. */
+  poster: { step: string; at: number }
 }
 
 /** A take as CRAFT stored it, with the downloaded file's size. */
@@ -71,12 +76,17 @@ export function stepOffsets(
   maxDrift?: number
 ): { m0: number; offsets: Record<string, number> }
 export function shiftProject(project: HowtoProject, callouts: HowtoCallouts, offsets: Record<string, number>): HowtoProject
+export function checkPageChanges(project: HowtoProject, callouts: HowtoCallouts, offsets: Record<string, number>): void
 export function trimTake(project: HowtoProject, callouts: HowtoCallouts, m0: number, takeDuration: number): HowtoProject
 export function checkTake(take: HowtoTake | undefined, expected: { width: number; height: number }): void
 export function highlightGeometry(box: Box, padding: number, frame: { width: number; height: number }): Box
 export function takeScale(callouts: HowtoCallouts): number
+export function zoomedBox(box: Box, callouts: HowtoCallouts, zoom: HowtoZoom): Box
 export function checkAnchors(callouts: HowtoCallouts, measured: Record<string, Box>): void
 export function checkCallouts(project: HowtoProject, callouts: HowtoCallouts): void
+export function posterTime(callouts: HowtoCallouts, offsets: Record<string, number>, length: number): number
+export function captionsVtt(project: HowtoProject): string
+export function withoutCaptions(project: HowtoProject): HowtoProject
 export function buildManifest(
   project: HowtoProject,
   callouts: HowtoCallouts,
@@ -94,7 +104,7 @@ export function buildJob(
 ): {
   jobId: string
   input: { manifest: { path: string } }
-  options: { format: 'webm'; quality: 'high'; resolution: 'project' }
+  options: { format: 'webm'; quality: 'high'; resolution: 'project'; fitUnderBytes: number }
   output: { sink: 'volume'; config: { dir: string } }
 }
 export function prepareRender(args: {
@@ -111,4 +121,8 @@ export function prepareRender(args: {
   m0: number
   manifest: ReturnType<typeof buildManifest>
   job: ReturnType<typeof buildJob>
+  /** The caption file's text, at the finished video's times. */
+  captions: string
+  /** The poster's moment in the finished video, in seconds. */
+  posterAt: number
 }

@@ -21,15 +21,20 @@ import {
   buildBundle,
   buildJob,
   buildManifest,
+  captionsVtt,
   checkAnchors,
   checkCallouts,
+  checkPageChanges,
   checkTake,
   highlightGeometry,
+  posterTime,
   prepareRender,
   shiftProject,
   stepOffsets,
   takeScale,
   trimTake,
+  withoutCaptions,
+  zoomedBox,
 } from './howto.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -113,6 +118,7 @@ function fixture() {
         anchor: 'button',
       },
     ],
+    poster: { step: 'one', at: 3 },
   }
   return { project, callouts }
 }
@@ -346,6 +352,132 @@ test('checkCallouts refuses a highlight whose shape no longer frames its anchor'
   assert.throws(() => checkCallouts(project, callouts), /"hl".*does not frame "button"/)
 })
 
+// --- Highlights inside a zoom -----------------------------------------------
+
+test('zoomedBox is where the control is while its zoom fills the frame', () => {
+  const { callouts } = fixture()
+  // A 640x360 region at 50, 60 fills 1280x720: twice as big.
+  callouts.zooms[0].region = { x: 50, y: 60, width: 640, height: 360 }
+  assert.deepEqual(zoomedBox({ x: 100, y: 100, width: 40, height: 20 }, callouts, callouts.zooms[0]), {
+    x: 100,
+    y: 80,
+    width: 80,
+    height: 40,
+  })
+  // The region is in take pixels, the control in page pixels.
+  callouts.viewport = { width: 640, height: 360 }
+  assert.equal(zoomedBox({ x: 100, y: 100, width: 40, height: 20 }, callouts, callouts.zooms[0]).x, 300)
+})
+
+test('checkCallouts holds a zoomed highlight to its zoom: the magnified control, during the hold', () => {
+  const { project, callouts } = fixture()
+  const frame = { width: 1280, height: 720 }
+  const box = zoomedBox(callouts.anchors[0].box, callouts, callouts.zooms[0])
+  const hl = {
+    ...clipById(project, 'label'),
+    id: 'hl',
+    timelinePosition: 5.6,
+    duration: 1.5,
+    overlayType: 'shape',
+    textData: undefined,
+    shapeData: { type: 'rectangle', ...highlightGeometry(box, 6, frame) },
+  }
+  project.timeline.clips.push(hl)
+  callouts.items.hl = 'two'
+  callouts.highlights.hl = { anchor: 'button', padding: 6, zoomed: true }
+  assert.doesNotThrow(() => checkCallouts(project, callouts))
+
+  // The control's own place, which the zoom has moved it from, is refused.
+  hl.shapeData = { type: 'rectangle', ...highlightGeometry(callouts.anchors[0].box, 6, frame) }
+  assert.throws(() => checkCallouts(project, callouts), /"hl".*does not frame "button"/)
+
+  hl.shapeData = { type: 'rectangle', ...highlightGeometry(box, 6, frame) }
+  hl.timelinePosition = 6.5
+  assert.throws(() => checkCallouts(project, callouts), /"hl" is not inside its zoom's hold \(5\.50 s to 7\.50 s\)/)
+
+  callouts.items.hl = 'one'
+  assert.throws(() => checkCallouts(project, callouts), /"hl" is zoomed, but its step has no zoom on "button"/)
+})
+
+// --- Page changes -------------------------------------------------------------
+
+test('checkPageChanges refuses anything still up when a step opens another page, or up before it', () => {
+  const { project, callouts } = fixture()
+  const still = { start: 0, one: 0, two: 0 }
+  callouts.leaves = ['two']
+  // cap-1, cap-2 and the label are gone by 5 s; the zoom comes with step two.
+  assert.doesNotThrow(() => checkPageChanges(project, callouts, still))
+
+  // Step one late, step two on time: the label (2 s to 5 s) runs on.
+  const offsets = { start: 0, one: 0.3, two: 0 }
+  assert.throws(
+    () => checkPageChanges(shiftProject(project, callouts, offsets), callouts, offsets),
+    /"label" \(2\.30 s to 5\.30 s\).*wrong page.*"two".*5\.00 s/
+  )
+
+  // A zoom of an earlier step counts too, and so does a clip of the new page that comes up early.
+  callouts.zooms[0] = { ...callouts.zooms[0], step: 'one', start: 3 }
+  assert.throws(() => checkPageChanges(project, callouts, still), /the zoom at 3\.00 s.*wrong page/)
+  callouts.zooms = []
+  callouts.items['cap-2'] = 'two'
+  assert.throws(() => checkPageChanges(project, callouts, still), /"cap-2".*wrong page/)
+
+  // With no page change planned, nothing is refused.
+  delete callouts.leaves
+  assert.doesNotThrow(() => checkPageChanges(project, callouts, still))
+})
+
+test('checkCallouts refuses a page change or a poster on a step that does not exist', () => {
+  const { project, callouts } = fixture()
+  callouts.leaves = ['three']
+  assert.throws(() => checkCallouts(project, callouts), /leaves names unknown step "three"/)
+  callouts.leaves = []
+  callouts.poster = { step: 'three', at: 1 }
+  assert.throws(() => checkCallouts(project, callouts), /poster names unknown step "three"/)
+  delete callouts.poster
+  assert.throws(() => checkCallouts(project, callouts), /poster names unknown step/)
+})
+
+// --- The caption file and the poster ----------------------------------------
+
+test('captionsVtt writes the Captions track as WebVTT, in time order, at the clips\' times', () => {
+  const { project } = fixture()
+  clipById(project, 'cap-1').timelinePosition = 6
+  clipById(project, 'cap-2').textData.text = 'Two <b> & three\nlines --> here'
+  assert.equal(
+    captionsVtt(project),
+    'WEBVTT\n\n' +
+      '00:00:02.500 --> 00:00:04.500\nTwo &lt;b&gt; &amp; three\nlines \u2192 here\n\n' +
+      '00:00:06.000 --> 00:00:08.000\nOne\n'
+  )
+})
+
+test('captionsVtt writes hours and minutes, and refuses a project with no words to write', () => {
+  const { project } = fixture()
+  clipById(project, 'cap-1').timelinePosition = 3661.0125
+  assert.match(captionsVtt(project), /\n01:01:01\.013 --> 01:01:03\.013\nOne\n$/)
+  clipById(project, 'cap-1').textData.text = ' \n '
+  assert.throws(() => captionsVtt(project), /"cap-1" has no words/)
+  project.timeline.tracks[2].kind = undefined
+  assert.throws(() => captionsVtt(project), /no captions/)
+})
+
+test('withoutCaptions hides the Captions tracks and nothing else, on a copy', () => {
+  const { project } = fixture()
+  const before = JSON.stringify(project)
+  const hidden = withoutCaptions(project)
+  assert.equal(JSON.stringify(project), before)
+  assert.deepEqual(hidden.timeline.tracks.map((track) => [track.id, track.visible]), [['v', true], ['c', true], ['cap', false]])
+  assert.deepEqual(hidden.timeline.clips, project.timeline.clips)
+})
+
+test('posterTime moves the poster with its step and keeps it inside the video', () => {
+  const { callouts } = fixture()
+  assert.equal(posterTime(callouts, { start: 0, one: 0.25, two: 0 }, 10), 3.25)
+  assert.throws(() => posterTime(callouts, { start: 0, one: 0.25, two: 0 }, 3.25), /poster at 3\.25 s is outside/)
+  assert.throws(() => posterTime(callouts, { start: 0, one: -3.5, two: 0 }, 10), /outside/)
+})
+
 // --- The render job ---------------------------------------------------------
 
 test('buildManifest names the take as a webm source and embeds the project', () => {
@@ -365,11 +497,11 @@ test('buildBundle is a version 1 .veditor ESCAPEARTIST opens: the project and th
   ])
 })
 
-test('buildJob renders webm at the project size into the output folder', () => {
+test('buildJob renders webm at the project size, within the docs page budget, into the output folder', () => {
   assert.deepEqual(buildJob('demo', '/out/demo/manifest.json', '/out/demo'), {
     jobId: 'demo',
     input: { manifest: { path: '/out/demo/manifest.json' } },
-    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    options: { format: 'webm', quality: 'high', resolution: 'project', fitUnderBytes: 8 * 1024 * 1024 },
     output: { sink: 'volume', config: { dir: '/out/demo' } },
   })
 })
@@ -389,9 +521,30 @@ test('prepareRender shifts, trims and checks in one go, and never touches the co
   assert.equal(JSON.stringify(project), before)
   assert.equal(clipById(result.project, 'take').startTime, 1)
   assert.equal(clipById(result.project, 'cap-2').timelinePosition, 2.6)
-  assert.equal(result.manifest.project, result.project)
+  // The kit gets the finished project with its captions hidden; the project itself keeps them.
+  assert.deepEqual(result.manifest.project, withoutCaptions(result.project))
+  assert.deepEqual(result.project.timeline.tracks.map((track) => track.visible), [true, true, true])
   assert.equal(result.job.jobId, 'demo')
   assert.ok(Math.abs(result.offsets.two - 0.05) < 1e-9)
+  assert.match(result.captions, /^WEBVTT\n\n00:00:00\.200 --> 00:00:02\.200\nOne\n\n00:00:02\.600 --> 00:00:04\.600\nTwo\n$/)
+  assert.equal(result.posterAt, 3.1)
+})
+
+test('prepareRender refuses a run whose steps left a call-out over the next page', () => {
+  const { project, callouts } = fixture()
+  callouts.leaves = ['two']
+  const run = (marks) => () =>
+    prepareRender({
+      project,
+      callouts,
+      marks,
+      take: { size: 100, width: 1280, height: 720, duration: 12 },
+      measured: { button: callouts.anchors[0].box },
+      takeFile: '/out/demo/take.webm',
+      outDir: '/out/demo',
+    })
+  assert.doesNotThrow(run([1, 3, 6]))
+  assert.throws(run([1, 3.4, 6]), /"label".*wrong page/)
 })
 
 // --- The committed how-to videos --------------------------------------------
@@ -408,6 +561,9 @@ test('every committed how-to video is consistent: anchors, items, highlights and
     // The committed project, unshifted, passes every check a run makes.
     const zero = Object.fromEntries([['start', 0], ...callouts.steps.map((s) => [s.id, 0])])
     assert.doesNotThrow(() => shiftProject(project, callouts, zero), video.name)
+    assert.doesNotThrow(() => checkPageChanges(project, callouts, zero), video.name)
+    assert.doesNotThrow(() => posterTime(callouts, zero, project.timeline.duration), video.name)
+    assert.doesNotThrow(() => captionsVtt(project), video.name)
     const measured = Object.fromEntries(callouts.anchors.map((a) => [a.id, a.box]))
     assert.doesNotThrow(() => checkAnchors(callouts, measured), video.name)
     assert.ok(readdirSync(howtoDir).includes(`${video.name}.howto.ts`), `${video.name} has no spec`)

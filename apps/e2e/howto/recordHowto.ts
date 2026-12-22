@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   HOWTO_TARGET_TITLE,
   buildBundle,
@@ -31,6 +31,8 @@ import {
  *    the kit's manifest and job under `howto-out/<id>/` (git-ignored; the
  *    committed project is only read) and renders it with the headless ARTIST
  *    kit.
+ * 6. Writes what a docs page shows beside the video: `captions.vtt`, from the
+ *    shifted captions, and `poster.jpg`, a frame of the finished video.
  *
  * Nothing here falls back: a take that cannot be recorded fails the run.
  */
@@ -40,11 +42,17 @@ const E2E_ROOT = resolve(__dirname, '..')
 const REPO_ROOT = resolve(E2E_ROOT, '../..')
 export const HOWTO_OUT = join(E2E_ROOT, 'howto-out')
 const KIT_CLI = join(REPO_ROOT, 'services/headless-artist/dist/cli.js')
+/** The poster's size: a docs page shows it at well under this width. */
+const POSTER_SIZE = { width: 1280, height: 720 }
 
 export interface HowtoVideo {
   /** The folder under `apps/e2e/howto/` holding `project.json` and `callouts.json`. */
   id: string
-  /** Resolves once the demo tab is ready to be recorded. */
+  /**
+   * Resolves once the demo tab is ready to be recorded: its script has run,
+   * not only its markup shown. A pre-rendered page shows its controls before
+   * they work, and may still set its own title.
+   */
   ready: (demo: Page) => Promise<void>
   /** One action per step in callouts.json, run on the demo tab at the step's time. */
   actions: Record<string, (demo: Page) => Promise<void>>
@@ -98,6 +106,37 @@ async function newestTake(craft: Page): Promise<StoredTake | null> {
   )
 }
 
+/** Gives the demo tab the title the config's launch argument picks it by. */
+async function titleForCapture(demo: Page): Promise<void> {
+  await demo.evaluate((title) => {
+    document.title = title
+  }, HOWTO_TARGET_TITLE)
+  await expect(demo, 'the demo tab must hold the title Chromium picks it by').toHaveTitle(HOWTO_TARGET_TITLE)
+}
+
+/**
+ * A frame of the finished video, `at` seconds in, as a small JPEG: Chromium
+ * opens the file itself, seeks to it and is screenshotted.
+ */
+async function writePoster(context: BrowserContext, videoFile: string, at: number, posterFile: string): Promise<void> {
+  const page = await context.newPage()
+  await page.setViewportSize(POSTER_SIZE)
+  await page.goto(pathToFileURL(videoFile).href)
+  await page.locator('video').evaluate(
+    (video: HTMLVideoElement, time) =>
+      new Promise<void>((done, fail) => {
+        video.controls = false
+        video.pause()
+        video.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        video.onerror = () => fail(new Error(`the finished video does not play: ${video.error?.message}`))
+        video.currentTime = time
+      }),
+    at
+  )
+  await page.screenshot({ path: posterFile, type: 'jpeg', quality: 80 })
+  await page.close()
+}
+
 export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo): Promise<RenderOutcome> {
   const dir = join(__dirname, video.id)
   const { project } = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8')) as { project: HowtoProject }
@@ -129,9 +168,6 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
   await demo.waitForLoadState()
   expect(demo.viewportSize(), "the demo must be laid out at callouts.json's viewport").toEqual(callouts.viewport)
   await video.ready(demo)
-  await demo.evaluate((title) => {
-    document.title = title
-  }, HOWTO_TARGET_TITLE)
 
   // 2. A real take of the screen alone: no camera, microphone or system audio.
   //    CRAFT's own getDisplayMedia call gets the demo tab (the config's flag).
@@ -141,6 +177,9 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
   for (const label of ['Webcam', 'Microphone', 'System Audio']) {
     await expect(sourceToggle(craft, label), `${label} must be off for a how-to take`).toHaveAttribute('aria-pressed', 'false')
   }
+  // Last thing before CRAFT asks for a tab: a title the page set again since
+  // would leave Chromium's picker waiting for a person.
+  await titleForCapture(demo)
   await craft.getByRole('button', { name: 'Start recording' }).click()
   await expect(craft.getByRole('button', { name: 'Pause recording' })).toBeVisible({ timeout: 30_000 })
 
@@ -178,7 +217,12 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
     await sleepUntil(t0 + step.at * 1000)
     await markNow()
     await measure(step.id)
+    const from = new URL(demo.url()).pathname
     await video.actions[step.id](demo)
+    const to = new URL(demo.url()).pathname
+    expect(to !== from, `callouts.json's "leaves" must list exactly the steps that open another page ("${step.id}": ${from} to ${to})`).toBe(
+      callouts.leaves?.includes(step.id) ?? false
+    )
   }
   await sleepUntil(t0 + (length + 0.75) * 1000)
 
@@ -228,5 +272,9 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
   }
   expect(outcome.meta).toMatchObject({ format: 'webm', width: callouts.take.width, height: callouts.take.height })
   expect(Math.abs(outcome.meta.durationSec - length)).toBeLessThan(0.1)
+
+  // 6. The caption file and the poster a docs page shows with this render.
+  writeFileSync(join(outDir, 'captions.vtt'), prepared.captions)
+  await writePoster(context, join(outDir, `${video.id}.webm`), prepared.posterAt, join(outDir, 'poster.jpg'))
   return outcome
 }

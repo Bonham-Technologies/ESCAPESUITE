@@ -10,6 +10,7 @@ script, so they can be remade whenever the UI changes:
    highlight box, a Zoom to region and captions. The run moves each of them by the time its step
    actually took (read from CRAFT's marks) and starts the take at the first mark.
 4. The **headless ARTIST kit** (`services/headless-artist`) renders the result to WebM.
+5. The run writes the caption file and the poster a `/docs` page shows with the video.
 
 No video is committed. Output goes to `apps/e2e/howto-out/` (git-ignored). The finished videos
 are hosted as GitHub release assets and shown on the hub's `/docs` pages (**On a docs page**, below).
@@ -20,14 +21,20 @@ are hosted as GitHub release assets and shown on the hub's `/docs` pages (**On a
 |---|---|
 | `apps/e2e/playwright.howto.config.ts` | The config: headed Chromium, a 1920x1080 page at device scale 1, the combined `dist/` served by `apps/e2e/scripts/serve-dist.mjs` on port 5196 |
 | `apps/e2e/howto/<id>.howto.ts` | One video: the actions its steps run on the demo page |
-| `apps/e2e/howto/<id>/callouts.json` | The plan: the steps and their times, the controls (anchors) they point at, which step each clip belongs to, the highlight and the zoom |
+| `apps/e2e/howto/<id>/callouts.json` | The plan: the steps and their times, the controls (anchors) they point at, which step each clip belongs to, the highlights and the zooms, the steps that open another page (`leaves`) and the poster's moment (`poster`) |
 | `apps/e2e/howto/<id>/project.json` | The ESCAPEARTIST project (`{ "project": … }`), authored at the planned times |
 | `apps/e2e/howto/recordHowto.ts` | Records, checks and renders one video |
-| `apps/e2e/scripts/howto.mjs` | The deterministic part: offsets from the marks, the shift, the checks, the kit's job (`howto.test.mjs`) |
-| `apps/artist/src/utils/howtoProjects.test.ts` | Checks every committed project opens in ESCAPEARTIST, its captions pass Check captions, and its zoom is exactly what Zoom to region writes |
+| `apps/e2e/scripts/howto.mjs` | The deterministic part: offsets from the marks, the shift, the checks, the kit's job, the caption file (`howto.test.mjs`) |
+| `apps/artist/src/utils/howtoProjects.test.ts` | Checks every committed project opens in ESCAPEARTIST, its captions pass Check captions, its zooms are exactly what Zoom to region writes, and the caption file the hub serves is the project's captions |
 
-The first video is the proof, `artist-add-text` (ESCAPEARTIST's Add Text, 11 s). One video per app
-follows in later tickets (ESCSUITE-642 to 644); the `/docs` player is ESCSUITE-641.
+The videos:
+
+| Id | Shows | On |
+|---|---|---|
+| `artist-add-text` | ESCAPEARTIST's Add Text, 11 s: the proof (ESCSUITE-596) | no page |
+| `plan-open-the-tools` | ESCAPEPLAN: opening ESCAPECRAFT and ESCAPEARTIST from the home page, 20 s (ESCSUITE-642) | `/docs/getting-started` |
+
+ESCAPECRAFT's and ESCAPEARTIST's follow in ESCSUITE-643 and 644; the `/docs` player is ESCSUITE-641.
 
 ## Run it
 
@@ -42,23 +49,43 @@ PLAYWRIGHT_BROWSERS_PATH=… xvfb-run -a pnpm howto   # builds dist/ and the kit
 `pnpm --filter=@escapesuite/e2e run howto`. With both already built, run only the last of these, still under
 `xvfb-run -a`. On a desktop with a display, `xvfb-run` is not needed.
 
+That one command also remakes every video after a UI change. To remake one with the builds in place,
+name its test:
+
+```bash
+xvfb-run -a pnpm --filter=@escapesuite/e2e exec playwright test --config=playwright.howto.config.ts -g "open the tools"
+```
+
 Each video writes these files to `apps/e2e/howto-out/<id>/`:
 
 - `<id>.webm`: the video (VP9 and Opus, 1920x1080). WebM, because Linux Chromium has no AAC
-  encoder and the take carries an audio track.
+  encoder and the take carries an audio track. The job's `fitUnderBytes` keeps it within the docs
+  page's size budget (`MAX_RELEASE_VIDEO_BYTES`).
+- `captions.vtt`: the project's captions at the video's own times, as ESCAPEARTIST's caption
+  export writes them.
+- `poster.jpg`: a 1280x720 frame of the video at `poster.at` (moved by its step's offset). Chromium
+  opens the finished file, seeks to it and is screenshotted.
 - `<id>.manifest.json`: the kit's verification manifest (hash, size, length).
 - `<id>.veditor`: the finished project with the take inside. ESCAPEARTIST's **File > Open
   Project** opens it.
 - `take.webm`: CRAFT's take, as downloaded from its library.
-- `project.json`, `manifest.json`, `job.json`: what the kit rendered.
+- `project.json`, `manifest.json`, `job.json`: the finished project, and what the kit rendered.
 - `run.json`: the marks, each step's offset, the measured controls and the take's size.
+
+**The captions are not drawn into the picture.** The kit renders the project with its Captions track
+hidden (`withoutCaptions`), because the docs page shows the same captions from `captions.vtt`, where a
+reader can turn them off or restyle them. Drawn in as well, each line showed twice, one over the
+other. The `.veditor` keeps the track visible. The call-out labels are part of the picture.
 
 ## Never a mocked recording
 
 Headless Chromium refuses tab capture, so the browser is headed. Its one launch argument,
 `--auto-select-tab-capture-source-by-title=ESCAPESUITE-HOWTO-TARGET`, picks the tab whose title
 holds that word when CRAFT asks to share one. It stands in for the person who would click the tab
-in Chromium's share dialog. The run gives the demo tab that title just before recording starts.
+in Chromium's share dialog. The run gives the demo tab that title as the last thing before it presses
+**Start recording** in CRAFT, and a video's `ready` waits until the page's own script has run. A hub
+page is pre-rendered: its buttons show before they work, and it sets its own title as it starts,
+which would leave the share dialog waiting for a person.
 
 The take is a real capture of that tab. Chromium's fake-device flags would replace the screen with
 a test pattern, and they are never used. `scripts/howto.test.mjs` imports the config and checks its
@@ -73,6 +100,8 @@ A run that cannot record fails. It never falls back to anything else, and it fai
 - a mark is missing or out of order;
 - a step lands more than 1 s off its plan;
 - a shift would make clips overlap, change order or leave the take;
+- a call-out, caption or zoom would still be up when a step opens another page, or up before it;
+- a step opens another page and `leaves` does not list it, or the other way round;
 - a control has moved, or is gone, renamed or no longer unique (this stops the run at its step);
 - the kit does not deliver a video of the expected size and length.
 
@@ -83,7 +112,9 @@ was recorded at 1920x1080 every time. So the demo page, the take and the project
 1920x1080. The code still keeps the two kinds of measure apart:
 
 - anchors (controls) are measured in page pixels;
-- highlight boxes are fractions of the frame, the same on page and take;
+- highlight boxes are fractions of the frame, the same on page and take, or, with `"zoomed": true`,
+  fractions of the frame while the step's zoom holds, where the control is magnified (`zoomedBox`);
+- a highlight's `padding` is in frame pixels;
 - a zoom region is in take pixels.
 
 `callouts.json` holds both sizes (`viewport`, `take`).
@@ -121,7 +152,11 @@ To bring the video up to date:
    node -e "import('./apps/e2e/scripts/howto.mjs').then(h => console.log(h.highlightGeometry({x:1652,y:225,width:121.5,height:34}, 8, {width:1920,height:1080})))"
    ```
 
-   `pnpm --filter=@escapesuite/e2e run test:scripts` fails until they match.
+   For a `zoomed` highlight, pass the magnified box and the take's size instead:
+   `highlightGeometry(zoomedBox(box, callouts, zoom), padding, callouts.take)`.
+
+   `pnpm --filter=@escapesuite/e2e run test:scripts` fails until they match, and its message gives
+   the expected values.
 3. **Zooms.** If the control left its zoom's `region` (take pixels, the same as page pixels here), move
    the region in `callouts.json`. Then redo the zoom in `project.json`:
    1. Open the project in ESCAPEARTIST. Run once and open `howto-out/<id>/<id>.veditor` with **File
@@ -139,15 +174,30 @@ To bring the video up to date:
 5. **Steps.** If a step's action itself changed (a button renamed, a new dialog), change the action
    in `<id>.howto.ts` and, if the step moved, its `at` and the clips on it.
 
-Then run again. Captions are text clips on the Captions track (`kind: "captions"`). The artist test
+Then run again.
+
+**If a docs page shows the video**, every remake makes a new file, so these change together, all from
+the same run:
+
+- `bytes` in `docs/user/videos.json`: `byteLength` in `<id>.manifest.json`;
+- `poster.jpg` and `captions.vtt`: copy both from `howto-out/<id>/` to
+  `apps/plan/public/docs-media/<id>/`;
+- `transcript`, if the captions or the steps changed;
+- `src`: a published file never changes, so the new one goes on a new release tag (`docs-videos-v2`,
+  and so on), published before the change is merged (**Publishing the videos**, below);
+- the page's date: `pnpm sitemap:stamp`.
+
+Captions are text clips on the Captions track (`kind: "captions"`). The artist test
 runs Check captions on them, so keep each one readable: at most 20 characters a second and 42 a
 line, two lines, and on screen for at least 5/6 s.
 
 ## Adding a video
 
 1. Copy `apps/e2e/howto/artist-add-text/` and `artist-add-text.howto.ts` under the new id.
-2. In `callouts.json`, set `id`, `demoPath`, the `steps`, and the `anchors` (role and accessible
-   name, as `getByRole` finds them).
+2. In `callouts.json`, set `id`, `demoPath`, the `steps`, the `anchors` (role and accessible name, as
+   `getByRole` finds them), the `poster` and, if a step opens another page, `leaves`. A page change
+   uses the app's own link or button: the browser's Back button is not in a recording of a tab. Bring
+   the next page's caption up a little after the step, once the page shows.
 3. Write the project at the planned times, with every clip other than the take in `items`.
 4. Run the tests above, then the video.
 
@@ -157,8 +207,9 @@ leaves its own tab out of the tabs it offers to share.
 ## On a docs page (ESCSUITE-641)
 
 A `/docs` page can show one how-to video above its written steps. `docs/user/videos.json` declares
-them; it declares none until the owner has published the release that holds the files, and while
-it declares none every built page is byte for byte what it was without the feature.
+them, and a page it does not name is byte for byte what it was without the feature. An entry goes
+live only after the owner has published the release that holds its file. A page with a video also
+lists `../../docs/user/videos.json` in its `sources` in `apps/plan/src/lib/sitemap-lastmod.json`.
 
 ```json
 {
@@ -213,12 +264,14 @@ it declares none every built page is byte for byte what it was without the featu
   or in any other directive. `scripts/readme-privacy.mjs` pins the two sources and refuses any
   network source in a scope's fixed extra.
 - **Tests.** `apps/plan/src/lib/docVideos.test.ts` (each check, both outputs),
-  `apps/plan/src/lib/userDocs.test.ts` (the real docs render as without a manifest),
+  `apps/plan/src/lib/userDocs.test.ts` (each declared video is on its own page, and every other page renders as without a manifest),
   `apps/plan/src/lib/offlineDocs.test.ts`, `scripts/hosted-csp-video.test.mjs`, and
   `apps/e2e/tests/production/docs-video.spec.ts`, which builds one page from the fixture manifest
   in `apps/e2e/fixtures/docs-video/` (never the real one), stands in for GitHub through a local
   proxy, and checks the policy, that nothing loads before play, that the redirect plays, that a
-  redirect anywhere else is refused, and axe in both themes.
+  redirect anywhere else is refused, and axe in both themes. It then checks each video the site
+  declares on its own page: the poster and captions are served, the transcript opens from the
+  keyboard, nothing is asked of another host before play, and axe in both themes.
 
 **Publishing the videos (the owner's step).** Upload each WebM with the content type
 `video/webm` (an asset uploaded as `application/octet-stream` is served as that, and a browser
