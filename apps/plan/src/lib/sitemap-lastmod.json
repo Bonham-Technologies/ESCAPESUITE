@@ -54,7 +54,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "f5d60fb2dd2cfbc6ccdbdbf635cc3ee2a0c743180b23fa8462fc684747122209"
+    "sha256": "06bc4ff8c1a641e596e5daafeadf5d640411747a2dfb474f233925ad93bae872"
   },
   "/docs/export": {
     "lastmod": "2026-12-22",
@@ -64,7 +64,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "3ea88fd634055fb182cf8a149bf201234afdc18b2ab5c558417024c8d948df33"
+    "sha256": "a93c57575867a6de01cf263a0b290c35a17fb06545542f34abbcebf7a28b9ecc"
   },
   "/docs/faq": {
     "lastmod": "2026-12-18",
@@ -83,7 +83,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "1ea75708e4cd14c5bd2119c8f961bb1668d2c1d67f25d6cc2e62c742940df903"
+    "sha256": "a5ee917b9ae961a76c29de84d1922c84107e88d60d254a2e43830ab5566beefc"
   },
   "/docs/offline": {
     "lastmod": "2026-12-18",
