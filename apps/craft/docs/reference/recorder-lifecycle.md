@@ -51,6 +51,15 @@ in all three states:
   lands in that window, and reporting it as an error would have the controller dispose the muxer
   mid-finalize and lose the recording
 
+**When the recorder sees a canvas** (composited picture-in-picture or a MediaRecorder
+region), ending the shared display leaves the canvas live. The controller watches the original
+display track from acquisition, including while waiting for another device, framing a region
+or initializing the recorder. It cancels before recording starts. Once recording or paused,
+it stops the recorder directly and the usual save runs once. A recorder still finalizing
+an earlier Stop is left alone. The listener detaches on end, cancellation, failure, timeout,
+unmount or delivery of the take. When the recorder gets the raw display, its own listener
+takes over after initialization (ESCSUITE-690).
+
 That same synchronous `state` flip used to cost `recorder.ts` a correct duration when Stop was
 pressed **while paused** (ESCSUITE-105): `getDuration()` only subtracted the open pause while
 `state === 'paused'`, but `stop()` had already flipped it to `'inactive'` by the time `onstop`
@@ -196,8 +205,9 @@ different answers (ESCSUITE-109):
    myAttempt) return;`. A cancel frees Record while this await is parked, so by the time it
    resumes the next take may have acquired its capture and built *its* recorder — and
    `recorderRef`, the store's streams and `stopAllStreams` all belong to that take by then.
-   Whatever this attempt owned was released by the cancel that superseded it, so it has nothing
-   left to do and no right to do anything.
+   A newer start may also have finished setup and cleared its token. Before handing off the
+   display listener or starting the countdown, the controller checks that the live recorder
+   is still the one it initialized.
 2. **Torn down — tear down.** `if (!recorderRef.current) { disposeRecorder(); stopAllStreams();
    return; }`. Any `disposeRecorder()` nulls that ref: the unmount teardown, both cancels, and
    the recorder's own `onError`, which cancels nothing and so raises no flag — the case

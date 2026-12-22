@@ -339,12 +339,17 @@ export function useRecordingController({
     });
   }, [compositorRef, previewRef]);
 
+  // A canvas can keep producing frames after its display source ends.
+  // Keep one removable source listener through setup and every canvas take.
+  const detachDisplayRef = useRef<(() => void) | null>(null);
+
   // The recorder is built and initialize()d before the countdown even starts,
   // so by then it already owns an AudioContext, a level monitor looping on rAF
   // and — on the fallback capture path — a <video> in the document. Every exit
   // from a take has to give those back, which is why disposal lives in one
   // place that cancel, error and teardown all call.
   const disposeRecorder = useCallback(() => {
+    detachDisplayRef.current?.();
     if (recorderRef.current) {
       recorderRef.current.dispose();
       recorderRef.current = null;
@@ -636,7 +641,42 @@ export function useRecordingController({
       // (ESCSUITE-116).
       let partial: AcquiredStreams = { screen: null, webcam: null, mic: null };
       let expired = false;
+      // Watch the display as soon as it arrives. Before the store takes
+      // ownership, Stop sharing must also release any other partial inputs.
+      let acquiring = true;
+      let takeRecorder: AnyRecorder | null = null;
+      const watchDisplay = (stream: MediaStream | null) => {
+        if (attemptRef.current !== myAttempt || detachDisplayRef.current) return;
+        const track = stream?.getVideoTracks()[0];
+        if (!track) return;
+        const detach = () => {
+          track.removeEventListener('ended', ended);
+          detachDisplayRef.current = null;
+        };
+        const ended = () => {
+          if (detachDisplayRef.current !== detach) return;
+          detach();
+          const state = useRecorderStore.getState().state;
+          if (state === 'preparing') {
+            if (acquiring) {
+              expired = true;
+              releaseAcquired(partial);
+            }
+            handleCancelRecording();
+          } else if (state === 'countdown') {
+            cancelCountdown();
+          } else if (takeRecorder && recorderRef.current === takeRecorder &&
+                     (takeRecorder.isRecording() || takeRecorder.isPaused())) {
+            // An inactive recorder may already be finalizing a manual Stop.
+            void takeRecorder.stop();
+          }
+        };
+        detachDisplayRef.current = detach;
+        track.addEventListener('ended', ended);
+        if (track.readyState === 'ended') ended();
+      };
       const request = acquireStreams((p) => {
+        if (!expired && !partial.screen) watchDisplay(p.screen);
         partial = p;
         if (expired) releaseAcquired(p);
       });
@@ -693,6 +733,7 @@ export function useRecordingController({
         // notice lives in the module-singleton store and would be read out on the
         // next mount, about a take nobody was waiting for.
         if (!abandoned) {
+          detachDisplayRef.current?.();
           setNotice(CAPTURE_UNANSWERED);
           setState('idle');
         }
@@ -716,8 +757,12 @@ export function useRecordingController({
         return;
       }
 
+      acquiring = false;
       setStreams(screen, webcam);
       micStreamRef.current = mic;
+      // Some acquisition paths return the complete result without a partial.
+      watchDisplay(screen);
+      if (attemptRef.current !== myAttempt) return;
 
       // Ticking "System Audio" only *asks* for it: getDisplayMedia's own
       // dialog carries the tick box, and the stream comes back with no audio
@@ -808,10 +853,6 @@ export function useRecordingController({
         const region = await new Promise<NormalizedRegion | null>((resolve) => {
           framingRef.current = resolve;
           useRecorderStore.getState().setFraming(size);
-          const shareEnded = () => {
-            if (framingRef.current === resolve) handleCancelRecording();
-          };
-          track?.addEventListener('ended', shareEnded, { once: true });
         });
         preview?.removeEventListener('resize', measure);
         preview?.removeEventListener('loadedmetadata', measure);
@@ -832,7 +873,6 @@ export function useRecordingController({
       // after; a guard of a take that is over, or of another take, says
       // nothing. The next take clears the notice and has a handler of its own.
       let regionLostShown = false;
-      let takeRecorder: AnyRecorder | null = null;
       const regionLost = () => {
         if (regionLostShown || cancelledRef.current) return;
         if (takeRecorder ? recorderRef.current !== takeRecorder : attemptRef.current !== myAttempt) return;
@@ -1031,6 +1071,7 @@ export function useRecordingController({
           // called from handleCancelRecording / cancelCountdown / the unmount
           // teardown), so a dropped stop has nothing left to write (ESCSUITE-114).
           if (recorderRef.current !== me) return;
+          detachDisplayRef.current?.();
           // The copy on disk is the save's now: it is deleted once the library
           // has the take, and kept for recovery if the save fails. Nothing that
           // disposes the recorder later may touch it. (The guard above makes
@@ -1253,6 +1294,12 @@ export function useRecordingController({
         return;
       }
 
+      // A cancellation during initialize() can leave a newer take already
+      // running, with its attempt token cleared. Only touch our own listener.
+      if (recorderRef.current !== me) return;
+      // A recorder that got the raw display now has its own ended listener.
+      if (recordingScreen === screen) detachDisplayRef.current?.();
+
       // Start countdown or record immediately
       if (config.countdownSeconds > 0) {
         startCountdown();
@@ -1290,6 +1337,7 @@ export function useRecordingController({
     }
   }, [
     acquireStreams,
+    cancelCountdown,
     handleCancelRecording,
     capturedThumbnailRef,
     clearCountdownTicker,
