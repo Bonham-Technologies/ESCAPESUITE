@@ -270,6 +270,9 @@
 
 .recordButton:hover:not(:disabled) {
   background-color: var(--record-hover);
+  /* Restated, here and on .confirmDanger: index.css's button:hover would draw
+     the edge of a red button in the accent. */
+  border-color: var(--record);
   transform: scale(1.05);
 }
 
@@ -1229,6 +1232,7 @@
 
 .confirmDanger:hover:not(:disabled) {
   background: var(--danger-fill-hover);
+  border-color: var(--danger-fill-hover);
 }
 
 /* Help Modal */

@@ -122,8 +122,8 @@
 }
 
 /* The hover colour must be restated: .headerButton:hover:not(:disabled) is the
-   more specific rule and turns the label --text-primary, which in the dark
-   theme is #e8e8e8 at 2.72:1 on this fill. The ink stays 5.61:1 here. */
+   more specific rule and turns the label --text-primary, which is near-white
+   on the dark theme's light teal and dark on the light theme's dark one. */
 .exportButton:hover:not(:disabled) {
   background: var(--accent-fill-hover);
   color: var(--accent-on-fill);

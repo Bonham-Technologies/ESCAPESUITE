@@ -17,8 +17,9 @@ rounded mask, a webcam overlay) is project data, not one of these.
 
 Not the accent, though they look near the blue it was: the selected video clip's fill
 (`--timeline-clip-selected`, `#4a9eff`, a clip colour like the audio, image and text ones), the
-waveform on a video clip, the generated audio thumbnail (saved with the import), and the `#2196F3`
-selection, crop and inline-text frames drawn over the picture.
+waveform on a video clip, the generated audio thumbnail (saved with the import), and the frames
+drawn over the picture: `#2196F3` for selection, crop, zoom region and inline text, and the
+marquee's `rgba(59, 130, 246)`.
 
 ## What each token promises
 

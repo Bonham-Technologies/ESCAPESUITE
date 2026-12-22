@@ -231,6 +231,9 @@ describe('ESCAPECRAFT theme tokens', () => {
     const app = rulesOf('src/App.module.css')
     expect(app.get('.recordButton')).toMatch(/background-color: var\(--record\)/)
     expect(app.get('.confirmDanger')).toMatch(/background: var\(--danger-fill\)/)
+    // index.css's button:hover edges a button in the accent, so each says its own.
+    expect(app.get('.recordButton:hover:not(:disabled)')).toMatch(/border-color: var\(--record\)/)
+    expect(app.get('.confirmDanger:hover:not(:disabled)')).toMatch(/border-color: var\(--danger-fill-hover\)/)
     expect(resolved('dark', '--record')).toBe('#e94560')
     expect(resolved('light', '--record')).toBe('#e94560')
   })
