@@ -253,12 +253,30 @@ function rowProblems(product, row, root, videos) {
   return problems;
 }
 
+/** A how-to video as the hub's notes name it: its id and the release its file is on. */
+const videoName = (video) => `${video.id} (${video.src?.match(/\/download\/([^/]+)\//)?.[1]})`;
+
+/**
+ * The hub's media rows describe the videos somebody watched, so the hub's notes
+ * name them. A video added, removed or remade (a new release) means those rows
+ * need reading again, even though each still reads well on its own.
+ */
+function videoReviewProblems(report, videos) {
+  const reviewed = report.doc.notes?.match(/The how-to videos reviewed are ([^.]+)\./)?.[1].split(', ') ?? [];
+  const published = videos.map(videoName);
+  if (reviewed.toSorted().join() === published.toSorted().join()) return [];
+  return [
+    `hub notes: the media rows were read for ${reviewed.join(', ') || 'no how-to video'}, but ${VIDEOS_PATH} lists ${published.join(', ') || 'none'}. Read rows ${[...HUB_MEDIA].join(', ')} again, then name the videos after "The how-to videos reviewed are"`,
+  ];
+}
+
 /** Everything wrong with the reports. `videos` stands in for docs/user/videos.json's list. */
 export function reportProblems(reports, root = repoRoot, { videos } = {}) {
   const published = videos ?? JSON.parse(readFileSync(join(root, VIDEOS_PATH), 'utf8')).videos;
   const problems = reports.flatMap((report) => [
     ...headProblems(report),
     ...coverageProblems(report),
+    ...(report.id === 'hub' ? videoReviewProblems(report, published) : []),
     ...rowsOf(report.doc).flatMap((row) => rowProblems(report.id, row, root, published)),
   ]);
   for (const [name, get] of [

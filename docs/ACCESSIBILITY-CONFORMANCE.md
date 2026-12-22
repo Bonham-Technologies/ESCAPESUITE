@@ -4,7 +4,7 @@
 
 This is ESCAPE Suite's accessibility conformance report in OpenACR format. It is **self-assessed** by Bonham Technologies, LLC, from the source code and its automated tests. It is **not a certification**, no third party has reviewed it, and nobody has yet tested the products by hand with a screen reader or another assistive technology.
 
-Report date: 2026-12-22. Read from the `main` branch as of commit `47b3054d`. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the change that put the first how-to video on a docs page.
+Report date: 2026-12-22. Read from the `main` branch as of commit `47b3054d`. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the change that put the first how-to video on a docs page. The how-to videos reviewed are plan-open-the-tools (docs-videos-v1).
 
 | Product | Version read | What it is | OpenACR source |
 |---|---|---|---|
