@@ -569,3 +569,28 @@ test('every committed how-to video is consistent: anchors, items, highlights and
     assert.ok(readdirSync(howtoDir).includes(`${video.name}.howto.ts`), `${video.name} has no spec`)
   }
 })
+
+test("the transcript on a docs page says everything its video's captions and labels say, in order", () => {
+  const { videos } = JSON.parse(readFileSync(join(here, '../../../docs/user/videos.json'), 'utf8'))
+  assert.ok(videos.length > 0)
+  const words = (text) => text.toLowerCase().match(/[\p{L}\p{N}\u2190]+/gu) ?? []
+  // The words of `said`, in order, each somewhere after the one before it; the first one missing, or undefined.
+  const missing = (transcript, said) => {
+    let at = 0
+    return said.find((word) => (at = transcript.indexOf(word, at) + 1) === 0)
+  }
+  for (const { id, transcript } of videos) {
+    const { project } = JSON.parse(readFileSync(join(howtoDir, id, 'project.json'), 'utf8'))
+    const captionTracks = project.timeline.tracks.filter((track) => track.kind === 'captions').map((track) => track.id)
+    const texts = project.timeline.clips
+      .filter((clip) => clip.textData)
+      .sort((a, b) => a.timelinePosition - b.timelinePosition)
+    const captions = texts.filter((clip) => captionTracks.includes(clip.trackId))
+    const labels = texts.filter((clip) => !captionTracks.includes(clip.trackId))
+    assert.ok(captions.length > 0 && labels.length > 0, id)
+    const said = words(transcript.join(' '))
+    assert.equal(missing(said, words(captions.map((clip) => clip.textData.text).join(' '))), undefined, `${id}: a caption's word`)
+    assert.equal(missing(said, words(labels.map((clip) => clip.textData.text).join(' '))), undefined, `${id}: a label's word`)
+    for (const { textData } of labels) assert.ok(transcript.join(' ').includes(textData.text), `${id}: "${textData.text}"`)
+  }
+})

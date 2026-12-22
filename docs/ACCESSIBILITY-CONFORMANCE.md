@@ -4,7 +4,7 @@
 
 This is ESCAPE Suite's accessibility conformance report in OpenACR format. It is **self-assessed** by Bonham Technologies, LLC, from the source code and its automated tests. It is **not a certification**, no third party has reviewed it, and nobody has yet tested the products by hand with a screen reader or another assistive technology.
 
-Report date: 2026-12-22. Read from the `main` branch as of commit `47b3054d`.
+Report date: 2026-12-22. Read from the `main` branch as of commit `47b3054d`. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the change that put the first how-to video on a docs page.
 
 | Product | Version read | What it is | OpenACR source |
 |---|---|---|---|
@@ -49,20 +49,20 @@ VPAT is a registered mark of the Information Technology Industry Council (ITI). 
 
 | Level | ESCAPEPLAN (the hub) | ESCAPECRAFT | ESCAPEARTIST | Player page |
 |---|---:|---:|---:|---:|
-| Supports, shown by a test | 10 | 4 | 4 | 0 |
+| Supports, shown by a test | 9 | 4 | 4 | 0 |
 | Supports, "No such content:" | 10 | 4 | 4 | 18 |
 | Supports, "Does not apply:" | 6 | 3 | 2 | 6 |
 | Supports, "Always satisfied:" | 1 | 1 | 1 | 1 |
 | Partially supports | 1 | 5 | 7 | 7 |
 | Does not support | 0 | 7 | 5 | 3 |
-| Not evaluated | 59 | 63 | 64 | 52 |
+| Not evaluated | 60 | 63 | 64 | 52 |
 | All rows | 87 | 87 | 87 | 87 |
 
 ## Known gaps
 
 Every row that says "Does not support" or "Partially supports". A row that is not evaluated may hide more.
 
-**ESCAPEPLAN (the hub)** (59 more rows are not evaluated)
+**ESCAPEPLAN (the hub)** (60 more rows are not evaluated)
 
 - **Partially supports** 1.4.3 Contrast (Minimum): Automated contrast checks pass on the landing page in its default theme, and on the docs, privacy, terms, Known limitations and not-found pages in both themes. The landing page in the light theme, and hover states, are not checked.
 
@@ -121,9 +121,9 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | Row | Level | Remarks | Files |
 |---|---|---|---|
 | 1.1.1 Non-text Content | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. The landing page has no picture that carries meaning, by our reading. | Not proof, see [`apps/plan/src/pages/Home.tsx`](../apps/plan/src/pages/Home.tsx) |
-| 1.2.1 Audio-only and Video-only (Prerecorded) | **Supports** | One docs page (Getting started) has a how-to video. Its sound track is silent, so it is video-only, and a written transcript under the player says what it shows and which controls to use. A test checks that the transcript is there and opens from the keyboard; that it matches the video was checked by reading it. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
-| 1.2.2 Captions (Prerecorded) | **Supports** | The one video has no speech or other sound to caption. Its on-screen instructions are still given as a caption track, on by default, which a test checks loads and has text. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play" |
-| 1.2.3 Audio Description or Media Alternative (Prerecorded) | **Supports** | The one video has no sound, so there is no narration to add a description to. The transcript under the player says in words what the picture shows. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 1.2.1 Audio-only and Video-only (Prerecorded) | **Supports** | One docs page (Getting started) has a how-to video. Its sound track is silent, so it is video-only. A written transcript under the player gives the same steps. Tests check that the transcript is there, opens from the keyboard and says everything the video's captions and labels say, in order. That it matches the rest of the picture was checked by reading it against the video, not by a test. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/e2e/scripts/howto.test.mjs`](../apps/e2e/scripts/howto.test.mjs): "the transcript on a docs page says everything its video's captions and labels say, in order" |
+| 1.2.2 Captions (Prerecorded) | **Supports** | The one video has no speech or other sound to caption. Its written instructions are a caption track, on by default. Tests check that the track loads, has text and shows. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play" |
+| 1.2.3 Audio Description or Media Alternative (Prerecorded) | **Supports** | The transcript under the one video is its media alternative: it says in words what the picture shows, and the video has no sound to transcribe. Tests check that the transcript is there and says everything the video's captions and labels say, in order. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/e2e/scripts/howto.test.mjs`](../apps/e2e/scripts/howto.test.mjs): "the transcript on a docs page says everything its video's captions and labels say, in order" |
 | 1.3.1 Info and Relationships | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 1.3.2 Meaningful Sequence | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 1.3.3 Sensory Characteristics | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
@@ -133,7 +133,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 2.1.2 No Keyboard Trap | **Not evaluated** | No test walks every stop with the keyboard to show that focus can always leave. | Not proof, see [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts) |
 | 2.1.4 Character Key Shortcuts | **Supports** | No such content: the hub has no keyboard shortcuts of its own. | [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
 | 2.2.1 Timing Adjustable | **Supports** | No such content: nothing on the hub has a time limit. | [`apps/plan/src/components/Layout/Layout.tsx`](../apps/plan/src/components/Layout/Layout.tsx) |
-| 2.2.2 Pause, Stop, Hide | **Supports** | Nothing on the hub moves, blinks, scrolls or updates by itself. The one video starts only when you press play, and the browser's player can pause it. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 2.2.2 Pause, Stop, Hide | **Supports** | Nothing on the hub moves, blinks, scrolls or updates by itself. The one video starts only when you press play, and the browser's player can pause it. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "shows the player with poster, captions and transcript, and fetches the video only on play"<br>[`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play"<br>[`apps/plan/src/index.css`](../apps/plan/src/index.css) |
 | 2.3.1 Three Flashes or Below Threshold | **Not evaluated** | The hub has no animation, but one docs page has a 20-second video, which has not been run through a flash analysis tool. Sampled 15 times a second, it showed page changes and half-second zooms, and no flashing. | Not proof, see [`docs/user/videos.json`](../docs/user/videos.json) |
 | 2.4.1 Bypass Blocks | **Supports** | A "Skip to main content" link is the first Tab stop and moves focus into the main content. The layout every page shares puts it there. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "the skip link is the first Tab stop and moves focus into main"<br>[`apps/plan/src/components/Layout/Layout.test.tsx`](../apps/plan/src/components/Layout/Layout.test.tsx): "renders the skip link on every route" |
 | 2.4.2 Page Titled | **Supports** | Every page in the sitemap is served with one title, and no two share one. | [`apps/e2e/tests/production/route-heads.spec.ts`](../apps/e2e/tests/production/route-heads.spec.ts): "each route has one title, description and self-referencing canonical before JavaScript" |
@@ -158,7 +158,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | Row | Level | Remarks | Files |
 |---|---|---|---|
 | 1.2.4 Captions (Live) | **Supports** | There is no live media: the one video is a recorded file. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
-| 1.2.5 Audio Description (Prerecorded) | **Supports** | The one video has no sound, so there is no narration to add a description to; this criterion covers video with sound. The transcript says in words what the picture shows. There is no audio description track. | [`apps/e2e/tests/production/docs-video.spec.ts`](../apps/e2e/tests/production/docs-video.spec.ts): "each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play" |
+| 1.2.5 Audio Description (Prerecorded) | **Not evaluated** | The one video has no audio description track. The criterion covers video with sound, and this video's sound track is silent, but no test shows that. A transcript says in words what the picture shows. | Not proof, see [`docs/user/videos.json`](../docs/user/videos.json) |
 | 1.3.4 Orientation | **Not evaluated** | No test renders the hub in both orientations. | Not proof, see [`apps/e2e/tests/responsive/plan.spec.ts`](../apps/e2e/tests/responsive/plan.spec.ts) |
 | 1.3.5 Identify Input Purpose | **Supports** | No such content: the hub has no form field. | [`apps/plan/src/pages/Home.tsx`](../apps/plan/src/pages/Home.tsx) |
 | 1.4.3 Contrast (Minimum) | **Partially supports** | Automated contrast checks pass on the landing page in its default theme, and on the docs, privacy, terms, Known limitations and not-found pages in both themes. The landing page in the light theme, and hover states, are not checked. | [`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "ESCAPEPLAN has adequate color contrast"<br>[`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "${path} passes axe-core audit (${theme} theme)"<br>[`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "/limitations passes axe-core audit (${theme} theme)"<br>[`apps/e2e/tests/regressions/ESCSUITE-455.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-455.spec.ts): "the not-found page passes axe-core (${theme} theme)" |

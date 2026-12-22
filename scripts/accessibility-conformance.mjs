@@ -31,7 +31,9 @@
  * - CRAFT and ARTIST play the user's own media, so their rows on recorded media
  *   (USER_MEDIA) cannot say "No such content:";
  * - "No such content:" fails when the source gains such content (ABSENT), and
- *   the hub's media rows do when docs/user/videos.json lists a video.
+ *   the hub's media rows do when docs/user/videos.json lists a video. Those rows
+ *   are searched whatever their remark says, since they still claim that nothing
+ *   on the hub plays or moves by itself.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -237,13 +239,15 @@ function rowProblems(product, row, root, videos) {
   }
 
   // Absence that stopped being true.
-  if (level === 'supports' && remark.startsWith('No such content:')) {
-    if (['craft', 'artist'].includes(product) && USER_MEDIA.has(num)) fail('"No such content:" but the app plays the user\'s own media');
-    if (product === 'hub' && HUB_MEDIA.has(num) && videos.length) fail(`${VIDEOS_PATH} lists a video, so review this row`);
+  const absent = remark.startsWith('No such content:');
+  const hubMedia = product === 'hub' && HUB_MEDIA.has(num);
+  if (level === 'supports' && (absent || hubMedia)) {
+    if (absent && ['craft', 'artist'].includes(product) && USER_MEDIA.has(num)) fail('"No such content:" but the app plays the user\'s own media');
+    if (absent && hubMedia && videos.length) fail(`${VIDEOS_PATH} lists a video, so review this row`);
     for (const [nums, pattern] of ABSENT) {
       if (!nums.includes(num)) continue;
       const file = sourceFiles(root, src[product]).find((f) => pattern.test(readFileSync(join(root, f), 'utf8')));
-      if (file) fail(`"No such content:" but ${file} has ${pattern}`);
+      if (file) fail(`${absent ? '"No such content:"' : 'claims nothing plays or moves by itself,'} but ${file} has ${pattern}`);
     }
   }
   return problems;
@@ -302,6 +306,8 @@ function summaryTable(reports) {
 export function renderReport(reports) {
   const { report_date: date, author, notes } = reports[0].doc;
   const commit = notes.match(/as of commit (\w+)/)?.[1];
+  // Rows re-read for a change made after that commit, named in the hub's notes (their last sentence).
+  const later = notes.match(/The hub's rows .+ were read later, .+$/)?.[0];
   const gaps = reports.flatMap(({ doc }) => {
     const rows = rowsOf(doc);
     const at = (level) => rows.filter((r) => r.adherence.level === level);
@@ -321,7 +327,7 @@ export function renderReport(reports) {
     '',
     `This is ESCAPE Suite's accessibility conformance report in OpenACR format. It is **self-assessed** by ${author.company_name}, from the source code and its automated tests. It is **not a certification**, no third party has reviewed it, and nobody has yet tested the products by hand with a screen reader or another assistive technology.`,
     '',
-    `Report date: ${date}. Read from the \`main\` branch as of commit \`${commit}\`.`,
+    `Report date: ${date}. Read from the \`main\` branch as of commit \`${commit}\`.${later ? ` ${later}` : ''}`,
     '',
     '| Product | Version read | What it is | OpenACR source |',
     '|---|---|---|---|',

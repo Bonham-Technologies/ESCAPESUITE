@@ -182,7 +182,8 @@ the same run:
 - `bytes` in `docs/user/videos.json`: `byteLength` in `<id>.manifest.json`;
 - `poster.jpg` and `captions.vtt`: copy both from `howto-out/<id>/` to
   `apps/plan/public/docs-media/<id>/`;
-- `transcript`, if the captions or the steps changed;
+- `transcript`, if the captions or the steps changed (`howto.test.mjs` fails while it misses a word of a
+  caption or a label);
 - `src`: a published file never changes, so the new one goes on a new release tag (`docs-videos-v2`,
   and so on), published before the change is merged (**Publishing the videos**, below);
 - the page's date: `pnpm sitemap:stamp`.

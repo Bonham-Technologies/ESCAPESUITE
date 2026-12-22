@@ -81,6 +81,8 @@ describe('the real report', () => {
     assert.match(page, /not a certification/i);
     assert.match(page, /\b20\d\d-\d\d-\d\d\b/);
     assert.match(page, /as of commit `?[0-9a-f]{8}/);
+    // Rows that describe a change made after that commit are named beside it.
+    assert.match(page, /^Report date: .* The hub's rows 1\.2\.1 to 1\.2\.5, .* were read later, /m);
     for (const { doc } of reports) {
       assert.match(doc.product.version, /^\d+\.\d+\.\d+$/);
       assert.ok(page.includes(`| ${doc.product.name} | ${doc.product.version} |`), doc.product.name);
@@ -243,11 +245,19 @@ describe('the rules bite', () => {
   });
 
   test('a how-to video published while the hub says it has none', () => {
-    const problems = reportProblems(reports, root, { videos: [{ page: 'recording' }] });
-    for (const num of ['1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5']) {
+    // The hub's rows as they were before its first video (ESCSUITE-642).
+    const media = ['1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.4.2', '2.2.2', '2.3.1'];
+    const copy = structuredClone(reports);
+    for (const { num, adherence } of rowsOf(copy[0].doc).filter((r) => media.includes(r.num))) {
+      adherence.level = 'supports';
+      adherence.notes = `No such content: ${num} has none.\nEvidence: docs/user/videos.json`;
+    }
+    assert.deepEqual(reportProblems(copy, root, { videos: [] }), []);
+    const problems = reportProblems(copy, root, { videos: [{ page: 'recording' }] });
+    for (const num of media) {
       bites(problems, new RegExp(`hub ${num.replaceAll('.', '\\.')}: docs/user/videos\\.json lists a video`));
     }
-    assert.equal(problems.filter((p) => !p.startsWith('hub ')).length, 0);
+    assert.equal(problems.length, media.length);
   });
 
   test('"No such content:" where the source has some', () => {
