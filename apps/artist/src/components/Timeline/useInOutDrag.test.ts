@@ -304,6 +304,24 @@ describe('useInOutDrag crossing the other point', () => {
     expect(points()).toEqual({ inPoint: 3, outPoint: 5 })
   })
 
+  it('keeps the stationary handle when the pointer lands exactly on it before crossing', () => {
+    seedPoints(2, 5)
+    const { result, rerender } = mountDrag()
+    grab(result, 'in')
+    moveTo(5)
+    expect(points()).toEqual({ inPoint: 2, outPoint: 5 })
+    moveTo(6)
+    expect(points()).toEqual({ inPoint: 5, outPoint: 6 })
+    // Mirror Timeline's store subscription after the handles switch roles.
+    currentInPoint = points().inPoint
+    currentOutPoint = points().outPoint
+    rerender()
+    moveTo(5)
+    expect(points()).toEqual({ inPoint: 5, outPoint: 6 })
+    moveTo(4)
+    expect(points()).toEqual({ inPoint: 4, outPoint: 5 })
+  })
+
   it('can cross back and forth within one gesture', () => {
     seedPoints(2, 5)
     const { result } = mountDrag()
