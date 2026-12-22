@@ -302,6 +302,73 @@ describe('opening a project', () => {
     expect(result.current.isLoading).toBe(false)
   })
 
+  it('holds Open across the picker, releases it on cancellation and asks about edits made while picking', async () => {
+    let choose!: (file: File | null) => void
+    const picker = () => new Promise<File | null>((resolve) => { choose = resolve })
+    vi.mocked(showOpenProjectDialog).mockImplementation(picker)
+    const { result, rerender } = mountActions()
+    let opening!: Promise<void>
+    act(() => {
+      opening = result.current.handleLoadProject()
+      void result.current.handleLoadProject()
+      result.current.handleProjectFile(projectFile())
+    })
+    expect(showOpenProjectDialog).toHaveBeenCalledTimes(1)
+    expect(loadProject).not.toHaveBeenCalled()
+    await act(async () => { choose(null); await opening })
+    act(() => { opening = result.current.handleLoadProject() })
+    deps.clipCount = 1
+    rerender()
+    await act(async () => { choose(projectFile()); await opening })
+    expect(showOpenProjectDialog).toHaveBeenCalledTimes(2)
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(loadProject).not.toHaveBeenCalled()
+  })
+
+  it.each(['failure', 'success'])('ignores picker and uploader while reading until %s settles', async (outcome) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = mountActions()
+    const first = projectFile()
+    const second = new File([], 'second.veditor')
+    let finish!: () => void
+    vi.mocked(loadProject).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === 'failure'
+        ? reject(new ProjectFileError('rollback finished'))
+        : resolve({ project: deps.project, sourceVideos: [] })
+    })).mockResolvedValue({ project: { ...deps.project, name: 'Second' }, sourceVideos: [] })
+    vi.mocked(showOpenProjectDialog).mockResolvedValue(second)
+    await act(async () => {
+      result.current.handleProjectFile(first)
+      result.current.handleProjectFile(second)
+      await result.current.handleLoadProject()
+    })
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith(first)
+    expect(showOpenProjectDialog).not.toHaveBeenCalled()
+    expect(result.current.isLoading).toBe(true)
+    await act(async () => { finish() })
+    expect(result.current.isLoading).toBe(false)
+    expect(deps.resetProject).toHaveBeenCalledTimes(outcome === 'failure' ? 0 : 1)
+    await act(result.current.handleLoadProject)
+    expect(deps.setProject).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Second' }))
+  })
+
+  it('keeps the uploader from opening a second dialog during an accepted replacement', async () => {
+    const { result } = mountActions({ clipCount: 1 })
+    const file = projectFile()
+    let finish!: () => void
+    vi.mocked(loadProject).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ project: deps.project, sourceVideos: [] })
+    }))
+    act(() => result.current.handleProjectFile(file))
+    let replacing!: Promise<void>
+    act(() => { replacing = result.current.handleProjectLoadDiscardAndLoad() })
+    act(() => result.current.handleProjectFile(new File([], 'next.veditor')))
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    await act(async () => { finish(); await replacing })
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith(file)
+    expect(result.current.showProjectLoadDialog).toBe(false)
+  })
+
   it('reports a file it cannot read', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(showOpenProjectDialog).mockResolvedValue(projectFile())

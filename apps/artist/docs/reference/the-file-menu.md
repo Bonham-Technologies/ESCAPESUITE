@@ -26,6 +26,14 @@ under `aria-expanded="false"`). Held in jsdom by `app/FileMenu.test.tsx` and
 `apps/e2e/tests/accessibility/keyboard-navigation.spec.ts` plus an axe audit of the open menu in
 `core.spec.ts` — the one that is red against the old markup.
 
+**Open Project (ESCSUITE-688).** The File menu, keyboard shortcut and uploader share one
+Open operation. While a picker is outstanding or a project is loading, further attempts
+are ignored. Cancelling the native picker releases Open immediately. A failed picker falls
+back to a file input only if the browser hasn't reported that user activation expired.
+The picker checks for unsaved work when the file arrives. Once a read starts,
+Open stays busy through media restoration and any rollback, so a second import cannot
+reuse source IDs that the first import is about to remove. Try again after the load finishes.
+
 **Save Project As... (ESCSUITE-470).** Where the browser has `showSaveFilePicker`, the menu has a
 fifth item after Save Project, Save Project As..., disabled while a save runs like Save, with no
 shortcut hint (no chord binds it). `App` passes `onSaveProjectAs` only when `canPickSaveFile()`

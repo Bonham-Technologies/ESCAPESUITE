@@ -8,15 +8,14 @@
 // knew nothing about, so Ctrl+O stacked App's dialog on top of it (ESCSUITE-63).
 // `handleProjectFile` is the entry that path now calls instead.
 //
-// Binds no effects, so its position in `App`'s hook order does not affect the
-// effect order; it sits after `useSessionAutosave`, whose `clearSession` it
+// Sits after `useSessionAutosave`, whose `clearSession` it
 // takes (ESCSUITE-227, ESCSUITE-274), and before the keyboard-shortcut hook, which takes
 // `handleSaveProject` and `handleLoadProject` as parameters.
 //
 // `clipCount` arrives as a number rather than the clips array: the two
 // callbacks that need it only ever read `clips.length`, and it is the
 // dependency both of them carried inline.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   PROJECT_FILE_TYPE,
   findMissingSources,
@@ -219,8 +218,15 @@ export function useProjectActions({
   const handleSaveProject = useCallback(() => save(false), [save]);
   const handleSaveProjectAs = useCallback(() => save(true), [save]);
 
+  // Reserve Open before the picker or the first read can yield. Waiting
+  // until activation to reject a second file would be too late: loadProject
+  // restores shared media, and a failure rolls its own writes back.
+  const opening = useRef<'picking' | 'loading' | null>(null);
+
   // Load a project file (shared by Ctrl+O and drag-drop paths)
   const loadProjectFile = useCallback(async (file: File) => {
+    if (opening.current) return;
+    opening.current = 'loading';
     setIsLoading(true);
     // Set once `loadProject(file)` returns, so a throw between here and the
     // reset below (ESCSUITE-113) knows there is something to clean up; and
@@ -296,6 +302,7 @@ export function useProjectActions({
         'error'
       );
     } finally {
+      opening.current = null;
       setIsLoading(false);
     }
   }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification]);
@@ -305,6 +312,7 @@ export function useProjectActions({
   // picks the file first) and the uploader's drop and pick paths (which are
   // handed one).
   const handleProjectFile = useCallback((file: File) => {
+    if (opening.current) return;
     if (clipCount > 0) {
       setPendingProjectFile(file);
       setShowProjectLoadDialog(true);
@@ -313,13 +321,26 @@ export function useProjectActions({
     }
   }, [clipCount, loadProjectFile]);
 
+  // Recheck the timeline that exists when the picker returns. An empty
+  // timeline at the click may have acquired work while getFile() waited.
+  const receiveFile = useRef(handleProjectFile);
+  useLayoutEffect(() => {
+    receiveFile.current = handleProjectFile;
+  }, [handleProjectFile]);
+
   // Handle load project (Ctrl+O / File menu)
   const handleLoadProject = useCallback(async () => {
-    const file = await showOpenProjectDialog();
-    if (!file) return;
-
-    handleProjectFile(file);
-  }, [handleProjectFile]);
+    if (opening.current || showProjectLoadDialog) return;
+    opening.current = 'picking';
+    let file: File | null;
+    try {
+      file = await showOpenProjectDialog();
+    } finally {
+      opening.current = null;
+    }
+    // No await between releasing the picker and claiming the read.
+    if (file) receiveFile.current(file);
+  }, [showProjectLoadDialog]);
 
   const handleProjectLoadCancel = useCallback(() => {
     setPendingProjectFile(null);

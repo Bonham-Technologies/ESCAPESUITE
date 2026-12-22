@@ -25,6 +25,12 @@ touches it), pinned under the real boundary by `ExportDialog.test.tsx`'s orderin
 the ticket this was a deliberate no-op that let an export run on behind the error panel until
 Reload. The boundary's own `componentDidCatch` already logs the error to the console in dev.
 
+**Open Project (ESCSUITE-688).** The effect order below and the hook table describe passive
+effects. A separate layout effect in `useProjectActions` keeps the file picker's callback
+up to date, so a file arriving after the user has added clips still triggers the unsaved
+work question. The menu, keyboard shortcut and uploader share the same guard through import
+and rollback. See [the File menu](the-file-menu.md).
+
 **The hooks are called in a fixed order, and the order is the behaviour.** The order the hooks
 are called in is the order their effects run in, and it is the order the six effects ran in
 when they were all inline in this file: theme → session check → autosave → keydown → timeline

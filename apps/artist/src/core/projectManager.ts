@@ -906,14 +906,18 @@ export async function showOpenProjectDialog(): Promise<File | null> {
       rememberFileHandle(file, handle);
       return file;
     } catch (e) {
-      // User cancelled or API not available
-      if ((e as Error).name !== 'AbortError') {
-        console.warn('File picker failed, falling back to input element');
-      }
+      // Cancel is a complete answer. A second picker could consume the
+      // next Open, or never answer if the first one used up activation.
+      if ((e as Error)?.name === 'AbortError') return null;
+      console.warn(navigator.userActivation?.isActive === false
+        ? 'File picker failed without activation for a fallback'
+        : 'File picker failed, falling back to input element');
     }
   }
 
-  // Fallback to input element
+  // A blocked click dispatches neither change nor cancel, and would leave
+  // Open locked. Older browsers without userActivation keep their fallback.
+  if (navigator.userActivation?.isActive === false) return null;
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
