@@ -15,9 +15,9 @@ import { waitForAppReady } from '../../utils/ready'
 /**
  * A /docs page with a how-to video (ESCSUITE-641), in the hosted layout.
  *
- * `docs/user/videos.json` declares no video yet, so this builds one page with
- * a video from a fixture manifest (`fixtures/docs-video/`), never from the
- * production one: the hub's own renderer (`loadUserDocs`, run by Node from
+ * The player is tested on one page built from a fixture manifest
+ * (`fixtures/docs-video/`), so these tests hold whatever videos the site
+ * declares: the hub's own renderer (`loadUserDocs`, run by Node from
  * `apps/plan`) renders `docs/user/editing.md` with and without the fixture,
  * and the built page in a copy of `dist/` (from `pnpm build:deploy`) has its
  * doc swapped for the one with the video, exactly where the build puts it.
@@ -36,12 +36,29 @@ import { waitForAppReady } from '../../utils/ready'
  * does, and the asset host with a fixture WebM. The addresses the page asks
  * for stay the real ones, so the policy is checked against them, on the first
  * request and again on the redirect.
+ *
+ * The videos `docs/user/videos.json` really declares are checked at the end, on
+ * their own built pages: each page shows its player, with its poster and
+ * captions served, and asks no other host for anything.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(here, '../../../..')
 const DIST = join(REPO, 'dist')
 const FIXTURE = resolve(here, '../../fixtures/docs-video')
+interface DeclaredVideo {
+  page: string
+  id: string
+  title: string
+  src: string
+  width: number
+  height: number
+  poster: string
+  captions: string
+  transcript: string[]
+}
+/** The videos the site itself declares. */
+const DECLARED = (JSON.parse(readFileSync(join(REPO, 'docs/user/videos.json'), 'utf8')) as { videos: DeclaredVideo[] }).videos
 const PAGE = '/docs/editing'
 const DOWNLOAD_SOURCE = 'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/'
 const VIDEO_URL = `${DOWNLOAD_SOURCE}docs-videos-v1/fixture-clip.webm`
@@ -286,4 +303,77 @@ test.describe('a docs page with a how-to video (ESCSUITE-641)', () => {
     // Chromium names the request's first address in a redirect's violation, never where it was sent on to.
     expect(await cspViolations()).toEqual([{ directive: 'media-src', blocked: VIDEO_URL }])
   })
+})
+
+test.describe('the how-to videos the site declares (ESCSUITE-642)', () => {
+  const pathOf = (declared: DeclaredVideo) => declared.page.replace(/^docs\/user\//, '/docs/').replace(/\.md$/, '')
+
+  test('each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play', async () => {
+    for (const declared of DECLARED) {
+      await page.goto(`${base}${pathOf(declared)}`)
+      await waitForAppReady(page, 'plan')
+      const video = page.locator('main video')
+      await expect(video).toHaveCount(1)
+      await expect(video).toHaveAttribute('src', declared.src)
+      await expect(video).toHaveAttribute('preload', 'none')
+      await expect(video).not.toHaveAttribute('autoplay', /.*/)
+      await expect(video).toHaveAccessibleName(declared.title)
+
+      // The poster is served, as an image of the video's own shape.
+      const poster = await page.evaluate(async (src) => {
+        const image = new Image()
+        image.src = src
+        await image.decode()
+        return image.naturalWidth / image.naturalHeight
+      }, declared.poster)
+      expect(poster).toBeCloseTo(declared.width / declared.height, 2)
+
+      // The browser reads the caption file: every cue has words, a length, and its turn.
+      const cues = await video.evaluate(
+        (v: HTMLVideoElement) =>
+          new Promise<{ start: number; end: number; text: string }[]>((done, fail) => {
+            const element = v.querySelector('track')!
+            const read = () =>
+              done([...(element.track.cues ?? [])].map((cue) => ({ start: cue.startTime, end: cue.endTime, text: (cue as VTTCue).text })))
+            if (element.readyState === HTMLTrackElement.LOADED) return read()
+            element.addEventListener('load', read)
+            element.addEventListener('error', () => fail(new Error('the caption file did not load')))
+            // A default track may wait for the video to load; showing it loads the file now.
+            element.track.mode = 'hidden'
+          })
+      )
+      expect(cues.length).toBeGreaterThan(0)
+      cues.forEach((cue, i) => {
+        expect(cue.text.trim()).not.toBe('')
+        expect(cue.end).toBeGreaterThan(cue.start)
+        if (i > 0) expect(cue.start).toBeGreaterThanOrEqual(cues[i - 1].end)
+      })
+
+      // The transcript opens from the keyboard.
+      const summary = page.locator('main details summary')
+      await summary.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator('main details p')).toHaveText(declared.transcript)
+      await expect(page.locator('main details p').first()).toBeVisible()
+
+      await page.waitForLoadState('networkidle')
+      expect(received).toEqual([])
+      expect(refused).toEqual([])
+      expect(await cspViolations()).toEqual([])
+    }
+  })
+
+  for (const declared of DECLARED) {
+    const path = pathOf(declared)
+    for (const theme of ['dark', 'light'] as const) {
+      test(`${path} passes axe-core with its transcript open (${theme} theme)`, async () => {
+        await page.goto(`${base}${path}?theme=${theme}`)
+        await waitForAppReady(page, 'plan')
+        await page.locator('main details summary').click()
+        await expect(page.locator('main details p').first()).toBeVisible()
+        const results = await runAxeCheck(page, {})
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
 })

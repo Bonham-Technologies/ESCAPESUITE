@@ -74,13 +74,14 @@
     "sha256": "0ce66646a1b37e5df731ad49f0a3f2ba2ffd5c4e1ced5ef700910b10a3898f6b"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-22",
     "sources": [
       "../../docs/user/getting-started.md",
+      "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "ada219914df63a674d7d3780e489b0f6dfbab11cd4059ce5ea374a4fd66d45d7"
+    "sha256": "7654531107dc10c82f95f7eb3b1050aeb5b4a04018c8c0472d151278e0c82f7b"
   },
   "/docs/offline": {
     "lastmod": "2026-12-18",

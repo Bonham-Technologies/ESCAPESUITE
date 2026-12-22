@@ -2,9 +2,11 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Navigate, createRoutesFromChildren, type RouteObject } from 'react-router-dom'
 import userDocs from 'virtual:user-docs'
 import App from '../App'
+import { DOC_VIDEOS_MANIFEST } from './docVideos'
 import { ROUTE_PATHS, SITE_URL } from './routeMeta'
 import { toolUrl } from './launch'
 import { PAGE_LASTMOD, SITEMAP_PATHS, TOOL_PATHS, buildSitemapXml, sitemapEntries } from './sitemap'
+import videosManifest from '../../../../docs/user/videos.json?raw'
 
 /**
  * ESCSUITE-457: `public/sitemap.xml` was hand-written, so a page added to the
@@ -97,8 +99,10 @@ describe('PAGE_LASTMOD (ESCSUITE-490)', () => {
   })
 
   // A docs page's own file is in the repo's docs/user/ (ESCSUITE-558), which
-  // `virtual:user-docs` lists; anything else is a file under src/.
-  const userDocFiles = userDocs.map(({ file }) => `../../${file}`)
+  // `virtual:user-docs` lists, and so is the list of how-to videos (ESCSUITE-641);
+  // anything else is a file under src/.
+  const VIDEOS = `../../${DOC_VIDEOS_MANIFEST}`
+  const userDocFiles = [...userDocs.map(({ file }) => `../../${file}`), VIDEOS]
 
   it.each(Object.entries(PAGE_LASTMOD))('%s names source files that exist', (_path, { sources }) => {
     expect(sources.length).toBeGreaterThan(0)
@@ -106,6 +110,15 @@ describe('PAGE_LASTMOD (ESCSUITE-490)', () => {
       if (source.startsWith('../../docs/user/')) expect(userDocFiles, source).toContain(source)
       else expect(sourceFiles, source).toContain(`/${source}`)
     }
+  })
+
+  // A page with a video changes when its entry does (ESCSUITE-642). The other
+  // pages don't list the file, so a new video never moves their dates.
+  it('dates exactly the pages with a how-to video by docs/user/videos.json too', () => {
+    const { videos } = JSON.parse(videosManifest) as { videos: { page: string }[] }
+    const withVideo = userDocs.filter(({ file }) => videos.some(({ page }) => page === file)).map(({ path }) => path)
+    const dated = Object.entries(PAGE_LASTMOD).filter(([, { sources }]) => (sources as readonly string[]).includes(VIDEOS))
+    expect(sorted(dated.map(([path]) => path))).toEqual(sorted(withVideo))
   })
 
   it.each(userDocs.map(({ path, file }) => [path, file]))('%s is dated from its file %s', (path, file) => {
