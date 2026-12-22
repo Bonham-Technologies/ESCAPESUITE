@@ -1,65 +1,114 @@
-import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
 import {
   ARTIST_URL,
   exportButtonName,
   importMediaAndAddToTimeline,
+  makeToneWav,
   openExportAdvancedOptions,
   openExportDialog,
 } from '../../utils/artist'
+import { AV_FIXTURE_WEBM } from '../../utils/mediaHealth'
 import { waitForAppReady } from '../../utils/ready'
 
-for (const format of ['webm', 'gif'] as const) {
-  test(`ESCSUITE-695: ${format} names a damaged picture and delivers no partial file`, async ({ page }) => {
-    await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
-    await waitForAppReady(page, 'artist')
-    if (format === 'webm') {
-      const supportsWebM = await page.evaluate(async () => {
-        if (typeof VideoEncoder === 'undefined') return false
-        for (const codec of ['vp09.00.10.08', 'vp8']) {
-          const config = { codec, width: 1920, height: 1080, bitrate: 5_000_000, framerate: 30 }
-          if ((await VideoEncoder.isConfigSupported(config)).supported) return true
-        }
-        return false
-      })
-      test.skip(!supportsWebM, 'This browser cannot encode WebM')
-    }
-
-    const png = await page.evaluate(() => {
-      const canvas = document.createElement('canvas')
-      canvas.getContext('2d')!.fillRect(0, 0, 100, 100)
-      return canvas.toDataURL().split(',')[1]
-    })
-    const name = 'insert.png'
-    await importMediaAndAddToTimeline(page, { name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-
-    // Damage only this context's imported picture. Keep a real storage row
-    // with bytes so the missing-source guard cannot produce a false positive.
-    await page.evaluate(() => new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('video-editor-db')
-      open.onerror = () => reject(open.error)
-      open.onsuccess = () => {
-        const db = open.result
-        const tx = db.transaction('videos', 'readwrite')
-        const store = tx.objectStore('videos')
-        const read = store.getAll()
-        read.onsuccess = () => {
-          if (read.result.length !== 1) return tx.abort()
-          const { id, metadata } = read.result[0]
-          store.put({ id, metadata, type: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]).buffer })
-        }
-        tx.oncomplete = () => { db.close(); resolve() }
-        tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Expected one video row')) }
+async function replaceBytes(page: Page, type: string, bytes: Buffer) {
+  // Damage only this context's imported picture. Keep a real storage row
+  // with bytes so the missing-source guard cannot produce a false positive.
+  await page.evaluate(({ type, data }) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('video-editor-db')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('videos', 'readwrite')
+      const store = tx.objectStore('videos')
+      const read = store.getAll()
+      read.onsuccess = () => {
+        if (read.result.length !== 1) return tx.abort()
+        const { id, metadata } = read.result[0]
+        store.put({ id, metadata, type, bytes: Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer })
       }
-    }))
-    const downloads: string[] = []
-    page.on('download', file => downloads.push(file.suggestedFilename()))
-    await openExportDialog(page)
-    await openExportAdvancedOptions(page)
-    const dialog = page.getByRole('dialog', { name: 'Export Video' })
-    await dialog.getByRole('radio', { name: format === 'gif' ? /^GIF/ : /^WebM/ }).check()
-    await dialog.getByRole('button', { name: exportButtonName(format) }).last().click()
-    await expect(dialog.getByText(/could not read.*insert\.png/i).first()).toBeVisible({ timeout: 15_000 })
-    await expect(dialog.getByText('Export complete!')).toHaveCount(0)
-    expect(downloads).toEqual([])
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Expected one video row')) }
+    }
+  }), { type, data: bytes.toString('base64') })
+}
+
+// A successful loadeddata is not proof that a video has a picture. Use a
+// real unsupported codec in Chromium. For engines with different codec
+// support, a playable WAV under the video's original record gives the same
+// zero-size loadeddata without depending on the host's installed decoders.
+async function replaceWithSound(page: Page, chromium: boolean) {
+  const name = 'interview.webm'
+  await importMediaAndAddToTimeline(page, { name, mimeType: 'video/webm', buffer: readFileSync(AV_FIXTURE_WEBM) })
+  const bytes = chromium
+    ? readFileSync(new URL('../../fixtures/av/unsupported-picture.mp4', import.meta.url))
+    : makeToneWav(1)
+  const type = chromium ? 'video/mp4' : 'audio/wav'
+  const dimensions = await page.evaluate(async ({ type, data }) => {
+    const video = document.createElement('video')
+    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type }))
+    try {
+      await new Promise<void>((resolve, reject) => {
+        video.onloadeddata = () => resolve()
+        video.onerror = () => reject(new Error('Expected playable audio'))
+        video.preload = 'auto'
+        video.muted = true
+        video.src = url
+      })
+      return [video.videoWidth, video.videoHeight, video.duration > 0]
+    } finally {
+      video.removeAttribute('src')
+      video.load()
+      URL.revokeObjectURL(url)
+    }
+  }, { type, data: bytes.toString('base64') })
+  expect(dimensions).toEqual([0, 0, true])
+  await replaceBytes(page, type, bytes)
+  return name
+}
+
+async function replaceWithDamagedImage(page: Page) {
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.getContext('2d')!.fillRect(0, 0, 100, 100)
+    return canvas.toDataURL().split(',')[1]
   })
+  const name = 'insert.png'
+  await importMediaAndAddToTimeline(page, { name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await replaceBytes(page, 'image/png', Buffer.from([137, 80, 78, 71]))
+  return name
+}
+
+for (const format of ['webm', 'gif'] as const) {
+  for (const kind of ['a damaged picture', 'a video that loads only sound'] as const) {
+    test(`ESCSUITE-695: ${format} names ${kind} and delivers no partial file`, async ({ page, browserName }) => {
+      await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+      await waitForAppReady(page, 'artist')
+      if (format === 'webm') {
+        const supportsWebM = await page.evaluate(async () => {
+          if (typeof VideoEncoder === 'undefined') return false
+          for (const codec of ['vp09.00.10.08', 'vp8']) {
+            const config = { codec, width: 1920, height: 1080, bitrate: 5_000_000, framerate: 30 }
+            if ((await VideoEncoder.isConfigSupported(config)).supported) return true
+          }
+          return false
+        })
+        test.skip(!supportsWebM, 'This browser cannot encode WebM')
+      }
+
+      const name = kind === 'a damaged picture'
+        ? await replaceWithDamagedImage(page)
+        : await replaceWithSound(page, browserName === 'chromium')
+      const downloads: string[] = []
+      page.on('download', file => downloads.push(file.suggestedFilename()))
+      await openExportDialog(page)
+      await openExportAdvancedOptions(page)
+      const dialog = page.getByRole('dialog', { name: 'Export Video' })
+      await dialog.getByRole('radio', { name: format === 'gif' ? /^GIF/ : /^WebM/ }).check()
+      await dialog.getByRole('button', { name: exportButtonName(format) }).last().click()
+      await expect(dialog.getByText('Could not read ' + name).first()).toBeVisible({ timeout: 15_000 })
+      await expect(dialog.getByText('Export complete!')).toHaveCount(0)
+      expect(downloads).toEqual([])
+    })
+  }
 }

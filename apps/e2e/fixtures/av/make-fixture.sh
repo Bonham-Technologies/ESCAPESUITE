@@ -25,3 +25,9 @@ ffmpeg -hide_banner -loglevel error -y \
   -shortest tone-gap.mp4
 
 # undecodable-opus.webm (ESCSUITE-365) is made by make-undecodable.mjs.
+
+# ESCSUITE-695. Chromium can play the sound but not the MPEG-4 Part 2 picture.
+ffmpeg -hide_banner -loglevel error -y \
+  -f lavfi -i 'color=c=blue:size=64x64:rate=10:duration=1' \
+  -f lavfi -i 'sine=frequency=440:duration=1' \
+  -c:v mpeg4 -c:a libopus -b:a 16k -movflags +faststart unsupported-picture.mp4

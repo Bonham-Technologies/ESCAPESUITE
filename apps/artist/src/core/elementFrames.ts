@@ -143,6 +143,17 @@ function needsPicture(id: string, clips: Clip[], range: FrameRange): boolean {
   return false;
 }
 
+// A browser can fire loadeddata for the sound in a movie whose picture
+// codec it cannot decode. Only the first element owns the object URL.
+// Audio-only sources bypass picture loading entirely.
+function requirePicture(video: HTMLVideoElement, ownsUrl: boolean): HTMLVideoElement {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return video;
+  const url = video.src;
+  unloadMediaElement(video);
+  if (ownsUrl) URL.revokeObjectURL(url);
+  throw new Error('The browser loaded the file without a picture');
+}
+
 /**
  * Load every unique media source the clips reference into an element.
  *
@@ -192,7 +203,7 @@ export async function loadElementSources(
       let videoFailure: unknown;
       if (source?.mediaType !== 'image') {
         try {
-          const video = await loadVideoElement(blob, mediaName);
+          const video = requirePicture(await loadVideoElement(blob, mediaName), true);
           videoElements.set(sourceId, video);
           extraVideoElements.set(sourceId, []);
           sourceNames.set(sourceId, mediaName);
@@ -207,7 +218,13 @@ export async function loadElementSources(
       try {
         imageElements.set(sourceId, await loadImageElement(blob, mediaName));
       } catch (error) {
-        if (range && !needsPicture(sourceId, clips, range)) continue;
+        if (range && !needsPicture(sourceId, clips, range)) {
+          exportLog.push({
+            phase: 'warning', detail: `Skipped unreadable media outside the requested picture: ${mediaName}`,
+            timestamp: performance.now(),
+          });
+          continue;
+        }
         const message = mediaLoadFailureMessage(mediaName, videoFailure ?? error);
         exportLog.push({ phase: 'error', detail: message, timestamp: performance.now() });
         throw new ExportError(message, exportLog);
@@ -555,7 +572,7 @@ export function createFrameComposer({
     }
     let fresh: HTMLVideoElement;
     try {
-      fresh = await loadVideoElement(bytes, name);
+      fresh = requirePicture(await loadVideoElement(bytes, name), true);
     } catch {
       throw new SourceNotSeekableError(name);
     }
@@ -606,7 +623,7 @@ export function createFrameComposer({
     const name = sourceNames.get(sourceId) ?? sourceId;
     while (extras.length < slot) {
       try {
-        const video = await loadVideoElementFromUrl(url, name);
+        const video = requirePicture(await loadVideoElementFromUrl(url, name), false);
         playbackState.set(video, { playing: false, targetTime: 0 });
         extras.push(video);
       } catch (error) {

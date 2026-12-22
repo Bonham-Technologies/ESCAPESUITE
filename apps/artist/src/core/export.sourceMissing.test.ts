@@ -260,6 +260,23 @@ describe.each(EXPORTERS)('a %s export whose clip\'s source has no stored bytes (
 })
 
 describe.each(EXPORTERS.filter(([format]) => format !== 'mp4'))('unreadable input in %s (ESCSUITE-695)', (_, run) => {
+  it('refuses a required video whose audio loads with no picture', async () => {
+    const source = sourceOf('kept', 'speech.mp4', { mediaType: 'video' })
+    media.script({ video: { videoWidth: 0, videoHeight: 0 }, image: { fail: true } })
+    await expect(run([clipOf('kept')], [source])).rejects.toThrow('Could not read speech.mp4')
+    expect(media.images).toHaveLength(1)
+    expect(nothingEncoded()).toBe(true)
+    expect(gif.frames).toBe(0)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a real audio-only source without asking a picture decoder to load it', async () => {
+    const source = sourceOf('kept', 'speech.wav', { mediaType: 'audio', mimeType: 'audio/wav' })
+    const result = await run([clipOf('kept')], [source])
+    expect(result.blob.size).toBeGreaterThan(0)
+    expect(media.videos).toHaveLength(0)
+  })
+
   it.each([
     ['unsupported.avi', 'video/x-msvideo', 'video' as const],
     ['damaged.png', 'image/png', 'image' as const],

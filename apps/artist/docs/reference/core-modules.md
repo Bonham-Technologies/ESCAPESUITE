@@ -247,8 +247,11 @@
 - `elementFrames.ts`: the per-frame machinery an exporter that draws media **elements**
   (`<video>` / `<img>`) needs, lifted out of `exportWebM.ts` by ESCSUITE-34 so a second
   element-drawing pipeline reuses it rather than copying it. Four functions:
-  `loadElementSources` (each unique source into an element, skipping audio-only sources,
-  sources with no bytes and overlays), `rewindElementSources` (pause and seek every
+  `loadElementSources` (one element per source, skipping audio-only sources and overlays
+  without media). Missing bytes stop the export. A video can load with sound but no
+  picture. If it has no dimensions the loader releases it and tries an image, then
+  stops and names the file if a required picture is still unreadable. The remaining
+  functions are `rewindElementSources` (pause and seek every
   `<video>` to 0 once — the seeks `exportWebM.perf.test.ts` discounts as `initSeeks`),
   `createFrameComposer` (one frame: `openOutputFrame`, sync the live videos to their clip
   times, then the single track-ordered interleaved draw pass and the transition),
@@ -262,8 +265,9 @@
   `videoForSlot`). Slot k > 0 lives in `extraVideoElements`, made the first time a frame needs
   it over the **same object URL** (one `createObjectURL` per source, N elements over it,
   revoked once at release) and kept for the rest of the export, so a crossfade does not make
-  and drop one per frame; it arrives already paused at 0 and is not rewound, and one that will
-  not load is warned about once and kept as `null`, its clip left out. `VideoPlaybackState`
+  and drop one per frame. It arrives already paused at 0 and is not rewound. If this
+  second element fails to load or has no picture, the export stops and names the source.
+  `VideoPlaybackState`
   and the pause-the-rest bookkeeping are keyed by element. Before, a source had one element:
   a clip split and crossfaded into a later part of itself, or the same recording duplicated on
   a track above as a zoom or picture-in-picture, seeked it twice per frame and drew **both**
