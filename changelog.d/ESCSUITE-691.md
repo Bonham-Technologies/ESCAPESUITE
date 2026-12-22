@@ -1,0 +1,1 @@
+- Fixed: ESCAPECRAFT releases acquired inputs immediately when a pending recording is cancelled or the recorder closes, and releases late inputs as they arrive (ESCSUITE-691).

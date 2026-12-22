@@ -294,6 +294,31 @@ describe('useMediaStreams chosen devices', () => {
     })
   }
 
+  it('does not open the next device for a cancelled capture (ESCSUITE-691)', async () => {
+    const attempt = new AbortController()
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(streamWith(createTrackDouble('video')))
+    const { result } = mountStreams(deps({ webcamEnabled: true, microphoneEnabled: true }))
+    await result.current.acquireStreams(() => attempt.abort(), attempt.signal)
+    expect(permissionsOverrides.requestWebcam).not.toHaveBeenCalled()
+    expect(permissionsOverrides.requestMicrophone).not.toHaveBeenCalled()
+  })
+
+  it('does not retry a missing camera after cancellation', async () => {
+    const attempt = new AbortController()
+    useRecorderStore.setState({
+      devicePreferences: { microphoneId: null, cameraId: 'gone', voiceProcessing: true },
+    })
+    permissionsOverrides.requestScreenCapture.mockResolvedValue(streamWith(createTrackDouble('video')))
+    permissionsOverrides.requestWebcam.mockImplementationOnce(async () => {
+      attempt.abort()
+      throw deviceGone('webcam')
+    })
+    const { result } = mountStreams(deps({ webcamEnabled: true, microphoneEnabled: true }))
+    await result.current.acquireStreams(undefined, attempt.signal)
+    expect(permissionsOverrides.requestWebcam).toHaveBeenCalledTimes(1)
+    expect(permissionsOverrides.requestMicrophone).not.toHaveBeenCalled()
+  })
+
   it('asks for the chosen camera and microphone, with voice processing as set', async () => {
     useRecorderStore.setState({
       devicePreferences: { microphoneId: 'mic-usb', cameraId: 'cam-hd', voiceProcessing: false },
