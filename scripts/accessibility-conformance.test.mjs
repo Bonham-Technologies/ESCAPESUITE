@@ -319,6 +319,12 @@ describe('the rules bite', () => {
   });
 });
 
+test('a remark cannot break out of its table cell', () => {
+  const copy = structuredClone(reports);
+  rowsOf(copy[0].doc)[0].adherence.notes = 'A | pipe, a \\| pair and <b>.\nRelated: README.md';
+  assert.ok(renderReport(copy).includes('| A \\| pipe, a \\\\\\| pair and &lt;b>. |'));
+});
+
 describe('the parsers', () => {
   test('parseNotes splits the remark from its files and test titles', () => {
     assert.deepEqual(parseNotes('One.\nTwo.\nEvidence: a/b.spec.ts :: a title: with (parts)\nEvidence: a/c.ts\nRelated: a/d.md'), {
