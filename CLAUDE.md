@@ -138,6 +138,7 @@ Detail lives in `docs/reference/`. Read the file for the area you are changing b
 | CI/CD Pipeline | [`ci-cd-pipeline.md`](docs/reference/ci-cd-pipeline.md) |
 | OpenSSF Scorecard (workflow, scores) | [`scorecard.md`](docs/reference/scorecard.md) |
 | Vercel Analytics | [`vercel-analytics.md`](docs/reference/vercel-analytics.md) |
+| Accessibility conformance report (generated from `docs/accessibility/*.yaml`) | [`ACCESSIBILITY-CONFORMANCE.md`](docs/ACCESSIBILITY-CONFORMANCE.md) |
 
 **Keep every CLAUDE.md an index, under 200 lines.** CLAUDE.md files load into every session and
 every subagent, so each line costs on every request. Put behaviour, ticket history and
