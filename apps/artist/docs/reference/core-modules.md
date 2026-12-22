@@ -249,8 +249,12 @@
   element-drawing pipeline reuses it rather than copying it. Four functions:
   `loadElementSources` (one element per source, skipping audio-only sources and overlays
   without media). Missing bytes stop the export. A video can load with sound but no
-  picture. If it has no dimensions the loader releases it and tries an image, then
-  stops and names the file if a required picture is still unreadable. The remaining
+  picture. When that happens, the loader releases the element. On the first load,
+  `containerTracks.ts` checks the track list so older microphone recordings
+  labelled as video can still supply sound. A video track with an unknown codec
+  still requires a picture. Only unidentified files get the image fallback because
+  WebKit can load a movie as an image without drawing any pixels. If a required
+  picture remains unreadable, the export stops and names the file. The remaining
   functions are `rewindElementSources` (pause and seek every
   `<video>` to 0 once — the seeks `exportWebM.perf.test.ts` discounts as `initSeeks`),
   `createFrameComposer` (one frame: `openOutputFrame`, sync the live videos to their clip
@@ -333,8 +337,9 @@
   running fails the export by the source's name rather than leaving a black file.
 
   **Unreadable pictures** (ESCSUITE-325, 328, 695). WebM, GIF and PNG stop with a message
-  naming the file if the browser cannot read a required picture. A failed video load
-  still gets an image fallback. A declared image goes straight to the image decoder.
+  naming the file if the browser cannot read a required picture. After a failed
+  video load, files with no identified tracks can still load as images. A declared
+  image goes straight to the image decoder.
   Each element has its own 15-second deadline, including a second element needed to
   show the same video twice in one frame. A failed second load also ends the export.
   The first element owns the shared URL. A picture that cannot be decoded only blocks the

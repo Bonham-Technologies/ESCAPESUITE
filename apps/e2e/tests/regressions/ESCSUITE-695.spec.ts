@@ -4,7 +4,6 @@ import {
   ARTIST_URL,
   exportButtonName,
   importMediaAndAddToTimeline,
-  makeToneWav,
   openExportAdvancedOptions,
   openExportDialog,
 } from '../../utils/artist'
@@ -12,7 +11,7 @@ import { AV_FIXTURE_WEBM } from '../../utils/mediaHealth'
 import { waitForAppReady } from '../../utils/ready'
 
 async function replaceBytes(page: Page, type: string, bytes: Buffer) {
-  // Damage only this context's imported picture. Keep a real storage row
+  // Replace only this context's imported picture. Keep a real storage row
   // with bytes so the missing-source guard cannot produce a false positive.
   await page.evaluate(({ type, data }) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('video-editor-db')
@@ -33,36 +32,42 @@ async function replaceBytes(page: Page, type: string, bytes: Buffer) {
   }), { type, data: bytes.toString('base64') })
 }
 
-// A successful loadeddata is not proof that a video has a picture. Use a
-// real unsupported codec in Chromium. For engines with different codec
-// support, a playable WAV under the video's original record gives the same
-// zero-size loadeddata without depending on the host's installed decoders.
-async function replaceWithSound(page: Page, chromium: boolean) {
+// Preserve the stored video metadata. An older microphone-only take can
+// look exactly like an unsupported movie, even down to its dimensions.
+async function replaceWithSound(page: Page, microphone: boolean, browserName: string) {
   const name = 'interview.webm'
   await importMediaAndAddToTimeline(page, { name, mimeType: 'video/webm', buffer: readFileSync(AV_FIXTURE_WEBM) })
-  const bytes = chromium
-    ? readFileSync(new URL('../../fixtures/av/unsupported-picture.mp4', import.meta.url))
-    : makeToneWav(1)
-  const type = chromium ? 'video/mp4' : 'audio/wav'
-  const dimensions = await page.evaluate(async ({ type, data }) => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type }))
-    try {
-      await new Promise<void>((resolve, reject) => {
-        video.onloadeddata = () => resolve()
-        video.onerror = () => reject(new Error('Expected playable audio'))
-        video.preload = 'auto'
-        video.muted = true
-        video.src = url
-      })
-      return [video.videoWidth, video.videoHeight, video.duration > 0]
-    } finally {
-      video.removeAttribute('src')
-      video.load()
-      URL.revokeObjectURL(url)
-    }
-  }, { type, data: bytes.toString('base64') })
-  expect(dimensions).toEqual([0, 0, true])
+  const file = microphone ? 'narration.webm' : 'unsupported-picture.mp4'
+  const bytes = readFileSync(new URL('../../fixtures/av/' + file, import.meta.url))
+  const type = microphone ? 'video/webm;codecs=vp9,opus' : 'video/mp4'
+  if (!microphone && browserName === 'webkit') {
+    // macOS WebKit decodes MPEG-4 Part 2. Give just the video sample entry
+    // an unknown codec in this copy, leaving the video track and Opus intact.
+    const codec = bytes.indexOf('mp4v')
+    expect(codec).toBeGreaterThan(0)
+    bytes.write('zzzz', codec)
+  }
+  if (browserName === 'chromium') {
+    const dimensions = await page.evaluate(async ({ type, data }) => {
+      const video = document.createElement('video')
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type }))
+      try {
+        await new Promise<void>((resolve, reject) => {
+          video.onloadeddata = () => resolve()
+          video.onerror = () => reject(new Error('Expected playable audio'))
+          video.preload = 'auto'
+          video.muted = true
+          video.src = url
+        })
+        return [video.videoWidth, video.videoHeight, video.duration > 0]
+      } finally {
+        video.removeAttribute('src')
+        video.load()
+        URL.revokeObjectURL(url)
+      }
+    }, { type, data: bytes.toString('base64') })
+    expect(dimensions).toEqual([0, 0, true])
+  }
   await replaceBytes(page, type, bytes)
   return name
 }
@@ -79,9 +84,10 @@ async function replaceWithDamagedImage(page: Page) {
   return name
 }
 
-for (const format of ['webm', 'gif'] as const) {
-  for (const kind of ['a damaged picture', 'a video that loads only sound'] as const) {
-    test(`ESCSUITE-695: ${format} names ${kind} and delivers no partial file`, async ({ page, browserName }) => {
+for (const format of ['webm', 'gif', 'png'] as const) {
+  for (const kind of ['a damaged picture', 'a video with an unsupported picture', 'a microphone labelled as video'] as const) {
+    const microphone = kind === 'a microphone labelled as video'
+    test(`ESCSUITE-695: ${format} ${microphone ? 'accepts' : 'refuses'} ${kind}`, async ({ page, browserName }) => {
       await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
       await waitForAppReady(page, 'artist')
       if (format === 'webm') {
@@ -98,17 +104,30 @@ for (const format of ['webm', 'gif'] as const) {
 
       const name = kind === 'a damaged picture'
         ? await replaceWithDamagedImage(page)
-        : await replaceWithSound(page, browserName === 'chromium')
+        : await replaceWithSound(page, microphone, browserName)
       const downloads: string[] = []
       page.on('download', file => downloads.push(file.suggestedFilename()))
-      await openExportDialog(page)
-      await openExportAdvancedOptions(page)
-      const dialog = page.getByRole('dialog', { name: 'Export Video' })
-      await dialog.getByRole('radio', { name: format === 'gif' ? /^GIF/ : /^WebM/ }).check()
-      await dialog.getByRole('button', { name: exportButtonName(format) }).last().click()
-      await expect(dialog.getByText('Could not read ' + name).first()).toBeVisible({ timeout: 15_000 })
-      await expect(dialog.getByText('Export complete!')).toHaveCount(0)
-      expect(downloads).toEqual([])
+      if (format === 'png') {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+        await page.keyboard.press('Shift+E')
+        if (!microphone) await expect(page.getByText('Frame not saved: Could not read ' + name)).toBeVisible()
+      } else {
+        await openExportDialog(page)
+        await openExportAdvancedOptions(page)
+        const dialog = page.getByRole('dialog', { name: 'Export Video' })
+        await dialog.getByRole('radio', { name: format === 'gif' ? /^GIF/ : /^WebM/ }).check()
+        await dialog.getByRole('button', { name: exportButtonName(format) }).last().click()
+        if (!microphone) {
+          await expect(dialog.getByText('Could not read ' + name).first()).toBeVisible({ timeout: 15_000 })
+          await expect(dialog.getByText('Export complete!')).toHaveCount(0)
+        }
+      }
+      if (microphone) {
+        await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(1)
+        expect(downloads[0].endsWith('.' + format)).toBe(true)
+      } else {
+        expect(downloads).toEqual([])
+      }
     })
   }
 }

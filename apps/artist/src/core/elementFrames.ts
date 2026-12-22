@@ -54,6 +54,7 @@ import {
   drawTextOverlayToCanvasAnimated,
   drawShapeOverlayToCanvasAnimated,
 } from './canvasRenderer';
+import { containerTracks } from './containerTracks';
 import { unloadMediaElement } from './unloadMedia';
 
 /** The `<video>` and `<img>` elements an export draws its media clips from, by source id. */
@@ -157,9 +158,9 @@ function requirePicture(video: HTMLVideoElement, ownsUrl: boolean): HTMLVideoEle
 /**
  * Load every unique media source the clips reference into an element.
  *
- * Audio-only sources and sourceless overlays need no picture. A video that
- * will not load still gets its image fallback. If neither decoder can read
- * the picture, fail by name before encoding any frames (ESCSUITE-695).
+ * Audio-only sources and sourceless overlays need no picture. A source with
+ * no identified video track can still be an image. Fail by name if a required
+ * picture is unreadable, before encoding any frames (ESCSUITE-695).
  *
  * A source with **no bytes in storage** is not skipped (ESCSUITE-330): another
  * tab's Clear All deleted them, there is nothing to try, and a clip drawn as
@@ -200,7 +201,8 @@ export async function loadElementSources(
       if (!blob) throw sourceMissingError(mediaName, exportLog);
 
       if (source?.mediaType === 'audio') continue;
-      let videoFailure: unknown;
+      let failure: unknown;
+      let tryImage = true;
       if (source?.mediaType !== 'image') {
         try {
           const video = requirePicture(await loadVideoElement(blob, mediaName), true);
@@ -211,24 +213,34 @@ export async function loadElementSources(
           if (frameRate !== undefined) frameRates.set(sourceId, frameRate);
           continue;
         } catch (error) {
-          videoFailure = error;
-          console.warn(`Failed to load video ${sourceId}, trying as image:`, error);
+          // Older microphone takes can be labelled as full-size video. A
+          // confirmed video track cannot fall back to an image: WebKit can
+          // report image.onload for a movie that draws only transparent pixels.
+          const tracks = await containerTracks(blob);
+          if (tracks === 'audio') continue;
+          tryImage = tracks !== 'video';
+          failure = error;
+          if (tryImage) console.warn(`Failed to load video ${sourceId}, trying as image:`, error);
         }
       }
-      try {
-        imageElements.set(sourceId, await loadImageElement(blob, mediaName));
-      } catch (error) {
-        if (range && !needsPicture(sourceId, clips, range)) {
-          exportLog.push({
-            phase: 'warning', detail: `Skipped unreadable media outside the requested picture: ${mediaName}`,
-            timestamp: performance.now(),
-          });
+      if (tryImage) {
+        try {
+          imageElements.set(sourceId, await loadImageElement(blob, mediaName));
           continue;
+        } catch (error) {
+          failure ??= error;
         }
-        const message = mediaLoadFailureMessage(mediaName, videoFailure ?? error);
-        exportLog.push({ phase: 'error', detail: message, timestamp: performance.now() });
-        throw new ExportError(message, exportLog);
       }
+      if (range && !needsPicture(sourceId, clips, range)) {
+        exportLog.push({
+          phase: 'warning', detail: `Skipped unreadable media outside the requested picture: ${mediaName}`,
+          timestamp: performance.now(),
+        });
+        continue;
+      }
+      const message = mediaLoadFailureMessage(mediaName, failure);
+      exportLog.push({ phase: 'error', detail: message, timestamp: performance.now() });
+      throw new ExportError(message, exportLog);
     }
   } catch (e) {
     // The caller never receives these elements when a read or decode fails.
