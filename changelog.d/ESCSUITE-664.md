@@ -1,0 +1,1 @@
+- Fixed: In the light theme, ESCAPECRAFT's "Click record to start capturing" was dark grey on the black preview and hard to read (ESCSUITE-664).
