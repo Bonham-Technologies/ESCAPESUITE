@@ -62,7 +62,7 @@ import { drawThumbnail } from '../utils/previewThumbnail';
 import { holdScreenAwake } from '@escapesuite/shared/utils';
 import { useRecorderStore } from '../store/recorderStore';
 import type { AudioLevels, FramingRequest, RecordingConfig, RecordingState } from '../store/types';
-import type { AcquiredStreams, AcquisitionResult } from './useMediaStreams';
+import type { AcquiredStreams, MediaStreams } from './useMediaStreams';
 import type { SaveRecording } from './useRecordingSave';
 
 export interface RecordingControllerDeps {
@@ -73,7 +73,7 @@ export interface RecordingControllerDeps {
   setAudioLevels: (levels: AudioLevels) => void;
   setStreams: (screen: MediaStream | null, webcam: MediaStream | null) => void;
   /** From useMediaStreams: the capture, the release, and the handles both use. */
-  acquireStreams: (onPartial?: (partial: AcquiredStreams) => void) => Promise<AcquisitionResult>;
+  acquireStreams: MediaStreams['acquireStreams'];
   stopAllStreams: () => void;
   stopAllStreamsRef: RefObject<() => void>;
   compositorRef: RefObject<Compositor | null>;
@@ -276,11 +276,9 @@ export function useRecordingController({
   // time, and the attempt that resumes afterwards finds a token that is no
   // longer its own and releases what it was handed rather than building on it.
   //
-  // Identity is all the token has to carry, so it is an empty object rather than
-  // a counter: a counter can say which attempt is newest, but not whether any
-  // attempt is in flight, which is the question the one-start-at-a-time gate
-  // asks.
-  const attemptRef = useRef<object | null>(null);
+  // The token also owns the pending inputs. Aborting it releases them
+  // synchronously, even while the browser keeps another prompt open.
+  const attemptRef = useRef<AbortController | null>(null);
   // The framing step's answer (ESCSUITE-566): while a take with a region
   // waits for the user to draw it, the resolver of that wait. Confirming
   // resolves it with the region; every cancel, and the teardown, resolves it
@@ -416,6 +414,7 @@ export function useRecordingController({
     cancelledRef.current = true;
     // Whatever start is still in flight belongs to a screen that has gone: it
     // resumes into a component nobody can see, and must build nothing.
+    attemptRef.current?.abort();
     attemptRef.current = null;
     settleFraming(null);
     clearDurationTicker();
@@ -475,6 +474,7 @@ export function useRecordingController({
     // post-initialize guard only through the recorder ref it nulled, and to a
     // start still parked on its capture request not at all.
     cancelledRef.current = true;
+    attemptRef.current?.abort();
     attemptRef.current = null;
     clearCountdownTicker();
     disposeRecorder();
@@ -492,6 +492,7 @@ export function useRecordingController({
     cancelledRef.current = true;
     // Frees Record now, not when the capture request this take may still be
     // parked on finally settles (ESCSUITE-109).
+    attemptRef.current?.abort();
     attemptRef.current = null;
     // A take still waiting for its region is called off here too (ESCSUITE-566).
     settleFraming(null);
@@ -598,7 +599,7 @@ export function useRecordingController({
     // a cancel is not dropped even while the abandoned request is still out
     // there (ESCSUITE-109).
     if (attemptRef.current !== null) return;
-    const myAttempt: object = {};
+    const myAttempt = new AbortController();
     attemptRef.current = myAttempt;
     try {
       cancelledRef.current = false;
@@ -634,7 +635,7 @@ export function useRecordingController({
 
       // Whatever acquireStreams has handed over so far, updated after each
       // stage lands. `expired` starts false and flips true the moment the
-      // clock wins below; a stage that lands *after* that — the camera prompt
+      // clock wins or the user cancels; a stage that lands *after* that — the camera prompt
       // finally answered a minute late, well past the deadline release — is
       // released the instant `onPartial` reports it instead of sitting live
       // until the whole request eventually settles, which could be never
@@ -679,28 +680,31 @@ export function useRecordingController({
         if (!expired && !partial.screen) watchDisplay(p.screen);
         partial = p;
         if (expired) releaseAcquired(p);
-      });
+      }, myAttempt.signal);
 
-      // A request the browser never answers — a picker or a permission prompt
-      // left on screen, a camera or microphone driver wedged so that
-      // `getUserMedia` never settles — used to park this function, and the UI in
-      // 'preparing', for the life of the tab (ESCSUITE-109). Neither
-      // `getDisplayMedia` nor `getUserMedia` takes an `AbortController`, so the
-      // request cannot be called off: the token is the abort. The clock stops
-      // waiting, the app goes back to idle saying why, and the capture the
-      // browser hands over afterwards is released the moment it arrives.
-      //
-      // The clock is armed *after* the request is issued, and nothing is awaited
-      // in between, so it costs the click's user activation nothing.
+      // The browser cannot dismiss a prompt for us. The signal belongs to
+      // this attempt, so it can stop the inputs already reported, prevent
+      // later prompts, and release the caller without waiting for an answer.
+      // Arm the deadline after acquireStreams to preserve user activation.
       let giveUp = 0;
-      const deadline = new Promise<null>(resolve => {
-        giveUp = window.setTimeout(() => resolve(null), CAPTURE_TIMEOUT_MS);
+      const cancelled = new Promise<null>(resolve => {
+        const release = () => {
+          if (!expired) {
+            expired = true;
+            releaseAcquired(partial);
+          }
+          resolve(null);
+        };
+        if (myAttempt.signal.aborted) release();
+        else {
+          myAttempt.signal.onabort = release;
+          giveUp = window.setTimeout(() => myAttempt.abort(), CAPTURE_TIMEOUT_MS);
+        }
       });
-      const acquired = await Promise.race([request, deadline]).finally(() => {
-        // However the race ended, including by the request throwing: a
-        // 60-second timer left armed behind every take is a leak.
+      const acquired = await Promise.race([request, cancelled]).finally(() => {
         clearTimeout(giveUp);
       });
+      myAttempt.signal.onabort = null;
 
       // Whether this attempt still owns the app. Two ways it may not, and they
       // look nothing alike: the take was thrown away underneath the request (the
@@ -710,24 +714,9 @@ export function useRecordingController({
       const abandoned = myAttempt !== attemptRef.current || cancelledRef.current;
 
       if (acquired === null) {
-        // The clock won. Release what the browser has already handed over —
-        // the share bar goes down NOW, not whenever a stalled camera or
-        // microphone prompt eventually settles (ESCSUITE-116) — and mark the
-        // request expired, so a stage that lands afterwards is released by
-        // `onPartial` itself instead of sitting live until the whole request
-        // eventually settles. Whatever the request hands over at the end is
-        // released on arrival regardless, the same release the guard below
-        // does, moved onto a promise nobody is awaiting any more. A request
-        // that *rejects* after we stopped waiting has nothing to release and
-        // nothing to say: the user was told when the clock ran out.
-        expired = true;
-        releaseAcquired(partial);
-        // `partial`, whatever a late `onPartial` report already released
-        // above, and whatever `request` eventually resolves to all overlap —
-        // a stage reported once is handed back again wherever it is still
-        // held. So the screen (or webcam, or mic) stream released here is
-        // released a second (or third) time below. That is safe: `stopStream`
-        // stops tracks, and stopping an already-stopped track is a no-op.
+        // Cancellation and timeout already released the partial inputs.
+        // Also cover a final result that was never reported through onPartial.
+        // The two may overlap, and stopping an ended track is a no-op.
         void request.then(releaseAcquired, () => {});
         // Nothing is said for an attempt the user had already thrown away: the
         // notice lives in the module-singleton store and would be read out on the
@@ -742,16 +731,8 @@ export function useRecordingController({
 
       const { screen, webcam, mic } = acquired;
 
-      // The take can be thrown away while that request is outstanding — the
-      // picker is on screen, or the camera prompt is — and a cancel there can
-      // clean up nothing: `stopAllStreams()` reads the streams out of the
-      // store, and nothing has put them there yet (ESCSUITE-93). So the
-      // resumed start releases what it was handed and builds nothing on top of
-      // it: no `setStreams` (the store would mirror a capture already being
-      // thrown away, on a component that may be unmounted), no compositor, no
-      // recorder. This is the earliest exit that leaves nothing live, which is
-      // why it is the one that does the releasing — every guard below it has a
-      // recorder to dispose as well.
+      // The request may have won the race just before cancellation.
+      // Discard its result without publishing it to a newer take's store.
       if (abandoned) {
         releaseAcquired(acquired);
         return;

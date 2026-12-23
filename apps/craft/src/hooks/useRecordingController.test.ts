@@ -2620,6 +2620,27 @@ describe('useRecordingController teardown', () => {
         expect(state()).toBe('countdown')
       })
 
+      it('discards a capture that wins the race just before Cancel (ESCSUITE-691)', async () => {
+        const { result } = mountController(
+          { webcamEnabled: true, microphoneEnabled: true },
+          { screen: screenStreamWithAudio(), webcam: webcamStream(), mic: micStreamWithTrack() }
+        )
+        let grant!: (streams: AcquisitionDoubles) => void
+        const request = new Promise<AcquisitionDoubles>(resolve => { grant = resolve })
+        harness.acquireStreams.mockReturnValueOnce(request)
+
+        await act(async () => {
+          const start = result.current.handleStartRecording()
+          // Resolve the request first, then cancel in the same turn before
+          // the controller can publish the winning result. No partial was sent.
+          grant(harness.streams)
+          result.current.handleCancelRecording()
+          await start
+        })
+
+        expectNothingLive()
+      })
+
       it('releases the capture when the screen goes away before it arrived', async () => {
         const { result, unmount, release } = mountParked()
         let start!: Promise<void>
@@ -2952,6 +2973,50 @@ describe('useRecordingController a capture request the browser never answers', (
     expect(useRecorderStore.getState().notice).toBeNull()
   })
 
+  it.each(['cancel', 'unmount'])(
+    'releases each partial input immediately on %s, including late arrivals (ESCSUITE-691)',
+    async exit => {
+      const { result, unmount } = mountController({ webcamEnabled: true })
+      const { report } = parkedAcquireCapturingCallback()
+      await startParked(result)
+      const screen = screenStreamWithAudio()
+      const webcam = webcamStream()
+      const mic = micStreamWithTrack()
+      report({ screen, webcam: null, mic: null })
+      report({ screen, webcam, mic: null })
+      const held = [...screen.getTracks(), ...webcam.getTracks()]
+      for (const track of held) expect(track.stop).not.toHaveBeenCalled()
+
+      if (exit === 'cancel') act(() => result.current.handleCancelRecording())
+      else unmount()
+      for (const track of held) expect(track.stop).toHaveBeenCalledTimes(1)
+      expect(state()).toBe('idle')
+      report({ screen, webcam, mic })
+      expect(mic.getTracks()[0].stop).toHaveBeenCalled()
+      expect(recorderFactory.recorders).toHaveLength(0)
+    }
+  )
+
+  it('releases a late camera before the old mic answers and leaves a new take live', async () => {
+    const { result } = mountController({ countdownSeconds: 0 })
+    const { report } = parkedAcquireCapturingCallback()
+    await startParked(result)
+    const screen = screenStream()
+    report({ screen, webcam: null, mic: null })
+    act(() => result.current.handleCancelRecording())
+    expect(screen.getTracks()[0].stop).toHaveBeenCalledTimes(1)
+
+    harness.acquireStreams.mockResolvedValue(harness.streams)
+    await startTake(result)
+    const webcam = webcamStream()
+    report({ screen, webcam, mic: null })
+    expect(webcam.getTracks()[0].stop).toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(CAPTURE_TIMEOUT_MS) })
+    expect(state()).toBe('recording')
+    expect(recorderFactory.last().dispose).not.toHaveBeenCalled()
+    expect(harness.streams.screen!.getTracks()[0].stop).not.toHaveBeenCalled()
+  })
+
   it('says nothing about a take the user had already thrown away', async () => {
     const { result } = mountController({ countdownSeconds: 3 })
     const release = parkedAcquire()
@@ -2975,9 +3040,8 @@ describe('useRecordingController a capture request the browser never answers', (
   })
 
   it('releases what had already landed even for a take thrown away before the deadline (ESCSUITE-116)', async () => {
-    // releaseAcquired(partial) sits before the `abandoned` guard that decides
-    // whether to say anything — a cancelled take still gets its live screen
-    // share stopped at the deadline, it just does so silently.
+    // Cancel releases the screen immediately. Crossing the original deadline
+    // must neither issue a notice nor release that same partial again.
     const { result } = mountController({ countdownSeconds: 3, webcamEnabled: true })
     const screen = harness.streams.screen!
     const release = parkedAcquireWithPartial({ screen, webcam: null, mic: null })
