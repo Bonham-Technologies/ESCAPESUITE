@@ -115,8 +115,8 @@ function App() {
   // The hooks below are called in a fixed order, because that order is the
   // order their effects run in — and it is the order the six effects ran in
   // when they were all inline in this file: theme, session check, autosave,
-  // keydown, timeline resize, host integration. The three hooks that bind no
-  // effect sit where their results are needed.
+  // keydown, timeline resize, host integration. The picker callback in
+  // useProjectActions updates in a layout effect before those passive effects.
   useThemeLifecycle();
 
   const { notification, showNotification } = useNotification();
