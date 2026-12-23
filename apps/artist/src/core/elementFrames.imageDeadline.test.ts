@@ -1,7 +1,6 @@
 // ESCSUITE-328: an image the browser neither decodes nor rejects gets the same
 // 15 s deadline a `<video>` has (ESCSUITE-325). The element exporters (WebM,
-// GIF) keep the oracle's rule — warn and skip — for it, where the MP4 export
-// fails by name (exportMP4.fallbackFailure.test.ts).
+// GIF) now refuse it by name too (ESCSUITE-695).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { loadElementSources } from './elementFrames'
 import { storeVideo } from './storage'
@@ -30,17 +29,15 @@ const load = () =>
   )
 
 describe('an image that never settles in the element exporters (ESCSUITE-328)', () => {
-  it('is warned about and skipped at 15 s, the image torn down', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('fails by name at 15 s and tears down the image', async () => {
     const removeSrc = vi.spyOn(HTMLImageElement.prototype, 'removeAttribute')
-    let sources: Awaited<ReturnType<typeof load>> | undefined
-    void load().then((s) => (sources = s))
+    let failure: unknown
+    const loading = load().catch(error => { failure = error })
     await vi.advanceTimersByTimeAsync(14_999)
-    expect(sources).toBeUndefined()
+    expect(failure).toBeUndefined()
     await vi.advanceTimersByTimeAsync(2)
-    expect(sources).toBeDefined()
-    expect(sources!.imageElements.size).toBe(0)
-    expect(warn).toHaveBeenCalledWith('Failed to load media img1')
+    await loading
+    expect(failure).toMatchObject({ message: expect.stringMatching(/Could not read logo.png.*15 s/) })
     expect(media.images[0].onload).toBeNull()
     expect(removeSrc).toHaveBeenCalledWith('src')
   })

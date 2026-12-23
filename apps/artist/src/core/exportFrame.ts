@@ -106,7 +106,10 @@ export async function renderFramePng({
   if (!ctx) throw new Error('the browser could not create a canvas to draw the frame on');
 
   const sourceMap = new Map(sourceVideos.map((v) => [v.id, v]));
-  const sources = await loadElementSources(clips, sourceMap, []);
+  const frameTime = exportFrameTime(time, clips);
+  const sources = await loadElementSources(clips, sourceMap, [], {
+    tracks, start: frameTime, frameRate: VIDEO_EXPORT_FRAME_RATE, totalFrames: 1,
+  });
   const release = createElementSourceRelease(sources);
   try {
     // The project's own size is both the space the draws are in and the
@@ -125,7 +128,7 @@ export async function renderFramePng({
       // The export's own rate: it sets how close a seek has to land.
       frameRate: VIDEO_EXPORT_FRAME_RATE,
     });
-    await composeFrame(exportFrameTime(time, clips));
+    await composeFrame(frameTime);
   } finally {
     release();
   }

@@ -271,6 +271,26 @@ describe('renderFramePng: refusals', () => {
     await expect(renderFramePng(request())).rejects.toThrow('could not encode the frame as a PNG')
   })
 
+  it.each(['hidden', 'later'])('ignores a damaged picture on a %s clip outside the still (ESCSUITE-695)', async where => {
+    const shot = request()
+    const bad = makeSourceVideo({ id: 'bad', name: 'damaged.png', mediaType: 'image' })
+    await storeVideo('bad', new Blob(['not a png'], { type: 'image/png' }), bad)
+    shot.sourceVideos.push(bad)
+    shot.clips.push(makeClip({
+      id: 'optional', sourceVideoId: 'bad', timelinePosition: where === 'later' ? 3 : 0,
+      trackId: where === 'hidden' ? 'hidden' : shot.tracks[0].id,
+    }))
+    media.script({ image: { fail: true } })
+    await expect(renderFramePng(shot)).resolves.toMatchObject({ type: 'image/png' })
+  })
+
+  it('refuses to save a still with a required picture missing (ESCSUITE-695)', async () => {
+    media.script({ video: { fail: true }, image: { fail: true } })
+    await expect(renderFramePng(request({ sourceVideos: [makeSourceVideo({ name: 'intro.webm' })] })))
+      .rejects.toThrow('Could not read intro.webm')
+    expect(frameCtx().toBlobCalls).toHaveLength(0)
+  })
+
   it('names a source whose bytes are gone, and frees what it loaded', async () => {
     const sources = [makeSourceVideo({ id: 'gone', name: 'gone.webm' })]
     const clips = [makeClip({ id: 'g', sourceVideoId: 'gone', duration: 2, endTime: 2 })]

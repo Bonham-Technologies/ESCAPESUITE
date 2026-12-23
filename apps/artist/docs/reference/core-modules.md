@@ -247,8 +247,17 @@
 - `elementFrames.ts`: the per-frame machinery an exporter that draws media **elements**
   (`<video>` / `<img>`) needs, lifted out of `exportWebM.ts` by ESCSUITE-34 so a second
   element-drawing pipeline reuses it rather than copying it. Four functions:
-  `loadElementSources` (each unique source into an element, skipping audio-only sources,
-  sources with no bytes and overlays), `rewindElementSources` (pause and seek every
+  `loadElementSources` (one element per source, skipping audio-only sources and overlays
+  without media). Missing bytes stop the export. A video can load with sound but no
+  picture. When that happens, the loader releases the element. On the first load,
+  `containerTracks.ts` checks the track list so older microphone recordings
+  labelled as video can still supply sound. It checks WebM, Matroska, MP4,
+  QuickTime and Ogg declarations for omitted tracks, and requires raw MP3 or
+  ADTS frames to start immediately after any ID3 tags. A movie with an
+  unsupported or missing track still requires a picture. Only unidentified files get the image fallback because
+  WebKit can load a movie as an image without drawing any pixels. If a required
+  picture remains unreadable, the export stops and names the file. The remaining
+  functions are `rewindElementSources` (pause and seek every
   `<video>` to 0 once — the seeks `exportWebM.perf.test.ts` discounts as `initSeeks`),
   `createFrameComposer` (one frame: `openOutputFrame`, sync the live videos to their clip
   times, then the single track-ordered interleaved draw pass and the transition),
@@ -262,8 +271,9 @@
   `videoForSlot`). Slot k > 0 lives in `extraVideoElements`, made the first time a frame needs
   it over the **same object URL** (one `createObjectURL` per source, N elements over it,
   revoked once at release) and kept for the rest of the export, so a crossfade does not make
-  and drop one per frame; it arrives already paused at 0 and is not rewound, and one that will
-  not load is warned about once and kept as `null`, its clip left out. `VideoPlaybackState`
+  and drop one per frame. It arrives already paused at 0 and is not rewound. If this
+  second element fails to load or has no picture, the export stops and names the source.
+  `VideoPlaybackState`
   and the pause-the-rest bookkeeping are keyed by element. Before, a source had one element:
   a clip split and crossfaded into a later part of itself, or the same recording duplicated on
   a track above as a zoom or picture-in-picture, seeked it twice per frame and drew **both**
@@ -328,24 +338,21 @@
   crossfade — seeks two elements, each counted on its own, and whichever wedges three times
   running fails the export by the source's name rather than leaving a black file.
 
-  **Load deadline** (ESCSUITE-325): `loadVideoElement(blob, name)` waits for `loadeddata` under the same 15 s `waitForVideoLoad` deadline as the MP4 path. A silent source rejects with `MediaLoadTimeoutError`, which `loadElementSources` handles like any failed load — the existing `Failed to load video <id>` warning (the message names the `SourceVideo.name`, or the id when the map lacks it), then the image fallback, then skipped — so a WebM or GIF export completes without the clip instead of hanging. A further slot's element (ESCSUITE-313, `loadVideoElementFromUrl(url, name)`) goes through the same deadline without revoking the URL its source's first element still reads, and a silent one is treated as any further element that will not load: warned about once, kept as `null`, its clip left out. One timer per load, none per frame. The MP4/WebM split is deliberate and now covers both failure modes (ESCSUITE-328): on the MP4 path every `<video>` fallback rejection, an `error` event as much as the deadline, ends the export with one `ExportError` naming the source ("Could not read <name> — the browser did not report its metadata within 15 s" for the silence, "... the browser could not decode it" for the `error`), the worker released through the ESCSUITE-314 release, and a failed `<video>` is no longer retried as an image (a source that is not an image never decoded as one, and the retry is what hid the failure). The element exporters keep the oracle's warn-and-skip rule for both outcomes; what ESCSUITE-330 changed is a source with *no bytes* at all, which refuses by name in all three exporters with `code: 'SOURCE_MISSING'` — at the `getVideoBlob` in the MP4 load loop, the 314 release freeing the worker — because a load failure has bytes to try and a missing source has none. `loadImageElement(blob, name)` shares the wait with `<video>` (`waitForMediaLoad`, one `METADATA_LOAD_TIMEOUT_MS`): an image that never settles is torn down at 15 s, failing the MP4 export by name and skipped with a warning in WebM and GIF.
+  **Unreadable pictures** (ESCSUITE-325, 328, 695). WebM, GIF and PNG stop with a message
+  naming the file if the browser cannot read a required picture. After a failed
+  video load, files with no identified tracks can still load as images. A declared
+  image goes straight to the image decoder.
+  Each element has its own 15-second deadline, including a second element needed to
+  show the same video twice in one frame. A failed second load also ends the export.
+  The first element owns the shared URL. A picture that cannot be decoded only blocks the
+  frames that need it. A hidden clip or a shot outside the range does not block the export,
+  unless its picture appears in a transition. Missing storage rows still follow the
+  whole-timeline check below. MP4 keeps its existing decoder and error handling.
 
-  **Who owns the elements** (ESCSUITE-156): `loadElementSources` owns every element it has
-  created until it returns, and the caller owns them from then on — a caller only ever
-  receives the map, so a rejection partway through the load would strand the elements before
-  it with no handle left to free them by. Both media branches therefore degrade rather than
-  reject: a video that will not load is retried as an image and then warned about
-  (`Failed to load media <id>`), and an **image** that will not decode gets the same
-  warn-and-skip rather than failing the whole export, which is what it used to do — one
-  corrupt PNG in the library aborted the load and leaked every element ahead of it. An image
-  load has the same 15 s deadline a `<video>` does (ESCSUITE-328): one that never settles is
-  torn down and skipped like any other failed image. The two
-  rejections still possible inside the loop release what it has loaded before rethrowing: a
-  failed storage read, and — since ESCSUITE-330 — a source with **no bytes** in storage at all
-  (the row gone, or holding no blob: another tab's Clear All or Remove deleted them). That one
-  is not a load failure, where the bytes exist and the browser cannot read them; a byteless
-  source has nothing to try, used to be skipped without a word, and left its clip
-  drawn as nothing in an export that reported "Export complete!". It refuses by name with
+  **Who owns the elements** (ESCSUITE-156). Until `loadElementSources` returns, it releases
+  everything it loaded if a storage read or decoder fails. The export log records the name
+  of an unreadable source, or its ID if the project lacks the source record. Audio-only
+  sources need no picture. A missing storage row or blob still raises
   `sourceMissingError` (`exportTypes.ts`, `code: 'SOURCE_MISSING'`, the sentence on the export's
   own trail, which the loader is handed as its third argument), whatever the source's
   `mediaType`; a source no clip uses is never read. The loaders read every clip on the

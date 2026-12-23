@@ -14,14 +14,11 @@
 // `frameSource.ts` and draws `VideoFrame`s, so it shares the renderer but not
 // this. There are two element-drawing pipelines, not three.
 //
-// Lifted unchanged, deliberately — the same `console.warn` strings, the same
-// 500 ms seek fallback and 300 ms readiness fallback, the same `readyState >= 2`
-// gate. A move that also tidies is a move whose regressions cannot be
-// attributed, and `exportWebM.perf.test.ts` is byte-identical across it.
 import type { Clip, SourceVideo, Track } from '../store/types';
 import { DEFAULT_TRANSFORM, DEFAULT_EFFECTS } from '../store/types';
 import { getVideoBlob } from './storage';
 import { getClipsAtTime } from '../store/projectStore';
+import { isTrackVisible } from '../store/trackVisibility';
 import { stackCaptions } from './captionStack';
 import { sourceTimeAt } from '../store/clipSpeed';
 import { getAnimatedValues } from '../utils/animation';
@@ -45,6 +42,8 @@ import {
   loadVideoElementFromUrl,
   loadImageElement,
   sourceMissingError,
+  ExportError,
+  mediaLoadFailureMessage,
   type ExportLogEntry,
   type MediaDrawOptions,
 } from './exportTypes';
@@ -56,6 +55,7 @@ import {
   drawTextOverlayToCanvasAnimated,
   drawShapeOverlayToCanvasAnimated,
 } from './canvasRenderer';
+import { containerTracks } from './containerTracks';
 import { unloadMediaElement } from './unloadMedia';
 
 /** The `<video>` and `<img>` elements an export draws its media clips from, by source id. */
@@ -67,11 +67,10 @@ export interface ElementSources {
    * Each video source's further elements, slot 1 onwards (ESCSUITE-313): one
    * per clip of that source live in the same frame beyond the first, made the
    * first time a frame needs it, over the source's one object URL, and kept
-   * for the rest of the export. `null` is a slot whose element would not load;
-   * its clip is left out rather than retried every frame. Every loaded video
-   * source has an entry, empty until a frame needs a second element.
+   * for the rest of the export. Every loaded video source has an entry,
+   * empty until a frame needs a second element. A failed load ends the export.
    */
-  extraVideoElements: Map<string, (HTMLVideoElement | null)[]>;
+  extraVideoElements: Map<string, HTMLVideoElement[]>;
   /**
    * The name each loaded `<video>`'s source is known by — its `SourceVideo.name`,
    * or its id when the export was not handed its record — for the refusal a
@@ -102,19 +101,67 @@ function forEachVideoElement(sources: ElementSources, visit: (video: HTMLVideoEl
   sources.videoElements.forEach((video) => visit(video));
   sources.extraVideoElements.forEach((extras) => {
     for (const video of extras) {
-      if (video) visit(video);
+      visit(video);
     }
   });
+}
+
+interface FrameRange {
+  tracks: Track[];
+  start: number;
+  frameRate: number;
+  totalFrames: number;
+}
+
+// Only consulted on decode failure. A clip outside the selected frames can
+// still appear early as the incoming picture in a fade. The active transition
+// can change at its start or at another transition's end, so check those
+// boundaries on the actual output clock instead of walking every export frame.
+function needsPicture(id: string, clips: Clip[], range: FrameRange): boolean {
+  const { tracks, start, frameRate, totalFrames } = range;
+  const firstFrameAt = (time: number) => {
+    let index = Math.max(0, Math.floor((time - start) * frameRate));
+    if (start + index / frameRate < time) index++;
+    return index < totalFrames ? start + index / frameRate : Infinity;
+  };
+  const boundaries = new Set<number>();
+  for (const clip of clips) {
+    const end = clip.timelinePosition + clip.duration;
+    if (clip.sourceVideoId === id && !clip.overlayType && isTrackVisible(tracks, clip.trackId) &&
+        firstFrameAt(clip.timelinePosition) < end) return true;
+    if (clip.transition.type === 'none' || clip.transition.duration <= 0 || end <= start) continue;
+    const first = firstFrameAt(end - clip.transition.duration);
+    if (first < end) {
+      boundaries.add(first);
+      boundaries.add(firstFrameAt(clip.timelinePosition));
+      boundaries.add(firstFrameAt(end));
+    }
+  }
+  for (const time of boundaries) {
+    if (!Number.isFinite(time)) continue;
+    const transition = getActiveTransition(clips, tracks, time);
+    if (transition?.incomingClip.sourceVideoId === id || transition?.outgoingClip.sourceVideoId === id) return true;
+  }
+  return false;
+}
+
+// A browser can fire loadeddata for the sound in a movie whose picture
+// codec it cannot decode. Only the first element owns the object URL.
+// Audio-only sources bypass picture loading entirely.
+function requirePicture(video: HTMLVideoElement, ownsUrl: boolean): HTMLVideoElement {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return video;
+  const url = video.src;
+  unloadMediaElement(video);
+  if (ownsUrl) URL.revokeObjectURL(url);
+  throw new Error('The browser loaded the file without a picture');
 }
 
 /**
  * Load every unique media source the clips reference into an element.
  *
- * An audio-only source, a clip with no source id at all (every overlay) and —
- * since ESCSUITE-156 — a file that will not decode as either a video or an
- * image are all skipped rather than failing the export: a timeline that
- * references something unreadable renders without it, the way the editor's own
- * preview does.
+ * Audio-only sources and sourceless overlays need no picture. A source with
+ * no identified video track can still be an image. Fail by name if a required
+ * picture is unreadable, before encoding any frames (ESCSUITE-695).
  *
  * A source with **no bytes in storage** is not skipped (ESCSUITE-330): another
  * tab's Clear All deleted them, there is nothing to try, and a clip drawn as
@@ -132,11 +179,12 @@ function forEachVideoElement(sources: ElementSources, visit: (video: HTMLVideoEl
 export async function loadElementSources(
   clips: Clip[],
   sourceMap: Map<string, SourceVideo>,
-  exportLog: ExportLogEntry[]
+  exportLog: ExportLogEntry[],
+  range?: FrameRange
 ): Promise<ElementSources> {
   const videoElements: Map<string, HTMLVideoElement> = new Map();
   const imageElements: Map<string, HTMLImageElement> = new Map();
-  const extraVideoElements: Map<string, (HTMLVideoElement | null)[]> = new Map();
+  const extraVideoElements: Map<string, HTMLVideoElement[]> = new Map();
   const sourceNames: Map<string, string> = new Map();
   const frameRates: Map<string, number> = new Map();
 
@@ -153,42 +201,50 @@ export async function loadElementSources(
       // media-type branches — an audio or image source is a source too.
       if (!blob) throw sourceMissingError(mediaName, exportLog);
 
-      if (source?.mediaType === 'image') {
-        // Load as image. A corrupt or unsupported image is warned about and
-        // skipped, exactly as a video that loads as neither is below
-        // (ESCSUITE-156): one bad file in the library degrades the export
-        // rather than failing it.
+      if (source?.mediaType === 'audio') continue;
+      let failure: unknown;
+      let tryImage = true;
+      if (source?.mediaType !== 'image') {
         try {
-          const img = await loadImageElement(blob, mediaName);
-          imageElements.set(sourceId, img);
-        } catch {
-          console.warn(`Failed to load media ${sourceId}`);
-        }
-      } else if (source?.mediaType !== 'audio') {
-        // Load as video (skip audio-only files for visual rendering)
-        try {
-          const video = await loadVideoElement(blob, mediaName);
+          const video = requirePicture(await loadVideoElement(blob, mediaName), true);
           videoElements.set(sourceId, video);
           extraVideoElements.set(sourceId, []);
           sourceNames.set(sourceId, mediaName);
           const frameRate = knownFrameRate(source);
           if (frameRate !== undefined) frameRates.set(sourceId, frameRate);
-        } catch (e) {
-          console.warn(`Failed to load video ${sourceId}, trying as image:`, e);
-          // Try loading as image as fallback
-          try {
-            const img = await loadImageElement(blob, mediaName);
-            imageElements.set(sourceId, img);
-          } catch {
-            console.warn(`Failed to load media ${sourceId}`);
-          }
+          continue;
+        } catch (error) {
+          // Older microphone takes can be labelled as full-size video. A
+          // confirmed video track cannot fall back to an image: WebKit can
+          // report image.onload for a movie that draws only transparent pixels.
+          const tracks = await containerTracks(blob);
+          if (tracks === 'audio') continue;
+          tryImage = tracks === 'unknown';
+          failure = error;
+          if (tryImage) console.warn(`Failed to load video ${sourceId}, trying as image:`, error);
         }
       }
+      if (tryImage) {
+        try {
+          imageElements.set(sourceId, await loadImageElement(blob, mediaName));
+          continue;
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      if (range && !needsPicture(sourceId, clips, range)) {
+        exportLog.push({
+          phase: 'warning', detail: `Skipped unreadable media outside the requested picture: ${mediaName}`,
+          timestamp: performance.now(),
+        });
+        continue;
+      }
+      const message = mediaLoadFailureMessage(mediaName, failure);
+      exportLog.push({ phase: 'error', detail: message, timestamp: performance.now() });
+      throw new ExportError(message, exportLog);
     }
   } catch (e) {
-    // Nothing reaches a caller, so nothing else could free what is already
-    // loaded. Both media branches warn and skip, so the only ways here are a
-    // failed storage read and a source with no bytes (ESCSUITE-330).
+    // The caller never receives these elements when a read or decode fails.
     releaseElementSources({ videoElements, imageElements, extraVideoElements, sourceNames, frameRates });
     throw e;
   }
@@ -529,7 +585,7 @@ export function createFrameComposer({
     }
     let fresh: HTMLVideoElement;
     try {
-      fresh = await loadVideoElement(bytes, name);
+      fresh = requirePicture(await loadVideoElement(bytes, name), true);
     } catch {
       throw new SourceNotSeekableError(name);
     }
@@ -537,7 +593,6 @@ export function createFrameComposer({
     const own = videoElements.get(sourceId)!;
     const wedgedUrl = own.src;
     for (const video of [own, ...(extraVideoElements.get(sourceId) ?? [])]) {
-      if (!video) continue;
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -572,20 +627,19 @@ export function createFrameComposer({
 
   /**
    * Make a source's further elements up to `slot` (ESCSUITE-313), each over the
-   * URL its own element reads. One that will not load — an `error`, or silence
-   * past the 15 s deadline (ESCSUITE-325) — is warned about once and kept as
-   * `null`, so its clip is left out instead of retried every frame.
+   * URL its own element reads. A second simultaneous use of a source is
+   * just as necessary to the picture as its first use.
    */
-  const growSlots = async (sourceId: string, extras: (HTMLVideoElement | null)[], slot: number) => {
+  const growSlots = async (sourceId: string, extras: HTMLVideoElement[], slot: number) => {
     const url = videoElements.get(sourceId)!.src;
+    const name = sourceNames.get(sourceId) ?? sourceId;
     while (extras.length < slot) {
       try {
-        const video = await loadVideoElementFromUrl(url, sourceId);
+        const video = requirePicture(await loadVideoElementFromUrl(url, name), false);
         playbackState.set(video, { playing: false, targetTime: 0 });
         extras.push(video);
-      } catch {
-        console.warn(`Could not load a second element for video ${sourceId}; the clip it was for is left out`);
-        extras.push(null);
+      } catch (error) {
+        throw Object.assign(new Error(mediaLoadFailureMessage(name, error)), { cause: error });
       }
     }
   };
@@ -660,7 +714,7 @@ export function createFrameComposer({
     for (const video of videoElements.values()) pauseIfIdle(video);
     for (const extras of extraVideoElements.values()) {
       for (const video of extras) {
-        if (video) pauseIfIdle(video);
+        pauseIfIdle(video);
       }
     }
 

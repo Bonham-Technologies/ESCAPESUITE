@@ -163,6 +163,8 @@ export interface WebmFixtureOptions {
   cuesSeekPosition?: number
   /** The video track's CodecID. Default `V_VP9`. */
   videoCodecId?: string
+  /** Header probe only. Declare zlib compression on the picture so a demuxer may omit it. */
+  compressedVideo?: 'webm' | 'matroska'
   /** With `cues: 'indexed'` and `audio`, give each CuePoint a second CueTrackPositions, for the audio track. Default false. */
   cueAudio?: boolean
   /** With `cues: 'indexed'`, give each CueTrackPositions a CueRelativePosition, as ESCAPECRAFT's `writeKeyframeCues` and ffmpeg do. Default false. */
@@ -213,7 +215,7 @@ export function buildWebm(options: WebmFixtureOptions = {}): Uint8Array {
     ...uint(ID.EBMLReadVersion, 1),
     ...uint(ID.EBMLMaxIDLength, 4),
     ...uint(ID.EBMLMaxSizeLength, 8),
-    ...str(ID.DocType, 'webm'),
+    ...str(ID.DocType, options.compressedVideo ?? 'webm'),
     ...uint(ID.DocTypeVersion, 4),
     ...uint(ID.DocTypeReadVersion, 2),
   ])
@@ -231,6 +233,10 @@ export function buildWebm(options: WebmFixtureOptions = {}): Uint8Array {
     ...uint(ID.TrackUID, 1),
     ...uint(ID.TrackType, 1),
     ...str(ID.CodecID, videoCodecId),
+    // ContentEncodings / ContentEncoding / ContentCompression / ContentCompAlgo
+    ...(options.compressedVideo
+      ? el([0x6d, 0x80], el([0x62, 0x40], el([0x50, 0x34], uint([0x42, 0x54], 0))))
+      : []),
     ...el(ID.Video, [
       ...uint(ID.PixelWidth, 16),
       ...uint(ID.PixelHeight, 16),
