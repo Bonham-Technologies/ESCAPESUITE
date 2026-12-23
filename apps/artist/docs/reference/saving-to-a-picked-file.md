@@ -121,9 +121,9 @@ checked before anything is awaited, and the download path adds no `await` in fro
   download's behaviour before ESCSUITE-470 (which said nothing) rather than asking first with a
   confirm dialog: the picker is still reached before any `await`, and a cancelled picker still
   saves nothing. The new file becomes the project's, so the next Save writes in place and refuses
-  until its clips are removed. Save & Load in the "unsaved work"
-  dialog leaves the source out the same way, without the notice, since the load's own notice
-  follows at once.
+  until its clips are removed. When Save & Load goes ahead, the load notice follows at
+  once. If Cancel, Escape or another selection stops the load while the write finishes,
+  the editor reports the ordinary Save result, including any omitted media (ESCSUITE-687).
 - **Save As** (File menu, only where the picker exists; no shortcut) always asks and makes the new
   file the project's. When the project already has a file, it suggests `<project name> copy.veditor`
   rather than `<project name>.veditor`, so the picker's default answer is not the project's own file

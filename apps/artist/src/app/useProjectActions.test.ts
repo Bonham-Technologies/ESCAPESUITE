@@ -734,6 +734,108 @@ describe('the safety dialog', () => {
     expect(loadProject).not.toHaveBeenCalled()
   })
 
+  it('cancelling a pending write prevents even the first read of the incoming file', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = mountActions({ clipCount: 2 })
+    await openDialog(result)
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectLoadCancel())
+    await act(async () => { finish(); await saving })
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(deps.resetProject).not.toHaveBeenCalled()
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith('Project saved successfully', 'success')
+  })
+
+  it('keeps an accepted second question through the first load’s reset', async () => {
+    const { result } = mountActions({ clipCount: 2 })
+    const first = new File([], 'A.veditor')
+    const next = new File([], 'B.veditor')
+    let finish!: () => void
+    vi.mocked(loadProject).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ project: { ...deps.project, name: 'A' }, sourceVideos: [] })
+    })).mockResolvedValue({ project: { ...deps.project, name: 'B' }, sourceVideos: [] })
+    act(() => result.current.handleProjectFile(first))
+    let reading!: Promise<void>
+    act(() => { reading = result.current.handleProjectLoadDiscardAndLoad() })
+    vi.mocked(showOpenProjectDialog).mockResolvedValue(next)
+    await act(result.current.handleLoadProject)
+    const accepted = vi.mocked(showOpenProjectDialog).mock.calls.length > 0
+    expect(result.current.showProjectLoadDialog).toBe(accepted)
+    await act(async () => { finish(); await reading })
+    expect(deps.setProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'A' }))
+    // A serialized Open (ESCSUITE-688) refuses a picker during the read.
+    if (!accepted) await act(result.current.handleLoadProject)
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    await act(result.current.handleProjectLoadDiscardAndLoad)
+    expect(vi.mocked(loadProject).mock.calls[1]?.[0]).toBe(next)
+    expect(deps.setProject).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'B' }))
+  })
+
+  it.each(['host', 'new'])('the %s project replacement revokes an outstanding decision', async (source) => {
+    const { result } = mountActions({ clipCount: 2 })
+    await openDialog(result)
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    if (source === 'host') act(() => result.current.forgetProjectFile())
+    else {
+      vi.spyOn(confirmModule, 'confirmAction').mockResolvedValue(true)
+      await act(result.current.handleNewProject)
+    }
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    await act(async () => { finish(); await saving })
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(deps.showNotification).not.toHaveBeenCalledWith('Project saved successfully', 'success')
+    expect(result.current.isSaving).toBe(false)
+  })
+
+  it('a new request for even the same File needs its own decision', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = mountActions({ clipCount: 2 })
+    const file = projectFile()
+    act(() => result.current.handleProjectFile(file))
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectFile(file))
+    await act(async () => { finish(); await saving })
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith('Project saved successfully', 'success')
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    await act(result.current.handleProjectLoadDiscardAndLoad)
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith(file)
+  })
+
+  it('accepts one answer per request, including same-tick clicks', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = mountActions({ clipCount: 2 })
+    await openDialog(result)
+    const actions = result.current
+    await act(async () => {
+      const first = actions.handleProjectLoadSaveAndLoad()
+      const second = actions.handleProjectLoadSaveAndLoad()
+      const discard = actions.handleProjectLoadDiscardAndLoad()
+      expect(loadProject).not.toHaveBeenCalled()
+      finish()
+      await Promise.all([first, second, discard])
+    })
+    expect(saveProject).toHaveBeenCalledTimes(1)
+    expect(loadProject).toHaveBeenCalledTimes(1)
+
+    await openDialog(result)
+    const next = result.current
+    await act(async () => {
+      await Promise.all([next.handleProjectLoadDiscardAndLoad(), next.handleProjectLoadDiscardAndLoad(),
+        next.handleProjectLoadSaveAndLoad()])
+    })
+    expect(loadProject).toHaveBeenCalledTimes(2)
+    expect(saveProject).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the dialog mounted while the save is running', async () => {
     let finishSave!: () => void
     vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
@@ -1017,6 +1119,90 @@ describe('saving to a file (ESCSUITE-470)', () => {
       'Not saved: permission to write to "opened.veditor" was not given. Use Save Project As... to choose a file.',
       'error'
     )
+  })
+
+  it.each(['cancel', 'replace'])('names omitted media after a pending Save & Load is revoked by %s', async (action) => {
+    const { result } = mountActions({ clipCount: 1 })
+    let finish!: () => void
+    vi.mocked(saveProjectToFile).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve(['"tone.wav"'])
+    }))
+    act(() => result.current.handleProjectFile(projectFile()))
+    let saving!: Promise<void>
+    await act(async () => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    if (action === 'cancel') act(() => result.current.handleProjectLoadCancel())
+    else act(() => result.current.handleProjectFile(projectFile()))
+    await act(async () => { finish(); await saving })
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith(
+      'Project saved without the media for "tone.wav", which is no longer stored in this browser. ' +
+      'The clips that use it stay in the project, without media.', 'info'
+    )
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(result.current.showProjectLoadDialog).toBe(action === 'replace')
+  })
+
+  it('keeps all saves locked after Cancel until the original write finishes', async () => {
+    const { result } = mountActions({ clipCount: 1 })
+    let finish!: () => void
+    vi.mocked(saveProjectToFile).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve([])
+    }))
+    act(() => result.current.handleProjectFile(projectFile()))
+    let saving!: Promise<void>
+    await act(async () => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    expect(finish).toBeDefined()
+    picked = fakeFileHandle('other.veditor')
+    await act(async () => {
+      result.current.handleProjectLoadCancel()
+      await result.current.handleSaveProjectAs()
+      await result.current.handleSaveProject()
+    })
+    expect(result.current.isSaving).toBe(true)
+    act(() => result.current.handleProjectFile(projectFile()))
+    await act(result.current.handleProjectLoadSaveAndLoad)
+    expect(picker()).toHaveBeenCalledTimes(1)
+    expect(saveProjectToFile).toHaveBeenCalledTimes(1)
+    await act(async () => { finish(); await saving })
+    expect(result.current.isSaving).toBe(false)
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    act(() => result.current.handleProjectLoadCancel())
+    await save(result, true)
+    await save(result)
+    expect(saveProjectToFile).toHaveBeenLastCalledWith(picked.handle, deps.project, deps.sourceVideos, undefined, editor)
+  })
+
+  it('blocks a same-tick Save & Load when an ordinary save already started', async () => {
+    const { result } = mountActions({ clipCount: 1 })
+    act(() => result.current.handleProjectFile(projectFile()))
+    await act(async () => {
+      await Promise.all([result.current.handleSaveProject(), result.current.handleProjectLoadSaveAndLoad()])
+    })
+    expect(picker()).toHaveBeenCalledTimes(1)
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(result.current.showProjectLoadDialog).toBe(true)
+  })
+
+  it('never offers Save As after New while an earlier write would silently block it', async () => {
+    const { result } = mountActions()
+    let finish!: () => void
+    vi.mocked(saveProjectToFile).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve([])
+    }))
+    let saving!: Promise<void>
+    await act(async () => { saving = result.current.handleSaveProject() })
+    expect(finish).toBeDefined()
+    await act(result.current.handleNewProject)
+    // A document with an independent writer can save immediately. A shared
+    // writer must stay visibly busy until the previous write settles.
+    const enabled = !result.current.isSaving
+    picked = fakeFileHandle('other.veditor')
+    await act(result.current.handleSaveProjectAs)
+    expect(picker()).toHaveBeenCalledTimes(enabled ? 2 : 1)
+    await act(async () => { finish(); await saving })
+    expect(result.current.isSaving).toBe(false)
+    await save(result, true)
+    expect(saveProjectToFile).toHaveBeenLastCalledWith(picked.handle, deps.project, deps.sourceVideos, undefined, editor, newFile)
   })
 
   it('Save As always asks, and later saves go to the new file', async () => {
