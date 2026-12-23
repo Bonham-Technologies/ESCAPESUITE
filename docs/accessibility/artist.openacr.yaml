@@ -127,10 +127,11 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: supports
               notes: |-
-                Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. They cannot be turned off or changed.
-                Evidence: apps/artist/src/app/useAppKeyboardShortcuts.ts
+                Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. A "Single-key shortcuts" switch at the top of the shortcuts list turns them all off, and this browser remembers it. They are on to begin with.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPEARTIST: C picks no tool while the switch is off, after a reload too, and Ctrl+Z is untouched
+                Evidence: apps/artist/src/app/singleKeySwitch.test.tsx
       - num: 2.2.1
         components:
           - name: web

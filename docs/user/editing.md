@@ -134,7 +134,10 @@ and offers to resume the previous session the next time you open it.
 
 ## Keyboard shortcuts
 
-Press **?** in the editor, or the **Shortcuts** button, for the full list. A few to start with:
+Press **?** in the editor, or the **Shortcuts** button, for the full list. If a single letter
+sometimes sets off a command by accident, as it can with dictation, turn off **Single-key shortcuts**
+at the top of that list. Combinations such as **Ctrl**+**Z**, and keys such as **Space** and the
+arrows, keep working, and this browser remembers your choice. A few to start with:
 
 | Key | Action |
 |---|---|

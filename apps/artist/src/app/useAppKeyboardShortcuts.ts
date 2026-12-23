@@ -27,6 +27,7 @@
 // selector anywhere in `App`'s tree re-renders the whole timeline every
 // playback tick (`App.rerender.test.tsx`).
 import { useEffect } from 'react';
+import { singleKeyIsOff } from '@escapesuite/shared/utils';
 import { useEditorStore } from '../store/projectStore';
 import { clipCountMessage, formatTimeForNotification } from './appFormat';
 import { anyClipOnLockedTrack, lockedTrackIds } from '../store/trackLock';
@@ -224,6 +225,13 @@ export function useAppKeyboardShortcuts({
 
       // A modal is in front; the app behind it is not taking keys.
       if (modalOpen) {
+        return;
+      }
+
+      // One letter or punctuation key, Shift or not, while the shortcut sheet's
+      // switch is off (ESCSUITE-663): `BOUND_SINGLE_KEYS`' characters and all of
+      // `BOUND_SHIFT_KEYS`. Read at the press, so no listener is re-bound for it.
+      if (singleKeyIsOff('escapeartist', e)) {
         return;
       }
 

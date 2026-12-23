@@ -23,3 +23,13 @@ export {
 export { isFirefoxEngine, relabelFirefoxVpxMeta } from './firefoxVpxColour'
 
 export { holdScreenAwake, type ScreenAwakeHold, type HoldScreenAwakeOptions } from './screenWakeLock'
+
+export {
+  isSingleCharacterKey,
+  setSingleKeyShortcuts,
+  singleKeyIsOff,
+  singleKeyShortcutsOn,
+  singleKeyStorageKey,
+  subscribeSingleKeyShortcuts,
+  type ShortcutTool,
+} from './singleKeyShortcuts'
