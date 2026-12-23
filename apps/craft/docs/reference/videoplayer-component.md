@@ -4,6 +4,14 @@ Reusable video player with full playback controls:
 - **Play/Pause**: the transport button, Space or K, or a click on the video itself
 - **Seeking**: click or drag the progress bar; Left/Right skip ±5s; 0 or Home jumps to the
   start and End to the end. There is no Shift modifier
+- **The progress bar is a slider** (ESCSUITE-665): `role="slider"`, a Tab stop with a focus ring,
+  named "Playback position", its value spoken as a time ("5 seconds of 1 minute 2 seconds"). Its
+  keys are the player's own window shortcuts, so Up/Down stay the volume while it has focus
+- **One rule for the pointer on it** (ESCSUITE-665, WCAG 2.5.2): pressing alone moves nothing,
+  dragging 3px or more previews the position, and releasing the button seeks there. Escape
+  before the release cancels and puts the playhead back where the drag found it, playing again if it was; that listener is
+  on `window` in the capture phase, so the dialog's own Escape doesn't close the player. The click
+  that follows the release is swallowed: over the backdrop it would have closed the dialog
 - **Volume**: a slider with a mute toggle (M); Up/Down move it in 0.1 steps. The slider carries
   `aria-label="Volume"` and stays mounted always — only its visibility (hover or
   `:focus-within` on `.volumeContainer`, in `VideoPlayer.module.css`) is conditional
@@ -53,9 +61,9 @@ Reusable video player with full playback controls:
   those on *every* key, so they can never reach this check. **Only Space is gated this way**: K,
   the arrows and M have no competing meaning on a button, so they stay the player's wherever
   focus sits
-- **The progress-bar drag's two `document` listeners are removed on unmount, not only on their
+- **The progress-bar drag's `document` and `window` listeners are removed on unmount, not only on their
   own mouseup** (ESCSUITE-176): a parent-driven close, a `?loadVideo` navigation or HMR can all
-  skip the mouseup that used to be the only thing that removed them, leaving both listeners live
+  skip the mouseup that used to be the only thing that removed them, leaving them live
   for the rest of the tab — calling `seekTo` against a detached `<video>` and setting state on an
   unmounted component. `handleProgressMouseDown` now also stashes its own removal in a ref an
   unmount effect calls

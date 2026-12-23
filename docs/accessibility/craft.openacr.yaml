@@ -198,10 +198,10 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: partially-supports
               notes: |-
-                Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked.
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                On the player's progress bar, pressing the mouse button moves nothing, releasing it seeks, and Escape before that cancels. Other pointer actions have not been checked.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts :: the progress bar seeks on release, and Escape before it cancels
       - num: 2.5.3
         components:
           - name: web
@@ -286,10 +286,10 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: not-evaluated
               notes: |-
-                The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done.
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                A test shows the player's progress bar is a slider with a name, a range and its position spoken as a time. The rest needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts
   success_criteria_level_aa:
     criteria:
       - num: 1.2.4

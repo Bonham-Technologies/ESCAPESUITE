@@ -53,9 +53,9 @@ VPAT is a registered mark of the Information Technology Industry Council (ITI). 
 | Supports, "No such content:" | 18 | 4 | 4 | 18 |
 | Supports, "Does not apply:" | 6 | 3 | 2 | 6 |
 | Supports, "Always satisfied:" | 1 | 1 | 1 | 1 |
-| Partially supports | 1 | 5 | 7 | 7 |
-| Does not support | 0 | 6 | 4 | 3 |
-| Not evaluated | 58 | 63 | 64 | 52 |
+| Partially supports | 1 | 6 | 7 | 7 |
+| Does not support | 0 | 4 | 4 | 3 |
+| Not evaluated | 58 | 64 | 64 | 52 |
 | All rows | 87 | 87 | 87 | 87 |
 
 ## Known gaps
@@ -66,16 +66,15 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 
 - **Partially supports** 1.4.3 Contrast (Minimum): Automated contrast checks pass on the landing page in its default theme, and on the docs, privacy, terms, Known limitations and not-found pages in both themes. The landing page in the light theme, and hover states, are not checked.
 
-**ESCAPECRAFT** (63 more rows are not evaluated)
+**ESCAPECRAFT** (64 more rows are not evaluated)
 
-- **Does not support** 2.5.2 Pointer Cancellation: Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked.
-- **Does not support** 4.1.2 Name, Role, Value: The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done.
 - **Does not support** 503.4.1 Caption Controls: The recordings player has volume controls but no caption controls, and recordings carry no captions.
 - **Does not support** 503.4.2 Audio Description Controls: The recordings player has volume controls but no audio description controls, and recordings carry no audio description.
 - **Does not support** 504.2 Content Creation or Editing: A recording cannot be given captions or an audio description in ESCAPECRAFT. Captions can be added afterwards in ESCAPEARTIST; an audio description cannot be authored in either.
 - **Does not support** 504.3 Prompts: Nothing prompts the user to add captions or a description to a recording.
 - **Partially supports** 2.1.1 Keyboard: Tests switch a recording source with Enter and with Space, and seek in the player with the arrow keys. No test covers every control.
 - **Partially supports** 2.4.1 Bypass Blocks: The page has header and main landmarks, which assistive technology can use to move around. There is no skip link for people who use the keyboard alone, and whether the header is a repeated block on the hosted site has not been assessed.
+- **Partially supports** 2.5.2 Pointer Cancellation: On the player's progress bar, pressing the mouse button moves nothing, releasing it seeks, and Escape before that cancels. Other pointer actions have not been checked.
 - **Partially supports** 1.4.3 Contrast (Minimum): Automated contrast checks pass on the recorder when idle in its default theme and during a take in both themes. Other panels, dialogs and hover states are only partly checked.
 - **Partially supports** 2.5.8 Target Size (Minimum): In a phone-sized window every button of the recordings player is at least 44 by 44 CSS pixels. The other controls, and the player at desktop size, are not fully measured.
 - **Partially supports** 3.3.4 Error Prevention (Legal, Financial, Data): Deleting a recording asks first, and Cancel or Escape keeps it. Pressing Escape during a take throws it away with no question, and Discard on a take found after a crash deletes it on one press. Other ways to lose a take have not been listed.
@@ -252,7 +251,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 2.4.3 Focus Order | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 2.4.4 Link Purpose (In Context) | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 2.5.1 Pointer Gestures | **Not evaluated** | Whether any pointer action depends on the path drawn has not been assessed. | Not proof, see [`apps/craft/src/components/CaptureRegion/RegionSelector.tsx`](../apps/craft/src/components/CaptureRegion/RegionSelector.tsx) |
-| 2.5.2 Pointer Cancellation | **Does not support** | Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked. | [`apps/craft/src/components/VideoPlayer/VideoPlayer.tsx`](../apps/craft/src/components/VideoPlayer/VideoPlayer.tsx) |
+| 2.5.2 Pointer Cancellation | **Partially supports** | On the player's progress bar, pressing the mouse button moves nothing, releasing it seeks, and Escape before that cancels. Other pointer actions have not been checked. | [`apps/e2e/tests/regressions/ESCSUITE-665.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-665.spec.ts): "the progress bar seeks on release, and Escape before it cancels" |
 | 2.5.3 Label in Name | **Not evaluated** | Visible labels have not been compared with accessible names across the product. | Not proof, see [`apps/craft/src/App.tsx`](../apps/craft/src/App.tsx) |
 | 2.5.4 Motion Actuation | **Supports** | No such content: nothing responds to moving the device. | [`apps/craft/src/App.tsx`](../apps/craft/src/App.tsx) |
 | 3.1.1 Language of Page | **Supports** | The page declares its language. The automated audit fails when it is missing or not valid. | [`apps/e2e/tests/accessibility/core.spec.ts`](../apps/e2e/tests/accessibility/core.spec.ts): "recording UI passes axe-core audit" |
@@ -263,7 +262,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 3.3.2 Labels or Instructions | **Not evaluated** | Needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/accessibility/screen-reader.spec.ts`](../apps/e2e/tests/accessibility/screen-reader.spec.ts) |
 | 3.3.7 Redundant Entry | **Not evaluated** | Whether any step asks for the same thing twice has not been assessed. | Not proof, see [`apps/craft/src/App.tsx`](../apps/craft/src/App.tsx) |
 | 4.1.1 Parsing | **Supports** | Always satisfied: W3C says to treat this criterion as met for HTML in WCAG 2.0 and 2.1, and WCAG 2.2 removed it. | [`apps/craft/index.html`](../apps/craft/index.html) |
-| 4.1.2 Name, Role, Value | **Does not support** | The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done. | [`apps/craft/src/components/VideoPlayer/VideoPlayer.tsx`](../apps/craft/src/components/VideoPlayer/VideoPlayer.tsx) |
+| 4.1.2 Name, Role, Value | **Not evaluated** | A test shows the player's progress bar is a slider with a name, a range and its position spoken as a time. The rest needs a manual pass with a screen reader, which has not been done. | Not proof, see [`apps/e2e/tests/regressions/ESCSUITE-665.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-665.spec.ts) |
 
 ### ESCAPECRAFT: WCAG 2.x Level AA
 
