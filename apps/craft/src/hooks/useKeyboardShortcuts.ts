@@ -10,6 +10,7 @@
 // to `config`, which handleStartRecording depends on. That is the behaviour as
 // it stands; the array is copied verbatim rather than trimmed.
 import { useEffect } from 'react';
+import { singleKeyIsOff } from '@escapesuite/shared/utils';
 import type { RecordingState } from '../store/types';
 
 export interface KeyboardShortcutsDeps {
@@ -60,8 +61,10 @@ export function useKeyboardShortcuts({
       // `instanceof`: an element in the "Float controls" window (the speaker
       // notes box, ESCSUITE-533) belongs to that window's realm, and the
       // page's `HTMLTextAreaElement` does not match it.
-      const tag = (e.target as { tagName?: unknown } | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      // A checkbox takes no text, and the legend's own switch is one
+      // (ESCSUITE-663): the keys it turns back on work from where it left focus.
+      const { tagName: tag, type } = (e.target ?? {}) as { tagName?: unknown; type?: unknown };
+      if ((tag === 'INPUT' && type !== 'checkbox') || tag === 'TEXTAREA' || tag === 'SELECT') {
         return;
       }
 
@@ -69,6 +72,11 @@ export function useKeyboardShortcuts({
       // is not a recorder shortcut (ESCSUITE-222). Shift is left alone: no
       // chord here uses it, and it must not disable a plain key.
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) {
+        return;
+      }
+
+      // R, P, S and M, while the legend's switch is off (ESCSUITE-663). Escape stays.
+      if (singleKeyIsOff('escapecraft', e)) {
         return;
       }
 

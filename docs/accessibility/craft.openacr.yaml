@@ -124,11 +124,12 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: supports
               notes: |-
-                Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list. They cannot be turned off or changed.
-                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.ts
-                Evidence: apps/craft/docs/reference/keyboard-shortcuts.md
+                Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list, and K, M and 0 control the player. A "Single-key shortcuts" switch beside the list of keys, and in Help, turns them all off, and this browser remembers it. They are on to begin with.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPECRAFT: R starts nothing while the switch is off, after a reload too, and Escape still works
+                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.test.ts
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.interaction.test.tsx
       - num: 2.2.1
         components:
           - name: web

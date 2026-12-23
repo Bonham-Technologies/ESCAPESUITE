@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { setSingleKeyShortcuts } from '@escapesuite/shared/utils';
 import { VideoPlayer } from './VideoPlayer';
 import {
   installMediaErrorGlobal,
@@ -401,6 +402,28 @@ describe('VideoPlayer volume', () => {
     });
     expect(player.video.muted).toBe(false);
     expect(slider.value).toBe('1');
+  });
+
+  it('leaves K, M and 0 alone while single-key shortcuts are off, and drops the hint (ESCSUITE-663)', () => {
+    act(() => setSingleKeyShortcuts('escapecraft', false));
+    try {
+      const player = mountPlayer();
+      player.load(100);
+      player.video.currentTime = 30;
+      act(() => {
+        fireEvent.keyDown(window, { key: 'm' });
+        fireEvent.keyDown(window, { key: '0' });
+      });
+      expect(player.video.muted).toBe(false);
+      expect(player.video.currentTime).toBe(30);
+      expect(screen.getByTitle('Mute')).toBeTruthy();
+      act(() => {
+        fireEvent.keyDown(window, { key: 'Home' });
+      });
+      expect(player.video.currentTime).toBe(0);
+    } finally {
+      act(() => setSingleKeyShortcuts('escapecraft', true));
+    }
   });
 
   it('raises and lowers the volume with the arrow keys', () => {

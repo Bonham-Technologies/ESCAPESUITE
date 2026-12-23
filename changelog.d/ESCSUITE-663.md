@@ -1,0 +1,1 @@
+- Added: a "Single-key shortcuts" switch in ESCAPECRAFT and ESCAPEARTIST that turns off shortcuts made of one letter, number or punctuation key (ESCSUITE-663).

@@ -49,12 +49,12 @@ VPAT is a registered mark of the Information Technology Industry Council (ITI). 
 
 | Level | ESCAPEPLAN (the hub) | ESCAPECRAFT | ESCAPEARTIST | Player page |
 |---|---:|---:|---:|---:|
-| Supports, shown by a test | 3 | 4 | 4 | 0 |
+| Supports, shown by a test | 3 | 5 | 5 | 0 |
 | Supports, "No such content:" | 18 | 4 | 4 | 18 |
 | Supports, "Does not apply:" | 6 | 3 | 2 | 6 |
 | Supports, "Always satisfied:" | 1 | 1 | 1 | 1 |
 | Partially supports | 1 | 5 | 7 | 7 |
-| Does not support | 0 | 7 | 5 | 3 |
+| Does not support | 0 | 6 | 4 | 3 |
 | Not evaluated | 58 | 63 | 64 | 52 |
 | All rows | 87 | 87 | 87 | 87 |
 
@@ -68,7 +68,6 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 
 **ESCAPECRAFT** (63 more rows are not evaluated)
 
-- **Does not support** 2.1.4 Character Key Shortcuts: Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list. They cannot be turned off or changed.
 - **Does not support** 2.5.2 Pointer Cancellation: Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked.
 - **Does not support** 4.1.2 Name, Role, Value: The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done.
 - **Does not support** 503.4.1 Caption Controls: The recordings player has volume controls but no caption controls, and recordings carry no captions.
@@ -83,7 +82,6 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 
 **ESCAPEARTIST** (64 more rows are not evaluated)
 
-- **Does not support** 2.1.4 Character Key Shortcuts: Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. They cannot be turned off or changed.
 - **Does not support** 4.1.2 Name, Role, Value: Clips, trim handles and the playhead on the timeline are plain elements with no role, and which clip is selected is shown by style alone. The rest needs a manual pass with a screen reader, which has not been done.
 - **Does not support** 2.5.7 Dragging Movements: Moving a clip along the timeline and trimming its ends are done by dragging, with no number field or button that does the same. Position and size also have sliders in the inspector, and crop has number fields.
 - **Does not support** 2.5.8 Target Size (Minimum): The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. Tests check the height of six other buttons only.
@@ -245,7 +243,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 1.4.2 Audio Control | **Supports** | Opening a recording plays it at once. It can be paused or muted, from the keyboard too. Nothing else in the app plays sound. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Space toggles play/pause when focus is on the dialog body"<br>[`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "M key toggles mute" |
 | 2.1.1 Keyboard | **Partially supports** | Tests switch a recording source with Enter and with Space, and seek in the player with the arrow keys. No test covers every control. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Enter toggles recording buttons"<br>[`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Space toggles toggle switches"<br>[`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Arrow keys seek video" |
 | 2.1.2 No Keyboard Trap | **Not evaluated** | No test walks every stop with the keyboard to show that focus can always leave. | Not proof, see [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts) |
-| 2.1.4 Character Key Shortcuts | **Does not support** | Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list. They cannot be turned off or changed. | [`apps/craft/src/hooks/useKeyboardShortcuts.ts`](../apps/craft/src/hooks/useKeyboardShortcuts.ts)<br>[`apps/craft/docs/reference/keyboard-shortcuts.md`](../apps/craft/docs/reference/keyboard-shortcuts.md) |
+| 2.1.4 Character Key Shortcuts | **Supports** | Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list, and K, M and 0 control the player. A "Single-key shortcuts" switch beside the list of keys, and in Help, turns them all off, and this browser remembers it. They are on to begin with. | [`apps/e2e/tests/regressions/ESCSUITE-663.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-663.spec.ts): "ESCAPECRAFT: R starts nothing while the switch is off, after a reload too, and Escape still works"<br>[`apps/craft/src/hooks/useKeyboardShortcuts.test.ts`](../apps/craft/src/hooks/useKeyboardShortcuts.test.ts)<br>[`apps/craft/src/components/VideoPlayer/VideoPlayer.interaction.test.tsx`](../apps/craft/src/components/VideoPlayer/VideoPlayer.interaction.test.tsx) |
 | 2.2.1 Timing Adjustable | **Not evaluated** | Whether the countdown before a take and any other timed message count as time limits has not been assessed. | Not proof, see [`apps/craft/src/App.tsx`](../apps/craft/src/App.tsx) |
 | 2.2.2 Pause, Stop, Hide | **Not evaluated** | The recording indicator, timer, level meters and other moving parts have not been assessed. | Not proof, see [`apps/craft/src/index.css`](../apps/craft/src/index.css) |
 | 2.3.1 Three Flashes or Below Threshold | **Not evaluated** | Flashing has not been measured, in the interface or in what the user captures. | Not proof, see [`apps/craft/src/index.css`](../apps/craft/src/index.css) |
@@ -359,7 +357,7 @@ Every row that says "Does not support" or "Partially supports". A row that is no
 | 1.4.2 Audio Control | **Supports** | Playback starts only when asked for, and one key or button pauses it, sound included. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Space bar toggles play/pause"<br>[`apps/artist/src/components/Preview/PreviewPlayer.playback.test.tsx`](../apps/artist/src/components/Preview/PreviewPlayer.playback.test.tsx): "pauses every element when the transport stops" |
 | 2.1.1 Keyboard | **Partially supports** | Tests work the File menu, playback and the keyframe panel from the keyboard. On the timeline, clips cannot take keyboard focus: selecting one already there (except a caption, through "Check captions") and trimming its ends need a pointer. To move one from the keyboard, copy it once it is selected and paste it at the playhead. Other controls are not all tested. | [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "arrow keys move focus inside the File menu"<br>[`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "Space bar toggles play/pause"<br>[`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts): "the keyframe panel is operable from the keyboard and passes axe"<br>[`apps/artist/src/components/Timeline/TimelineTrack.tsx`](../apps/artist/src/components/Timeline/TimelineTrack.tsx) |
 | 2.1.2 No Keyboard Trap | **Not evaluated** | No test walks every stop with the keyboard to show that focus can always leave. | Not proof, see [`apps/e2e/tests/accessibility/keyboard-navigation.spec.ts`](../apps/e2e/tests/accessibility/keyboard-navigation.spec.ts) |
-| 2.1.4 Character Key Shortcuts | **Does not support** | Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. They cannot be turned off or changed. | [`apps/artist/src/app/useAppKeyboardShortcuts.ts`](../apps/artist/src/app/useAppKeyboardShortcuts.ts) |
+| 2.1.4 Character Key Shortcuts | **Supports** | Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. A "Single-key shortcuts" switch at the top of the shortcuts list turns them all off, and this browser remembers it. They are on to begin with. | [`apps/e2e/tests/regressions/ESCSUITE-663.spec.ts`](../apps/e2e/tests/regressions/ESCSUITE-663.spec.ts): "ESCAPEARTIST: C picks no tool while the switch is off, after a reload too, and Ctrl+Z is untouched"<br>[`apps/artist/src/app/singleKeySwitch.test.tsx`](../apps/artist/src/app/singleKeySwitch.test.tsx) |
 | 2.2.1 Timing Adjustable | **Not evaluated** | Whether notices that disappear after a few seconds count as time limits has not been assessed. | Not proof, see [`apps/artist/src/app/useNotification.ts`](../apps/artist/src/app/useNotification.ts) |
 | 2.2.2 Pause, Stop, Hide | **Not evaluated** | Progress animations and other moving parts have not all been assessed. | Not proof, see [`apps/artist/src/styles/index.css`](../apps/artist/src/styles/index.css) |
 | 2.3.1 Three Flashes or Below Threshold | **Not evaluated** | Flashing has not been measured, in the interface or in the user's own media. | Not proof, see [`apps/artist/src/styles/index.css`](../apps/artist/src/styles/index.css) |

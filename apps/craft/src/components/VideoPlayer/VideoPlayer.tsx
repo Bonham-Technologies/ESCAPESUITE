@@ -1,4 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
+import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
+import { singleKeyIsOff } from '@escapesuite/shared/utils';
 import styles from './VideoPlayer.module.css';
 
 /**
@@ -62,6 +64,7 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
   // driven close, a `?loadVideo` navigation, or HMR all skip the mouseup that
   // would otherwise remove them (ESCSUITE-176).
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const { hint } = useSingleKeyShortcuts('escapecraft');
 
   // Format time as MM:SS or HH:MM:SS
   const formatTime = (seconds: number): string => {
@@ -269,6 +272,12 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
         return;
       }
 
+      // K, M and 0, while the recorder's single-key switch is off
+      // (ESCSUITE-663). Space, the arrows, Home and End do the same jobs.
+      if (singleKeyIsOff('escapecraft', e)) {
+        return;
+      }
+
       // Space is the only key here with a competing meaning: it is how the
       // platform presses whatever has focus (ESCSUITE-185). K, the arrows and
       // M mean nothing to a button, so they stay the player's wherever focus
@@ -467,7 +476,7 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
               <button
                 className={styles.controlButton}
                 onClick={toggleMute}
-                title={isMuted ? 'Unmute (M)' : 'Mute (M)'}
+                title={hint(isMuted ? 'Unmute' : 'Mute', 'M')}
               >
                 {isMuted || volume === 0 ? <VolumeMuteIcon /> : volume < 0.5 ? <VolumeLowIcon /> : <VolumeHighIcon />}
               </button>
