@@ -51,6 +51,12 @@
   declining discards this tab's own (or the legacy) saved session — another tab's is left where it is
   since ESCSUITE-306, because the tab may only be discarded, not gone. See each app's CLAUDE.md
   "Dialogs" note
+- **Single-key shortcuts switch** (ESCSUITE-663, WCAG 2.1.4): `utils/singleKeyShortcuts.ts` keeps
+  one switch per tool in `localStorage` (`escapecraft-single-key-shortcuts`,
+  `escapeartist-single-key-shortcuts`: `off`, or absent for on), and in memory where storage is
+  blocked. `singleKeyIsOff(tool, event)` is the one question a key listener asks;
+  `useSingleKeyShortcuts(tool)` gives a component the state and `hint(label, key)`, and
+  `SingleKeySwitch` is the control
 - **Shared accent and corners** (`packages/shared/src/theme/tokens.css`, ESCSUITE-544): the design
   system's teal (`--suite-accent`, `--suite-accent-hover`), the ink on it
   (`--suite-accent-on-fill`), the accent for parts that are dark in both themes

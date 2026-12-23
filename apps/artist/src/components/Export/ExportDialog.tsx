@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { useDialogBehaviour } from '@escapesuite/shared/hooks';
+import { useDialogBehaviour, useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
 import { holdScreenAwake } from '@escapesuite/shared/utils';
 import { useEditorStore } from '../../store/projectStore';
 import {
@@ -215,14 +215,18 @@ const NO_CHAPTERS: YoutubeChapters = { chapters: [], text: '', warnings: [] };
 
 /**
  * How to set a section, from the keys `useAppKeyboardShortcuts` binds: I and O
- * set the in and out points at the playhead (ESCSUITE-385).
+ * set the in and out points at the playhead (ESCSUITE-385). With those keys
+ * switched off (ESCSUITE-663), from the toolbar's buttons for the same.
  */
 const SECTION_KEYS_HINT =
   'Close this dialog, then press I on the timeline to set the in point and O to set the out point at the playhead.';
+const SECTION_BUTTONS_HINT =
+  'Close this dialog, then use the Set in point and Set out point buttons above the timeline to mark a section at the playhead.';
 
 /** A length reason as the dialog says it: a sentence, plus how to set a section when it is too long. */
-function lengthNoticeText(reason: string): string {
-  return reason === EXPORT_TOO_LONG_REASON ? `${reason}. ${SECTION_KEYS_HINT}` : `${reason}.`;
+function lengthNoticeText(reason: string, singleKeysOn: boolean): string {
+  if (reason !== EXPORT_TOO_LONG_REASON) return `${reason}.`;
+  return `${reason}. ${singleKeysOn ? SECTION_KEYS_HINT : SECTION_BUTTONS_HINT}`;
 }
 
 /**
@@ -283,6 +287,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   const tracks = useEditorStore((state) => state.project.timeline.tracks);
   const sourceVideos = useEditorStore((state) => state.sourceVideos);
   const projectName = useEditorStore((state) => state.project.name);
+  const { on: singleKeysOn } = useSingleKeyShortcuts('escapeartist');
   const projectResolution = useEditorStore((state) => state.project.resolution);
   const inPoint = useEditorStore((state) => state.inPoint);
   const outPoint = useEditorStore((state) => state.outPoint);
@@ -1431,12 +1436,12 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
 
               {lengthReason !== null && (
                 <div className={styles.summary} id={LENGTH_REASON_ID}>
-                  {lengthNoticeText(lengthReason)}
+                  {lengthNoticeText(lengthReason, singleKeysOn)}
                 </div>
               )}
               {fullLengthNotice !== null && (
                 <div className={styles.summary} id={FULL_LENGTH_REASON_ID}>
-                  Export Full Video: {lengthNoticeText(fullLengthNotice)}
+                  Export Full Video: {lengthNoticeText(fullLengthNotice, singleKeysOn)}
                 </div>
               )}
 

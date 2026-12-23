@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
 import { useEditorStore } from '../../store/projectStore';
 import { anyClipOnLockedTrack } from '../../store/trackLock';
 import { formatTimecode } from '../../utils/timeUtils';
@@ -23,6 +24,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
   const setLoopPlayback = useEditorStore((state) => state.setLoopPlayback);
   const addMarker = useEditorStore((state) => state.addMarker);
   const platform = currentShortcutPlatform();
+  const { hint } = useSingleKeyShortcuts('escapeartist');
   const inPoint = useEditorStore((state) => state.inPoint);
   const outPoint = useEditorStore((state) => state.outPoint);
   const setInPoint = useEditorStore((state) => state.setInPoint);
@@ -89,7 +91,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={`${styles.toolButton} ${activeTool === 'select' ? styles.active : ''}`}
             onClick={() => handleToolChange('select')}
-            title="Selection Tool (V)"
+            title={hint('Selection Tool', 'V')}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
@@ -99,7 +101,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={`${styles.toolButton} ${activeTool === 'razor' ? styles.active : ''}`}
             onClick={() => handleToolChange('razor')}
-            title="Razor Tool (C) - Click on clip to split"
+            title={`${hint('Razor Tool', 'C')} - Click on clip to split`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 3v18" />
@@ -110,7 +112,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={`${styles.toolButton} ${activeTool === 'ripple' ? styles.active : ''}`}
             onClick={() => handleToolChange('ripple')}
-            title="Ripple Edit (B) - Trim and shift subsequent clips"
+            title={`${hint('Ripple Edit', 'B')} - Trim and shift subsequent clips`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="2" y="6" width="6" height="12" rx="1" />
@@ -165,7 +167,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
         <button
           className={`${styles.toolButton} ${styles.toggleButton} ${snapEnabled ? styles.active : ''}`}
           onClick={() => setSnapEnabled(!snapEnabled)}
-          title={`Snapping ${snapEnabled ? 'On' : 'Off'} (S)`}
+          title={hint(`Snapping ${snapEnabled ? 'On' : 'Off'}`, 'S')}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 2v6h-6" />
@@ -185,7 +187,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
         <button
           className={`${styles.toolButton} ${styles.toggleButton} ${loopPlayback ? styles.active : ''}`}
           onClick={() => setLoopPlayback(!loopPlayback)}
-          title={`Loop Playback ${loopPlayback ? 'On' : 'Off'} (L)`}
+          title={hint(`Loop Playback ${loopPlayback ? 'On' : 'Off'}`, 'L')}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="17 1 21 5 17 9" />
@@ -205,7 +207,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
         <button
           className={styles.toolButton}
           onClick={handleAddMarker}
-          title="Add Marker at Playhead (M)"
+          title={hint('Add Marker at Playhead', 'M')}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 2L12 22" />
@@ -223,7 +225,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={`${styles.toolButton} ${inPoint !== null ? styles.active : ''}`}
             onClick={() => { const at = useEditorStore.getState().currentTime; if (inPoint === at) clearInOutPoints(); else setInPoint(at); }}
-            title={`Set in point (I)${inPoint !== null ? ` — ${formatTimecode(inPoint)}` : ''}`}
+            title={`${hint('Set in point', 'I')}${inPoint !== null ? ` — ${formatTimecode(inPoint)}` : ''}`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M7 4v16M7 4l10 8-10 8" />
@@ -232,7 +234,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={`${styles.toolButton} ${outPoint !== null ? styles.active : ''}`}
             onClick={() => { const at = useEditorStore.getState().currentTime; if (outPoint === at) clearInOutPoints(); else setOutPoint(at); }}
-            title={`Set out point (O)${outPoint !== null ? ` — ${formatTimecode(outPoint)}` : ''}`}
+            title={`${hint('Set out point', 'O')}${outPoint !== null ? ` — ${formatTimecode(outPoint)}` : ''}`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M17 4v16M17 4L7 12l10 8" />
@@ -326,7 +328,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
       <button
         className={styles.helpButton}
         onClick={onShowShortcuts}
-        title="Keyboard Shortcuts (?)"
+        title={hint('Keyboard Shortcuts', '?')}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2" y="4" width="20" height="16" rx="2" />

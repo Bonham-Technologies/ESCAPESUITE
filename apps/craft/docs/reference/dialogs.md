@@ -92,6 +92,10 @@ caught it; the fix (`#606d80`, 4.90:1) and a numeric pin in `src/themeTokens.tes
 same shape as `--error-text`'s. The lesson generalises: a palette token can fail AA in one
 theme only, and a single-theme or single-browser axe run can miss it either way.
 
+A surface that is black in both themes takes explicit colours, not theme tokens: the player's
+error overlay (ESCSUITE-177) and the empty preview's prompt, whose `--text-secondary` was 2.79:1
+in the light theme (ESCSUITE-664). `src/themeTokens.test.ts` pins both against black.
+
 **The accent and the corners are the suite's** (ESCSUITE-544). `index.css` imports
 `@escapesuite/shared/theme/tokens.css`, which the hub and ESCAPEARTIST read too: `--accent`
 (`#6cc7c9` dark, `#0f6b70` light), `--accent-hover`, `--accent-on-fill` and square `--radius-*`

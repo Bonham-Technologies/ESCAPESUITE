@@ -14,6 +14,8 @@ interface UseVirtualizedTimelineOptions {
   pixelsPerSecond: number;
   /** Extra pixels to render outside viewport (buffer) */
   overscan?: number;
+  /** A clip to render wherever it is: the one the keyboard is on (ESCSUITE-661) */
+  pinnedClipId?: string;
 }
 
 interface UseVirtualizedTimelineResult {
@@ -47,6 +49,7 @@ export function useVirtualizedTimeline({
   clips,
   pixelsPerSecond,
   overscan = 200,
+  pinnedClipId,
 }: UseVirtualizedTimelineOptions): UseVirtualizedTimelineResult {
   const [scrollLeft, setScrollLeft] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -70,12 +73,12 @@ export function useVirtualizedTimeline({
     const viewportLeft = scrollLeft - overscan;
     const viewportRight = scrollLeft + containerWidth + overscan;
 
-    return clipPositions.filter(({ left, width }) => {
+    return clipPositions.filter(({ clip, left, width }) => {
       const right = left + width;
       // Clip is visible if it intersects the viewport
-      return right >= viewportLeft && left <= viewportRight;
+      return (right >= viewportLeft && left <= viewportRight) || clip.id === pinnedClipId;
     });
-  }, [clipPositions, scrollLeft, containerWidth, overscan]);
+  }, [clipPositions, scrollLeft, containerWidth, overscan, pinnedClipId]);
 
   const onScroll = useCallback((newScrollLeft: number) => {
     setScrollLeft(newScrollLeft);

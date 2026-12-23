@@ -27,7 +27,7 @@ describe('KeyboardShortcuts', () => {
   it('lists every shortcut group', () => {
     render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
 
-    for (const group of ['Tools', 'Playback', 'Editing', 'Timeline', 'Panels', 'Keyframe Graph', 'File']) {
+    for (const group of ['Tools', 'Playback', 'Editing', 'Timeline', 'Timeline Clips', 'Panels', 'Keyframe Graph', 'File']) {
       expect(screen.getByRole('heading', { name: group, level: 3 })).toBeInTheDocument()
     }
   })
@@ -44,7 +44,7 @@ describe('KeyboardShortcuts', () => {
     const splitRow = screen.getByText('Selection Tool').closest(`.${styles.shortcutRow}`)!
     expect(Array.from(splitRow.querySelectorAll('kbd')).map((k) => k.textContent)).toEqual(['V'])
     expect(splitRow.querySelectorAll(`.${styles.plus}`)).toHaveLength(0)
-    expect(container.querySelectorAll(`.${styles.group}`)).toHaveLength(7)
+    expect(container.querySelectorAll(`.${styles.group}`)).toHaveLength(8)
   })
 
   it('lists both keys the keyframe graph deletes with', () => {
@@ -246,6 +246,13 @@ describe('KeyboardShortcuts', () => {
 // ESCSUITE-247: the sheet once listed J / K / L playback keys and a loop toggle
 // that nothing implemented. The sheet may list only keys something binds
 // (ESCSUITE-597 bound L, so it lists it again).
+/**
+ * Groups whose keys the focused widget binds, not the app cascade: the graph's
+ * (`KeyframeGraph.tsx`) and the timeline's clips' (`Timeline/useClipKeyboard.ts`,
+ * whose own test presses every row of its group).
+ */
+const OWNED_BY_THE_FOCUSED = ['Keyframe Graph', 'Timeline Clips']
+
 describe('KeyboardShortcuts matches the keys the app binds', () => {
   const rows = () => {
     render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
@@ -272,7 +279,7 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     const bound = new Set([...BOUND_SINGLE_KEYS, ...TRANSPORT_KEYS].map((k) => k.toLowerCase()))
     const unbound: string[] = []
     for (const heading of screen.getAllByRole('heading', { level: 3 })) {
-      if (heading.textContent === 'Keyframe Graph') continue // owned by the focused graph, not the app cascade
+      if (OWNED_BY_THE_FOCUSED.includes(heading.textContent!)) continue
       const group = heading.parentElement!
       for (const row of Array.from(group.querySelectorAll(`.${styles.shortcutRow}`))) {
         const keys = Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent ?? '')
@@ -287,7 +294,7 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     const shiftRows: string[] = []
     const unbound: string[] = []
     for (const heading of screen.getAllByRole('heading', { level: 3 })) {
-      if (heading.textContent === 'Keyframe Graph') continue // owned by the focused graph, not the app cascade
+      if (OWNED_BY_THE_FOCUSED.includes(heading.textContent!)) continue
       for (const row of Array.from(heading.parentElement!.querySelectorAll(`.${styles.shortcutRow}`))) {
         const keys = Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent ?? '')
         if (keys.length !== 2 || keys[0] !== 'Shift') continue
@@ -311,6 +318,8 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     const chordRows: string[] = []
     const unbound: string[] = []
     for (const row of Array.from(document.querySelectorAll(`.${styles.shortcutRow}`))) {
+      const group = row.closest(`.${styles.group}`)!.querySelector('h3')!.textContent!
+      if (OWNED_BY_THE_FOCUSED.includes(group)) continue
       const keys = Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent ?? '')
       if (keys[0] !== modifierKey(platform, keys[keys.length - 1])) continue
       const id = `${keys[keys.length - 1].toLowerCase()}${keys.includes('Shift') ? '+shift' : ''}`

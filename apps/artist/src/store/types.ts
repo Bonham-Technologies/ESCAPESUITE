@@ -1103,9 +1103,10 @@ export interface EditorState {
    * `moveSelectedClips` over the clips `clipIds` names rather than the
    * selection (ESCSUITE-355): the clip drag passes a clip and the clips linked
    * to it. Refuses (writes nothing) when any of them sits on, or would land
-   * on, a locked track.
+   * on, a locked track. `skipHistory` leaves the undo stack alone, for the
+   * later steps of one gesture (ESCSUITE-661).
    */
-  moveClips: (clipIds: ReadonlySet<string>, deltaTime: number, deltaTrack: number) => void;
+  moveClips: (clipIds: ReadonlySet<string>, deltaTime: number, deltaTrack: number, skipHistory?: boolean) => void;
   /**
    * `boolean` since ESCSUITE-101, the same contract as `pasteClips` below:
    * `false` when the selection names no clip actually on the timeline (every

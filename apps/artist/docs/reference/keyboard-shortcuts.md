@@ -32,7 +32,8 @@ transport in `components/Preview/PlaybackControls.tsx` (Space, the arrows, Home,
 
 **The shortcut sheet may list only keys something binds.** `BOUND_SINGLE_KEYS` (the hook) and
 `TRANSPORT_KEYS` (`Preview/transportKeys.ts`) are the key tables; `KeyboardShortcuts.test.tsx` fails
-if a single-key row outside the Keyframe Graph group is in neither, and the hook's test proves every
+if a single-key row is in neither, unless its group is the Keyframe Graph's or the Timeline Clips' (whose keys the
+focused widget binds: see [`timeline.md`](timeline.md), and `Timeline.keyboard.test.tsx` presses every row), and the hook's test proves every
 `BOUND_SINGLE_KEYS` entry is claimed. The sheet once listed J/K/L playback keys and a loop toggle that
 never existed. The same rule covers chords (ESCSUITE-269): `BOUND_CHORDS` (the hook) lists every
 Ctrl/Cmd chord the cascade binds, redo's Shift spelling as its own entry; the sheet test fails on a
@@ -43,7 +44,7 @@ label and shows no hint. Add a chord to the table when you bind one, and never o
 
 **Shift+letter keys (ESCSUITE-568).** `BOUND_SHIFT_KEYS` (the hook) lists the Shift+letter keys the
 cascade binds with no Ctrl/Cmd: `m` (Go to Next Marker) and `e` (Export Frame, the File menu's Export
-Frame...). The sheet test fails on a `Shift` + letter row outside it (the Keyframe Graph group aside),
+Frame...). The sheet test fails on a `Shift` + letter row outside it (those two groups aside),
 `FileMenu.test.tsx` fails on a Shift hint outside it, and the hook's test proves each is claimed.
 Shift+E was picked because nothing bound `e` or `E`, it reaches the page in every browser, and it is
 Export Frame in other editors; Ctrl+Shift+E would have broken the rule that every Ctrl+Shift chord
@@ -52,6 +53,15 @@ timeline, refuses Alt, Ctrl and Cmd, ignores a held key's repeated keydowns (`e.
 one press, one export), and is text typed in a field like every other key. The menu
 writes it `⇧E` on Apple platforms and `Shift+E` elsewhere (`shiftKeyLabel`), spoken `Shift+E`
 (`shiftKeySpoken`); the sheet's File group lists it as Shift + E, "Export Frame as PNG".
+
+**Single-key shortcuts have a switch (ESCSUITE-663).** The shared switch (`SingleKeySwitch`, see
+`docs/reference/shared-infrastructure.md`) sits above the sheet's list. While it is off,
+`singleKeyIsOff('escapeartist', e)` makes the cascade and the sheet's own `?` listener ignore every
+press of one letter, digit or punctuation key, Shift+M and Shift+E included; chords, Space, the
+arrows, Delete, Escape, Home and End are not touched. The sheet strikes the keys it covers and adds "(off)" to their rows, the
+toolbar's titles and the File menu's Shift+E hint drop the key (`useSingleKeyShortcuts().hint`), and
+the export dialog's length notice names the in and out point buttons instead of I and O. A new
+single-key shortcut is covered by being in the cascade; a new hint that names one goes through `hint`.
 
 **Hints name the platform's modifier (ESCSUITE-491).** Every chord answers Ctrl *or* Cmd
 (`e.ctrlKey || e.metaKey`), so no hint says "Ctrl" on its own: `utils/shortcutKeys.ts` reads the platform
