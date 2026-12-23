@@ -25,11 +25,16 @@ touches it), pinned under the real boundary by `ExportDialog.test.tsx`'s orderin
 the ticket this was a deliberate no-op that let an export run on behind the error panel until
 Reload. The boundary's own `componentDidCatch` already logs the error to the console in dev.
 
+**Open Project (ESCSUITE-688).** A layout effect in `useProjectActions` keeps the file picker's callback
+up to date, so a file arriving after the user has added clips still triggers the unsaved
+work question. The menu, keyboard shortcut and uploader share the same guard through import
+and rollback. See [the File menu](the-file-menu.md).
+
 **The hooks are called in a fixed order, and the order is the behaviour.** The order the hooks
 are called in is the order their effects run in, and it is the order the six effects ran in
 when they were all inline in this file: theme → session check → autosave → keydown → timeline
-resize → host integration. The three hooks that bind no effect (`useNotification`,
-`useProjectActions`, `useTimelineZoom`) sit where their results are first needed. Two of those
+resize → host integration. `useNotification`, `useProjectActions` and `useTimelineZoom`
+sit where their results are first needed. Two of those
 positions are load-bearing rather than tidy: `useSessionRestore` writes the `sessionRestored`
 flag `useSessionAutosave` gates on, so registering the autosave any earlier would change which
 render first arms the debounce (`App.session.test.tsx`'s "writes nothing before the debounce
@@ -39,7 +44,7 @@ holds this tab's id; and `useThemeLifecycle` runs ahead of everything else, so t
 the time the editor mounts below it. ESCSUITE-227 gave `useSessionAutosave` a second effect —
 since ESCSUITE-274 the hold on this tab's own lock — registered right after its debounce, so the
 autosave's effects are the third and fourth and every hook after it moved down one (keydown fifth,
-timeline resize sixth, host integration seventh). `useProjectActions`, which binds no effect, moved
+timeline resize sixth, host integration seventh). `useProjectActions`, which binds no passive effect, moved
 from third to fifth in the call order — right after the autosave, whose `clearSession` New Project
 calls (ESCSUITE-227 fix round 1, ESCSUITE-274).
 
@@ -335,6 +340,9 @@ Every module below has its own test file. `App.tsx` itself is covered through th
 `currentTime` contract above). `src/App.module.css` is deliberately not split: all ten
 components import it from `../App.module.css`, and `App.project.test.tsx` imports it directly
 and queries `styles.menuBackdrop`.
+
+The table counts passive effects (`useEffect`). The layout effect in `useProjectActions`
+updates the picker callback before those effects run.
 
 | Module | Owns |
 |--------|------|
