@@ -34,7 +34,7 @@ import { VIDEO_EXPORT_FRAME_RATE } from '../../core/exportTypes';
 import { useGestureHistory } from '../../hooks/useGestureHistory';
 import { useEditorStore } from '../../store/projectStore';
 import { getSnapPoints, preexistingOverlaps } from '../../store/timelineSnapping';
-import { isTrackLocked } from '../../store/trackLock';
+import { anyClipOnLockedTrack, isTrackLocked } from '../../store/trackLock';
 import type { Clip, Track, TrimOrigin } from '../../store/types';
 import { pixelsToTime, timeToPixels } from '../../utils/timeUtils';
 import { commitClipMove, moveFloor, movingClipIds } from './clipMoveCommit';
@@ -127,6 +127,12 @@ export function useClipKeyboard({
   const gestureHistory = useGestureHistory();
   /** The trim a held key is making: its origin stays the first step's. */
   const trimRef = useRef<{ clipId: string; edge: 'start' | 'end'; origin: TrimOrigin } | null>(null);
+  /**
+   * Whether the arrow the list last claimed went down with Alt, and with Ctrl/⌘;
+   * null once it is up. Letting go of Alt a moment before the arrow leaves the
+   * arrow repeating on its own, which must not turn a move into a new choice.
+   */
+  const heldRef = useRef<{ alt: boolean; command: boolean } | null>(null);
   /** A press is on its way to focusing the list. */
   const pressedRef = useRef(false);
   /** The window lost focus with the list focused; it comes back as it was. */
@@ -193,9 +199,15 @@ export function useClipKeyboard({
       say('Already at the start of the timeline', clip);
       return;
     }
-    const moved = gestureHistory.commit((skipHistory) => moveTo(clip, clip.trackId, target, skipHistory));
-    const after = fresh(clip.id)!;
-    say(moved ? `Starts at ${spokenTime(after.timelinePosition)}` : 'No room: another clip is in the way', after);
+    if (gestureHistory.commit((skipHistory) => moveTo(clip, clip.trackId, target, skipHistory))) {
+      const after = fresh(clip.id)!;
+      say(`Starts at ${spokenTime(after.timelinePosition)}`, after);
+    } else if (anyClipOnLockedTrack(all, state.project.timeline.tracks, moving)) {
+      // The clip's own track is not locked (the keydown asked), so another's is.
+      say('A clip that moves with it is on a locked track', clip);
+    } else {
+      say('No room: another clip is in the way', clip);
+    }
   };
 
   const moveToTrack = (clip: Clip, step: -1 | 1) => {
@@ -281,6 +293,11 @@ export function useClipKeyboard({
         }
         state.toggleClipSelection(clip.id);
         const chosen = useEditorStore.getState().selectedClipIds;
+        // Taking a clip out leaves it the primary selection, which `aria-selected`
+        // and the inspector would still show; hand that to one that is still in.
+        if (!chosen.has(clip.id) && chosen.size > 0 && useEditorStore.getState().selectedClipId === clip.id) {
+          state.selectClipsInRange([...chosen]);
+        }
         say(`${chosen.has(clip.id) ? 'Added to' : 'Taken out of'} the selection, ${chosen.size} selected`, clip);
       } else {
         state.setSelectedClipId(clip.id);
@@ -292,10 +309,16 @@ export function useClipKeyboard({
 
     if (!ARROWS.includes(e.key)) return;
     const arrow = e.key as ClipArrow;
+    const held = heldRef.current;
+    if (e.repeat && held && (held.alt !== e.altKey || held.command !== command)) {
+      claim();
+      return;
+    }
 
     if (!e.altKey) {
       if (e.shiftKey || (!command && !entered)) return;
       claim();
+      heldRef.current = { alt: false, command };
       const next = neighbourClip(
         useEditorStore.getState().project.timeline.clips,
         sortedTracks,
@@ -311,6 +334,7 @@ export function useClipKeyboard({
     if (command) return;
 
     claim();
+    heldRef.current = { alt: true, command: false };
     selectForEdit(clip);
     point(clip);
     if (isTrackLocked(useEditorStore.getState().project.timeline.tracks, clip.trackId)) {
@@ -335,6 +359,7 @@ export function useClipKeyboard({
   const endGesture = useCallback(() => {
     gestureHistory.end();
     trimRef.current = null;
+    heldRef.current = null;
   }, [gestureHistory]);
 
   const onKeyUp = (e: React.KeyboardEvent) => {

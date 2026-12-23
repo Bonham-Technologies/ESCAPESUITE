@@ -317,12 +317,14 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
           onScroll={handleTrackScroll}
         >
           <div className={styles.tracksContent} style={{ width: timelineWidth }}>
-            {/* A list with nothing in it is no Tab stop and has no role. */}
+            {/* A list with nothing in it is no Tab stop and has no role. It can
+                still hold focus, so deleting the last clip from the keyboard and
+                undoing that does not lose the user's place. */}
             <div
               className={styles.clipList}
+              tabIndex={clips.length > 0 ? 0 : -1}
               {...(clips.length > 0 && {
                 role: 'listbox',
-                tabIndex: 0,
                 'aria-label': 'Clips on the timeline',
                 'aria-multiselectable': true,
                 'aria-describedby': clipKeysId,

@@ -53,7 +53,7 @@ describe('one Tab stop', () => {
   it('has no list, and no Tab stop, without clips', () => {
     const { container } = render(<Timeline />)
     expect(screen.queryByRole('listbox')).toBeNull()
-    expect(container.querySelector(`.${styles.clipList}`)).not.toHaveAttribute('tabindex')
+    expect(container.querySelector(`.${styles.clipList}`)).toHaveAttribute('tabindex', '-1')
     fireEvent.keyDown(container.querySelector(`.${styles.clipList}`)!, { key: 'Enter' })
     expect(store().selectedClipId).toBeNull()
   })
@@ -176,6 +176,9 @@ describe('choosing a clip', () => {
     press('Enter', { metaKey: true })
     expect(store().selectedClipIds.has('b')).toBe(false)
     expect(said()).toMatch(/^Taken out of the selection/)
+    // What is said and what is exposed agree, and the keys stay on the clip.
+    expect(screen.getAllByRole('option', { selected: true }).map((o) => o.dataset.clipId)).toEqual(['a'])
+    expect(active()).toBe('b')
   })
 
   it('selects the clip it is on with Enter', () => {
@@ -220,6 +223,37 @@ describe('moving a clip', () => {
     fireEvent.keyUp(list(), { key: 'ArrowRight' })
     expect(clip('a').timelinePosition).toBeCloseTo(5 + 5 * FRAME)
     expect(undoDepth()).toBe(before + 1)
+  })
+
+  it.each([
+    ['alone', {}],
+    ['with Shift still down', { shiftKey: true }],
+  ])('does nothing more when Alt comes up before the arrow (%s)', (_name, left) => {
+    addClip('a', 5)
+    addClip('b', 12)
+    store().setSelectedClipId('a')
+    render(<Timeline />)
+    enter()
+    press('ArrowRight', { altKey: true, ...left }, false)
+    const moved = clip('a').timelinePosition
+    expect(press('ArrowRight', { repeat: true, ...left })).toBe(true)
+    expect(store().selectedClipId).toBe('a')
+    expect(clip('a').timelinePosition).toBe(moved)
+    press('ArrowRight')
+    expect(store().selectedClipId).toBe('b')
+  })
+
+  it('says so when a clip that moves with it is on a locked track', () => {
+    store().addTrack()
+    addClip('a', 5)
+    addClip('low', 5, 2, store().project.timeline.tracks[1].id)
+    store().updateTrack(clip('low').trackId, { locked: true })
+    store().selectClipsInRange(['low', 'a'])
+    render(<Timeline />)
+    enter()
+    press('ArrowRight', { altKey: true })
+    expect([clip('a'), clip('low')].map((c) => c.timelinePosition)).toEqual([5, 5])
+    expect(said()).toBe('A clip that moves with it is on a locked track')
   })
 
   it('snaps to a neighbour, leaves it by a frame, and will not cross it', () => {

@@ -534,7 +534,8 @@ store, not the component, which compares against the live `textData` at commit t
 
 **The clips from the keyboard (ESCSUITE-661).** The track rows are one `listbox` ("Clips on the
 timeline") and the clips its `option`s, each row with a clip a `group` named after its track. The list is the
-one Tab stop (none, and no role, on an empty timeline); `aria-activedescendant` names the clip the keys act on,
+one Tab stop (none, and no role, on an empty timeline, where it keeps focus it already had, so an undo of the last
+clip's deletion goes on from there); `aria-activedescendant` names the clip the keys act on,
 so focus survives the virtualiser, a clip changing rows and an undo. `useVirtualizedTimeline`'s `pinnedClipId`
 keeps that clip mounted off screen. `useClipKeyboard.ts` owns the keys, `clipNavigation.ts` the pure parts
 (neighbours, step snapping, spoken names); the sheet's "Timeline Clips" group lists the keys.

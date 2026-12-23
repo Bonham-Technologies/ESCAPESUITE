@@ -289,7 +289,7 @@ chapters:
             adherence:
               level: does-not-support
               notes: |-
-                The playhead on the timeline is a plain element with no role. Clips are options in a list, each with its name, kind, start, length and whether it is selected. The rest needs a manual pass with a screen reader, which has not been done.
+                The playhead on the timeline and the handles that trim a clip are plain elements with no role. Clips are options in a list, each with its name, kind, start, length and whether it is selected. The rest needs a manual pass with a screen reader, which has not been done.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
                 Evidence: apps/artist/src/components/Timeline/TimelinePlayhead.tsx
   success_criteria_level_aa:

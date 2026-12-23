@@ -143,3 +143,19 @@ test('after a click on a clip the plain arrows still move the playhead', async (
   await expect(option(page, 'A')).toHaveAttribute('aria-selected', 'true')
   await expect(option(page, 'B')).toHaveAttribute('aria-selected', 'false')
 })
+
+test('deleting the last clip and undoing leaves the keyboard on the timeline', async ({ page }) => {
+  await open(page, project())
+  await tabToClips(page)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Delete')
+  await expect(timelineClips(page)).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Delete')
+  await expect(timelineClips(page)).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(option(page, 'B')).toBeVisible()
+  // The ring says who has the arrows, so it may be drawn only on a focused list.
+  await expect(list(page)).toBeFocused()
+  await expect(await active(page)).toHaveAttribute('data-clip-id', 'B')
+})
