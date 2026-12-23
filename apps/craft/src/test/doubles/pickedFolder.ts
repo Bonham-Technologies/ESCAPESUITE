@@ -6,6 +6,11 @@
 // lock can outlive `abort()` for a moment, as Chromium's does (ESCSUITE-584):
 // see `lockedAfterAbort`.
 
+import { LocksDouble } from './opfs'
+
+// These suites use the same cross-tab locking semantics as crash recovery.
+Object.defineProperty(navigator, 'locks', { configurable: true, value: new LocksDouble() })
+
 export class PickedFileDouble {
   readonly kind = 'file'
   /** What the last committed write left in the file. */
@@ -15,6 +20,14 @@ export class PickedFileDouble {
   constructor(name: string, folder: PickedFolderDouble) {
     this.name = name
     this.folder = folder
+  }
+
+  async isSameEntry(other: PickedFileDouble) {
+    return other === this
+  }
+
+  async getFile() {
+    return this.committed ?? new Blob()
   }
 
   async createWritable() {

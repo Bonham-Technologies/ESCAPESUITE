@@ -8,15 +8,14 @@
 // knew nothing about, so Ctrl+O stacked App's dialog on top of it (ESCSUITE-63).
 // `handleProjectFile` is the entry that path now calls instead.
 //
-// Binds no effects, so its position in `App`'s hook order does not affect the
-// effect order; it sits after `useSessionAutosave`, whose `clearSession` it
+// Sits after `useSessionAutosave`, whose `clearSession` it
 // takes (ESCSUITE-227, ESCSUITE-274), and before the keyboard-shortcut hook, which takes
 // `handleSaveProject` and `handleLoadProject` as parameters.
 //
 // `clipCount` arrives as a number rather than the clips array: the two
 // callbacks that need it only ever read `clips.length`, and it is the
 // dependency both of them carried inline.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   PROJECT_FILE_TYPE,
   findMissingSources,
@@ -26,7 +25,7 @@ import {
   showOpenProjectDialog,
 } from '../core/projectManager';
 import { FileWriteError, canPickSaveFile, chooseSaveDestination, fileHandleOf, mayWrite } from '../core/saveFile';
-import { ProjectFileError, missingSourcesRefusal } from '../core/projectFileFormat';
+import { ProjectFileError, assertEditorForSave, missingSourcesRefusal } from '../core/projectFileFormat';
 import { revokeSourceThumbnails } from '../core/storage';
 import { requestStoragePersistence } from '@escapesuite/shared/storage';
 import { analytics } from '../utils/analytics';
@@ -93,6 +92,11 @@ export interface ProjectActions {
   handleProjectLoadDiscardAndLoad: () => Promise<void>;
 }
 
+function reportSave(leftOut: string[], showNotification: ShowNotification) {
+  if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
+  else showNotification('Project saved successfully', 'success');
+}
+
 /**
  * What a save that wrote a new file without some sources' media says
  * (ESCSUITE-497). `leftOut` holds each source's quoted name. It does not say
@@ -107,11 +111,54 @@ function leftOutNotice(leftOut: string[]): string {
   );
 }
 
+interface PendingWrite {
+  target: Promise<FileSystemFileHandle | null>;
+  done: Promise<void>;
+}
+
+async function sameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
+  if (a === b) return true;
+  try {
+    return await (a.isSameEntry?.(b) ?? b.isSameEntry?.(a) ?? (a.name === b.name));
+  } catch {
+    // If the browser cannot tell, wait rather than race a possible overwrite.
+    return true;
+  }
+}
+
+// Reserve before a picker or media check can yield. Opening the same file
+// can produce a different handle. Only writes to that entry need to queue,
+// and the picker and permission prompt still have the click's activation.
+function reserveFile(pending: Set<PendingWrite>) {
+  const earlier = [...pending];
+  let identify!: (file: FileSystemFileHandle | null) => void;
+  let finish!: () => void;
+  const entry = {
+    target: new Promise<FileSystemFileHandle | null>((resolve) => { identify = resolve; }),
+    done: new Promise<void>((resolve) => { finish = resolve; }),
+  };
+  pending.add(entry);
+  return {
+    identify,
+    async wait(file: FileSystemFileHandle) {
+      for (const previous of earlier) {
+        const other = await previous.target;
+        if (other && await sameFile(file, other)) await previous.done;
+      }
+    },
+    release() {
+      pending.delete(entry);
+      identify(null); // Also unblock a picker that cancelled or threw before identifying a file.
+      finish();
+    },
+  };
+}
+
 export function useProjectActions({
   project,
   sourceVideos,
   clipCount,
-  resetProject,
+  resetProject: resetEditor,
   setProject,
   addSourceVideo,
   clearHistory,
@@ -121,14 +168,59 @@ export function useProjectActions({
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showProjectLoadDialog, setShowProjectLoadDialog] = useState(false);
-  // Held here rather than in `App`: the three dialog handlers below are the
-  // only readers, and the dialog itself is driven by showProjectLoadDialog.
-  const [pendingProjectFile, setPendingProjectFile] = useState<File | null>(null);
+  // The same File can be offered twice. Give each question its own identity
+  // and claim its answer synchronously, before React disables the buttons.
+  type Request = { file: File };
+  const [pendingProjectFile, setPendingProjectFile] = useState<Request | null>(null);
+  const decision = useRef<Request | null>(null);
+
+  // Cancelling a question revokes only the replacement, never the write.
+  // Keep all save entry points locked, including same-tick shortcuts, until
+  // that write settles. Ordinary Save and Save As manage their own busy
+  // indicator. A replacement must never clear it on the writer's behalf.
+  type Save = { question: Request | null; leftOut?: string[] };
+  const activeSave = useRef<Save | null>(null);
+  const withSaveLock = useCallback(async (run: () => Promise<void>, fromDialog = false) => {
+    if (isSaving || activeSave.current) return;
+    const owner: Save = { question: fromDialog ? decision.current : null };
+    activeSave.current = owner;
+    if (fromDialog) setIsSaving(true);
+    try {
+      await run();
+    } finally {
+      if (!activeSave.current || activeSave.current === owner) {
+        activeSave.current = null;
+        if (fromDialog) setIsSaving(false);
+      }
+    }
+  }, [isSaving]);
+
+  const clearActions = useCallback(() => {
+    decision.current = null;
+    activeSave.current = null;
+    setPendingProjectFile(null);
+    setShowProjectLoadDialog(false);
+  }, []);
+  const resetProject = useCallback(() => {
+    resetEditor();
+    clearActions();
+  }, [resetEditor, clearActions]);
+
   // ESCSUITE-470: the file Save writes over, where the browser can write to
   // one: the file Open read through the picker, or the one the first save
   // picked. None after New Project, or after opening a file that arrived any
   // other way (a drop, the `<input>` fallback), so the next save asks.
-  const projectFileRef = useRef<FileSystemFileHandle | null>(null);
+  // A new object per document, even if a host or Open reuses a project id.
+  // A pending write can finish against its own file, but cannot install that
+  // handle on the next document or release its save lock (ESCSUITE-684).
+  const documentRef = useRef<{ file: FileSystemFileHandle | null; saving: boolean }>({ file: null, saving: false });
+  const pendingWrites = useRef(new Set<PendingWrite>());
+  const forgetProjectFile = useCallback(() => {
+    documentRef.current = { file: null, saving: false };
+    setIsSaving(false);
+    setPendingProjectFile(null);
+    setShowProjectLoadDialog(false);
+  }, []);
 
   // Write the project: over the file it came from, to a file picked now, or
   // (in a browser with no picker) as a download. Null when the user cancelled
@@ -136,91 +228,134 @@ export function useProjectActions({
   // because their media is no longer stored (ESCSUITE-497), usually none. The
   // picker needs the click's activation, so it is reached before anything is
   // awaited.
-  const writeProject = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
+  const writeFile = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
     const editor = currentEditorBlock();
+    assertEditorForSave(editor);
     if (!canPickSaveFile()) {
       await saveProject(project, sourceVideos, undefined, editor);
       return [];
     }
-    const current = saveAs ? null : projectFileRef.current;
-    if (current) {
-      // In place, every source or nothing (ESCSUITE-470), checked before the
-      // permission prompt (ESCSUITE-497): a save that would refuse asks for
-      // nothing. `saveProjectToFile` still refuses a source that went in the
-      // meantime.
-      const missing = await findMissingSources(project, sourceVideos);
-      if (missing.length > 0) throw missingSourcesRefusal(missing);
-      if (!(await mayWrite(current))) {
-        throw new FileWriteError(
-          `Not saved: permission to write to "${current.name}" was not given. Use Save Project As... to choose a file.`
-        );
+    const owner = documentRef.current;
+    const current = saveAs ? null : owner.file;
+    const reservation = reserveFile(pendingWrites.current);
+    try {
+      if (current) {
+        reservation.identify(current);
+        // Refuse missing media before permission (ESCSUITE-497). The writer
+        // checks again after any wait, before replacing the file.
+        const missing = await findMissingSources(project, sourceVideos);
+        if (missing.length > 0) throw missingSourcesRefusal(missing);
+        if (!(await mayWrite(current))) {
+          throw new FileWriteError(
+            `Not saved: permission to write to "${current.name}" was not given. Use Save Project As... to choose a file.`
+          );
+        }
+        await reservation.wait(current);
+        await saveProjectToFile(current, project, sourceVideos, undefined, editor);
+        return [];
       }
-      await saveProjectToFile(current, project, sourceVideos, undefined, editor);
-      return [];
+      // Suggest a copy for Save As: Chromium empties the chosen file as
+      // soon as it is picked, before the write can check for missing media.
+      const base = project.name || 'project';
+      const suggestedName = saveAs && owner.file ? `${base} copy.veditor` : `${base}.veditor`;
+      const destination = await chooseSaveDestination(suggestedName, PROJECT_FILE_TYPE);
+      if (destination.kind === 'cancelled') return null;
+      if (destination.kind === 'download') {
+        reservation.identify(null);
+        await saveProject(project, sourceVideos, undefined, editor);
+        return [];
+      }
+      reservation.identify(destination.handle);
+      await reservation.wait(destination.handle);
+      const leftOut = await saveProjectToFile(destination.handle, project, sourceVideos, undefined, editor, {
+        leaveOutMissing: true,
+      });
+      owner.file = destination.handle;
+      return leftOut;
+    } finally {
+      reservation.release();
     }
-    // Save As from a project that has a file suggests another name, so the
-    // default answer is a copy rather than the project's own file: replacing
-    // it would empty it, and the media only it may hold would be left out
-    // (ESCSUITE-497). Known now, so the picker is still reached first.
-    const base = project.name || 'project';
-    const suggestedName = saveAs && projectFileRef.current ? `${base} copy.veditor` : `${base}.veditor`;
-    const destination = await chooseSaveDestination(suggestedName, PROJECT_FILE_TYPE);
-    if (destination.kind === 'cancelled') return null;
-    if (destination.kind === 'download') {
-      await saveProject(project, sourceVideos, undefined, editor);
-      return [];
-    }
-    // A file the picker just made (Chromium empties a chosen file as it is
-    // picked), so nothing in it can be lost: a source with no stored bytes is
-    // left out, as the download leaves it out, and the save says so.
-    const leftOut = await saveProjectToFile(destination.handle, project, sourceVideos, undefined, editor, {
-      leaveOutMissing: true,
-    });
-    projectFileRef.current = destination.handle;
-    return leftOut;
   }, [project, sourceVideos]);
+  // A dialog may disappear before its write settles. Keep the result on
+  // that write, so the original question can still report any omitted media.
+  const writeProject = useCallback(async (saveAs: boolean) => {
+    const owner = activeSave.current;
+    const leftOut = await writeFile(saveAs);
+    if (owner?.question && leftOut) owner.leftOut = leftOut;
+    return leftOut;
+  }, [writeFile]);
 
-  const forgetProjectFile = useCallback(() => {
-    projectFileRef.current = null;
-  }, []);
-
-  // One save at a time, whichever way it was asked for (the button, the menu,
-  // Ctrl+S): a second one would open a second picker, and its `finally` would
-  // clear isSaving while the first was still writing. A ref, not the state,
-  // so a press in the same tick as the first is refused too.
-  const savingRef = useRef(false);
-  const save = useCallback(async (saveAs: boolean) => {
-    if (savingRef.current) return;
-    savingRef.current = true;
+  // Every Save entry point shares this document's lock. A ref catches
+  // another click or shortcut even before React renders the disabled buttons.
+  const beginSave = useCallback(() => {
+    const owner = documentRef.current;
+    if (owner.saving) return null;
+    owner.saving = true;
     setIsSaving(true);
+    const isCurrent = () => owner === documentRef.current;
+    // A user who has moved on still needs to know if the old project
+    // never made it to disk, or if the saved file left out media.
+    const earlier = `Earlier save of "${project.name || 'Untitled Project'}" — `;
+    return {
+      accept(leftOut: string[]) {
+        if (isCurrent()) return true;
+        if (leftOut.length > 0) {
+          const message = earlier + leftOutNotice(leftOut);
+          console.warn(message);
+          showNotification(message, 'info');
+        }
+        return false;
+      },
+      reportFailure(error: unknown, context: string) {
+        const prefix = isCurrent() ? '' : earlier;
+        console.error(prefix + context, error);
+        const reason = error instanceof ProjectFileError || error instanceof FileWriteError
+          ? error.message : 'Failed to save project';
+        showNotification(prefix + reason, 'error');
+      },
+      finish() {
+        owner.saving = false;
+        if (isCurrent()) setIsSaving(false);
+      },
+    };
+  }, [project.name, showNotification]);
+
+  const save = useCallback(async (saveAs: boolean) => {
+    const attempt = beginSave();
+    if (!attempt) return;
     try {
       const leftOut = await writeProject(saveAs);
-      if (!leftOut) return;
+      if (!leftOut || !attempt.accept(leftOut)) return;
       analytics.projectSaved();
-      if (leftOut.length > 0) showNotification(leftOutNotice(leftOut), 'info');
-      else showNotification('Project saved successfully', 'success');
+      reportSave(leftOut, showNotification);
       // ESCSUITE-468: ask the browser to keep the library the project's media
       // sits in (only the session's first save or import actually asks).
       void requestStoragePersistence();
     } catch (error) {
-      console.error('Save failed:', error);
-      showNotification(
-        error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
-        'error'
-      );
+      attempt.reportFailure(error, 'Save failed:');
     } finally {
-      savingRef.current = false;
-      setIsSaving(false);
+      attempt.finish();
     }
-  }, [writeProject, showNotification]);
+  }, [beginSave, writeProject, showNotification]);
 
   // Two callbacks rather than a flag: both are handed straight to `onClick`,
   // which would pass its event as the flag.
-  const handleSaveProject = useCallback(() => save(false), [save]);
-  const handleSaveProjectAs = useCallback(() => save(true), [save]);
+  const handleSaveProject = useCallback(() => withSaveLock(() => save(false)), [save, withSaveLock]);
+  const handleSaveProjectAs = useCallback(() => withSaveLock(() => save(true)), [save, withSaveLock]);
+
+  const forgetHostProjectFile = useCallback(() => {
+    forgetProjectFile();
+    clearActions();
+  }, [forgetProjectFile, clearActions]);
+
+  // A picker or unsaved-work question can be superseded. A read cannot:
+  // loadProject restores shared media and rolls its own writes back on failure.
+  const opening = useRef<symbol | 'loading' | null>(null);
 
   // Load a project file (shared by Ctrl+O and drag-drop paths)
   const loadProjectFile = useCallback(async (file: File) => {
+    if (opening.current === 'loading') return;
+    opening.current = 'loading';
     setIsLoading(true);
     // Set once `loadProject(file)` returns, so a throw between here and the
     // reset below (ESCSUITE-113) knows there is something to clean up; and
@@ -252,8 +387,19 @@ export function useProjectActions({
       // revoking the OUTGOING library's thumbnails itself (ESCSUITE-113) —
       // this callback does not also revoke `sourceVideos`, or the same URLs
       // would be freed twice.
+      // This load's question was already answered before the read. A
+      // question still open now belongs to a later selection, so carry it
+      // across the document reset and leave that choice to the user.
+      const next = decision.current;
       resetProject();
+      // From here even a partial load must never save over the old project.
+      forgetProjectFile();
       setProject(parsed.project);
+      if (next) {
+        decision.current = next;
+        setPendingProjectFile(next);
+        setShowProjectLoadDialog(true);
+      }
       // A plain `forEach` would leave `mintedButNotYetOwned` covering every
       // source until the whole loop finished — if `addSourceVideo` threw
       // partway through, the catch below would revoke sources that had
@@ -272,7 +418,7 @@ export function useProjectActions({
       if (parsed.editor) applyEditorBlock(parsed.editor);
 
       // Save now writes back over this file, where it came through the picker.
-      projectFileRef.current = openedFrom;
+      documentRef.current.file = openedFrom;
 
       // ESCSUITE-164: resetProject() and setProject() each push a history
       // entry (addSourceVideo pushes none; it grafts its source into every
@@ -296,71 +442,111 @@ export function useProjectActions({
         'error'
       );
     } finally {
+      opening.current = null;
       setIsLoading(false);
     }
-  }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification]);
+  }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification, forgetProjectFile]);
 
   // Given a project file: ask before replacing work in progress, load it
   // straight away when there is none. Shared by Ctrl+O / the File menu (which
   // picks the file first) and the uploader's drop and pick paths (which are
   // handed one).
   const handleProjectFile = useCallback((file: File) => {
+    if (opening.current === 'loading') return;
+    opening.current = Symbol();
     if (clipCount > 0) {
-      setPendingProjectFile(file);
+      const request = { file };
+      decision.current = request;
+      setPendingProjectFile(request);
       setShowProjectLoadDialog(true);
     } else {
+      decision.current = null;
+      setPendingProjectFile(null);
+      setShowProjectLoadDialog(false);
       loadProjectFile(file);
     }
   }, [clipCount, loadProjectFile]);
 
-  // Handle load project (Ctrl+O / File menu)
-  const handleLoadProject = useCallback(async () => {
-    const file = await showOpenProjectDialog();
-    if (!file) return;
-
-    handleProjectFile(file);
+  // Recheck the timeline that exists when the picker returns. An empty
+  // timeline at the click may have acquired work while getFile() waited.
+  const receiveFile = useRef(handleProjectFile);
+  useLayoutEffect(() => {
+    receiveFile.current = handleProjectFile;
   }, [handleProjectFile]);
 
+  // Handle load project (Ctrl+O / File menu)
+  const handleLoadProject = useCallback(async () => {
+    if (opening.current === 'loading' || showProjectLoadDialog) return;
+    // Older file inputs may never report dismissal. Let a new picker or
+    // drop take over and ignore any late answer from this one.
+    const request = Symbol();
+    opening.current = request;
+    const file = await showOpenProjectDialog();
+    if (opening.current !== request) return;
+    opening.current = null;
+    if (file) receiveFile.current(file);
+  }, [showProjectLoadDialog]);
+
   const handleProjectLoadCancel = useCallback(() => {
+    decision.current = null;
     setPendingProjectFile(null);
+    if (opening.current !== 'loading') opening.current = null;
     setShowProjectLoadDialog(false);
   }, []);
 
-  const handleProjectLoadSaveAndLoad = useCallback(async () => {
-    const file = pendingProjectFile;
+  const saveAndLoad = useCallback(async () => {
+    const file = pendingProjectFile?.file;
     if (!file) {
       setShowProjectLoadDialog(false);
       return;
     }
+    const attempt = beginSave();
+    if (!attempt) return;
     // The dialog and its file stay put until the save settles: a save that
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
+    const request = opening.current;
     try {
-      // A cancelled picker saved nothing, so nothing is loaded either. The
-      // load's own notice follows at once, so a left-out source is not named
+      // A cancelled picker saves nothing. If the question was dismissed,
+      // report the save below. Only a load that goes ahead skips the warning
       // here: the project it was in is being closed.
-      if (!(await writeProject(false))) return;
+      const leftOut = await writeProject(false);
+      if (!leftOut || !attempt.accept(leftOut)) return;
     } catch (error) {
-      console.error('Failed to save current project:', error);
-      showNotification(
-        error instanceof ProjectFileError || error instanceof FileWriteError ? error.message : 'Failed to save project',
-        'error'
-      );
+      attempt.reportFailure(error, 'Failed to save current project:');
+      return;
+    } finally {
+      attempt.finish();
+    }
+    // Cancel, Escape or another selection can happen while the write is
+    // pending. The file may finish saving, but only this question can load.
+    if (decision.current !== pendingProjectFile) {
+      const save = activeSave.current;
+      if (save?.question === pendingProjectFile && save.leftOut) {
+        reportSave(save.leftOut, showNotification);
+      }
       return;
     }
+    decision.current = null;
     showNotification('Project saved', 'success');
+    // The save can finish after Cancel or a new Open. Only the original
+    // request may dismiss its question and start reading its file.
+    if (typeof request !== 'symbol' || opening.current !== request) return;
     setShowProjectLoadDialog(false);
     setPendingProjectFile(null);
     await loadProjectFile(file);
-  }, [pendingProjectFile, writeProject, loadProjectFile, showNotification]);
+  }, [pendingProjectFile, beginSave, writeProject, loadProjectFile, showNotification]);
+
+  const handleProjectLoadSaveAndLoad = useCallback(async () => {
+    if (!pendingProjectFile || decision.current !== pendingProjectFile) return;
+    await withSaveLock(saveAndLoad, true);
+  }, [pendingProjectFile, saveAndLoad, withSaveLock]);
 
   const handleProjectLoadDiscardAndLoad = useCallback(async () => {
-    setShowProjectLoadDialog(false);
-    const file = pendingProjectFile;
-    setPendingProjectFile(null);
-    if (!file) return;
-    await loadProjectFile(file);
-  }, [pendingProjectFile, loadProjectFile]);
+    if (!pendingProjectFile || decision.current !== pendingProjectFile || isSaving || activeSave.current) return;
+    handleProjectLoadCancel();
+    await loadProjectFile(pendingProjectFile.file);
+  }, [pendingProjectFile, loadProjectFile, handleProjectLoadCancel, isSaving]);
 
   // Handle new project
   const handleNewProject = useCallback(async () => {
@@ -370,14 +556,13 @@ export function useProjectActions({
       }
     }
     resetProject();
+    forgetProjectFile();
     clearHistory();
-    // A new project has no file yet: its first save asks for one.
-    projectFileRef.current = null;
     // This tab's own slot, and no other tab's (ESCSUITE-274).
     clearSession();
     analytics.projectCreated();
     showNotification('New project created', 'info');
-  }, [clipCount, resetProject, clearHistory, showNotification, clearSession]);
+  }, [clipCount, resetProject, clearHistory, showNotification, clearSession, forgetProjectFile]);
 
   return {
     isSaving,
@@ -385,7 +570,7 @@ export function useProjectActions({
     showProjectLoadDialog,
     handleSaveProject,
     handleSaveProjectAs,
-    forgetProjectFile,
+    forgetProjectFile: forgetHostProjectFile,
     handleLoadProject,
     handleProjectFile,
     handleNewProject,

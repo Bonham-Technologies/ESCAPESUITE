@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { useDialogBehaviour } from '@escapesuite/shared/hooks';
 import styles from './ProjectLoadDialog.module.css';
 
 interface ProjectLoadDialogProps {
   isOpen: boolean;
+  isSaving?: boolean;
   onCancel: () => void;
   onSaveAndLoad: () => void;
   onDiscardAndLoad: () => void;
@@ -23,11 +25,18 @@ interface ProjectLoadDialogProps {
  */
 export function ProjectLoadDialog({
   isOpen,
+  isSaving,
   onCancel,
   onSaveAndLoad,
   onDiscardAndLoad,
 }: ProjectLoadDialogProps) {
   const dialogRef = useDialogBehaviour(onCancel, isOpen);
+
+  // Disabling the focused Save button would otherwise send focus to the page.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (isOpen && isSaving) cancelRef.current?.focus();
+  }, [isOpen, isSaving]);
 
   if (!isOpen) return null;
 
@@ -50,6 +59,7 @@ export function ProjectLoadDialog({
           </p>
           <div className={styles.actions}>
             <button
+              ref={cancelRef}
               className={styles.cancelButton}
               onClick={onCancel}
               data-testid="project-load-cancel"
@@ -59,6 +69,7 @@ export function ProjectLoadDialog({
             <button
               className={styles.saveButton}
               onClick={onSaveAndLoad}
+              disabled={isSaving}
               data-testid="project-load-save"
             >
               Save &amp; Load
@@ -66,6 +77,7 @@ export function ProjectLoadDialog({
             <button
               className={styles.discardButton}
               onClick={onDiscardAndLoad}
+              disabled={isSaving}
               data-testid="project-load-discard"
             >
               Discard &amp; Load
