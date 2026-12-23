@@ -53,6 +53,15 @@ one press, one export), and is text typed in a field like every other key. The m
 writes it `⇧E` on Apple platforms and `Shift+E` elsewhere (`shiftKeyLabel`), spoken `Shift+E`
 (`shiftKeySpoken`); the sheet's File group lists it as Shift + E, "Export Frame as PNG".
 
+**Single-key shortcuts have a switch (ESCSUITE-663).** The shared switch (`SingleKeySwitch`, see
+`docs/reference/shared-infrastructure.md`) sits above the sheet's list. While it is off,
+`singleKeyIsOff('escapeartist', e)` makes the cascade and the sheet's own `?` listener ignore every
+press of one letter, digit or punctuation key, Shift+M and Shift+E included; chords, Space, the
+arrows, Delete, Escape, Home and End are not touched. The sheet strikes the keys it covers and adds "(off)" to their rows, the
+toolbar's titles and the File menu's Shift+E hint drop the key (`useSingleKeyShortcuts().hint`), and
+the export dialog's length notice names the in and out point buttons instead of I and O. A new
+single-key shortcut is covered by being in the cascade; a new hint that names one goes through `hint`.
+
 **Hints name the platform's modifier (ESCSUITE-491).** Every chord answers Ctrl *or* Cmd
 (`e.ctrlKey || e.metaKey`), so no hint says "Ctrl" on its own: `utils/shortcutKeys.ts` reads the platform
 (`navigator.userAgentData.platform`, then `navigator.platform`, then the user agent; an iPad reports itself as a

@@ -258,7 +258,9 @@ test.describe('ESCAPECRAFT Accessibility', () => {
   })
 
   test('toggle controls have proper state', async ({ page }) => {
-    // Check that toggle buttons have aria-pressed or aria-checked
+    // Check that toggles have aria-pressed or aria-checked, or are a native
+    // checkbox, whose own checked state is what assistive technology reads
+    // (the single-key switch, ESCSUITE-663).
     const toggles = page.locator('[role="switch"], [aria-pressed], [aria-checked]')
     const count = await toggles.count()
 
@@ -270,9 +272,10 @@ test.describe('ESCAPECRAFT Accessibility', () => {
       const toggle = toggles.nth(i)
       const pressed = await toggle.getAttribute('aria-pressed')
       const checked = await toggle.getAttribute('aria-checked')
+      const native = await toggle.evaluate((el) => el.matches('input[type="checkbox"]'))
 
       // Toggle should have explicit state
-      const hasState = pressed !== null || checked !== null
+      const hasState = pressed !== null || checked !== null || native
       expect(hasState).toBe(true)
     }
   })
