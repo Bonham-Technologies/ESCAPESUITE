@@ -172,7 +172,7 @@ function makeHarness(config: Partial<RecordingConfig> = {}, acquired?: Partial<A
   }
   const acquireStreams = vi.fn(async () => streams)
   const stopAllStreams = vi.fn()
-  const saveRecording = vi.fn(async () => {})
+  const saveRecording = vi.fn(async () => ({ saved: ['primary'], failed: [] }))
   const setPreviewStream = vi.fn()
   const setIsPiPActive = vi.fn()
   const refreshStorageSpace = vi.fn(async () => {})
@@ -223,6 +223,15 @@ async function startTake(result: { current: ReturnType<typeof useRecordingContro
   await act(async () => {
     await result.current.handleStartRecording()
   })
+}
+
+/** A recorder whose initialize() is held open until the test lets go. */
+function parkedInitialize(): () => void {
+  let release!: () => void
+  recorderFactory.nextInitializeGate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  return release
 }
 
 /** Mount, start with no countdown, and hand back the recorder now running. */
@@ -937,7 +946,7 @@ describe('useRecordingController running a take', () => {
     // no companion argument at all — which it reads as a single-part take.
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 9, undefined, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
     expect(useRecorderStore.getState().currentDuration).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -982,7 +991,7 @@ describe('useRecordingController stopping a take', () => {
     expect(analyticsModule.track).toHaveBeenCalledWith('Recording Completed', { duration: 8 })
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 8, null, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
     expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
     expect(useRecorderStore.getState().currentDuration).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
@@ -1078,7 +1087,7 @@ describe('useRecordingController stopping a take', () => {
 
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 42, null, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
   })
 
   it('reports a save that failed and still returns to idle', async () => {
@@ -1366,8 +1375,8 @@ describe('useRecordingController a save that completes (ESCSUITE-174)', () => {
     // save the take asks for.
     let settle!: { resolve: () => void; reject: (error: Error) => void }
     harness.saveRecording.mockImplementation(
-      () => new Promise<void>((resolve, reject) => {
-        settle = { resolve: () => resolve(), reject }
+      () => new Promise((resolve, reject) => {
+        settle = { resolve: () => resolve({ saved: ['primary'], failed: [] }), reject }
       })
     )
     return {
@@ -1477,6 +1486,117 @@ describe('useRecordingController picture-in-picture', () => {
   afterEach(() => {
     raf.uninstall()
     uninstallCanvasCaptureStreamDouble()
+  })
+
+  it.each(['recording', 'paused', 'countdown'])(
+    'ends the %s take when only the original display ends (ESCSUITE-690)',
+    async phase => {
+      const display = createTrackDouble('video')
+      const { result } = mountController(
+        { webcamEnabled: true, countdownSeconds: phase === 'countdown' ? 3 : 0 },
+        { screen: createStreamDouble([display]), webcam: webcamStream() }
+      )
+      await startTake(result)
+      const recorder = recorderFactory.last()
+      const canvas = recorder.initializeCalls[0].screen!.getVideoTracks()[0]
+      expect(canvas).not.toBe(display)
+      if (phase === 'paused') act(() => result.current.handlePauseRecording())
+      expect(state()).toBe(phase)
+
+      await act(async () => {
+        display.end()
+        display.end()
+        vi.advanceTimersByTime(4000)
+      })
+      expect(state()).toBe('idle')
+      expect(display.listenerCount('ended')).toBe(0)
+      expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
+      if (phase === 'countdown') {
+        expect(recorder.start).not.toHaveBeenCalled()
+        expect(recorder.dispose).toHaveBeenCalledTimes(1)
+        expect(harness.saveRecording).not.toHaveBeenCalled()
+      } else {
+        expect(recorder.stop).toHaveBeenCalledTimes(1)
+        expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+      }
+      harness.deps.compositorRef.current!.dispose()
+    }
+  )
+
+  it('cancels a PiP take when sharing ends during recorder initialization (ESCSUITE-690)', async () => {
+    const release = parkedInitialize()
+    const display = createTrackDouble('video')
+    const { result } = mountController(
+      { webcamEnabled: true, countdownSeconds: 3 },
+      { screen: createStreamDouble([display]), webcam: webcamStream() }
+    )
+    let start!: Promise<void>
+    await act(async () => { start = result.current.handleStartRecording() })
+    const recorder = recorderFactory.last()
+    const canvas = recorder.initializeCalls[0].screen!.getVideoTracks()[0]
+    expect(canvas).not.toBe(display)
+    expect(state()).toBe('preparing')
+
+    act(() => display.end())
+    expect(state()).toBe('idle')
+    expect(recorder.dispose).toHaveBeenCalledTimes(1)
+    expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
+    expect(display.listenerCount('ended')).toBe(0)
+
+    release()
+    await act(async () => { await start })
+    expect(state()).toBe('idle')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(harness.saveRecording).not.toHaveBeenCalled()
+    harness.deps.compositorRef.current!.dispose()
+  })
+
+  it('keeps the new PiP take running when a cancelled setup finally resolves (ESCSUITE-690)', async () => {
+    const release = parkedInitialize()
+    const { result } = mountController({ webcamEnabled: true, countdownSeconds: 0 })
+    let first!: Promise<void>
+    await act(async () => { first = result.current.handleStartRecording() })
+    expect(recorderFactory.last().initializeCalls).toHaveLength(1)
+    act(() => result.current.handleCancelRecording())
+
+    // The first take used the raw screen. Its late handoff must not detach
+    // the PiP listener, even though the new start has cleared its token.
+    const display = createTrackDouble('video')
+    harness.streams.screen = createStreamDouble([display])
+    harness.streams.webcam = webcamStream()
+    await startTake(result)
+    const newer = recorderFactory.last()
+    expect(state()).toBe('recording')
+    release()
+    await act(async () => { await first })
+
+    expect(newer.start).toHaveBeenCalledTimes(1)
+    expect(display.listenerCount('ended')).toBe(1)
+    await act(async () => { display.end() })
+    expect(newer.stop).toHaveBeenCalledTimes(1)
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('idle')
+    harness.deps.compositorRef.current!.dispose()
+  })
+
+  it('detaches the display on cancel and ignores its late end during the next take', async () => {
+    const first = createTrackDouble('video')
+    const { result } = mountController(
+      { webcamEnabled: true, countdownSeconds: 0 },
+      { screen: createStreamDouble([first]), webcam: webcamStream() }
+    )
+    await startTake(result)
+    expect(first.listenerCount('ended')).toBe(1)
+    act(() => result.current.handleCancelRecording())
+    harness.deps.compositorRef.current!.dispose()
+    expect(first.listenerCount('ended')).toBe(0)
+    harness.streams.screen = screenStream()
+    await startTake(result)
+    act(() => first.end())
+    expect(state()).toBe('recording')
+    expect(recorderFactory.last().stop).not.toHaveBeenCalled()
+    harness.deps.compositorRef.current!.dispose()
   })
 
   it('composites screen and webcam, and records the composited stream', async () => {
@@ -1706,7 +1826,8 @@ describe('a separate-tracks take', () => {
       recorder.stopBlob,
       expect.any(Number),
       recorder.companionParts,
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -1740,7 +1861,8 @@ describe('a separate-tracks take', () => {
       recorder.stopBlob,
       expect.any(Number),
       null,
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -1785,7 +1907,8 @@ describe('a separate-tracks take', () => {
       null,
       // Every field is the take's own, from before the setting moved — none of
       // the four mutations above show up here.
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -2214,15 +2337,6 @@ describe('useRecordingController teardown', () => {
   // underneath a handleStartRecording that is parked (ESCSUITE-73). The take
   // that resumes afterwards belongs to nobody.
   describe('when a take is thrown away mid-start', () => {
-    /** A recorder whose initialize() is held open until the test lets go. */
-    function parkedInitialize(): () => void {
-      let release!: () => void
-      recorderFactory.nextInitializeGate = new Promise<void>(resolve => {
-        release = resolve
-      })
-      return release
-    }
-
     it('starts no countdown for a take that was thrown away mid-initialize', async () => {
       const release = parkedInitialize()
       const { result, unmount } = mountController({ countdownSeconds: 3 })
@@ -2791,6 +2905,31 @@ describe('useRecordingController a capture request the browser never answers', (
     return { start }
   }
 
+  it('cancels a share ended while the microphone is still pending (ESCSUITE-690)', async () => {
+    const { result } = mountController({ webcamEnabled: true })
+    const track = createTrackDouble('video')
+    const webcam = webcamStream()
+    const release = parkedAcquireWithPartial({ screen: createStreamDouble([track]), webcam, mic: null })
+    const { start } = await startParked(result)
+    act(() => track.end())
+    expect(state()).toBe('idle')
+    expect(track.listenerCount('ended')).toBe(0)
+    expect(webcam.getTracks()[0].stop).toHaveBeenCalled()
+    release()
+    await act(async () => { await start })
+    expect(recorderFactory.recorders).toHaveLength(0)
+  })
+
+  it('does not start from a display already ended on arrival', async () => {
+    const track = createTrackDouble('video')
+    Object.defineProperty(track, 'readyState', { value: 'ended' })
+    const { result } = mountController({ countdownSeconds: 0 }, { screen: createStreamDouble([track]) })
+    await startTake(result)
+    expect(state()).toBe('idle')
+    expect(track.listenerCount('ended')).toBe(0)
+    expect(recorderFactory.recorders).toHaveLength(0)
+  })
+
   it('gives up on the request, says so, and returns the app to idle', async () => {
     const { result } = mountController({ countdownSeconds: 3 })
     const release = parkedAcquire()
@@ -3103,6 +3242,14 @@ describe('useRecordingController keeping the take on the device (ESCSUITE-466)',
     expect(lastStore().release).not.toHaveBeenCalled()
   })
 
+  it('releases the whole take when only a companion write failed', async () => {
+    const { result } = await startLiveTake()
+    harness.saveRecording.mockResolvedValue({ saved: ['screen'], failed: ['mic'] })
+    await act(async () => { await result.current.handleStopRecording() })
+    expect(lastStore().release).toHaveBeenCalledTimes(1)
+    expect(lastStore().discard).not.toHaveBeenCalled()
+  })
+
   it('keeps the copy for recovery when the save fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { result } = await startLiveTake()
@@ -3115,7 +3262,7 @@ describe('useRecordingController keeping the take on the device (ESCSUITE-466)',
   it('a stopped take is the save\'s: tearing down afterwards does not touch its copy', async () => {
     let finishSave!: () => void
     const { result, unmount } = await startLiveTake()
-    harness.saveRecording.mockImplementation(() => new Promise<void>((resolve) => (finishSave = resolve)))
+    harness.saveRecording.mockImplementation(() => new Promise((resolve) => (finishSave = () => resolve({ saved: ['primary'], failed: [] }))))
     await act(async () => { await result.current.handleStopRecording() })
     unmount()
     expect(lastStore().release).not.toHaveBeenCalled()
@@ -3369,6 +3516,19 @@ describe('useRecordingController a region of the screen', () => {
     expect(initialized.config).not.toHaveProperty('screenCrop')
     const canvas = harness.deps.compositorRef.current!.getCanvas()
     expect([canvas.width, canvas.height]).toEqual([960, 1080])
+  })
+
+  it('still stops on the display after confirming a MediaRecorder crop (ESCSUITE-690)', async () => {
+    const { track, stream } = screen1080()
+    const { result } = mountController({ countdownSeconds: 0, recordRegion: true }, { screen: stream })
+    const started = await startToFraming(result)
+    await confirm(result, started, RIGHT_HALF)
+    const recorder = recorderFactory.last()
+    expect(recorder.initializeCalls[0].screen!.getVideoTracks()[0]).not.toBe(track)
+    await act(async () => track.end())
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+    expect(track.listenerCount('ended')).toBe(0)
   })
 
   it('on the MediaRecorder path, records a region wider than 1280 at its own size (AC1)', async () => {

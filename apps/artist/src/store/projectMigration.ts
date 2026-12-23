@@ -406,6 +406,18 @@ function isValidPoint(value: unknown): value is number | null {
 }
 
 /**
+ * Older saves and sessions could store both points at the same instant.
+ * Drop only that empty range before strict validation of the whole block.
+ */
+export function recoverSavedRange(raw: unknown): unknown {
+  if (isRecord(raw) && typeof raw.inPoint === 'number' &&
+      isValidPoint(raw.inPoint) && raw.inPoint === raw.outPoint) {
+    return { ...raw, inPoint: null, outPoint: null };
+  }
+  return raw;
+}
+
+/**
  * Validate an `editor` block (ESCSUITE-245) as untrusted input: each point
  * `null` or a finite number >= 0, an inverted or equal pair refused rather than
  * swapped, and `markers` a list of `{ id, time, label, color }` with unique
@@ -499,7 +511,7 @@ export function repairEditorBlock(
 ): EditorBlock {
   const defaults: EditorBlock = { inPoint: null, outPoint: null, markers: [] };
   if (raw === undefined) return defaults;
-  const checked = validateEditorBlock(raw);
+  const checked = validateEditorBlock(recoverSavedRange(raw));
   if (!checked.ok) {
     console.warn(`Dropped the saved range and markers: ${checked.reason}`);
     return defaults;

@@ -472,7 +472,7 @@ describe('App project lifecycle', () => {
       expect(screen.queryByText('Resume Previous Session?')).not.toBeInTheDocument()
     })
 
-    it('offers nothing for a session with no media in it', async () => {
+    it('offers nothing for a session with no sources and no clips', async () => {
       vi.mocked(listSessionStates).mockResolvedValue([slotOf({ ...savedSession(), sourceVideos: [] })])
       await renderApp()
 

@@ -143,9 +143,8 @@ test.describe('One session slot per ESCAPEARTIST tab (ESCSUITE-274)', () => {
     })
 
     await test.step('(c) the second tab edits, into its own slot, and leaves the first tab\'s alone', async () => {
-      // A real source, so B's slot is one the prompt would offer (a slot with
-      // no media never is): in (d) only B's live lock keeps it from being
-      // offered, and it is the newer of the two.
+      // Both slots have work. In (d) only B's live lock keeps its newer
+      // slot from being offered.
       await importMediaAndAddToTimeline(tabB)
       await expect
         .poll(() => slotOf(tabB, idB), { timeout: 15_000 })

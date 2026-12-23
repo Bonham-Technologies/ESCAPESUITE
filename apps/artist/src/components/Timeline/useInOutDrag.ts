@@ -115,7 +115,10 @@ export function useInOutDrag({
         // was when the in handle was grabbed — so a write from outside this
         // gesture (keyboard I/O, the Toolbar's in/out buttons) is what a
         // crossing sees.
+        // Preserve the stationary handle through a pointer sample exactly
+        // on it. Setting two equal points would clear that handle.
         const stationary = outPointRef.current;
+        if (clampedTime === stationary) return;
         if (stationary !== null && clampedTime > stationary) {
           // Crossed the out point: the gesture now drags the out handle, and
           // the in point lands exactly where the out point was — the region
@@ -129,6 +132,7 @@ export function useInOutDrag({
         }
       } else {
         const stationary = inPointRef.current;
+        if (clampedTime === stationary) return;
         if (stationary !== null && clampedTime < stationary) {
           draggedPointRef.current = 'in';
           setOutPoint(stationary);

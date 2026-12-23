@@ -558,7 +558,10 @@
   which ignores the block), so before this ticket neither a save nor an autosave kept them.
   `saveProject(project, sourceVideos, onProgress?, editor?)` is handed the block as it is handed the
   sources (`useProjectActions` reads `currentEditorBlock()` from `app/editorBlock.ts` at save time);
-  `loadProject` returns the file's block as found. **A file is untrusted**: `parseProject(project,
+  setting I and O at the same instant keeps the last point set. Save validates the block before
+  asking for a destination and again when encoding. When opening an older project or restoring
+  a session, two equal, finite, nonnegative points are cleared and the markers still go through
+  validation (ESCSUITE-683). **A file is untrusted**: `parseProject(project,
   editor?)` validates a present block by name (`validateEditorBlock`: each point `null` or a finite
   number >= 0, an inverted OR equal pair refused rather than swapped, markers with unique string
   ids, finite time >= 0, string label and colour; reason `editor.<field> ...`), sorts the markers by
