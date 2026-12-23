@@ -160,7 +160,7 @@ describe('the startup session check', () => {
     expect(result.current.sessionRestored).toBe(false)
   })
 
-  it('does not offer a session with no media in it', async () => {
+  it('does not offer a session with no sources and no clips', async () => {
     vi.mocked(listSessionStates).mockResolvedValue([slotOf(savedSession({ sourceVideos: [] }))])
 
     const { result } = mountRestore()
