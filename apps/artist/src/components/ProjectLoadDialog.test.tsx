@@ -28,6 +28,13 @@ describe('ProjectLoadDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps only Cancel available during Save & Load', () => {
+    render(<ProjectLoadDialog isOpen isSaving {...handlers()} />)
+    expect(screen.getByTestId('project-load-save')).toBeDisabled()
+    expect(screen.getByTestId('project-load-discard')).toBeDisabled()
+    expect(screen.getByTestId('project-load-cancel')).toBeEnabled()
+  })
+
   it('reports a cancel and nothing else', async () => {
     const user = userEvent.setup()
     const spies = handlers()
@@ -101,6 +108,25 @@ describe('ProjectLoadDialog', () => {
 
       expect(opener).toHaveFocus()
       opener.remove()
+    })
+
+    it('returns focus to the opener if the dialog opened during a save', () => {
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      opener.focus()
+      const { unmount } = render(<ProjectLoadDialog isOpen isSaving {...handlers()} />)
+      expect(screen.getByTestId('project-load-cancel')).toHaveFocus()
+      unmount()
+      expect(opener).toHaveFocus()
+      opener.remove()
+    })
+
+    it('keeps keyboard focus on Cancel while the other answers are disabled', () => {
+      const spies = handlers()
+      const { rerender } = render(<ProjectLoadDialog isOpen {...spies} />)
+      screen.getByTestId('project-load-save').focus()
+      rerender(<ProjectLoadDialog isOpen isSaving {...spies} />)
+      expect(screen.getByTestId('project-load-cancel')).toHaveFocus()
     })
 
     it('wraps Tab from the last control back to the first', () => {

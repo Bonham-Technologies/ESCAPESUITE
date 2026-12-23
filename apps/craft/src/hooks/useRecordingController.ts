@@ -1096,7 +1096,7 @@ export function useRecordingController({
           // threw — and all four arrive here as a list that is simply shorter,
           // which is exactly what an ordinary take delivers. Only this closure
           // still knows how many the take was resolved to produce. The save
-          // hook says the same sentence for a part lost in storage.
+          // hook names the specific parts that failed in storage.
           if ((companions?.length ?? 0) < expectedCompanions) {
             setNotice(SEPARATE_TRACK_NOT_SAVED);
           }
@@ -1117,9 +1117,7 @@ export function useRecordingController({
           // the sidebar gives now, which is what the save path would otherwise
           // have to read for the mode (ESCSUITE-68) or for System Audio, the
           // webcam toggle and the overlay geometry (ESCSUITE-104).
-          let saved = true;
-          saveRecording(blob, recordedDuration, companions, captured).catch((err) => {
-            saved = false;
+          saveRecording(blob, recordedDuration, companions, captured, undefined, takeStore.takeId).catch((err) => {
             // The save hook rejects rather than swallowing: without this the
             // take would land back at 'idle' looking exactly like one that
             // had been stored. Said whatever the app is doing by now — the
@@ -1128,7 +1126,7 @@ export function useRecordingController({
             // the *state* write below belongs to one take alone.
             console.error('Failed to save recording:', err);
             setNotice(SAVE_FAILED);
-          }).then(() => {
+          }).then((result) => {
             // The completion carries the identity of the take it saved
             // (ESCSUITE-174), the same `me` the five callbacks above carry.
             // A save is a container repair, a metadata probe, a thumbnail
@@ -1154,7 +1152,7 @@ export function useRecordingController({
             // Before that guard: the copy on disk belongs to this take whatever
             // the app is doing now (ESCSUITE-466). Stored, it is deleted; not
             // stored, it is kept, and the recovery prompt offers it back.
-            void (saved ? takeStore.discard() : takeStore.release());
+            void (result?.failed.length === 0 ? takeStore.discard() : takeStore.release());
             if (recorderRef.current !== me) return;
             setState('idle');
           }).finally(() => {

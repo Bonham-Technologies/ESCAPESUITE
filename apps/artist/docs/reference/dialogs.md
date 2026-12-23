@@ -238,6 +238,15 @@ no dialog in front of the user to be confused by. `SessionRestorePrompt` and
 `ProjectLoadDialog` (`useProjectActions`' `showProjectLoadDialog`) are both in the flag and
 both trap focus: each is a question with buttons that waits for an answer.
 
+**Cancelling Save & Load (ESCSUITE-687).** Each selection has its own identity, even when the
+same file is selected twice. While saving, the dialog disables both replacement buttons and
+moves focus to Cancel. Escape also dismisses the question. The write can finish after
+dismissal and reports its result, including any omitted media. The dismissed question
+can no longer load its file. Save, Save As and Save & Load in this document stay locked
+until the write finishes. If a later selection has opened a new question, finishing the
+earlier load leaves that question for the user to answer. A failed save or dismissed
+save picker leaves the original question open for another choice, unless already cancelled.
+
 **There is one `ProjectLoadDialog`, served from `useProjectActions`** (ESCSUITE-63). It used to
 be rendered *twice*: `App`'s, plus a second instance inside `VideoUploader` with its own
 `showProjectLoadDialog` / `pendingProjectFile` state and its own copies of the replace/merge
