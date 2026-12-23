@@ -101,9 +101,9 @@ test('a clip is reached, selected, moved, trimmed and undone from the keyboard',
   for (let i = 0; i < 3; i++) await page.keyboard.press('Alt+Shift+ArrowLeft')
   await expect(option(page, 'B')).toHaveAccessibleName(/starts at 2 seconds/)
 
-  // To the other track and back.
+  // There is no track below; there is one above.
   await page.keyboard.press('Alt+ArrowDown')
-  await expect(said(page)).toHaveText(/^Moved to Track|^No track/)
+  await expect(said(page)).toHaveText(/^No track/)
   await page.keyboard.press('Alt+ArrowUp')
   await expect(said(page)).toHaveText(/^Moved to Track/)
 
@@ -140,6 +140,15 @@ test('after a click on a clip the plain arrows still move the playhead', async (
   const before = await timecode.textContent()
   await page.keyboard.press('ArrowRight')
   await expect(timecode).not.toHaveText(before!)
+
+  // A dialog that closes hands focus back as it was, not as if by Tab.
+  await page.keyboard.press('?')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list(page)).toBeFocused()
+  const stepped = await timecode.textContent()
+  await page.keyboard.press('ArrowRight')
+  await expect(timecode).not.toHaveText(stepped!)
   await expect(option(page, 'A')).toHaveAttribute('aria-selected', 'true')
   await expect(option(page, 'B')).toHaveAttribute('aria-selected', 'false')
 })

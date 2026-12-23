@@ -128,6 +128,56 @@ describe('one Tab stop', () => {
     expect(active()).toBeNull()
   })
 
+  // Any focus that was not a press used to count as Tab, a closing dialog's too.
+  describe('comes back from a dialog as it was', () => {
+    const app = (isOpen: boolean) => (
+      <>
+        <Timeline />
+        <KeyboardShortcuts isOpen={isOpen} onClose={() => {}} />
+      </>
+    )
+    const throughTheDialog = (rerender: (ui: React.ReactElement) => void) => {
+      rerender(app(true))
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+      rerender(app(false))
+      expect(list()).toHaveFocus()
+    }
+
+    beforeEach(() => {
+      addClip('a', 0)
+      addClip('b', 3)
+    })
+
+    it('with the arrows still the playhead\'s after a click', async () => {
+      const { rerender } = render(app(false))
+      fireEvent.mouseDown(screen.getByRole('option', { name: /^a / }))
+      act(() => list().focus())
+      fireEvent.mouseUp(document)
+      await act(() => new Promise((done) => setTimeout(done, 0)))
+      const selected = store().selectedClipId
+      throughTheDialog(rerender)
+      expect(active()).toBeNull()
+      expect(press('ArrowRight')).toBe(false)
+      expect(store().selectedClipId).toBe(selected)
+      // A Tab away and back is still the way in.
+      act(() => list().blur())
+      enter()
+      expect(active()).toBe('a')
+    })
+
+    it('with the clip and the edge the keyboard was on', () => {
+      const { rerender } = render(app(false))
+      enter()
+      press('ArrowRight')
+      press('Enter', { shiftKey: true })
+      throughTheDialog(rerender)
+      expect(active()).toBe('b')
+      press('ArrowRight', { altKey: true, shiftKey: true })
+      expect(clip('b').timelinePosition).toBeCloseTo(4)
+      expect(clip('b').duration).toBeCloseTo(1)
+    })
+  })
+
   it('goes to the clip nearest a deleted one', () => {
     addClip('a', 0)
     addClip('b', 3)

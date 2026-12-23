@@ -18,8 +18,9 @@
 // **The plain arrows are the transport's until the keyboard is in the list.** A
 // mouse click on a clip focuses the list too, and ← → after a click has always
 // moved the playhead. So the list takes them only once it is entered by Tab, or
-// by a key that can mean nothing else (Enter, or an Alt+arrow). The ring on the
-// clip is drawn exactly then, so it says who has the arrows. Every other key,
+// by a key that can mean nothing else (Enter, or an Alt+arrow). Focus a dialog or
+// another window hands back returns as it left. The ring on the clip is drawn
+// exactly then, so it says who has the arrows. Every other key,
 // Space, Home, End and Delete included, is left to the listeners on `window`.
 //
 // **A step is a small drag.** It goes through the drag's own commits
@@ -137,6 +138,8 @@ export function useClipKeyboard({
   const pressedRef = useRef(false);
   /** The window lost focus with the list focused; it comes back as it was. */
   const windowBlurRef = useRef(false);
+  /** A dialog took focus from the list, and hands it back on closing: how it was. */
+  const dialogRef = useRef<{ entered: boolean; partOf: typeof partOf } | null>(null);
 
   const current = resolveCursor(clips, sortedTracks, selectedClipId, cursor);
   const activePart: ClipPart = partOf && partOf.clipId === current?.id ? partOf.part : 'clip';
@@ -371,7 +374,14 @@ export function useClipKeyboard({
       windowBlurRef.current = false;
       return;
     }
+    const before = dialogRef.current;
+    dialogRef.current = null;
     if (pressedRef.current) return;
+    if (before) {
+      setEntered(before.entered);
+      setPartOf(before.partOf);
+      return;
+    }
     setEntered(true);
     if (current) say('', current);
   };
@@ -382,6 +392,10 @@ export function useClipKeyboard({
       windowBlurRef.current = true;
       return;
     }
+    // `useDialogBehaviour` focuses into the dialog, and back here when it closes.
+    // Coming back is not being entered by Tab: after a click the arrows stay the
+    // playhead's.
+    dialogRef.current = e.relatedTarget?.closest('[aria-modal="true"]') ? { entered, partOf } : null;
     setEntered(false);
     setPartOf(null);
     setFeedback(null);
