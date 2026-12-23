@@ -2380,15 +2380,33 @@ describe('showOpenProjectDialog', () => {
     })
   })
 
-  it('falls back silently to the input element when the user cancels the picker', async () => {
+  it('finishes silently without a second picker when the user cancels, then opens again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const abort = Object.assign(new Error('cancelled'), { name: 'AbortError' })
     win.showOpenFilePicker = vi.fn().mockRejectedValue(abort)
 
     const clicked = interceptFileInput(null)
     await expect(showOpenProjectDialog()).resolves.toBeNull()
-    expect(clicked()).toBe(true)
+    expect(clicked()).toBe(false)
     expect(warn).not.toHaveBeenCalled()
+    const file = new File(['{}'], 'next.veditor')
+    win.showOpenFilePicker = vi.fn().mockResolvedValue([{ getFile: async () => file }])
+    await expect(showOpenProjectDialog()).resolves.toBe(file)
+  })
+
+  it('does not wait on a blocked input when user activation has expired', async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'userActivation')
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: false } })
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      win.showOpenFilePicker = vi.fn().mockRejectedValue(new Error('unavailable'))
+      const clicked = interceptFileInput(null)
+      await expect(showOpenProjectDialog()).resolves.toBeNull()
+      expect(clicked()).toBe(false)
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'userActivation', previous)
+      else Reflect.deleteProperty(navigator, 'userActivation')
+    }
   })
 
   it('warns and falls back when the picker fails for any other reason', async () => {
