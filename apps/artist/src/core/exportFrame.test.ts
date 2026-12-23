@@ -30,7 +30,7 @@ import {
   type RecordingCanvasRenderingContext2D,
 } from '../test/doubles/canvas'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
-import { makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
+import { crossTrackFade, makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
 import type { Clip, Track } from '../store/types'
 import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
 
@@ -382,4 +382,11 @@ describe('copying a PNG', () => {
     expect(items).toHaveLength(1)
     expect(items[0].items['image/png']).toBe(png)
   })
+})
+
+it('ESCSUITE-694: exports a still of the moving lower track during a fade', async () => {
+  await renderFramePng(request({ ...crossTrackFade(), time: 0.75 }))
+  const incoming = frameCtx().argsFor('drawImage')[1][0] as HTMLVideoElement
+  // A still at 0.75 s shows output frame 22, drawn at 22 / 30 s.
+  expect(incoming.currentTime).toBeCloseTo(5 + 2 * 22 / 30, 2)
 })

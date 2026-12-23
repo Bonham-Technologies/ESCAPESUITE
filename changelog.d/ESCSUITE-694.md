@@ -1,0 +1,1 @@
+- Fixed: ESCAPEARTIST keeps a playing clip at the right point during cross-track transitions in video, GIF and still-frame exports (ESCSUITE-694).

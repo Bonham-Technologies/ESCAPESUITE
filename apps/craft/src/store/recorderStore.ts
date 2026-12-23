@@ -161,9 +161,12 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   setFraming: (framing) => set({ framing }),
 
   addRecording: (recording: Recording) =>
-    set((state) => ({
-      recordings: [recording, ...state.recordings],
-    })),
+    set((state) => {
+      const recordings = [recording, ...state.recordings];
+      // A retried companion arrives after its primary, possibly days later.
+      const rejoiningTake = recording.takeId && state.recordings.some(row => row.id === recording.takeId);
+      return { recordings: rejoiningTake ? orderTakes(recordings) : recordings };
+    }),
 
   removeRecording: (id: string) => {
     // `loadRecordings` mints one object URL per recording's thumbnail, and

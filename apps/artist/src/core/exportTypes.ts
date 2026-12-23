@@ -59,7 +59,9 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
     if (!isTrackVisible(tracks, clip.trackId)) continue;
 
     const clipEnd = clip.timelinePosition + clip.duration;
-    const transitionStart = clipEnd - clip.transition.duration;
+    // A split can leave a tail shorter than its inherited transition. Only
+    // its active interval has outgoing frames available to preview and export.
+    const transitionStart = Math.max(clip.timelinePosition, clipEnd - clip.transition.duration);
 
     // Check if we're in the transition period
     if (time >= transitionStart && time < clipEnd) {
@@ -94,7 +96,7 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
       }
 
       if (incomingClip) {
-        const progress = (time - transitionStart) / clip.transition.duration;
+        const progress = (time - transitionStart) / (clipEnd - transitionStart);
         return {
           outgoingClip: clip,
           incomingClip,
@@ -126,19 +128,9 @@ export function drawsOverTransition(clip: Clip, transition: TransitionInfo | nul
 }
 
 /**
- * The clip-relative time to evaluate the incoming clip's *animation* at,
- * during a transition (ESCSUITE-133).
- *
- * The same-track case `getActiveTransition` looks for first places the
- * incoming clip's `timelinePosition` at or after the outgoing clip's end, so
- * a plain `currentTime - incomingClip.timelinePosition` is negative for the
- * whole transition — the renderer was asking for the clip's animated state
- * (opacity, transform, blur) at a time the *frame* it was handed does not
- * correspond to: the frame fetch (`exportMP4.ts`'s `inSourceTime`) already
- * clamps to the incoming clip's first frame in this same case. Shared by
- * `drawTransition` and `drawTransitionWithFrames` — the two functions the
- * preview and both exporters draw a transition's incoming side through — so
- * the clamp can't drift between them.
+ * Clip-relative time for the incoming picture and its animation. A future
+ * clip holds its first frame. A clip already visible on another track keeps
+ * playing from its own timeline position (ESCSUITE-133, ESCSUITE-694).
  *
  * This does not, on its own, make a `fade` in-preset visible during the
  * transition: `interpolateKeyframes` already floors any time at or before a
@@ -150,6 +142,28 @@ export function drawsOverTransition(clip: Clip, transition: TransitionInfo | nul
  */
 export function getIncomingClipTime(transition: TransitionInfo, currentTime: number): number {
   return Math.max(0, currentTime - transition.incomingClip.timelinePosition);
+}
+
+interface TimedClip {
+  clip: Clip;
+  clipTime: number;
+}
+
+/**
+ * One seek per clip, including both sides of a transition. A live incoming
+ * clip already has its own time in the active list. Only a future clip
+ * needs adding. Compare clip IDs because two clips can share a source.
+ */
+export function mediaClipsForFrame(
+  activeClips: readonly TimedClip[],
+  transition: TransitionInfo | null,
+  currentTime: number
+): TimedClip[] {
+  const media = activeClips.filter(({ clip }) => !clip.overlayType);
+  if (transition && !media.some(({ clip }) => clip.id === transition.incomingClip.id)) {
+    media.push({ clip: transition.incomingClip, clipTime: getIncomingClipTime(transition, currentTime) });
+  }
+  return media;
 }
 
 /**

@@ -870,10 +870,13 @@ export interface EditorState {
   placeTakeOnTimeline: (parts: TakeClipPart[], marks?: readonly number[]) => void;
   /**
    * `alone` (ESCSUITE-355) acts on `clipId` only. Without it every clip linked
-   * to `clipId` is ripple deleted with it, each closing the gap on its own row.
-   * A linked clip on a locked track is left where it is.
+   * to `clipId` is removed. Clips following each row's last deleted part and
+   * their partners shift together by up to the group's timeline span. A direct
+   * follower stops at the cut's start, and every mover stops at zero or a
+   * stationary predecessor. Returns false and changes nothing
+   * for a missing clip, a lock or no room to move the linked clips.
    */
-  rippleDeleteClip: (clipId: string, alone?: boolean) => void;
+  rippleDeleteClip: (clipId: string, alone?: boolean) => boolean;
   /**
    * Cut `ranges` (timeline seconds) out of every row `clipId` and the clips
    * linked to it sit on (`linkedRows`), and close the gaps there, as one undo step
@@ -923,9 +926,8 @@ export interface EditorState {
    * for three more reasons that have nothing to do with the lock: an unknown
    * clip, a property the clip has no keyframes on, or no keyframe within
    * `KEYFRAME_TIME_EPSILON` of the given time; and `removeClipFromTimeline`
-   * (ESCSUITE-115) refuses for an id that names no clip, the same "nothing to
-   * do" `rippleDeleteClip` already recognised (`if (!clipToDelete) return
-   * state`) without a way to say so. ESCSUITE-172 gave the same "unknown id"
+   * (ESCSUITE-115) and `rippleDeleteClip` (ESCSUITE-693) both report a refusal
+   * for an id that names no clip. ESCSUITE-172 gave the same "unknown id"
    * refusal to every other action in this file, `keyframeSlice.ts` and
    * `overlaySlice.ts` that maps over `clips` looking for one `clipId` and
    * answers `boolean`: an id matching nothing used to run the `set` anyway,

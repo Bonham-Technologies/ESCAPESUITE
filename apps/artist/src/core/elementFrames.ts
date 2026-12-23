@@ -37,6 +37,7 @@ import { isWebmType, remuxWithAdvancingTimestamps } from './webmSeekIndex';
 import {
   drawsOverTransition,
   getActiveTransition,
+  mediaClipsForFrame,
   loadVideoElement,
   loadVideoElementFromUrl,
   loadImageElement,
@@ -685,13 +686,7 @@ export function createFrameComposer({
     // anything can be drawn; overlays don't. `activeClips` itself —
     // `getClipsAtTime`'s result — is already sorted by track index, and
     // stays the single source of composite order: see the draw loop below.
-    const mediaClips: typeof activeClips = [];
-
-    for (const clipData of activeClips) {
-      if (!clipData.clip.overlayType) {
-        mediaClips.push(clipData);
-      }
-    }
+    const mediaClips = mediaClipsForFrame(activeClips, activeTransition, currentTime);
 
     assignElementSlots(activeClips, activeTransition, slots);
     // The further elements this frame needs and does not have yet, made before
@@ -699,10 +694,6 @@ export function createFrameComposer({
     for (const { clip } of mediaClips) {
       const extras = missingSlots(clip);
       if (extras) await growSlots(clip.sourceVideoId, extras, slots.get(clip.id)!);
-    }
-    const incomingExtras = activeTransition && missingSlots(activeTransition.incomingClip);
-    if (incomingExtras) {
-      await growSlots(activeTransition.incomingClip.sourceVideoId, incomingExtras, slots.get(activeTransition.incomingClip.id)!);
     }
 
     // Sync all active videos to their target times
@@ -716,20 +707,6 @@ export function createFrameComposer({
       const sourceTime = sourceTimeAt(clip, clipTime);
       activeVideos.add(video);
       syncPromises.push(syncCounted(clip.sourceVideoId, video, sourceTime));
-    }
-
-    // Also sync transition clips
-    if (activeTransition) {
-      const incomingVideo = videoFor(activeTransition.incomingClip);
-      if (incomingVideo) {
-        const clipEnd = activeTransition.outgoingClip.timelinePosition + activeTransition.outgoingClip.duration;
-        const incomingClipTime = currentTime - clipEnd;
-        const sourceTime = incomingClipTime >= 0
-          ? sourceTimeAt(activeTransition.incomingClip, incomingClipTime)
-          : activeTransition.incomingClip.startTime;
-        activeVideos.add(incomingVideo);
-        syncPromises.push(syncCounted(activeTransition.incomingClip.sourceVideoId, incomingVideo, sourceTime));
-      }
     }
 
     // Pause videos that are no longer active. Two plain loops rather than
