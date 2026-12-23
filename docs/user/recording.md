@@ -106,3 +106,7 @@ each new recording there as a file, so it does not depend on the browser keeping
 | **S** | Stop recording |
 | **M** | Mark this moment |
 | **Esc** | Cancel the countdown or the recording |
+
+If a letter sometimes sets one of these off by accident, as it can with dictation, turn off
+**Single-key shortcuts**, beside the list of keys under the Record button or in **Help**. **Esc**
+keeps working, every button still does the same job, and this browser remembers your choice.

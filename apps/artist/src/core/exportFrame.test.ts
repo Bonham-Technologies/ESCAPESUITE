@@ -30,7 +30,7 @@ import {
   type RecordingCanvasRenderingContext2D,
 } from '../test/doubles/canvas'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
-import { makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
+import { crossTrackFade, makeClip, makeExportOptions, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtures'
 import type { Clip, Track } from '../store/types'
 import { DEFAULT_TEXT_OVERLAY_DATA } from '../store/types'
 
@@ -271,6 +271,26 @@ describe('renderFramePng: refusals', () => {
     await expect(renderFramePng(request())).rejects.toThrow('could not encode the frame as a PNG')
   })
 
+  it.each(['hidden', 'later'])('ignores a damaged picture on a %s clip outside the still (ESCSUITE-695)', async where => {
+    const shot = request()
+    const bad = makeSourceVideo({ id: 'bad', name: 'damaged.png', mediaType: 'image' })
+    await storeVideo('bad', new Blob(['not a png'], { type: 'image/png' }), bad)
+    shot.sourceVideos.push(bad)
+    shot.clips.push(makeClip({
+      id: 'optional', sourceVideoId: 'bad', timelinePosition: where === 'later' ? 3 : 0,
+      trackId: where === 'hidden' ? 'hidden' : shot.tracks[0].id,
+    }))
+    media.script({ image: { fail: true } })
+    await expect(renderFramePng(shot)).resolves.toMatchObject({ type: 'image/png' })
+  })
+
+  it('refuses to save a still with a required picture missing (ESCSUITE-695)', async () => {
+    media.script({ video: { fail: true }, image: { fail: true } })
+    await expect(renderFramePng(request({ sourceVideos: [makeSourceVideo({ name: 'intro.webm' })] })))
+      .rejects.toThrow('Could not read intro.webm')
+    expect(frameCtx().toBlobCalls).toHaveLength(0)
+  })
+
   it('names a source whose bytes are gone, and frees what it loaded', async () => {
     const sources = [makeSourceVideo({ id: 'gone', name: 'gone.webm' })]
     const clips = [makeClip({ id: 'g', sourceVideoId: 'gone', duration: 2, endTime: 2 })]
@@ -362,4 +382,11 @@ describe('copying a PNG', () => {
     expect(items).toHaveLength(1)
     expect(items[0].items['image/png']).toBe(png)
   })
+})
+
+it('ESCSUITE-694: exports a still of the moving lower track during a fade', async () => {
+  await renderFramePng(request({ ...crossTrackFade(), time: 0.75 }))
+  const incoming = frameCtx().argsFor('drawImage')[1][0] as HTMLVideoElement
+  // A still at 0.75 s shows output frame 22, drawn at 22 / 30 s.
+  expect(incoming.currentTime).toBeCloseTo(5 + 2 * 22 / 30, 2)
 })

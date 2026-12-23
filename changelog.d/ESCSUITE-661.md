@@ -1,0 +1,1 @@
+- Added: clips on ESCAPEARTIST's timeline can be selected, moved and trimmed from the keyboard, and screen readers announce them (ESCSUITE-661).

@@ -5,6 +5,7 @@
 // tests hand it counted stand-ins and drive real keydown events.
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { setSingleKeyShortcuts } from '@escapesuite/shared/utils'
 import { useKeyboardShortcuts, type KeyboardShortcutsDeps } from './useKeyboardShortcuts'
 import type { RecordingState } from '../store/types'
 
@@ -487,4 +488,32 @@ describe('modifier chords and held keys are not recorder shortcuts (ESCSUITE-222
       expect(handlers[handler]).not.toHaveBeenCalled()
     })
   }
+})
+
+describe('with single-key shortcuts switched off (ESCSUITE-663)', () => {
+  beforeEach(() => setSingleKeyShortcuts('escapecraft', false))
+  afterEach(() => setSingleKeyShortcuts('escapecraft', true))
+
+  it.each(['idle', 'recording', 'paused'] as RecordingState[])('R, P, S and M do nothing in %s', (state) => {
+    mountShortcuts(state)
+    for (const key of ['r', 'p', 's', 'm', 'R', 'P', 'S', 'M']) press(key)
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('Escape still cancels', () => {
+    mountShortcuts('recording')
+    press('Escape')
+    expect(handlers.handleCancelRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('works again as soon as it is switched back on, from the switch itself', () => {
+    mountShortcuts('recording')
+    const control = Object.assign(document.createElement('input'), { type: 'checkbox' })
+    document.body.append(control)
+    press('s', control)
+    expect(handlers.handleStopRecording).not.toHaveBeenCalled()
+    setSingleKeyShortcuts('escapecraft', true)
+    press('s', control)
+    expect(handlers.handleStopRecording).toHaveBeenCalledTimes(1)
+  })
 })

@@ -3,6 +3,7 @@ import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { analyseAudio, levelBetween } from '../../utils/timeline'
 import { buildHeadlessOnce } from '../../../../scripts/headless-build-lock.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -94,6 +95,40 @@ test('headless bundle renders WebM and reports progress', async ({ page }) => {
   expect(result.base64Len).toBeGreaterThan(0)
   expect(result.progressCount).toBeGreaterThan(0)
 })
+
+// ESCSUITE-695. No saved metadata: a legacy CRAFT microphone take is
+// labelled video/webm, just like a file that really needs a picture.
+for (const format of ['webm', 'gif'] as const) {
+  test(`headless ${format} distinguishes a microphone from an unsupported picture without metadata`, async ({ page }) => {
+    await page.goto('file://' + resolve(ARTIST, 'dist-headless/headless.html'))
+    await page.waitForFunction(() => (window as unknown as { __headlessReady?: boolean }).__headlessReady)
+    const { project } = JSON.parse(readFileSync(resolve(FIX, 'project.json'), 'utf8'))
+    async function render(name: string, mimeType: string, metadata = {}) {
+      const data = readFileSync(resolve(FIX, '../av', name)).toString('base64')
+      return page.evaluate(async ({ project, format, name, mimeType, data, metadata }) => {
+        const input = {
+          project, sourceVideos: [{ id: 'src-0', name, mimeType, ...metadata }],
+          sourceBlobs: { 'src-0': Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer },
+          options: { format, quality: 'high' },
+        }
+        // @ts-expect-error injected global
+        const result = await window.__renderProject(input)
+        return result.base64 as string
+      }, { project, format, name, mimeType, data, metadata })
+    }
+
+    await expect(render('unsupported-picture.mp4', 'video/mp4')).rejects.toThrow('Could not read unsupported-picture.mp4')
+    // A saved project supplies the dimensions, so no import probe intervenes.
+    await expect(render('program.mpg', 'video/mpeg', { width: 64, height: 64, duration: 1 }))
+      .rejects.toThrow('Could not read program.mpg')
+    const bytes = Buffer.from(await render('narration.webm', 'video/webm;codecs=vp9,opus'), 'base64')
+    if (format === 'webm') {
+      expect(levelBetween(await analyseAudio(page, bytes), 0.1, 0.8)).toBeGreaterThan(0.01)
+    } else {
+      expect(bytes.subarray(0, 3).toString()).toBe('GIF')
+    }
+  })
+}
 
 test('headless bundle renders above 1080p (H.264 Level 5.1 fallback)', async ({ page }) => {
   const bundleUrl = 'file://' + resolve(ARTIST, 'dist-headless/headless.html')

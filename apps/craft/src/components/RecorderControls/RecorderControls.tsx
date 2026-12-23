@@ -1,3 +1,6 @@
+import { SingleKeySwitch } from '@escapesuite/shared/components';
+import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
+import { SINGLE_KEYS } from './singleKeys';
 import { TransportBar, type TransportBarProps } from './TransportBar';
 import styles from '../../App.module.css';
 
@@ -16,7 +19,8 @@ interface RecorderControlsProps extends Omit<TransportBarProps, 'blockedReasonId
 const BLOCKED_REASON_ID = 'record-blocked-reason';
 
 /**
- * The transport bar, the keyboard-shortcut legend underneath it, and the
+ * The transport bar, the keyboard-shortcut legend underneath it with the switch
+ * for its single-letter keys (ESCSUITE-663), and the
  * "Float controls" toggle at the end of that legend.
  *
  * The bar itself — which buttons exist in which state, and what the record
@@ -29,6 +33,7 @@ const BLOCKED_REASON_ID = 'record-blocked-reason';
  */
 export function RecorderControls({ onToggleFloat, floating = false, ...transport }: RecorderControlsProps) {
   const { blockedReason } = transport;
+  const { on: singleKeysOn } = useSingleKeyShortcuts('escapecraft');
 
   return (
     <>
@@ -41,23 +46,28 @@ export function RecorderControls({ onToggleFloat, floating = false, ...transport
         </p>
       )}
 
-      {/* Keyboard shortcuts hint */}
+      {/* Keyboard shortcuts hint: only the keys that answer */}
       <div className={styles.shortcutsHint}>
-        <span className={styles.shortcut}>
-          <kbd className={styles.shortcutKey}>R</kbd> Record
-        </span>
-        <span className={styles.shortcut}>
-          <kbd className={styles.shortcutKey}>P</kbd> Pause
-        </span>
-        <span className={styles.shortcut}>
-          <kbd className={styles.shortcutKey}>S</kbd> Stop
-        </span>
-        <span className={styles.shortcut}>
-          <kbd className={styles.shortcutKey}>M</kbd> Mark
-        </span>
+        {singleKeysOn && (
+          <>
+            <span className={styles.shortcut}>
+              <kbd className={styles.shortcutKey}>R</kbd> Record
+            </span>
+            <span className={styles.shortcut}>
+              <kbd className={styles.shortcutKey}>P</kbd> Pause
+            </span>
+            <span className={styles.shortcut}>
+              <kbd className={styles.shortcutKey}>S</kbd> Stop
+            </span>
+            <span className={styles.shortcut}>
+              <kbd className={styles.shortcutKey}>M</kbd> Mark
+            </span>
+          </>
+        )}
         <span className={styles.shortcut}>
           <kbd className={styles.shortcutKey}>Esc</kbd> Cancel
         </span>
+        <SingleKeySwitch tool="escapecraft" keys={SINGLE_KEYS} compact />
         {onToggleFloat && (
           <button
             type="button"

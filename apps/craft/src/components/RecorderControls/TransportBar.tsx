@@ -1,3 +1,4 @@
+import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
 import type { RecordingState } from '../../store/types';
 import { CloseIcon, FlagIcon, PauseIcon, PlayIcon } from '../icons';
 import { MarkCount } from './MarkCount';
@@ -86,6 +87,7 @@ export function TransportBar({
   showCountdown = false,
 }: TransportBarProps) {
   const blocked = blockedReason !== null;
+  const { hint } = useSingleKeyShortcuts('escapecraft');
 
   return (
     <div className={styles.controlsBar}>
@@ -94,7 +96,7 @@ export function TransportBar({
         <button
           className={styles.controlButton}
           onClick={state === 'recording' ? onPause : onResume}
-          title={state === 'recording' ? 'Pause (P)' : 'Resume (P)'}
+          title={hint(state === 'recording' ? 'Pause' : 'Resume', 'P')}
           aria-label={state === 'recording' ? 'Pause recording' : 'Resume recording'}
         >
           {state === 'recording' ? <PauseIcon /> : <PlayIcon />}
@@ -107,7 +109,7 @@ export function TransportBar({
           className={`${styles.controlButton} ${styles.markButton}`}
           onClick={onMark}
           disabled={state !== 'recording'}
-          title={state === 'recording' ? 'Mark this moment (M)' : 'Resume to mark a moment'}
+          title={state === 'recording' ? hint('Mark this moment', 'M') : 'Resume to mark a moment'}
           aria-label="Mark this moment"
         >
           <FlagIcon />
@@ -138,7 +140,7 @@ export function TransportBar({
         disabled={blocked || state === 'preparing' || state === 'saving'}
         title={
           blockedReason ??
-          (state === 'idle' ? 'Record (R)' : state === 'countdown' ? 'Cancel countdown (Esc)' : 'Stop (S)')
+          (state === 'idle' ? hint('Record', 'R') : state === 'countdown' ? 'Cancel countdown (Esc)' : hint('Stop', 'S'))
         }
         aria-label={
           state === 'idle' ? 'Start recording' : state === 'countdown' ? 'Cancel countdown' : 'Stop recording'

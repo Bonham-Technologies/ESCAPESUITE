@@ -22,8 +22,10 @@ import {
   saveSessionState,
   type SessionState,
 } from './core/storage'
-import { holdTabLock, tabLockName } from './app/sessionLock'
+import { holdTabLock, offerLockName, tabLockName } from './app/sessionLock'
 import { TAB_ID_KEY } from './app/tabId'
+import { buildSessionSnapshot } from './app/sessionSnapshot'
+import { captionStyleFor } from './core/captions'
 import { SESSION_SLOT_MAX_AGE_MS } from './app/appConstants'
 import { createFakeLocks, flushLocks, type FakeLocks } from './test/doubles/locks'
 
@@ -316,6 +318,71 @@ describe('one session slot per tab (ESCSUITE-274)', () => {
     holdTabLock(tabId, fake.locks)
     await flushLocks()
   }
+
+  // ESCSUITE-689: a reload must protect the saved clip even if another
+  // project arrives before the user answers the recovery question.
+  it.each(['text', 'shape', 'captions'])('keeps and restores a %s-only slot', async (kind) => {
+    store().resetProject()
+    if (kind === 'text') store().addTextOverlayClip({ text: 'Opening title' })
+    if (kind === 'shape') store().addShapeOverlayClip({ type: 'ellipse', fillColor: '#123456ff' })
+    if (kind === 'captions') {
+      store().addCaptionCues([{ start: 1, end: 3, text: 'Good morning' }], captionStyleFor(store().project.resolution))
+    }
+    const saved = buildSessionSnapshot(store(), Date.now() - 60_000, THIS_TAB)
+    expect(saved.project.timeline.clips).toHaveLength(1)
+    expect(saved.sourceVideos).toHaveLength(0)
+    await saveSessionState(saved)
+    await saveSessionState(storedSession('newer-tab', 'Newer media', Date.now()))
+    store().resetProject()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await renderSettledApp()
+
+    store().addTextOverlayClip({ text: 'An edit while recovery is pending' })
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    await flushStorage()
+    expect(await ownSlot()).toEqual(saved)
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Session' }))
+    await flushStorage()
+    expect(store().project.timeline.clips).toEqual(saved.project.timeline.clips)
+    expect(store().project.timeline.tracks).toEqual(saved.project.timeline.tracks)
+  })
+
+  it('a damaged legacy row cannot hide this tab’s saved title', async () => {
+    store().resetProject()
+    store().addTextOverlayClip({ text: 'Title to recover' })
+    const saved = buildSessionSnapshot(store(), Date.now() - 60_000, THIS_TAB)
+    await saveSessionState(saved)
+    const db = await getDB()
+    await db.put('settings', { sourceVideos: [], project: {}, timestamp: Date.now() }, 'current-session')
+    store().resetProject()
+    await renderSettledApp()
+    expect(screen.getByText('Resume Previous Session?')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Session' }))
+    await flushStorage()
+    expect(store().project.timeline.clips).toEqual(saved.project.timeline.clips)
+  })
+
+  it('claims only the closed overlay slot and remembers Start Fresh', async () => {
+    store().resetProject()
+    store().addShapeOverlayClip({ type: 'ellipse' })
+    const closed = buildSessionSnapshot(store(), Date.now() - 60_000, 'closed')
+    const live = buildSessionSnapshot(store(), Date.now(), 'live')
+    await saveSessionState(closed)
+    await saveSessionState(live)
+    await aliveTab('live')
+    store().resetProject()
+    const view = await renderSettledApp()
+    expect(fake.isHeld(offerLockName('closed'))).toBe(true)
+    expect(fake.isHeld(offerLockName('live'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Start Fresh' }))
+    await flushStorage()
+    expect(fake.isHeld(offerLockName('closed'))).toBe(false)
+    expect(await slotsByTab()).toEqual({ closed, live })
+    expect(store().project.timeline.clips).toHaveLength(0)
+    view.unmount()
+    await renderSettledApp()
+    expect(screen.queryByText('Resume Previous Session?')).not.toBeInTheDocument()
+  })
 
   it('probes its own tab lock before it holds it', async () => {
     // The order is the behaviour: asked the other way round, the probe would

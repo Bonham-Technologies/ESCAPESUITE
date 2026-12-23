@@ -167,6 +167,22 @@ describe('ESCAPECRAFT theme tokens', () => {
     expect(contrastOnBlack(colorIn('.errorHint'))).toBeGreaterThanOrEqual(4.5)
   })
 
+  // ESCSUITE-664: the empty preview is black in both themes too, and its prompt
+  // read --text-secondary, which the light theme makes a dark grey: 2.79:1.
+  it('keeps the empty preview prompt at 4.5:1 and its icon at 3:1 on black', () => {
+    const app = rulesOf('src/App.module.css')
+    expect(app.get('.preview')).toMatch(/background-color: #000;/)
+
+    const colour = app.get('.previewPlaceholder')?.match(/(?<!-)color:\s*([^;]+);/)?.[1] ?? ''
+    // A literal: a theme token would change with the theme, and black doesn't.
+    expect(colour).toMatch(/^#[0-9a-f]{6}$/)
+    expect(contrastOnBlack(colour)).toBeGreaterThanOrEqual(4.5)
+
+    const opacity = Number(app.get('.previewIcon')?.match(/opacity:\s*([\d.]+);/)?.[1])
+    const [r, g, b] = parseColorOnBlack(colour)
+    expect(contrastOnBlack(`rgba(${r}, ${g}, ${b}, ${opacity})`)).toBeGreaterThanOrEqual(3)
+  })
+
   // ESCSUITE-468: the line under the library saying whether the browser will
   // keep it sits on the sidebar's --bg-secondary in --text-muted, which the
   // pin above holds at 4.5:1 in both palettes.

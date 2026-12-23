@@ -531,3 +531,27 @@ text that is not blank (`trim() !== ''`): an empty or whitespace-only commit res
 previous text — no write, editing ends — because a text overlay with no text is nothing and
 `updateTextOverlayData` would otherwise name the clip `''`. An unchanged text is refused by the
 store, not the component, which compares against the live `textData` at commit time.
+
+**The clips from the keyboard (ESCSUITE-661).** The track rows are one `listbox` ("Clips on the
+timeline") and the clips its `option`s, each row with a clip a `group` named after its track. The list is the
+one Tab stop (none, and no role, on an empty timeline, where it keeps focus it already had, so an undo of the last
+clip's deletion goes on from there); `aria-activedescendant` names the clip the keys act on,
+so focus survives the virtualiser, a clip changing rows and an undo. `useVirtualizedTimeline`'s `pinnedClipId`
+keeps that clip mounted off screen. `useClipKeyboard.ts` owns the keys, `clipNavigation.ts` the pure parts
+(neighbours, step snapping, spoken names); the sheet's "Timeline Clips" group lists the keys.
+
+- **The plain arrows are the playhead's until the keyboard is in the list.** A click on a clip focuses the list,
+  and ← → after a click have always stepped the playhead. The list claims the plain arrows once it is entered by
+  Tab, or by Enter or an Alt+arrow, and gives them back at the next press of the mouse in it. The ring is drawn exactly then.
+  Space, Home, End, Delete, Escape and every other key stay with the `window` listeners.
+- **One commit for the mouse and the keyboard.** `clipMoveCommit.ts` and `trimCommit.ts` hold the rules that were
+  inside `useClipDrag` and `useTrimDrag`: locked rows, linked clips, the selection moving whole, no landing on
+  another clip, the ripple tool. Change a rule there and both follow.
+- **A step snaps forward only.** `snapStep` stops a step at the first snap point an edge crosses. The drag's
+  "nearest within the threshold" would pull a clip back onto the edge a frame step had just left. The
+  threshold extends a one-second step, never a frame.
+- **A hold is one undo entry** (`useGestureHistory`: begin on the first keydown, resume on a repeat, end on keyup or
+  blur). A ripple trim closes its gap at every step, so the later clips keep up.
+- **Refusals are spoken.** An `aria-live="polite"` line says what a key did or why it did nothing (locked track,
+  no room, the end of a trim). It has no `role="status"`: the app's message is the page's one status.
+- Playwright: `apps/e2e/tests/regressions/ESCSUITE-661.spec.ts`.

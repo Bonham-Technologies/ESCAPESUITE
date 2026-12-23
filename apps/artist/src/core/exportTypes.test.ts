@@ -198,6 +198,22 @@ describe('getActiveTransition', () => {
     expect(getActiveTransition(clips, tracks, 5)).toBeNull()
   })
 
+  it('limits a fade inherited by a short split tail to the time that tail is active', () => {
+    const clips = [
+      timedClip('under', 't0', 0, 2),
+      timedClip('left', 't1', 0, 0.9),
+      timedClip('right', 't1', 0.9, 1 - 0.9, { type: 'fade', duration: 0.5 }, { startTime: 0.9 }),
+    ]
+    expect(getActiveTransition(clips, tracks, 0.75)).toBeNull()
+    expect(getActiveTransition(clips, tracks, 0.9)).toMatchObject({
+      outgoingClip: { id: 'right' },
+      incomingClip: { id: 'under' },
+      progress: 0,
+    })
+    expect(getActiveTransition(clips, tracks, 0.95)?.progress).toBeCloseTo(0.5)
+    expect(getActiveTransition(clips, tracks, 1)).toBeNull()
+  })
+
   it('picks the earliest of several same-track successors', () => {
     const clips = [
       timedClip('a', 't0', 0, 5, { type: 'fade', duration: 1 }),
