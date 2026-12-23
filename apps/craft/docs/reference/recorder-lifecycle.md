@@ -500,11 +500,9 @@ what an ordinary take delivers, so the recorder cannot report the loss and `useR
 cannot see it (it saves what it is handed). The **controller** can: it resolved the mode before
 the countdown and counted how many companions the take asked for — the camera, plus one per audio
 source it really has — so `onStop` raises `SEPARATE_TRACK_NOT_SAVED` when fewer arrive, and says
-nothing for a composited take, whose `expectedCompanions` is 0. `useRecordingSave` raises **the
-same notice** for the other half of the same promise: a part lost in *storage* — metadata,
-thumbnail or a write that throws — is caught, warned per role and reported once however many were
-lost, and the primary is stored and listed exactly as a single-file take would be. One string
-either way; the console has the detail.
+nothing for a composited take, whose `expectedCompanions` is 0. A storage failure has a different warning
+(ESCSUITE-685). `useRecordingSave` lists the saved and missing tracks and returns both
+sets to the controller. A missing thumbnail alone does not count as a missing track.
 
 Losing every part is the case that shows why the resolved mode has to be *carried* rather than
 inferred (ESCSUITE-68). The controller hands `separateTracks` to `saveRecording` on the same
@@ -564,8 +562,9 @@ recorder also settles the store, through `settleTake(keep)`:
 - the copy is **deleted** when the user threw the take away, or when nothing had started;
 - it is **kept** for the recovery prompt whenever the app lost the take.
 
-A stopped take's store belongs to the save chain. The chain deletes the copy once
-`saveRecording` resolves and keeps it if the save rejects. The full table and the reasons are
+After Stop, the save chain keeps the temporary copy if the save rejects or reports
+a failed track. It deletes the copy after all the tracks handed to the save have reached
+the library. A recovery retry reuses saved tracks. The full table and the reasons are
 in [`crash-safe-takes.md`](crash-safe-takes.md).
 
 ## Screen wake lock (ESCSUITE-474)

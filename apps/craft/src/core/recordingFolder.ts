@@ -7,7 +7,7 @@
 // browsers such as Chrome and Edge on a computer, and Chrome for Android 132+
 // and Samsung Internet 29+, untested there; not Firefox or Safari), the user
 // can choose a folder once; every take saved after that is also written there
-// as ordinary files, under the names Download would give them. The library
+// as ordinary files, numbered together if the Download names are taken. The library
 // works exactly as before: the folder is a copy.
 //
 // The folder's handle is remembered in IndexedDB (a handle is
@@ -17,6 +17,8 @@
 // never asks; it only reads the permission, and a take saved without it stays
 // in the library and says so. The setting offers the click that gives it back.
 import { isEmbedded } from '@escapesuite/shared/config'
+import { COMPANION_PARTS } from '../utils/companionParts'
+import { safeFileName } from '../utils/recordingFormat'
 import { getSetting, setSetting } from './storage'
 
 /** Where the chosen folder's handle is kept, in the shared `settings` store. */
@@ -147,6 +149,8 @@ export async function allowFolder(handle: FileSystemDirectoryHandle): Promise<Pe
 export interface TakeFile {
   name: string
   blob: Blob
+  /** The stable journal ID when copying a recovered take. */
+  recoveryId?: string
 }
 
 export type FolderCopyOutcome =
@@ -190,14 +194,18 @@ function folderWriteReason(error: unknown): string {
 const REMOVE_RETRY_DELAYS_MS = [20, 40, 80, 160, 320, 640]
 
 /**
- * Remove `name`, waiting out the lock of a stream just aborted on it.
+ * Remove the empty file we created, waiting out the lock of a stream just aborted on it.
  * Chromium lets go of a writable's lock a moment after `abort()` resolves, and
  * a `removeEntry` in that moment fails with NoModificationAllowedError, which
  * left the empty file behind (ESCSUITE-584). Any other failure is not retried.
  */
-async function removeMadeFile(folder: FileSystemDirectoryHandle, name: string): Promise<void> {
+async function removeMadeFile(folder: FileSystemDirectoryHandle, made: FileSystemFileHandle): Promise<void> {
+  const name = made.name
   for (let attempt = 0; ; attempt += 1) {
     try {
+      // Another program may have filled the placeholder during a delay.
+      const handle = await folder.getFileHandle(name)
+      if (!(await made.isSameEntry(handle)) || (await handle.getFile()).size) return
       await folder.removeEntry(name)
       return
     } catch (error) {
@@ -207,38 +215,97 @@ async function removeMadeFile(folder: FileSystemDirectoryHandle, name: string): 
   }
 }
 
-/** Write one file whole, or (on a failure) leave what was there. */
-async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Promise<void> {
-  // Whether this write makes the file: only then is it removed on a failure,
-  // so a failed copy does not leave an empty file named like the take. Only a
-  // NotFoundError proves nothing was there; any other failure (a directory of
-  // that name, a passing error) may hide the user's own entry, which stays.
-  let made = false
+/** Only NotFound means free. A directory of the same name also occupies the stem. */
+async function occupied(folder: FileSystemDirectoryHandle, name: string): Promise<boolean> {
   try {
-    await folder.getFileHandle(file.name)
+    await folder.getFileHandle(name)
+    return true
   } catch (error) {
-    made = errorName(error) === 'NotFoundError'
-  }
-  const removeIfMade = async () => {
-    if (made) await removeMadeFile(folder, file.name)
-  }
-  let stream: FileSystemWritableFileStream
-  try {
-    const handle = await folder.getFileHandle(file.name, { create: true })
-    // Without `keepExistingData` the stream starts empty, so a file of the
-    // same name (the same take downloaded there before) ends up holding this take.
-    stream = await handle.createWritable()
-  } catch (error) {
-    await removeIfMade()
+    if (errorName(error) === 'NotFoundError') return false
+    if (errorName(error) === 'TypeMismatchError') return true
     throw error
   }
+}
+
+/** A recovery retry may reuse an intact copy. Compare in chunks even for long takes. */
+async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
+  if (a.size !== b.size) return false
+  const chunk = 1024 * 1024
+  for (let start = 0; start < a.size; start += chunk) {
+    const left = new Uint8Array(await a.slice(start, start + chunk).arrayBuffer())
+    const right = new Uint8Array(await b.slice(start, start + chunk).arrayBuffer())
+    if (left.some((byte, i) => byte !== right[i])) return false
+  }
+  return true
+}
+
+// Check even absent roles. A failed primary may have left just its camera or marks.
+const takeSuffixes = [
+  '.webm', '_marks.txt',
+  ...Object.values(COMPANION_PARTS).map(part => `_${safeFileName(part.trackLabel)}.webm`),
+]
+
+// Only recent recoveries need a breadcrumb. Store neither handles nor media.
+// A missing setting can cost an extra copy but never authorises an overwrite.
+const RECOVERIES = 'craft:recoveredFolderStems'
+type Recovery = { journalId: string; stem: string }
+
+async function recentRecoveries(): Promise<Recovery[]> {
+  return (await getSetting<Recovery[]>(RECOVERIES).catch(() => undefined)) ?? []
+}
+
+async function rememberRecovery(journalId: string, stem: string) {
+  // Recoveries of different timestamps may finish at the same time.
+  await navigator.locks.request(RECOVERIES, async () => {
+    const others = (await recentRecoveries()).filter(entry => entry.journalId !== journalId)
+    await setSetting(RECOVERIES, [{ journalId, stem }, ...others.slice(0, 63)])
+  }).catch(() => {})
+}
+
+async function planCopy(folder: FileSystemDirectoryHandle, stem: string, files: TakeFile[], journalId?: string) {
+  const named = (candidate: string) => files.map(({ name, blob }) => ({ name: name.replace(stem, candidate), blob }))
+  const names = (candidate: string, parts: TakeFile[]) =>
+    new Set([...takeSuffixes.map(suffix => candidate + suffix), ...parts.map(file => file.name)])
+
+  // A journal stays the same across Recover attempts, unlike the new library
+  // row id. A remembered name alone never authorises a write to an existing file.
+  const previous = journalId && (await recentRecoveries()).find(entry => entry.journalId === journalId)?.stem
+  if (previous) {
+    const parts = named(previous)
+    let intact = true
+    for (const name of names(previous, parts)) {
+      const part = parts.find(file => file.name === name)
+      if (part) {
+        const existing = await folder.getFileHandle(name).then(handle => handle.getFile()).catch(() => null)
+        if (!existing || !(await sameBytes(existing, part.blob))) intact = false
+      } else if (await occupied(folder, name)) intact = false
+      if (!intact) break
+    }
+    if (intact) return null
+  }
+
+  for (let n = 1; n <= 1000; n++) {
+    const candidate = n === 1 ? stem : `${stem}-${n}`
+    const parts = named(candidate)
+    const taken = await Promise.all([...names(candidate, parts)].map(name => occupied(folder, name)))
+    if (!taken.some(Boolean)) return { candidate, parts }
+  }
+  throw new Error('no free recording name was found')
+}
+
+/** Write only to a fresh file. Recheck in case another program has put something there. */
+async function writeFile(folder: FileSystemDirectoryHandle, file: TakeFile): Promise<void> {
+  if (await occupied(folder, file.name)) throw new DOMException('File exists', 'NoModificationAllowedError')
+  const handle = await folder.getFileHandle(file.name, { create: true })
+  if ((await handle.getFile()).size) throw new DOMException('File exists', 'NoModificationAllowedError')
+  let stream: FileSystemWritableFileStream | undefined
   try {
+    stream = await handle.createWritable()
     await stream.write(file.blob)
     await stream.close()
   } catch (error) {
-    // Writes land in a copy the browser swaps in on close; abort deletes it.
-    await stream.abort().catch(() => {})
-    await removeIfMade()
+    await stream?.abort().catch(() => {})
+    await removeMadeFile(folder, handle)
     throw error
   }
 }
@@ -291,16 +358,31 @@ export async function copyTakeToFolder(takeFiles: TakeFile[], marks: readonly nu
     return { kind: 'failed', folderName, reason: FOLDER_PERMISSION_LAPSED, failedCount: count, count }
   }
 
-  let firstError: unknown = null
+  const journalId = takeFiles[0]?.recoveryId
+  const stem = takeFiles[0]?.name.replace(/\.webm$/, '')
+  if (!stem) return { kind: 'copied', folderName, count }
+  let firstError: unknown
   let failedCount = 0
-  for (const file of files) {
-    try {
-      await writeFile(folder, file)
-    } catch (error) {
-      console.warn(`Could not copy ${file.name} to the folder:`, error)
-      if (failedCount === 0) firstError = error
-      failedCount += 1
-    }
+  try {
+    // ESCSUITE-686: a Web Lock spans the entire family, including delayed
+    // cleanup, in every tab of this origin. A lock refusal must fail closed.
+    await navigator.locks.request(`escapecraft-folder:${stem}`, async () => {
+      const plan = await planCopy(folder, stem, files, journalId)
+      if (!plan) return
+      for (const file of plan.parts) {
+        try {
+          await writeFile(folder, file)
+        } catch (error) {
+          console.warn(`Could not copy ${file.name} to the folder:`, error)
+          if (failedCount === 0) firstError = error
+          failedCount += 1
+        }
+      }
+      if (journalId && !failedCount) await rememberRecovery(journalId, plan.candidate)
+    })
+  } catch (error) {
+    firstError = error
+    failedCount = count
   }
   if (failedCount === 0) return { kind: 'copied', folderName, count }
   if (folderWriteReason(firstError) === FOLDER_PERMISSION_LAPSED) folderChanged()
