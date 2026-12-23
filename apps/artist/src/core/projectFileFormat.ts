@@ -28,6 +28,7 @@
 //
 // Pure: no DOM beyond `Blob`, no storage. Every refusal is a
 // `ProjectFileError`, whose message is meant to be shown.
+import { validateEditorBlock } from '../store/projectMigration';
 import type { EditorBlock, Project } from '../store/types';
 import type { SourceVideoMeta } from './projectManager';
 
@@ -63,6 +64,11 @@ export class ProjectFileError extends Error {
     super(message);
     if (options) Object.assign(this, { cause: options.cause });
   }
+}
+
+export function assertEditorForSave(editor: EditorBlock): void {
+  const checked = validateEditorBlock(editor);
+  if (!checked.ok) throw new ProjectFileError(`Not saved: ${checked.reason}.`);
 }
 
 /**
@@ -171,6 +177,7 @@ export function encodeProjectFile(
   sources: ProjectFileSource[],
   { maxIndexBytes = MAX_INDEX_BYTES }: { maxIndexBytes?: number } = {}
 ): BlobPart[] {
+  if (editor !== undefined) assertEditorForSave(editor);
   const payload: BlobPart[] = [];
   const videos: ProjectFileIndexVideo[] = [];
   let offset = 0;

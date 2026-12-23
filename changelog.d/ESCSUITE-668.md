@@ -1,0 +1,1 @@
+- Security: Updated `semver` 6.x, a development dependency, to 6.3.2, which fixes GHSA-rfgr-cjwv-66j6 (ESCSUITE-668).

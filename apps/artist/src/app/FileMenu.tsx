@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
 import { nextMenuIndex } from './menuNavigation';
 import {
   chordLabel,
@@ -60,7 +61,7 @@ interface FileMenuItem {
   shortcut?: string;
   /**
    * The letter of the Shift+letter key that runs it (no Ctrl/Cmd), shown as
-   * `⇧E` or `Shift+E` (ESCSUITE-568). Only a key in `BOUND_SHIFT_KEYS`.
+   * `⇧E` or `Shift+E` (ESCSUITE-568), unless single-key shortcuts are off. Only a key in `BOUND_SHIFT_KEYS`.
    */
   shiftShortcut?: string;
   run: () => void | Promise<void>;
@@ -106,6 +107,7 @@ export function FileMenu({
   platform,
 }: FileMenuProps) {
   const onPlatform = platform ?? currentShortcutPlatform();
+  const { on: singleKeysOn } = useSingleKeyShortcuts('escapeartist');
   const menuId = useId();
   const [activeIndex, setActiveIndex] = useState(0);
   // Written through a callback ref that drops React's unmount `null`, so the
@@ -267,7 +269,7 @@ export function FileMenu({
                       <span className="visually-hidden"> {chordSpoken(item.shortcut, onPlatform)}</span>
                     </>
                   )}
-                  {item.shiftShortcut && (
+                  {item.shiftShortcut && singleKeysOn && (
                     <>
                       <span className={styles.menuItemShortcut} aria-hidden="true">
                         {shiftKeyLabel(item.shiftShortcut, onPlatform)}

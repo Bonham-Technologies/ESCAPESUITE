@@ -285,6 +285,26 @@
   opacity: 1;
 }
 
+/* Shown for the keyboard as well as the pointer: a focused button that can't be
+   seen leaves a keyboard user lost (WCAG 2.4.7, ESCSUITE-666). Not
+   :focus-within, which would leave them showing after a mouse click. */
+.videoActions:has(:focus-visible) {
+  opacity: 1;
+}
+
+/* A touch screen has no hover to show them with. */
+@media (hover: none) {
+  .videoActions {
+    opacity: 1;
+  }
+}
+
+.addButton:focus-visible,
+.removeButton:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
 .addButton,
 .removeButton {
   display: flex;

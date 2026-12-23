@@ -62,7 +62,7 @@ afterEach(() => {
 })
 
 describe('findOfferableSlot', () => {
-  it('offers the newest slot whose tab is gone', async () => {
+  it('offers the newest media-only slot whose tab is gone', async () => {
     const older = slot('crashed-early', NOW - 60_000)
     const newer = slot('crashed-late', NOW - 1_000)
     vi.mocked(listSessionStates).mockResolvedValue([older, newer])
@@ -100,7 +100,7 @@ describe('findOfferableSlot', () => {
     expect(fake.log).toEqual([])
   })
 
-  it('offers nothing when this tab\'s own slot holds no media, rather than another tab\'s slot over it', async () => {
+  it('offers nothing when this tab\'s own slot is empty, rather than another tab\'s slot over it', async () => {
     // Restoring the other slot would adopt it over this tab's own work.
     vi.mocked(listSessionStates).mockResolvedValue([
       slot('me', NOW - 60_000, { sourceVideos: [] }),
@@ -145,7 +145,7 @@ describe('findOfferableSlot', () => {
     expect(fake.log).toEqual([])
   })
 
-  it('does not offer a slot with no media in it', async () => {
+  it('ignores a slot with no sources and no clips', async () => {
     vi.mocked(listSessionStates).mockResolvedValue([slot('crashed', NOW - 1_000, { sourceVideos: [] })])
 
     await expect(offered('me', NOW)).resolves.toBeNull()

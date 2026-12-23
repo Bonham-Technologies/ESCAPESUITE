@@ -16,8 +16,10 @@
 // did (it did not need to: the cascades below were already gated).
 import { useEffect, useRef } from 'react';
 import { OFFLINE_DOCS_NOTE, appVersionLabel, docsUrl, isStandaloneMode } from '@escapesuite/shared/config';
-import { NetworkReadout } from '@escapesuite/shared/components';
-import { useDialogBehaviour } from '@escapesuite/shared/hooks';
+import { NetworkReadout, SingleKeySwitch } from '@escapesuite/shared/components';
+import { useDialogBehaviour, useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
+import { isSingleCharacterKey, singleKeyIsOff } from '@escapesuite/shared/utils';
+import { isTextEntryTarget } from '../../app/useAppKeyboardShortcuts';
 import {
   currentShortcutPlatform,
   modifierKey,
@@ -40,6 +42,9 @@ interface KeyboardShortcutsProps {
  * itself (⌘M) shows Control on a Mac (⌃M).
  */
 const MOD = 'Mod';
+
+/** The arrow keys as the sheet draws them: one character each, and no character key. */
+const ARROWS: ReadonlySet<string> = new Set(['←', '→', '↑', '↓']);
 
 interface ShortcutGroup {
   title: string;
@@ -90,6 +95,28 @@ const shortcutGroups: ShortcutGroup[] = [
     ],
   },
   {
+    // Owned by the focused list of clips (`Timeline/useClipKeyboard.ts`), not by
+    // the app cascade; `Timeline.keyboard.test.tsx` presses every row.
+    title: 'Timeline Clips',
+    shortcuts: [
+      { keys: ['←'], description: 'Previous Clip (Tab to the timeline first)' },
+      { keys: ['→'], description: 'Next Clip' },
+      { keys: ['↑'], description: 'Clip on the Track Above' },
+      { keys: ['↓'], description: 'Clip on the Track Below' },
+      { keys: ['Enter'], description: 'Select Clip' },
+      { keys: [MOD, '←'], description: 'Previous Clip, Keeping the Selection' },
+      { keys: [MOD, '→'], description: 'Next Clip, Keeping the Selection' },
+      { keys: [MOD, 'Enter'], description: 'Add Clip to the Selection or Take It Out' },
+      { keys: ['Alt', '←'], description: 'Move Clip Back a Frame' },
+      { keys: ['Alt', '→'], description: 'Move Clip Forward a Frame' },
+      { keys: ['Alt', 'Shift', '←'], description: 'Move Clip Back a Second' },
+      { keys: ['Alt', 'Shift', '→'], description: 'Move Clip Forward a Second' },
+      { keys: ['Alt', '↑'], description: 'Move Clip to the Track Above' },
+      { keys: ['Alt', '↓'], description: 'Move Clip to the Track Below' },
+      { keys: ['Shift', 'Enter'], description: 'Switch Alt + Left and Right to Trimming the Start, the End, or Back' },
+    ],
+  },
+  {
     title: 'Panels',
     shortcuts: [
       { keys: ['K'], description: 'Toggle Keyframe Panel' },
@@ -128,6 +155,12 @@ const shortcutGroups: ShortcutGroup[] = [
   },
 ];
 
+/** Whether a row is one character key, alone or with Shift: what the switch turns off. */
+const isSingleKeyRow = (keys: string[]) =>
+  isSingleCharacterKey({ key: keys[keys.length - 1], ctrlKey: false, metaKey: false, altKey: false }) &&
+  keys.slice(0, -1).every((key) => key === 'Shift') &&
+  !ARROWS.has(keys[keys.length - 1]);
+
 export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcutsProps) {
   // `onClose` is read through a ref because `App` passes a fresh arrow every
   // render; depending on it directly would re-bind the listener on every
@@ -141,6 +174,7 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
   }, [onClose]);
 
   const dialogRef = useDialogBehaviour(onClose, isOpen);
+  const { on: singleKeysOn } = useSingleKeyShortcuts('escapeartist');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -151,7 +185,8 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
       // the header's project-name input is no longer Tab-reachable behind it —
       // but this listener is on `window`, which every field in the document
       // reaches, so the guard is still what keeps a typed `?` a `?`.
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      // The sheet's own switch is an input too, and takes no text.
+      if (isTextEntryTarget(e.target) || singleKeyIsOff('escapeartist', e)) {
         return;
       }
 
@@ -197,17 +232,24 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
           </button>
         </div>
 
+        {/* Above the list it switches, so it is seen before any of it (ESCSUITE-663). */}
+        <div className={styles.singleKeys}>
+          <SingleKeySwitch tool="escapeartist" keys="the letters, + and −, and ?, with Shift or without" />
+        </div>
+
         {/* The groups scroll and hold no controls of their own, so the region
             itself has to be in the tab order for a keyboard to scroll it
-            (axe: scrollable-region-focusable). Being focusable also makes it
-            the sheet's second and last stop in the focus trap. */}
+            (axe: scrollable-region-focusable). */}
         <div className={styles.content} tabIndex={0}>
           {shortcutGroups.map((group) => (
             <div key={group.title} className={styles.group}>
               <h3 className={styles.groupTitle}>{group.title}</h3>
               <div className={styles.shortcuts}>
                 {group.shortcuts.map((shortcut, index) => (
-                  <div key={index} className={styles.shortcutRow}>
+                  <div
+                    key={index}
+                    className={`${styles.shortcutRow} ${!singleKeysOn && isSingleKeyRow(shortcut.keys) ? styles.off : ''}`}
+                  >
                     {/* The keys as drawn are hidden from a screen reader, which
                         is read the chord spelled out instead ("Command+Z"). */}
                     <div className={styles.keys} aria-hidden="true">
@@ -221,7 +263,10 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
                       ))}
                     </div>
                     <span className="visually-hidden">{shortcut.keys.map((key) => spoken(key, shortcut.keys[shortcut.keys.length - 1])).join('+')}</span>
-                    <span className={styles.description}>{shortcut.description}</span>
+                    <span className={styles.description}>
+                      {shortcut.description}
+                      {!singleKeysOn && isSingleKeyRow(shortcut.keys) && ' (off)'}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -246,7 +291,13 @@ export function KeyboardShortcuts({ isOpen, onClose, platform }: KeyboardShortcu
         </div>
 
         <div className={styles.footer}>
-          <span className={styles.tip}>Press <kbd className={styles.key}>?</kbd> to toggle this panel</span>
+          <span className={styles.tip}>
+            {singleKeysOn ? (
+              <>Press <kbd className={styles.key}>?</kbd> to toggle this panel</>
+            ) : (
+              <>Press <kbd className={styles.key}>Escape</kbd> to close this panel</>
+            )}
+          </span>
           {/* Which build this is, for a bug report (ESCSUITE-369). */}
           <span className={styles.version}>{appVersionLabel('ESCAPEARTIST', __APP_VERSION__)}</span>
         </div>

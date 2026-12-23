@@ -98,47 +98,11 @@ import type * as React from 'react';
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { useDocumentListener } from '../../hooks/useDocumentListener';
 import { useGestureHistory } from '../../hooks/useGestureHistory';
-import { linkedPartners } from '../../store/linkedClips';
-import { clampTrimToNeighbours } from '../../store/timelineSnapping';
-import { clipTimelineLength } from '../../store/clipSpeed';
-import { isTrackLocked } from '../../store/trackLock';
 import type { Clip, SourceVideo, ToolType, Track } from '../../store/types';
-import { computeTrimUpdate, pointerTime, type TrimOrigin } from './timelineGeometry';
+import { pointerTime, type TrimOrigin } from './timelineGeometry';
+import { applyTrim, closeRippleTrim, trimPartners } from './trimCommit';
 import type { TrimState } from './types';
 import { useTrackAreaCache } from './useTrackAreaCache';
-
-/**
- * Whether a computed update would actually change the clip (ESCSUITE-101's "a
- * no-op edit refuses", applied to the one gesture that writes per frame).
- *
- * `computeTrimUpdate` returns the same update for every pointer position past a
- * limit, and the clamp above turns "past a limit" from a rare case — the
- * source's own length — into the normal one for a gesture the user holds against
- * the neighbour. Writing it anyway costs a new clips array, a new `modified` and
- * a re-render every frame for no change. Comparing only the keys the update
- * carries is enough: `trimClip` derives `duration` from them and rebases the
- * animation from `trim.origin` by the resulting duration, so an update that
- * changes none of them would hand back the clip it was given.
- */
-function changesClip(clip: Clip, update: Partial<Clip>): boolean {
-  return (Object.keys(update) as (keyof Clip)[]).some((key) => clip[key] !== update[key]);
-}
-
-/** Where `edge` of a clip (or of its trim origin) sits on the timeline. */
-function edgeTime(clip: Pick<Clip, 'timelinePosition' | 'startTime' | 'endTime' | 'speed'>, edge: 'start' | 'end'): number {
-  return edge === 'start' ? clip.timelinePosition : clip.timelinePosition + clipTimelineLength(clip);
-}
-
-/** The trim origin of a clip as it stands now. */
-function originOf(clip: Clip): TrimOrigin {
-  return {
-    startTime: clip.startTime,
-    endTime: clip.endTime,
-    timelinePosition: clip.timelinePosition,
-    animation: clip.animation,
-    speed: clip.speed,
-  };
-}
 
 /** What a trim gesture needs that it cannot reach on its own. */
 export interface TrimDragDeps {
@@ -238,141 +202,39 @@ export function useTrimDrag({
     const clip = clips.find(c => c.id === trim.clipId);
     if (!clip) return;
 
-    const sourceVideo = sourceVideos.find(v => v.id === clip.sourceVideoId);
-
     const area = trackArea.read(container);
     const mouseTime = pointerTime(e.clientX, area.left, container.scrollLeft, pixelsPerSecond);
 
-    // The ripple tool's trims may run over their neighbours: the release shifts
-    // the later clips by however much the trim changed the clip's length, and
-    // puts a start-trimmed clip's front back where it began (ESCSUITE-386), so
-    // the overlap the drag makes lasts only as long as the drag.
-    const limitedTime =
-      activeTool === 'ripple'
-        ? mouseTime
-        : clampTrimToNeighbours(clips, clip, trim.edge, trim.origin, mouseTime);
-
-    let update = computeTrimUpdate({
-      edge: trim.edge,
-      mouseTime: limitedTime,
-      clip,
-      sourceVideo,
-      origin: trim.origin,
-    });
-
-    // ESCSUITE-360: the ripple tool trims the clip's linked partners with it.
-    if (partnersRef.current === null) {
-      partnersRef.current = new Map(
-        activeTool === 'ripple' ? linkedPartners(clips, clip).map((p) => [p.id, originOf(p)]) : []
-      );
-    }
+    partnersRef.current ??= trimPartners(clips, clip, activeTool);
     aloneRef.current = e.altKey;
-    const partners = [...partnersRef.current]
-      .map(([id, origin]) => ({ clip: clips.find((c) => c.id === id), origin }))
-      .filter((p): p is { clip: Clip; origin: TrimOrigin } => p.clip !== undefined);
-    if (!e.altKey && partners.some((p) => isTrackLocked(tracks, p.clip.trackId))) {
-      // Refused whole, as a ripple trim that starts this way is: a clip an
-      // earlier Alt move trimmed goes back to where it began, so the release
-      // has nothing to shift.
-      const home = computeTrimUpdate({
-        edge: trim.edge,
-        mouseTime: edgeTime(trim.origin, trim.edge),
+    applyTrim(
+      {
         clip,
-        sourceVideo,
-        origin: trim.origin,
-      });
-      if (home && changesClip(clip, home)) {
-        gestureHistory.commit((skipHistory) => trimClip(trim.clipId, trim.edge, home, trim.origin, skipHistory));
-      }
-      return;
-    }
-    // The partner's update for the edge moved by `delta`. Partners exist only
-    // for a ripple trim, so, like the grabbed clip's, it is not clamped.
-    const partnerUpdate = (p: { clip: Clip; origin: TrimOrigin }, delta: number) => {
-      const target = edgeTime(p.origin, trim.edge) + delta;
-      return computeTrimUpdate({
         edge: trim.edge,
-        mouseTime: target,
-        clip: p.clip,
-        sourceVideo: sourceVideos.find((v) => v.id === p.clip.sourceVideoId),
-        origin: p.origin,
-      });
-    };
-    let delta = 0;
-    if (update && !e.altKey && partners.length > 0) {
-      // Move every clip by the least any of them can follow, so none falls
-      // out of step with the others.
-      const wanted = edgeTime({ ...clip, ...update }, trim.edge) - edgeTime(trim.origin, trim.edge);
-      delta = wanted;
-      for (const p of partners) {
-        const u = partnerUpdate(p, wanted);
-        // A partner that cannot move at all (no source, or too short) holds the group still.
-        const reached = u ? edgeTime({ ...p.clip, ...u }, trim.edge) - edgeTime(p.origin, trim.edge) : 0;
-        if (Math.abs(reached) < Math.abs(delta)) delta = reached;
-      }
-      if (delta !== wanted) {
-        update = computeTrimUpdate({
-          edge: trim.edge,
-          mouseTime: edgeTime(trim.origin, trim.edge) + delta,
-          clip,
-          sourceVideo,
-          origin: trim.origin,
-        });
-      }
-    }
-
-    if (update && changesClip(clip, update)) {
-      const primary = update;
-      gestureHistory.commit((skipHistory) => trimClip(trim.clipId, trim.edge, primary, trim.origin, skipHistory));
-    }
-    // With Alt (delta 0) a partner goes back to where it began.
-    for (const p of partners) {
-      if (isTrackLocked(tracks, p.clip.trackId)) continue;
-      const u = partnerUpdate(p, delta);
-      if (u && changesClip(p.clip, u)) {
-        gestureHistory.commit((skipHistory) => trimClip(p.clip.id, trim.edge, u, p.origin, skipHistory));
-      }
-    }
+        origin: trim.origin,
+        time: mouseTime,
+        partners: partnersRef.current,
+        alone: e.altKey,
+      },
+      { clips, sourceVideos, tracks, activeTool, trimClip },
+      gestureHistory
+    );
   };
 
   const handleMouseUp = () => {
     const trim = trimRef.current;
     // If ripple tool is active, shift subsequent clips
     if (activeTool === 'ripple' && trim) {
-      // ESCSUITE-360: each linked partner's row closes its own gap too.
-      const trimmed: [string, TrimOrigin][] = [
-        [trim.clipId, trim.origin],
-        ...(aloneRef.current ? [] : [...(partnersRef.current ?? [])]),
-      ];
-      for (const [id, origin] of trimmed) {
-        const clip = clips.find((c) => c.id === id);
-        if (!clip) continue;
-        const originalEnd = edgeTime(origin, 'end');
-        // An end trim moved the end; a start trim moved the front, and the
-        // clips after it shift by the opposite of that (ESCSUITE-386).
-        const delta =
-          trim.edge === 'end'
-            ? edgeTime(clip, 'end') - originalEnd
-            : origin.timelinePosition - clip.timelinePosition;
-
-        if (delta !== 0) {
-          // Shift all clips after the original end position. Part of the trim
-          // that produced it, not a step of its own: committed *before* the
-          // gesture is closed below, so it is told to skip whenever the drag
-          // wrote anything — and still pushes in the case where it did not,
-          // which a non-zero delta makes unreachable today.
-          gestureHistory.commit((skipHistory) =>
-            shiftClipsAfter(clip.trackId, originalEnd, delta, skipHistory)
-          );
-          // The start-trimmed clip keeps its place: its front goes back to where
-          // the gesture began, and its end meets the shifted clips again.
-          if (trim.edge === 'start') {
-            gestureHistory.commit((skipHistory) =>
-              setClipTimelinePosition(clip.id, origin.timelinePosition, skipHistory)
-            );
-          }
-        }
-      }
+      closeRippleTrim(
+        {
+          clipId: trim.clipId,
+          edge: trim.edge,
+          origin: trim.origin,
+          partners: aloneRef.current ? null : partnersRef.current,
+        },
+        { clips, shiftClipsAfter, setClipTimelinePosition },
+        gestureHistory
+      );
     }
     trimRef.current = null;
     partnersRef.current = null;

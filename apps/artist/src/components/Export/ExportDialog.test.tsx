@@ -1,6 +1,7 @@
 import { applyEditorBlock } from '../../app/editorBlock'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { setSingleKeyShortcuts } from '@escapesuite/shared/utils'
 import { ExportDialog } from './ExportDialog'
 import { ExportAbortedError, ExportError } from '../../core/exporter'
 import {
@@ -2403,6 +2404,19 @@ describe('ExportDialog', () => {
         expect(button).toBeDisabled()
         expect(describedBy(button)).toContain(SENTENCE)
         expect(describedBy(button)).toMatch(/press I\b/i)
+      }
+    })
+
+    it('names the toolbar buttons instead while single-key shortcuts are off (ESCSUITE-663)', () => {
+      longTimeline()
+      setSingleKeyShortcuts('escapeartist', false)
+      try {
+        render(<ExportDialog isOpen={true} onClose={onClose} />)
+        const notice = screen.getByText(SENTENCE, { exact: false })
+        expect(notice).toHaveTextContent(/use the Set in point and Set out point buttons/)
+        expect(notice).not.toHaveTextContent(/press I\b/i)
+      } finally {
+        act(() => setSingleKeyShortcuts('escapeartist', true))
       }
     })
 

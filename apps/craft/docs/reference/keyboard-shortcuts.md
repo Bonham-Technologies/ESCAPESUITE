@@ -41,6 +41,17 @@ lifecycle".
 | M | Mark this moment (ESCSUITE-567) | `recording` only — never `idle`, `preparing`, `countdown`, `paused` or `saving` |
 | Esc | Cancel the countdown, else cancel the take | `countdown`; `preparing`, `recording`, `paused` — never `idle` or `saving` |
 
+## The single-key switch (ESCSUITE-663)
+
+The shared switch (`SingleKeySwitch`, see `docs/reference/shared-infrastructure.md`) stands in the
+legend after Esc and, with its explanation, in the Help dialog. While it is off,
+`singleKeyIsOff('escapecraft', e)` makes this listener ignore R, P, S and M, and the player ignore K,
+M and 0; Escape, Space and the arrows are not touched. The legend hides the letters it no longer
+answers, and the transport bar's and the player's titles drop the key
+(`useSingleKeyShortcuts().hint`). The "Float controls" window shares the listener, so it follows
+the switch too. A focused checkbox no longer swallows this listener's keys: the switch is one, and
+R has to work from it once it is back on.
+
 ## Marks (ESCSUITE-567)
 
 M, or the flag button the transport bar draws beside Pause while a take is live, marks the

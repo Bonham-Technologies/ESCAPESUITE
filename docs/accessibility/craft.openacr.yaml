@@ -124,11 +124,12 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: supports
               notes: |-
-                Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list. They cannot be turned off or changed.
-                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.ts
-                Evidence: apps/craft/docs/reference/keyboard-shortcuts.md
+                Single keys (R, P, S and M) control recording from anywhere on the page outside a text field or list, and K, M and 0 control the player. A "Single-key shortcuts" switch beside the list of keys, and in Help, turns them all off, and this browser remembers it. They are on to begin with.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPECRAFT: R starts nothing while the switch is off, after a reload too, and Escape still works
+                Evidence: apps/craft/src/hooks/useKeyboardShortcuts.test.ts
+                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.interaction.test.tsx
       - num: 2.2.1
         components:
           - name: web
@@ -197,10 +198,10 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: partially-supports
               notes: |-
-                Pressing the mouse button on the player's progress bar moves the playhead at once, before the button is released, with no way to cancel. Other pointer actions have not been checked.
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                On the player's progress bar, pressing the mouse button moves nothing, releasing it seeks, and Escape before that cancels. Other pointer actions have not been checked.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts :: the progress bar seeks on release, and Escape before it cancels
       - num: 2.5.3
         components:
           - name: web
@@ -285,10 +286,10 @@ chapters:
         components:
           - name: web
             adherence:
-              level: does-not-support
+              level: not-evaluated
               notes: |-
-                The player's progress bar is a plain element with no role, name or value, so assistive technology is not told it is a slider or where it stands. The rest needs a manual pass with a screen reader, which has not been done.
-                Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.tsx
+                A test shows the player's progress bar is a slider with a name, a range and its position spoken as a time. The rest needs a manual pass with a screen reader, which has not been done.
+                Related: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts
   success_criteria_level_aa:
     criteria:
       - num: 1.2.4

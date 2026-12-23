@@ -231,18 +231,22 @@
   position: relative;
 }
 
+/* ESCSUITE-664: .preview is black in both themes, so the prompt on it takes an
+   explicit colour, not a theme token (the light --text-secondary is 2.79:1
+   there). 8.03:1, and 3.34:1 for the icon at its opacity; pinned by
+   themeTokens.test.ts. */
 .previewPlaceholder {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1rem;
-  color: var(--text-secondary);
+  color: #a0a0a0;
 }
 
 .previewIcon {
   width: 64px;
   height: 64px;
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .controlsBar {
