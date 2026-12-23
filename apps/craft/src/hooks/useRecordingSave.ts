@@ -353,6 +353,7 @@ export function useRecordingSave({
     const folderFile = (name: string, bytes: Blob): TakeFile => ({
       name: `${downloadFileStem(name, now)}.webm`,
       blob: bytes,
+      ...(recovered?.takeId ? { recoveryId: recovered.takeId } : {}),
     });
 
     // Reverse role order, because `addRecording` prepends: adding system,

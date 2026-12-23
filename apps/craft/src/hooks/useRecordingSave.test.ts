@@ -1088,6 +1088,20 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     expect(notices).toEqual([])
   })
 
+  it('recognises an intact folder copy across retries of the same recovery journal', async () => {
+    vi.mocked(getSetting).mockImplementation(async <T,>(key: string) =>
+      key === FOLDER_SETTING_KEY ? folder as T : realGetSetting<T>(key),
+    )
+    const { result } = mountSave()
+    const journal = { takeId: 'retry', createdAt: 1_700_000_000_000, systemAudioShared: false, marks: [1] }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await result.current(RAW, 3, null, captured(), journal)
+      await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
+      expect(folder.writes).toBe(2) // Primary and marks, each written only once.
+    }
+    expect(notices).toEqual([])
+  })
+
   // ESCSUITE-577: a take's marks reach the folder too, beside its media.
   it('writes a take\'s marks beside it as a text file', async () => {
     useRecorderStore.setState({ takeMarks: [1.5, 2.75] })
