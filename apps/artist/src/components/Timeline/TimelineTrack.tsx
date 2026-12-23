@@ -1,13 +1,14 @@
 import React from 'react';
 import type { Clip, SourceVideo, Track } from '../../store/types';
-import { clamp, formatTime, timeToPixels } from '../../utils/timeUtils';
+import { clamp, timeToPixels } from '../../utils/timeUtils';
 import { ClipKeyframeDiamonds } from './ClipKeyframeDiamonds';
 import { AudioWaveform } from './AudioWaveform';
 import { drawnSecondsPerPeak } from '../../utils/peakTiming';
 import { CLIP_THUMB_ASPECT, maskClipPathFor } from '../../utils/maskClipPath';
 import { pruneVisibleRangeCache } from './visibleRangeCache';
+import { clipDomId, clipLabel, clipLengthText } from './clipNavigation';
 import type { DragState, TrimState } from './types';
-import { clipSpeed, formatClipSpeed } from '../../store/clipSpeed';
+import type { ClipPart } from './useClipKeyboard';
 import styles from './Timeline.module.css';
 
 /**
@@ -160,6 +161,13 @@ interface TimelineTrackProps {
   trimState: TrimState | null;
   onClipMouseDown: (e: React.MouseEvent, clip: Clip) => void;
   onTrimMouseDown: (e: React.MouseEvent, clip: Clip, edge: 'start' | 'end') => void;
+  /**
+   * The clip the keyboard is on, when it is on this row (ESCSUITE-661), and the
+   * part of it Alt with an arrow moves. Null on every other row, so an arrow key
+   * re-renders only the rows it leaves and enters.
+   */
+  activeClipId?: string | null;
+  activePart?: ClipPart;
 }
 
 /**
@@ -195,6 +203,8 @@ export const TimelineTrack = React.memo(function TimelineTrack({
   trimState,
   onClipMouseDown,
   onTrimMouseDown,
+  activeClipId = null,
+  activePart = 'clip',
 }: TimelineTrackProps) {
   /** The box every clip on this row draws in — see `clipBoxHeightFor`. */
   const clipBoxHeight = clipBoxHeightFor(track.height);
@@ -218,6 +228,9 @@ export const TimelineTrack = React.memo(function TimelineTrack({
       className={`${styles.track} ${!track.visible ? styles.trackHidden : ''} ${track.locked ? styles.trackLocked : ''}`}
       style={{ height: track.height }}
       data-track-id={track.id}
+      // Names the row to a screen reader inside `Timeline`'s listbox; a group
+      // with no options in it would be announced as an empty one.
+      {...(clips.length > 0 && { role: 'group', 'aria-label': track.name })}
     >
       {/* Clips on this track */}
       {clips.map((clip) => {
@@ -242,6 +255,7 @@ export const TimelineTrack = React.memo(function TimelineTrack({
         const isMultiSelected = selectedClipIds.has(clip.id);
 
         const isTrimming = trimState?.clipId === clip.id;
+        const isActive = clip.id === activeClipId;
 
         // Check media type and overlay type for visual styling
         const sourceMedia = sourceVideos.find(s => s.id === clip.sourceVideoId);
@@ -272,7 +286,11 @@ export const TimelineTrack = React.memo(function TimelineTrack({
           <div
             key={clip.id}
             data-clip-id={clip.id}
-            className={`${styles.clip} ${isSelected ? styles.clipSelected : ''} ${isMultiSelected && !isSelected ? styles.clipMultiSelected : ''} ${isDragging || isBulkDragging ? styles.clipDragging : ''} ${isTrimming ? styles.clipTrimming : ''} ${isAudioClip ? styles.clipAudio : ''} ${isImageClip ? styles.clipImage : ''} ${isTextOverlay ? styles.clipText : ''} ${isShapeOverlay ? styles.clipShape : ''}`}
+            id={clipDomId(clip.id)}
+            role="option"
+            aria-selected={isSelected || isMultiSelected}
+            aria-label={clipLabel(clip, sourceMedia, track.locked)}
+            className={`${isActive ? styles.clipActive : ''} ${styles.clip} ${isSelected ? styles.clipSelected : ''} ${isMultiSelected && !isSelected ? styles.clipMultiSelected : ''} ${isDragging || isBulkDragging ? styles.clipDragging : ''} ${isTrimming ? styles.clipTrimming : ''} ${isAudioClip ? styles.clipAudio : ''} ${isImageClip ? styles.clipImage : ''} ${isTextOverlay ? styles.clipText : ''} ${isShapeOverlay ? styles.clipShape : ''}`}
             style={{
               left: clipX,
               width: clipWidth,
@@ -304,13 +322,13 @@ export const TimelineTrack = React.memo(function TimelineTrack({
             )}
             {/* Left trim handle */}
             <div
-              className={styles.trimHandle}
+              className={`${styles.trimHandle} ${isActive && activePart === 'start' ? styles.trimHandleActive : ''}`}
               style={{ left: 0 }}
               onMouseDown={(e) => onTrimMouseDown(e, clip, 'start')}
             />
             {/* Right trim handle */}
             <div
-              className={styles.trimHandle}
+              className={`${styles.trimHandle} ${isActive && activePart === 'end' ? styles.trimHandleActive : ''}`}
               style={{ right: 0 }}
               onMouseDown={(e) => onTrimMouseDown(e, clip, 'end')}
             />
@@ -360,12 +378,10 @@ export const TimelineTrack = React.memo(function TimelineTrack({
                   <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                 </svg>
               )}
-              <span className={styles.clipName}>{clip.name}</span>
-              <span className={styles.clipDuration}>
-                {formatTime(clip.duration)}
-                {/* A sped clip says so where its length is (ESCSUITE-471). */}
-                {clipSpeed(clip) !== 1 && ` · ${formatClipSpeed(clipSpeed(clip))}`}
-              </span>
+              {/* The space is never drawn (a flex row); without it the clip's text is
+                  read as one word, "Talk0:02". */}
+              <span className={styles.clipName}>{clip.name}</span>{' '}
+              <span className={styles.clipDuration}>{clipLengthText(clip)}</span>
             </div>
             {/* Keyframe diamonds */}
             <ClipKeyframeDiamonds clip={clip} pixelsPerSecond={pixelsPerSecond} />

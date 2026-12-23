@@ -11,9 +11,10 @@
 // anything at all. The `preparing` and `saving` states are the interesting
 // ones — the button is disabled *and* has no handler — and each is asserted on
 // its own rather than folded into an "inactive" case.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setSingleKeyShortcuts } from '@escapesuite/shared/utils'
 import { RecorderControls } from './RecorderControls'
 import { useRecorderStore } from '../../store/recorderStore'
 import type { RecordingState } from '../../store/types'
@@ -285,6 +286,30 @@ describe('RecorderControls shortcuts hint', () => {
     expect(keys).toEqual(['R', 'P', 'S', 'M', 'Esc'])
     const hints = [...container.querySelectorAll(`.${styles.shortcut}`)].map((s) => s.textContent)
     expect(hints).toEqual(['R Record', 'P Pause', 'S Stop', 'M Mark', 'Esc Cancel'])
+  })
+})
+
+describe('RecorderControls single-key switch (ESCSUITE-663)', () => {
+  afterEach(() => act(() => setSingleKeyShortcuts('escapecraft', true)))
+  const keycaps = (container: HTMLElement) => [...container.querySelectorAll('kbd')].map((k) => k.textContent)
+
+  it('takes the letters off the legend and the buttons, and puts them back', async () => {
+    const { container } = renderControls({ state: 'recording' })
+    const control = screen.getByRole('switch', { name: 'Single-key shortcuts' })
+    expect(control).toBeChecked()
+    expect(control).toHaveAccessibleDescription(/It covers R, P, S and M, and K, M and 0 in the player\./)
+    for (const title of ['Pause (P)', 'Mark this moment (M)', 'Stop (S)']) {
+      expect(screen.getByTitle(title)).toBeInTheDocument()
+    }
+
+    await userEvent.click(control)
+    expect(keycaps(container)).toEqual(['Esc'])
+    for (const title of ['Pause', 'Mark this moment', 'Stop', 'Cancel (Esc)']) {
+      expect(screen.getByTitle(title)).toBeInTheDocument()
+    }
+
+    await userEvent.click(control)
+    expect(keycaps(container)).toEqual(['R', 'P', 'S', 'M', 'Esc'])
   })
 })
 

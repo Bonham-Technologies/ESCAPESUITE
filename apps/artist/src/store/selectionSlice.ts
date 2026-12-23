@@ -60,7 +60,9 @@ export const createSelectionSlice: StateCreator<EditorState, [], [], SelectionSl
   // ESCSUITE-355: the selection's move over any set of ids, so the clip drag
   // can move a clip and the clips linked to it as one, through the same lock
   // checks and the same single undo entry.
-  moveClips: (clipIds: ReadonlySet<string>, deltaTime: number, deltaTrack: number) => set((state) => {
+  // `skipHistory` (ESCSUITE-661) is for the later steps of a held key, whose
+  // first step pushed the entry.
+  moveClips: (clipIds: ReadonlySet<string>, deltaTime: number, deltaTrack: number, skipHistory = false) => set((state) => {
     if (clipIds.size === 0) return state;
 
     const tracks = state.project.timeline.tracks;
@@ -116,7 +118,7 @@ export const createSelectionSlice: StateCreator<EditorState, [], [], SelectionSl
           duration: calculateTimelineDuration(newClips),
         },
       },
-      history: pushToHistory(state),
+      history: skipHistory ? state.history : pushToHistory(state),
     };
   }),
 

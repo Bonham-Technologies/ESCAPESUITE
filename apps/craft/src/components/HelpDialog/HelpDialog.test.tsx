@@ -5,8 +5,9 @@
 // the three dismissal paths — backdrop yes, close button yes, a click inside
 // the panel no.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setSingleKeyShortcuts, singleKeyShortcutsOn } from '@escapesuite/shared/utils'
 import { HelpDialog } from './HelpDialog'
 import { installGetClientRectsStub } from '../../test/doubles/browser'
 import {
@@ -90,6 +91,18 @@ describe('HelpDialog framing', () => {
       // ESCSUITE-567: marking a moment while recording.
       'M',
     ])
+  })
+})
+
+describe('HelpDialog single-key switch (ESCSUITE-663)', () => {
+  afterEach(() => act(() => setSingleKeyShortcuts('escapecraft', true)))
+
+  it('turns the letters off, and the tips stop naming them', () => {
+    const { container } = renderDialog()
+    act(() => screen.getByRole('switch', { name: 'Single-key shortcuts' }).click())
+    expect(singleKeyShortcutsOn('escapecraft')).toBe(false)
+    expect([...container.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['Esc'])
+    expect(screen.getByText(/Press the flag button while recording/)).toBeInTheDocument()
   })
 })
 
