@@ -33,10 +33,10 @@ describe('single-key shortcut switch', () => {
   })
 
   it('is on where storage cannot be read, and holds for the page where it cannot be written', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')
     })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')
     })
     expect(singleKeyShortcutsOn('escapeartist')).toBe(true)

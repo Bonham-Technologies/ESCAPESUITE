@@ -131,8 +131,8 @@ closes with it.
 
 The shortcut sheet needed one thing beyond the wiring: its `.content` grid scrolls and holds
 no controls, so it carries `tabIndex={0}` for a keyboard to scroll it at all (axe:
-`scrollable-region-focusable`, which the new audit below caught). That also makes it the
-sheet's second and last stop in the trap.
+`scrollable-region-focusable`, which the new audit below caught). That also makes it a
+stop in the trap, after the close button and the single-key switch (ESCSUITE-663).
 
 Two more things the audits turned up, both now fixed: the session-restore and project-load
 dialogs' primary buttons were white on the `--accent-primary` fill at **2.75:1** and now use
