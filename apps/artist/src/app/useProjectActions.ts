@@ -8,15 +8,14 @@
 // knew nothing about, so Ctrl+O stacked App's dialog on top of it (ESCSUITE-63).
 // `handleProjectFile` is the entry that path now calls instead.
 //
-// Binds no effects, so its position in `App`'s hook order does not affect the
-// effect order; it sits after `useSessionAutosave`, whose `clearSession` it
+// Sits after `useSessionAutosave`, whose `clearSession` it
 // takes (ESCSUITE-227, ESCSUITE-274), and before the keyboard-shortcut hook, which takes
 // `handleSaveProject` and `handleLoadProject` as parameters.
 //
 // `clipCount` arrives as a number rather than the clips array: the two
 // callbacks that need it only ever read `clips.length`, and it is the
 // dependency both of them carried inline.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   PROJECT_FILE_TYPE,
   findMissingSources,
@@ -296,8 +295,14 @@ export function useProjectActions({
   const handleSaveProject = useCallback(() => save(false), [save]);
   const handleSaveProjectAs = useCallback(() => save(true), [save]);
 
+  // A picker or unsaved-work question can be superseded. A read cannot:
+  // loadProject restores shared media and rolls its own writes back on failure.
+  const opening = useRef<symbol | 'loading' | null>(null);
+
   // Load a project file (shared by Ctrl+O and drag-drop paths)
   const loadProjectFile = useCallback(async (file: File) => {
+    if (opening.current === 'loading') return;
+    opening.current = 'loading';
     setIsLoading(true);
     // Set once `loadProject(file)` returns, so a throw between here and the
     // reset below (ESCSUITE-113) knows there is something to clean up; and
@@ -375,6 +380,7 @@ export function useProjectActions({
         'error'
       );
     } finally {
+      opening.current = null;
       setIsLoading(false);
     }
   }, [resetProject, setProject, addSourceVideo, clearHistory, showNotification, forgetProjectFile]);
@@ -384,6 +390,8 @@ export function useProjectActions({
   // picks the file first) and the uploader's drop and pick paths (which are
   // handed one).
   const handleProjectFile = useCallback((file: File) => {
+    if (opening.current === 'loading') return;
+    opening.current = Symbol();
     if (clipCount > 0) {
       setPendingProjectFile(file);
       setShowProjectLoadDialog(true);
@@ -392,16 +400,29 @@ export function useProjectActions({
     }
   }, [clipCount, loadProjectFile]);
 
+  // Recheck the timeline that exists when the picker returns. An empty
+  // timeline at the click may have acquired work while getFile() waited.
+  const receiveFile = useRef(handleProjectFile);
+  useLayoutEffect(() => {
+    receiveFile.current = handleProjectFile;
+  }, [handleProjectFile]);
+
   // Handle load project (Ctrl+O / File menu)
   const handleLoadProject = useCallback(async () => {
+    if (opening.current === 'loading' || showProjectLoadDialog) return;
+    // Older file inputs may never report dismissal. Let a new picker or
+    // drop take over and ignore any late answer from this one.
+    const request = Symbol();
+    opening.current = request;
     const file = await showOpenProjectDialog();
-    if (!file) return;
-
-    handleProjectFile(file);
-  }, [handleProjectFile]);
+    if (opening.current !== request) return;
+    opening.current = null;
+    if (file) receiveFile.current(file);
+  }, [showProjectLoadDialog]);
 
   const handleProjectLoadCancel = useCallback(() => {
     setPendingProjectFile(null);
+    if (opening.current !== 'loading') opening.current = null;
     setShowProjectLoadDialog(false);
   }, []);
 
@@ -416,6 +437,7 @@ export function useProjectActions({
     // The dialog and its file stay put until the save settles: a save that
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
+    const request = opening.current;
     try {
       // A cancelled picker saved nothing, so nothing is loaded either. The
       // load's own notice follows at once, so a left-out source is not named
@@ -429,6 +451,9 @@ export function useProjectActions({
       attempt.finish();
     }
     showNotification('Project saved', 'success');
+    // The save can finish after Cancel or a new Open. Only the original
+    // request may dismiss its question and start reading its file.
+    if (typeof request !== 'symbol' || opening.current !== request) return;
     setShowProjectLoadDialog(false);
     setPendingProjectFile(null);
     await loadProjectFile(file);
