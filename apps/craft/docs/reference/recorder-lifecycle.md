@@ -51,6 +51,15 @@ in all three states:
   lands in that window, and reporting it as an error would have the controller dispose the muxer
   mid-finalize and lose the recording
 
+**When the recorder sees a canvas** (composited picture-in-picture or a MediaRecorder
+region), ending the shared display leaves the canvas live. The controller watches the original
+display track from acquisition, including while waiting for another device, framing a region
+or initializing the recorder. It cancels before recording starts. Once recording or paused,
+it stops the recorder directly and the usual save runs once. A recorder still finalizing
+an earlier Stop is left alone. The listener detaches on end, cancellation, failure, timeout,
+unmount or delivery of the take. When the recorder gets the raw display, its own listener
+takes over after initialization (ESCSUITE-690).
+
 That same synchronous `state` flip used to cost `recorder.ts` a correct duration when Stop was
 pressed **while paused** (ESCSUITE-105): `getDuration()` only subtracted the open pause while
 `state === 'paused'`, but `stop()` had already flipped it to `'inactive'` by the time `onstop`
@@ -188,16 +197,12 @@ guard. That move is **structural**, not a repair of anything the loop did: monit
 unreachable after a dispose, so neither the rAF loop nor that one stray sample can belong to a
 take that is gone.
 
-The controller closes the same window from its own side, with **two** guards after
-`initialize()`, because being superseded and being torn down are different facts and want
-different answers (ESCSUITE-109):
+The controller checks **three** things after `initialize()` resolves (ESCSUITE-109, ESCSUITE-690).
 
 1. **Superseded — touch nothing.** `if (attemptRef.current !== null && attemptRef.current !==
    myAttempt) return;`. A cancel frees Record while this await is parked, so by the time it
    resumes the next take may have acquired its capture and built *its* recorder — and
    `recorderRef`, the store's streams and `stopAllStreams` all belong to that take by then.
-   Whatever this attempt owned was released by the cancel that superseded it, so it has nothing
-   left to do and no right to do anything.
 2. **Torn down — tear down.** `if (!recorderRef.current) { disposeRecorder(); stopAllStreams();
    return; }`. Any `disposeRecorder()` nulls that ref: the unmount teardown, both cancels, and
    the recorder's own `onError`, which cancels nothing and so raises no flag — the case
@@ -206,6 +211,10 @@ different answers (ESCSUITE-109):
    next mount coming up inside it. `cancelledRef` is deliberately *not* asked here — every path
    that raises it disposes the recorder on the same line, so the ref answers for it, and asking
    both would be a decision that can never go the other way.
+3. **A newer take finished setup.** `if (recorderRef.current !== me) return;`. Its start
+   already cleared the attempt token, so only the recorder's identity distinguishes the two
+   takes. A late return from the cancelled setup must leave the new display listener in place
+   and avoid starting the new recorder or its countdown a second time.
 
 Getting that split wrong is not a cosmetic bug and has its own test ("when a newer take is
 already being set up"): one guard that tore down on both facts disposed the newer take's recorder
@@ -213,7 +222,7 @@ and put its sharing bar out mid-take, and then the newer take's own resume found
 ref and returned **without setting a state** — leaving the UI in `'preparing'`, where the record
 button is disabled and Cancel does not render, with a reload as the only way out.
 
-The start notice is withheld on both of them — the `catch` returns as soon as the token is not its
+The start notice is withheld on a stale failure — the `catch` returns as soon as the token is not its
 own — so a browser that *does* reject out of a half-torn-down setup (an AudioContext closed under
 a pending `resume()`) still says nothing to a user who has left. Guard 2 **tears the take down**
 rather than returning bare (ESCSUITE-93): both calls are no-ops on every path that reaches it
@@ -259,12 +268,11 @@ picker was answered — bounded and sub-second when a device opens normally, and
 ever answers, dead for the rest of the session with nothing said about it. So
 `handleCancelRecording`, `cancelCountdown` and the unmount teardown all **drop the token**, which
 does both halves at once: Record is free at cancel time, and the attempt that resumes afterwards
-finds a token that is no longer its own. **Every post-`await` guard in the start path asks it** —
-the one after `acquireStreams()` and the pair after `initialize()` (see "two guards" below) — so
-an abandoned attempt
-releases what it was handed and builds nothing, rather than walking on into a take that is now
-live; and the `catch` asks it first of all, because tearing down there would tear down *that*
-take. A stale attempt has nothing of its own to release beyond what the request handed it: only a
+finds a token that is no longer its own. After `acquireStreams()`, an abandoned attempt releases
+the returned streams and builds nothing. After `initialize()`, the first of the three checks
+above compares tokens, and the other two check the recorder itself. The `catch` also checks
+the token before teardown to protect any newer take. A stale attempt has nothing of its own to
+release beyond what the request handed it. Only a
 cancel or the unmount teardown can drop the token mid-flight, and both dispose the recorder and
 release the capture on their way past. `useRecordingController.test.ts`'s "and the next take is
 started before it arrives" drives the ordering both ways round — the abandoned request answering
