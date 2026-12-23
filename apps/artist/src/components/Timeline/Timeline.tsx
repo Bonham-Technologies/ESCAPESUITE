@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useMemo } from 'react';
+import React, { useId, useRef, useCallback, useMemo } from 'react';
 import { useEditorStore } from '../../store/projectStore';
 import type { Clip } from '../../store/types';
 import { formatTime, timeToPixels } from '../../utils/timeUtils';
@@ -11,6 +11,7 @@ import { TimelineTrack } from './TimelineTrack';
 import { TrackHeader } from './TrackHeader';
 import { PIXELS_PER_SECOND_BASE, type TimeRange } from './timelineGeometry';
 import { useClipDrag } from './useClipDrag';
+import { useClipKeyboard } from './useClipKeyboard';
 import { useInOutDrag } from './useInOutDrag';
 import { usePlayheadDrag } from './usePlayheadDrag';
 import { useScrollSync } from './useScrollSync';
@@ -91,6 +92,16 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     return [...tracks].sort((a, b) => b.index - a.index); // Higher index at top
   }, [tracks]);
 
+  // The clips from the keyboard: one Tab stop, arrows inside (ESCSUITE-661)
+  const { activeClip, activePart, message, listProps } = useClipKeyboard({
+    trackContainerRef,
+    sortedTracks,
+    clips,
+    selectedClipId,
+    pixelsPerSecond,
+  });
+  const clipKeysId = useId();
+
   // Virtualized timeline rendering - only render clips in viewport
   // This hook must be called before any callbacks that use onVirtualScroll
   const {
@@ -103,6 +114,7 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     clips,
     pixelsPerSecond,
     overscan: 300, // Render clips 300px outside viewport
+    pinnedClipId: activeClip?.id, // `aria-activedescendant` needs it in the page
   });
 
   // The on-screen span of the track area, in absolute timeline pixels —
@@ -305,24 +317,39 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
           onScroll={handleTrackScroll}
         >
           <div className={styles.tracksContent} style={{ width: timelineWidth }}>
-            {sortedTracks.map((track) => (
-              <TimelineTrack
-                key={track.id}
-                track={track}
-                clips={getTrackClips(track.id)}
-                allClips={clips}
-                sourceVideos={sourceVideos}
-                pixelsPerSecond={pixelsPerSecond}
-                viewportLeft={viewportLeft}
-                viewportRight={viewportRight}
-                selectedClipId={selectedClipId}
-                selectedClipIds={selectedClipIds}
-                dragState={dragState}
-                trimState={trimState}
-                onClipMouseDown={handleClipMouseDown}
-                onTrimMouseDown={handleTrimMouseDown}
-              />
-            ))}
+            {/* A list with nothing in it is no Tab stop and has no role. */}
+            <div
+              className={styles.clipList}
+              {...(clips.length > 0 && {
+                role: 'listbox',
+                tabIndex: 0,
+                'aria-label': 'Clips on the timeline',
+                'aria-multiselectable': true,
+                'aria-describedby': clipKeysId,
+              })}
+              {...listProps}
+            >
+              {sortedTracks.map((track) => (
+                <TimelineTrack
+                  key={track.id}
+                  track={track}
+                  clips={getTrackClips(track.id)}
+                  allClips={clips}
+                  sourceVideos={sourceVideos}
+                  pixelsPerSecond={pixelsPerSecond}
+                  viewportLeft={viewportLeft}
+                  viewportRight={viewportRight}
+                  selectedClipId={selectedClipId}
+                  selectedClipIds={selectedClipIds}
+                  dragState={dragState}
+                  trimState={trimState}
+                  onClipMouseDown={handleClipMouseDown}
+                  onTrimMouseDown={handleTrimMouseDown}
+                  activeClipId={activeClip?.trackId === track.id ? activeClip.id : null}
+                  activePart={activeClip?.trackId === track.id ? activePart : 'clip'}
+                />
+              ))}
+            </div>
 
             {/* In/Out region highlight over tracks */}
             {inPoint !== null && outPoint !== null && (
@@ -391,6 +418,15 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
           </div>
         </div>
       </div>
+
+      <span id={clipKeysId} className="visually-hidden">
+        The arrow keys choose a clip. Alt with the left or right arrow moves it a frame, or a second with
+        Shift too. Shift and Enter switches to its start or its end, to trim it.
+      </span>
+      {/* Without `role="status"`: the page's one status is the app's message. */}
+      <span className="visually-hidden" aria-live="polite" aria-atomic="true" data-testid="clip-keys-message">
+        {message}
+      </span>
 
       {/* Timeline info */}
       <div className={styles.info}>

@@ -32,7 +32,8 @@ transport in `components/Preview/PlaybackControls.tsx` (Space, the arrows, Home,
 
 **The shortcut sheet may list only keys something binds.** `BOUND_SINGLE_KEYS` (the hook) and
 `TRANSPORT_KEYS` (`Preview/transportKeys.ts`) are the key tables; `KeyboardShortcuts.test.tsx` fails
-if a single-key row outside the Keyframe Graph group is in neither, and the hook's test proves every
+if a single-key row is in neither, unless its group is the Keyframe Graph's or the Timeline Clips' (whose keys the
+focused widget binds: see [`timeline.md`](timeline.md), and `Timeline.keyboard.test.tsx` presses every row), and the hook's test proves every
 `BOUND_SINGLE_KEYS` entry is claimed. The sheet once listed J/K/L playback keys and a loop toggle that
 never existed. The same rule covers chords (ESCSUITE-269): `BOUND_CHORDS` (the hook) lists every
 Ctrl/Cmd chord the cascade binds, redo's Shift spelling as its own entry; the sheet test fails on a
@@ -43,7 +44,7 @@ label and shows no hint. Add a chord to the table when you bind one, and never o
 
 **Shift+letter keys (ESCSUITE-568).** `BOUND_SHIFT_KEYS` (the hook) lists the Shift+letter keys the
 cascade binds with no Ctrl/Cmd: `m` (Go to Next Marker) and `e` (Export Frame, the File menu's Export
-Frame...). The sheet test fails on a `Shift` + letter row outside it (the Keyframe Graph group aside),
+Frame...). The sheet test fails on a `Shift` + letter row outside it (those two groups aside),
 `FileMenu.test.tsx` fails on a Shift hint outside it, and the hook's test proves each is claimed.
 Shift+E was picked because nothing bound `e` or `E`, it reaches the page in every browser, and it is
 Export Frame in other editors; Ctrl+Shift+E would have broken the rule that every Ctrl+Shift chord

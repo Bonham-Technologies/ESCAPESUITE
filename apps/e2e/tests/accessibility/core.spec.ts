@@ -910,7 +910,7 @@ test.describe('ESCAPEARTIST Accessibility', () => {
     const hitAt = (x: number, y: number) =>
       page.evaluate(([px, py]) => {
         const el = document.elementFromPoint(px, py)
-        const graphEl = document.querySelector('[role="listbox"]')
+        const graphEl = document.querySelector('[role="listbox"][aria-label^="Keyframes for"]')
         /** The portal's outermost element: the one whose parent is <body>. */
         const portalRoot = (from: Element | null) => {
           let node = from

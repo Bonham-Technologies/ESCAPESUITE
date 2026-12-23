@@ -444,6 +444,21 @@
   outline-offset: -4px;
 }
 
+/* The clip the keyboard is on (ESCSUITE-661): a second ring outside the
+   selected one, so the two are told apart, in the text colour for contrast on
+   the track in both themes. Three classes, to win over the dashed outline of a
+   multi-selected clip. Raised over the next clip, which would cover the ring's
+   right side at a cut. */
+.clipList:focus {
+  outline: none;
+}
+
+.clipList .clip.clipActive {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
 .clipDragging {
   opacity: 0.8;
   cursor: grabbing;
@@ -681,6 +696,13 @@
 .clip:hover .trimHandle:hover,
 .clipSelected .trimHandle:hover {
   background: rgba(255, 255, 255, 0.4);
+}
+
+/* The end Alt with an arrow trims. White edged with black shows on every clip
+   colour, selected or not. */
+.clip .trimHandle.trimHandleActive {
+  background: #fff;
+  box-shadow: 0 0 0 2px #000;
 }
 
 .clipTrimming {

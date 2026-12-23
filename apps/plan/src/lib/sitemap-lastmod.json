@@ -47,13 +47,13 @@
     "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-23",
     "sources": [
       "../../docs/user/editing.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "349f56d55dd7d4a9936dabc46c23e9c2a9c2ca4c76438ceab6bf6b80da618c08"
+    "sha256": "58a5fec313d43e66288e131bdf9d294cd94e6ae94dc4e139b47672510362047d"
   },
   "/docs/export": {
     "lastmod": "2026-12-18",
