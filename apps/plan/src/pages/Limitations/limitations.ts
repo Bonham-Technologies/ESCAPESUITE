@@ -71,7 +71,7 @@ export const LIMITATIONS: Limitation[] = [
       repoFile('apps/artist/docs/reference/export-dialog-browser-support.md'),
       repoFile('apps/craft/docs/reference/download-formats.md'),
       repoFile('docs/reference/key-constraints.md'),
-      ticket('ESCSUITE-295 (parked)'),
+      ticket('ESCSUITE-295'),
     ],
   },
   {
