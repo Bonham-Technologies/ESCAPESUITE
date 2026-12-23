@@ -255,8 +255,8 @@ describe('usePreviewRenderLoop and a loop region shorter than one frame', () => 
   it('stops at the out point when the in and out points are the same time', async () => {
     addClip('clip1', 0, 4)
     store().setLoopPlayback(true)
-    store().setInPoint(2)
-    store().setOutPoint(2)
+    // Exercise the defensive check directly. Setters no longer allow this state.
+    useEditorStore.setState({ inPoint: 2, outPoint: 2 })
     const { deps, play, seek } = harness()
     seek(2)
     const writes = spyOnStoreTimeWrites()
@@ -274,8 +274,8 @@ describe('usePreviewRenderLoop and a loop region shorter than one frame', () => 
   it('plays up to a zero-length loop from before it, and stops there', async () => {
     addClip('clip1', 0, 4)
     store().setLoopPlayback(true)
-    store().setInPoint(2)
-    store().setOutPoint(2)
+    // Exercise the defensive check directly. Setters no longer allow this state.
+    useEditorStore.setState({ inPoint: 2, outPoint: 2 })
     const { deps, play, seek } = harness()
     seek(1.5)
 

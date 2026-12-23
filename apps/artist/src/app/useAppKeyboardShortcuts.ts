@@ -107,7 +107,7 @@ export interface AppKeyboardShortcutsDeps {
   selectedClipId: string | null;
   /** `alone` (Alt held) acts on the clip only, not its linked clips (ESCSUITE-355). */
   removeClipFromTimeline: (clipId: string, alone?: boolean) => boolean;
-  rippleDeleteClip: (clipId: string, alone?: boolean) => void;
+  rippleDeleteClip: (clipId: string, alone?: boolean) => boolean;
   activeTool: ToolType;
   duplicateClip: (clipId: string) => void;
   /**
@@ -281,8 +281,12 @@ export function useAppKeyboardShortcuts({
             return;
           }
           if (activeTool === 'ripple') {
-            rippleDeleteClip(selectedClipId, e.altKey);
-            showNotification('Clip deleted (ripple)', 'info');
+            if (rippleDeleteClip(selectedClipId, e.altKey)) {
+              showNotification('Clip deleted (ripple)', 'info');
+            } else if (useEditorStore.getState().project.timeline.clips.some((c) => c.id === selectedClipId)) {
+              // As for a plain delete, a stale selection has nothing to announce.
+              showNotification('Could not ripple delete. Check for locked tracks or clips in the way.', 'info');
+            }
           } else if (removeClipFromTimeline(selectedClipId, e.altKey)) {
             // ESCSUITE-115: an id that names no clip (a stale selection, the
             // same way deleteSelectedClips's above can be) refuses silently —

@@ -2380,15 +2380,33 @@ describe('showOpenProjectDialog', () => {
     })
   })
 
-  it('falls back silently to the input element when the user cancels the picker', async () => {
+  it('finishes silently without a second picker when the user cancels, then opens again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const abort = Object.assign(new Error('cancelled'), { name: 'AbortError' })
     win.showOpenFilePicker = vi.fn().mockRejectedValue(abort)
 
     const clicked = interceptFileInput(null)
     await expect(showOpenProjectDialog()).resolves.toBeNull()
-    expect(clicked()).toBe(true)
+    expect(clicked()).toBe(false)
     expect(warn).not.toHaveBeenCalled()
+    const file = new File(['{}'], 'next.veditor')
+    win.showOpenFilePicker = vi.fn().mockResolvedValue([{ getFile: async () => file }])
+    await expect(showOpenProjectDialog()).resolves.toBe(file)
+  })
+
+  it('does not wait on a blocked input when user activation has expired', async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'userActivation')
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: false } })
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      win.showOpenFilePicker = vi.fn().mockRejectedValue(new Error('unavailable'))
+      const clicked = interceptFileInput(null)
+      await expect(showOpenProjectDialog()).resolves.toBeNull()
+      expect(clicked()).toBe(false)
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'userActivation', previous)
+      else Reflect.deleteProperty(navigator, 'userActivation')
+    }
   })
 
   it('warns and falls back when the picker fails for any other reason', async () => {
@@ -2433,6 +2451,45 @@ describe('the editor block in the project file (ESCSUITE-245)', () => {
   const marker = (id: string, time: number) => ({ id, time, label: id, color: '#ffcc00' })
   const lastFile = async (): Promise<File> =>
     fileOf([createObjectURL.mock.calls.at(-1)![0] as Blob], 'p.veditor')
+
+  it('refuses coincident points without overwriting the previous file or downloading (ESCSUITE-683)', async () => {
+    const id = uniqueId('invalid-range')
+    const editor = { inPoint: 3, outPoint: 3, markers: [] }
+    const picked = fakeFileHandle('good.veditor', [1, 2, 3])
+    await storeVideo(id, new Blob(['media']), sourceVideo(id))
+    const project = createTestProject(id)
+    await expect(saveProjectToFile(picked.handle, project, [sourceVideo(id)], undefined, editor))
+      .rejects.toThrow('editor.inPoint')
+    expect(picked.streams).toHaveLength(0)
+    expect(picked.bytes()).toEqual([1, 2, 3])
+    await expect(saveProject(project, [], undefined, editor)).rejects.toThrow('editor.inPoint')
+    expect(clickSpy).not.toHaveBeenCalled()
+  })
+
+  it('recovers a previously saved equal range with its markers and media (ESCSUITE-683)', async () => {
+    const id = uniqueId('old-range')
+    const markers = [marker('keep', 2)]
+    const file = rawV2File({
+      version: 2, project: createTestProject(id), editor: { inPoint: 2, outPoint: 2, markers },
+      videos: [{ id, name: 'take.webm', mimeType: 'video/webm', data: { offset: 0, length: 3 } }],
+    }, [1, 2, 3])
+    const loaded = await loadProject(file)
+    expect(loaded.editor).toEqual({ inPoint: null, outPoint: null, markers })
+    expect(loaded.sourceVideos[0].id).toBe(id)
+    expect(Array.from(new Uint8Array(await (await getVideo(id))!.blob.arrayBuffer()))).toEqual([1, 2, 3])
+  })
+
+  it('accepts only valid coincident points and still validates every marker in v1 files', async () => {
+    const project = createTestProject(uniqueId('v1-range'))
+    const v1 = (point: unknown, markers: unknown) => fileOf([JSON.stringify({
+      version: 1, project, videos: [], editor: { inPoint: point, outPoint: point, markers },
+    })])
+    const markers = [marker('keep', 2)]
+    expect((await loadProject(v1(0, markers))).editor).toEqual({ inPoint: null, outPoint: null, markers })
+    await expect(loadProject(v1(-1, markers))).rejects.toThrow('editor.inPoint')
+    await expect(loadProject(v1('2', markers))).rejects.toThrow('editor.inPoint')
+    await expect(loadProject(v1(2, [{}]))).rejects.toThrow('editor.markers')
+  })
 
   it('writes the range and markers beside the project, not inside it', async () => {
     const id = uniqueId('ed')
@@ -2497,9 +2554,11 @@ describe('the editor block in the project file (ESCSUITE-245)', () => {
   // for the hook's parseProject to refuse, after the sources were stored).
   it('refuses a malformed block by name, through parseProject', async () => {
     const id = uniqueId('ed')
-    await saveProject(createTestProject(id), [], undefined, { inPoint: 5, outPoint: 1, markers: [] })
-
-    const error = await loadProject(await lastFile()).catch((e: unknown) => e)
+    const project = createTestProject(id)
+    const editor = { inPoint: 5, outPoint: 1, markers: [] }
+    await expect(saveProject(project, [], undefined, editor)).rejects.toThrow('editor.inPoint')
+    const file = rawV2File({ version: 2, project, videos: [], editor })
+    const error = await loadProject(file).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ProjectFileError)
     expect((error as Error).message).toContain('editor.inPoint')
   })

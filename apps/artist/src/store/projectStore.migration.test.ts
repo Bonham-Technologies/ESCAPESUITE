@@ -950,6 +950,13 @@ describe('repairEditorBlock — the autosave is repaired, not refused (ESCSUITE-
   const marker = (id: string, time: number) => ({ id, time, label: '', color: '#fff' })
   const clips = [{ timelinePosition: 0, duration: 10 }] as never
 
+  it('recovers markers when an old session set both points at the same time (ESCSUITE-683)', () => {
+    const markers = [marker('keep', 1)]
+    expect(repairEditorBlock({ inPoint: 0, outPoint: 0, markers }, clips)).toEqual({
+      inPoint: null, outPoint: null, markers,
+    })
+  })
+
   it('returns defaults, silently, for an old snapshot with no block', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(repairEditorBlock(undefined, clips)).toEqual({ inPoint: null, outPoint: null, markers: [] })
