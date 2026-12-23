@@ -77,13 +77,14 @@ export interface AcquisitionResult extends AcquiredStreams {
  */
 async function openChosen(
   deviceId: string | null,
-  open: (deviceId: string | null) => Promise<MediaStream>
+  open: (deviceId: string | null) => Promise<MediaStream>,
+  signal?: AbortSignal
 ): Promise<{ stream: MediaStream; defaulted: boolean }> {
   if (deviceId === null) return { stream: await open(null), defaulted: false };
   try {
     return { stream: await open(deviceId), defaulted: false };
   } catch (error) {
-    if (!isMissingDeviceError(error)) throw error;
+    if (signal?.aborted || !isMissingDeviceError(error)) throw error;
     console.warn('The chosen device is not connected — opening the default instead:', error);
     return { stream: await open(null), defaulted: true };
   }
@@ -114,13 +115,14 @@ export interface MediaStreams {
    * the streams acquired so far (nulls for stages not yet reached) — so a
    * caller racing this against a deadline can stop what the browser has
    * already handed over instead of waiting for the whole request to settle
-   * (ESCSUITE-116).
+   * (ESCSUITE-116). An aborted signal prevents any further prompts,
+   * including fallback requests. Outstanding prompts still report results.
    *
    * The microphone (ESCSUITE-184) and, in a take with a screen, the camera
    * (ESCSUITE-342) are the exceptions to "releases what it got if one fails":
    * see the catches around their requests below.
    */
-  acquireStreams: (onPartial?: (partial: AcquiredStreams) => void) => Promise<AcquisitionResult>;
+  acquireStreams: (onPartial?: (partial: AcquiredStreams) => void, signal?: AbortSignal) => Promise<AcquisitionResult>;
 }
 
 export function useMediaStreams({ config, capabilities, setStreams }: MediaStreamsDeps): MediaStreams {
@@ -194,7 +196,8 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
 
   // Acquire streams based on config
   const acquireStreams = useCallback(async (
-    onPartial?: (partial: AcquiredStreams) => void
+    onPartial?: (partial: AcquiredStreams) => void,
+    signal?: AbortSignal
   ): Promise<AcquisitionResult> => {
     let screen: MediaStream | null = null;
     let webcam: MediaStream | null = null;
@@ -209,7 +212,7 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
 
     try {
       // Get screen capture if enabled
-      if (config.screenEnabled && capabilities.screenCapture) {
+      if (!signal?.aborted && config.screenEnabled && capabilities.screenCapture) {
         // A region take locks the shared surface (ESCSUITE-566); any other
         // take asks exactly as before.
         screen = await (config.recordRegion
@@ -219,9 +222,9 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
       }
 
       // Get webcam if enabled
-      if (config.webcamEnabled && capabilities.webcam) {
+      if (!signal?.aborted && config.webcamEnabled && capabilities.webcam) {
         try {
-          const opened = await openChosen(devicePreferences.cameraId, (id) => requestWebcam(id));
+          const opened = await openChosen(devicePreferences.cameraId, (id) => requestWebcam(id), signal);
           webcam = opened.stream;
           if (opened.defaulted) defaultedDevices.push('webcam');
         } catch (error) {
@@ -247,10 +250,12 @@ export function useMediaStreams({ config, capabilities, setStreams }: MediaStrea
       }
 
       // Get microphone if enabled (separate from webcam)
-      if (config.microphoneEnabled && capabilities.microphone) {
+      if (!signal?.aborted && config.microphoneEnabled && capabilities.microphone) {
         try {
-          const opened = await openChosen(devicePreferences.microphoneId, (id) =>
-            requestMicrophone({ deviceId: id, voiceProcessing: devicePreferences.voiceProcessing })
+          const opened = await openChosen(
+            devicePreferences.microphoneId,
+            (id) => requestMicrophone({ deviceId: id, voiceProcessing: devicePreferences.voiceProcessing }),
+            signal
           );
           mic = opened.stream;
           if (opened.defaulted) defaultedDevices.push('microphone');

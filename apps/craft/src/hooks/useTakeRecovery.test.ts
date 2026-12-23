@@ -73,7 +73,7 @@ let deps: {
 
 function mount(state: RecordingState = 'idle') {
   deps = {
-    saveRecording: vi.fn<TakeRecoveryDeps['saveRecording']>(async () => {}),
+    saveRecording: vi.fn<TakeRecoveryDeps['saveRecording']>(async () => ({ saved: ['primary'], failed: [] })),
     setState: vi.fn<TakeRecoveryDeps['setState']>(),
     setNotice: vi.fn<TakeRecoveryDeps['setNotice']>(),
     refreshStorageSpace: vi.fn<TakeRecoveryDeps['refreshStorageSpace']>(async () => {}),
@@ -140,7 +140,7 @@ describe('useTakeRecovery', () => {
     expect(deps.saveRecording).toHaveBeenCalledWith(
       expect.any(Blob), 7, companions, A.journal.captured,
       // The marks made before the crash go with it (ESCSUITE-567).
-      { createdAt: 1, systemAudioShared: false, marks: [1.5, 6.25] }
+      { takeId: A.journal.takeId, createdAt: 1, systemAudioShared: false, marks: [1.5, 6.25] }
     )
     expect(recovery.discardUnfinishedTake).toHaveBeenCalledWith(A)
     expect(deps.setNotice).not.toHaveBeenCalled()
@@ -155,6 +155,19 @@ describe('useTakeRecovery', () => {
     await act(async () => { await result.current.recover() })
     expect(deps.saveRecording.mock.calls[0][2]).toBeNull()
     expect(deps.setNotice).toHaveBeenCalledWith(NOT_SEEKABLE)
+  })
+
+  it('keeps a partial save for another visit and never replaces its warning with a seek notice', async () => {
+    recovery.repairUnfinishedTake.mockResolvedValue(recovered(A, { seekable: false }))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.pendingTake).toBe(A))
+    deps.saveRecording.mockResolvedValue({ saved: ['screen'], failed: ['webcam'] })
+
+    await act(async () => { await result.current.recover() })
+    expect(recovery.discardUnfinishedTake).not.toHaveBeenCalled()
+    expect(deps.setNotice).not.toHaveBeenCalledWith(NOT_SEEKABLE)
+    act(() => { for (const listener of kept.listeners) listener() })
+    await waitFor(() => expect(result.current.pendingTake).toBe(B))
   })
 
   it('deletes a take that held nothing playable, and says so', async () => {

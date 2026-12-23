@@ -187,6 +187,16 @@ describe('recorderStore', () => {
       expect(recordings[0].name).toBe('Test Recording')
     })
 
+    it('groups a recovered companion with the primary that was saved earlier', () => {
+      const { addRecording } = useRecorderStore.getState()
+      const part = { name: 'test', duration: 6, createdAt: 1, size: 10, hasWebcam: true, hasAudio: false, takeId: 'a' }
+      addRecording({ ...part, id: 'audio', role: 'mic' })
+      addRecording({ ...part, id: 'a', role: 'screen' })
+      addRecording({ ...part, id: 'b', takeId: 'b', createdAt: 2 })
+      addRecording({ ...part, id: 'camera', role: 'webcam' })
+      expect(useRecorderStore.getState().recordings.map(row => row.id)).toEqual(['b', 'a', 'camera', 'audio'])
+    })
+
     it('should remove a recording', () => {
       const { addRecording, removeRecording } = useRecorderStore.getState()
 

@@ -6,9 +6,9 @@
 // through refs rather than arguments, because the recorder's onStop fires from
 // callbacks captured one render earlier: a value passed down then would be the
 // one from before the take started.
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { storeVideo, storeThumbnail, createBlobUrl, requestStoragePersistence } from '../core/storage';
+import { getAllVideoMetadata, getVideoBlob, storeVideo, storeThumbnail, createBlobUrl, requestStoragePersistence } from '../core/storage';
 import { generateThumbnail, extractVideoMetadata } from '../core/thumbnailGenerator';
 import { fixWebMMetadata } from '../core/converter';
 import { useRecorderStore } from '../store/recorderStore';
@@ -21,11 +21,11 @@ import {
 } from '../utils/recordingMetadata';
 import { COMPANION_PARTS } from '../utils/companionParts';
 import { marksWithin } from '../core/takeMarks';
-import { copyTakeToFolder, type TakeFile } from '../core/recordingFolder';
+import { copyTakeToFolder, loadFolder, type FolderCopyOutcome, type TakeFile } from '../core/recordingFolder';
 import { trackFolderCopy } from '../core/folderCopyStatus';
 import { downloadFileStem } from '../utils/recordingFormat';
-import { NOT_SEEKABLE, SEPARATE_TRACK_NOT_SAVED, folderCopyFailed } from '../utils/notices';
-import type { CompanionPart, Recording, RecordingState } from '../store/types';
+import { NOT_SEEKABLE, partialSaveNotice, folderCopyFailed } from '../utils/notices';
+import type { CompanionPart, CompanionRole, Recording, RecordingRole, RecordingState } from '../store/types';
 
 export interface RecordingSaveDeps {
   /** Which recorder produced the blob — written by handleStartRecording. */
@@ -73,10 +73,18 @@ const NOTHING_CAPTURED: CapturedTake = {
  * is doing now, so they come from the take's journal instead.
  */
 export interface RecoveredSave {
+  takeId?: string;
   createdAt: number;
   systemAudioShared: boolean;
   /** The marks read back from the take's copy on disk (ESCSUITE-567). */
   marks?: readonly number[];
+}
+
+// A rejected save means the primary failed. A resolved save can still
+// have missing companions, so only an empty failed list permits cleanup.
+export interface SaveResult {
+  saved: (RecordingRole | 'primary')[];
+  failed: CompanionRole[];
 }
 
 /** Save a finished take. `recordedDuration` is what the recorder timed. */
@@ -95,8 +103,10 @@ export type SaveRecording = (
    */
   captured?: CapturedTake,
   /** Set for a take recovered from the device — see `RecoveredSave`. */
-  recovered?: RecoveredSave
-) => Promise<void>;
+  recovered?: RecoveredSave,
+  /** The live take's ID, also stored in its journal for recovery. */
+  liveTakeId?: string
+) => Promise<SaveResult>;
 
 export function useRecordingSave({
   recorderTypeRef,
@@ -105,14 +115,18 @@ export function useRecordingSave({
   addRecording,
   setNotice,
 }: RecordingSaveDeps): SaveRecording {
+  // An immediate retry can succeed without a reload. Clear only the
+  // warning this hook still owns, never a later notice for another take.
+  const partialWarning = useRef<{ id: string; text: string } | null>(null);
   // Save recording to storage
   const saveRecording = useCallback(async (
     rawBlob: Blob,
     recordedDuration: number,
     companions?: CompanionPart[] | null,
     captured: CapturedTake = NOTHING_CAPTURED,
-    recovered?: RecoveredSave
-  ) => {
+    recovered?: RecoveredSave,
+    liveTakeId?: string
+  ): Promise<SaveResult> => {
     setState('saving');
 
     // No catch: a save that failed is the caller's to report. Swallowing it
@@ -139,24 +153,42 @@ export function useRecordingSave({
       }
     }
 
-    const id = uuidv4();
+    // The journal already holds a UUID. Make it the primary's library ID
+    // too, so a quota failure never needs a second write to record progress.
+    // Recovery runs under the same take lock as Stop. Read committed roles
+    // from IndexedDB, even if this tab's library is stale or still loading.
+    const id = recovered?.takeId ?? liveTakeId ?? uuidv4();
+    const prior = recovered?.takeId ? await getAllVideoMetadata() : [];
+    const primary = prior.find(row => row.id === id);
+    const isCompanionTake =
+      captured.separateTracks || (companions != null && companions.length > 0);
+    if (primary) {
+      const matchingRole = isCompanionTake
+        ? primary.takeId === id && primary.role === 'screen'
+        : primary.takeId === undefined && primary.role === undefined;
+      if (primary.source !== 'recording' || !matchingRole) {
+        throw new Error('The recovery ID belongs to another library item');
+      }
+    }
+    const storedParts = prior.filter(row => row.source === 'recording' && row.takeId === id);
+
     // A take with no picture (screen and webcam both off) is sound only, and
     // probing it would invent one: `extractVideoMetadata` reports
     // `videoWidth || 1920`, so an audio-only WebM comes back 1920x1080 exactly
     // the way a video did (ESCSUITE-143). Stored the way an audio companion
     // already is — 0x0, the recorder's own clock for the duration — with no
     // probe run at all.
-    const metadata = captured.hasVideoSource
+    const metadata = primary ?? (captured.hasVideoSource
       ? await extractVideoMetadata(blob, recordedDuration) // Pass the known duration since WebM from MediaRecorder often has issues
-      : { duration: recordedDuration, width: 0, height: 0 };
-    const now = recovered ? recovered.createdAt : Date.now();
+      : { duration: recordedDuration, width: 0, height: 0 });
+    const now = primary?.recordedAt ?? recovered?.createdAt ?? Date.now();
 
     // A take with no picture has nothing to decode a thumbnail from either —
     // same reasoning as the metadata probe above, and the same contract an
     // audio companion already follows: no thumbnail at all, so the library
     // draws its own empty placeholder instead of a generated blank frame.
     let thumbnail: Blob | null = null;
-    if (captured.hasVideoSource) {
+    if (!primary && captured.hasVideoSource) {
       // Use pre-captured thumbnail from live preview (more reliable than from blob)
       // Fall back to generating from blob if capture failed. A recovered take
       // has no preview: the frame in the ref, if any, is this tab's.
@@ -232,9 +264,8 @@ export function useRecordingSave({
     // and the companions carry the camera and each audio source the take
     // recorded. The mix staying on the primary is slice 1's rule, and it is why
     // the `hasAudio` above is the *primary's* answer: each audio part carries
-    // its own, and the camera's part carries `false`. All of them are written
-    // here rather than in two passes so a half-saved take cannot reach the
-    // library.
+    // its own, and the camera's part carries `false`. Each part commits
+    // independently, so a retry must preserve those already in the library.
     // Resolved by the controller before the countdown and carried here, rather
     // than inferred from the list that arrived (ESCSUITE-68): every way the
     // recorder can lose *all* of a take's companions delivers the same `null`
@@ -257,15 +288,13 @@ export function useRecordingSave({
       ? marksWithin(recovered.marks ?? [], duration)
       : marksWithin(useRecorderStore.getState().takeMarks, Math.max(duration, recordedDuration));
 
-    const isCompanionTake =
-      captured.separateTracks || (companions != null && companions.length > 0);
     // The take's own geometry, copied by the controller at the same moment it
     // built the compositor — never the live config, which a companion take's
     // own settings panel is free to move once the take has stopped recording
     // and before its save has finished (ESCSUITE-104).
     const overlayPlacement = isCompanionTake ? captured.overlayPlacement : undefined;
 
-    const sourceVideo = buildSourceVideo({
+    const sourceVideo = primary ?? buildSourceVideo({
       id,
       now,
       blob,
@@ -285,7 +314,7 @@ export function useRecordingSave({
         : {}),
     });
 
-    await storeVideo(id, blob, sourceVideo);
+    if (!primary) await storeVideo(id, blob, sourceVideo);
 
     // A thumbnail is cosmetic: by the time it is written, storeVideo above has
     // already committed the take's blob and metadata. Thumbnails are written
@@ -314,9 +343,9 @@ export function useRecordingSave({
     // storeVideo already ran above, and each companion is written inside its
     // own try/catch, so a bad decode or a storage write that throws costs
     // exactly the part it happened to and nothing else. One notice covers
-    // however many were lost — there is one channel, and which one it was is
-    // what the console is for.
-    let lostAPart = false;
+    // all saved and failed roles on the single notice channel.
+    const saved: SaveResult['saved'] = [isCompanionTake ? 'screen' : 'primary'];
+    const failed: CompanionRole[] = [];
 
     // ESCSUITE-530: every file of the take that reached the library, under the
     // name its own Download would give it, for the chosen folder (if any).
@@ -324,6 +353,7 @@ export function useRecordingSave({
     const folderFile = (name: string, bytes: Blob): TakeFile => ({
       name: `${downloadFileStem(name, now)}.webm`,
       blob: bytes,
+      ...(recovered?.takeId ? { recoveryId: recovered.takeId } : {}),
     });
 
     // Reverse role order, because `addRecording` prepends: adding system,
@@ -331,6 +361,11 @@ export function useRecordingSave({
     // [primary, webcam, mic, system] — the order `orderTakes` rebuilds after
     // a reload.
     for (const companion of [...(companions ?? [])].reverse()) {
+      const stored = storedParts.find(row => row.role === companion.role);
+      if (stored) {
+        saved.push(companion.role);
+        continue;
+      }
       const part = COMPANION_PARTS[companion.role];
       try {
         const companionId = uuidv4();
@@ -422,13 +457,23 @@ export function useRecordingSave({
         }));
       } catch (error) {
         console.warn(`${part.trackLabel} track could not be saved:`, error);
-        lostAPart = true;
+        failed.push(companion.role);
+        continue;
       }
+      saved.push(companion.role);
     }
 
-    if (lostAPart) setNotice(SEPARATE_TRACK_NOT_SAVED);
+    const lostAPart = failed.length > 0;
+    if (lostAPart) {
+      const text = partialSaveNotice(saved, failed, !!recovered);
+      partialWarning.current = { id, text };
+      setNotice(text);
+    } else if (partialWarning.current?.id === id) {
+      if (useRecorderStore.getState().notice === partialWarning.current.text) setNotice(null);
+      partialWarning.current = null;
+    }
 
-    addRecording(buildRecordingEntry({
+    if (!primary) addRecording(buildRecordingEntry({
       sourceVideo,
       now,
       size: blob.size,
@@ -442,14 +487,43 @@ export function useRecordingSave({
     // take a while, and the library already has it. Only a failure says
     // anything (one notice, which also names the folder); with no folder
     // chosen this reads one setting and returns. A take that lost a part to
-    // the library already says so (SEPARATE_TRACK_NOT_SAVED), and the copy
+    // the library already says so (partialSaveNotice), and the copy
     // finishes later on the same single channel: a missing folder copy must
     // not replace the news that the library itself lost a track, so then its
     // failure goes to the console only.
-    folderFiles.unshift(folderFile(sourceVideo.name, blob));
+    // A folder copy needs the entire group, including the primary and
+    // marks. Skip it when this attempt added no files to the library.
+    if (primary && !folderFiles.length) return { saved, failed };
+    if (!primary) folderFiles.unshift(folderFile(sourceVideo.name, blob));
+    const copy = async (): Promise<FolderCopyOutcome> => {
+      // Recovery can trim the WebM and its marks. For an existing library
+      // row the original bytes are authoritative. Keep these reads inside
+      // the optional copy, independent of the library save and OPFS cleanup.
+      if (storedParts.length) {
+        const folder = await loadFolder();
+        if (!folder) return { kind: 'off' };
+        const count = folderFiles.length + storedParts.length + (sourceVideo.marks?.length ? 1 : 0);
+        try {
+          for (const row of storedParts) {
+            const original = await getVideoBlob(row.id);
+            if (!original) throw new Error('Missing library file');
+            const file = folderFile(row.name, original);
+            if (row.id === id) folderFiles.unshift(file);
+            else folderFiles.push(file);
+          }
+        } catch (error) {
+          console.warn('Could not read the saved recording for its folder copy:', error);
+          return {
+            kind: 'failed', folderName: folder.name, count, failedCount: count,
+            reason: 'a saved track could not be read',
+          };
+        }
+      }
+      return copyTakeToFolder(folderFiles, sourceVideo.marks);
+    };
     // ESCSUITE-579: the folder setting shows the copy running and landing off
     // `trackFolderCopy`, and asks before the tab closes on one still running.
-    void trackFolderCopy(copyTakeToFolder(folderFiles, marks)).then((outcome) => {
+    void trackFolderCopy(copy()).then((outcome) => {
       if (outcome.kind !== 'failed') return;
       if (lostAPart) console.warn(folderCopyFailed(outcome));
       else setNotice(folderCopyFailed(outcome));
@@ -461,6 +535,7 @@ export function useRecordingSave({
     // action, here Stop); every save re-reads the answer the library shows.
     // It never rejects, and the save does not wait for the answer.
     void requestStoragePersistence();
+    return { saved, failed };
   }, [setState, addRecording, setNotice, recorderTypeRef, capturedThumbnailRef]);
 
   return saveRecording;

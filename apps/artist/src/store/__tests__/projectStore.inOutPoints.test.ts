@@ -56,6 +56,26 @@ describe('In/Out Points', () => {
     expect(useEditorStore.getState().outPoint).toBe(12.3)
   })
 
+  it('keeps only the last point set at the same time (ESCSUITE-683)', () => {
+    const { setInPoint, setOutPoint } = useEditorStore.getState()
+    setInPoint(0)
+    setOutPoint(0)
+    expect(useEditorStore.getState()).toMatchObject({ inPoint: null, outPoint: 0 })
+    setInPoint(0)
+    expect(useEditorStore.getState()).toMatchObject({ inPoint: 0, outPoint: null })
+  })
+
+  it('ignores malformed times instead of creating an unsaveable range', () => {
+    const { setInPoint, setOutPoint } = useEditorStore.getState()
+    setInPoint(1)
+    setOutPoint(4)
+    for (const time of [-1, Infinity, NaN]) {
+      setInPoint(time)
+      setOutPoint(time)
+    }
+    expect(useEditorStore.getState()).toMatchObject({ inPoint: 1, outPoint: 4 })
+  })
+
   it('should clear on resetProject', () => {
     useEditorStore.getState().setInPoint(2)
     useEditorStore.getState().setOutPoint(8)
