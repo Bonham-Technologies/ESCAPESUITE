@@ -40,7 +40,8 @@ of it may fall outside a narrower frame. Undo puts it all back.
 ## The timeline
 
 Clips sit on tracks, played from left to right; a clip on a higher track is drawn over the ones
-below it. Drag a clip to move it, and drag its ends to trim it.
+below it. Drag a clip to move it, and drag its ends to trim it, or do both
+[from the keyboard](#clips-from-the-keyboard).
 
 The toolbar has three tools:
 
@@ -50,6 +51,24 @@ The toolbar has three tools:
 
 It also has Undo and Redo, **Snapping** (**S**), **Loop Playback**, **Add Marker at
 Playhead** (**M**) and in and out points (**I** and **O**), which mark a section to play or export.
+
+### Clips from the keyboard
+
+Press **Tab** until a clip on the timeline has a ring around it. These keys then work on that clip:
+
+| Key | Action |
+|---|---|
+| **←** / **→** | Select the previous or next clip on the track |
+| **↑** / **↓** | Select the closest clip on the track above or below |
+| **Alt**+**←** / **→** | Move the clip a frame; with **Shift** too, a second |
+| **Alt**+**↑** / **↓** | Move the clip to the track above or below |
+| **Shift**+**Enter** | Make **Alt**+**←** / **→** trim the clip's start, then its end, then move it again |
+| **Ctrl** (**⌘** on a Mac) + an arrow | Go to another clip and keep the selection |
+| **Ctrl**+**Enter** (**⌘**+**Enter** on a Mac) | Add the clip to the selection, or take it out |
+
+On a Mac, **Alt** is **Option**. Snapping, locked tracks, linked clips and the Ripple Edit tool work as they do
+when you drag, and one Undo takes back one press, or one hold, of a key. After you click a clip with the
+mouse, **←** and **→** move the playhead as before; press **Enter** to give them to the clips.
 
 ## Text, shapes and redaction
 
@@ -127,5 +146,6 @@ arrows, keep working, and this browser remembers your choice. A few to start wit
 | **Ctrl**+**Z** (**⌘**+**Z** on a Mac) | Undo |
 | **Ctrl**+**B** (**⌘**+**B** on a Mac) | Split the clip at the playhead |
 | **Delete** | Delete the selected clip |
+| **Tab**, then the arrows | Choose a clip on the timeline ([more](#clips-from-the-keyboard)) |
 | **Ctrl**+**S** (**⌘**+**S** on a Mac) | Save the project |
 | **Ctrl**+**E** (**⌘**+**E** on a Mac) | Export the video |

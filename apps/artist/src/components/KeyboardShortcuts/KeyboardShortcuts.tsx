@@ -95,6 +95,28 @@ const shortcutGroups: ShortcutGroup[] = [
     ],
   },
   {
+    // Owned by the focused list of clips (`Timeline/useClipKeyboard.ts`), not by
+    // the app cascade; `Timeline.keyboard.test.tsx` presses every row.
+    title: 'Timeline Clips',
+    shortcuts: [
+      { keys: ['←'], description: 'Previous Clip (Tab to the timeline first)' },
+      { keys: ['→'], description: 'Next Clip' },
+      { keys: ['↑'], description: 'Clip on the Track Above' },
+      { keys: ['↓'], description: 'Clip on the Track Below' },
+      { keys: ['Enter'], description: 'Select Clip' },
+      { keys: [MOD, '←'], description: 'Previous Clip, Keeping the Selection' },
+      { keys: [MOD, '→'], description: 'Next Clip, Keeping the Selection' },
+      { keys: [MOD, 'Enter'], description: 'Add Clip to the Selection or Take It Out' },
+      { keys: ['Alt', '←'], description: 'Move Clip Back a Frame' },
+      { keys: ['Alt', '→'], description: 'Move Clip Forward a Frame' },
+      { keys: ['Alt', 'Shift', '←'], description: 'Move Clip Back a Second' },
+      { keys: ['Alt', 'Shift', '→'], description: 'Move Clip Forward a Second' },
+      { keys: ['Alt', '↑'], description: 'Move Clip to the Track Above' },
+      { keys: ['Alt', '↓'], description: 'Move Clip to the Track Below' },
+      { keys: ['Shift', 'Enter'], description: 'Switch Alt + Left and Right to Trimming the Start, the End, or Back' },
+    ],
+  },
+  {
     title: 'Panels',
     shortcuts: [
       { keys: ['K'], description: 'Toggle Keyframe Panel' },

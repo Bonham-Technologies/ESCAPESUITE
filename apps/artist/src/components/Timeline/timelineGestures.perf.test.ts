@@ -718,8 +718,7 @@ describe('the rendered timeline during a clip drag', () => {
     const counters = countTimelineRenders()
 
     const { container: root } = render(createElement(Timeline))
-    const trackArea = root.querySelector('[data-track-id]')!.parentElement!
-      .parentElement as HTMLElement
+    const trackArea = root.querySelector(`.${styles.trackContainer}`) as HTMLElement
     setRect(trackArea, { left: LEFT, top: 0, width: 1000, height: ROW_HEIGHT * 4 })
     // Rows come back in document order, which is the order `Timeline` displays
     // them in: highest track index at the top, so `V1` is the bottom row.
@@ -787,8 +786,7 @@ describe('the clips a drag frame allocates', () => {
     const tracks = countMemoRenders(timelineTrackModule.TimelineTrack)
 
     const { container: root } = render(createElement(Timeline))
-    const trackArea = root.querySelector('[data-track-id]')!.parentElement!
-      .parentElement as HTMLElement
+    const trackArea = root.querySelector(`.${styles.trackContainer}`) as HTMLElement
     setRect(trackArea, { left: LEFT, top: 0, width: 1000, height: ROW_HEIGHT * 4 })
     const trackRows = [...root.querySelectorAll('[data-track-id]')] as HTMLElement[]
     trackRows.forEach((row, i) =>
@@ -839,8 +837,7 @@ describe('the rendered timeline during a marquee', () => {
     // before they are allowed to report none: the mount itself renders all four.
     const mounted = counters.read()
     expect(Math.min(mounted.tracks, mounted.headers, mounted.rulers, mounted.ticks)).toBeGreaterThan(0)
-    const trackArea = root.querySelector('[data-track-id]')!.parentElement!
-      .parentElement as HTMLElement
+    const trackArea = root.querySelector(`.${styles.trackContainer}`) as HTMLElement
     setRect(trackArea, { left: LEFT, top: 0, width: 1000, height: ROW_HEIGHT * 4 })
     const trackRows = [...root.querySelectorAll('[data-track-id]')] as HTMLElement[]
     trackRows.forEach((row, i) =>
@@ -923,8 +920,7 @@ function measureRenderedDrag(source: SourceVideo): {
   const counters = countTimelineRenders()
   const { container: root } = render(createElement(Timeline))
 
-  const trackArea = root.querySelector('[data-track-id]')!.parentElement!
-    .parentElement as HTMLElement
+  const trackArea = root.querySelector(`.${styles.trackContainer}`) as HTMLElement
   setRect(trackArea, { left: LEFT, top: 0, width: 1000, height: ROW_HEIGHT * 4 })
   const trackRows = [...root.querySelectorAll('[data-track-id]')] as HTMLElement[]
   trackRows.forEach((row, i) =>

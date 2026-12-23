@@ -110,11 +110,11 @@ chapters:
             adherence:
               level: partially-supports
               notes: |-
-                Tests work the File menu, playback and the keyframe panel from the keyboard. On the timeline, clips cannot take keyboard focus: selecting one already there (except a caption, through "Check captions") and trimming its ends need a pointer. To move one from the keyboard, copy it once it is selected and paste it at the playhead. Other controls are not all tested.
+                Tests work the File menu, playback, the keyframe panel and the clips on the timeline (choosing, moving and trimming one) from the keyboard. Other controls are not all tested.
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: arrow keys move focus inside the File menu
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: the keyframe panel is operable from the keyboard and passes axe
-                Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
       - num: 2.1.2
         components:
           - name: web
@@ -290,8 +290,8 @@ chapters:
             adherence:
               level: does-not-support
               notes: |-
-                Clips, trim handles and the playhead on the timeline are plain elements with no role, and which clip is selected is shown by style alone. The rest needs a manual pass with a screen reader, which has not been done.
-                Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+                The playhead on the timeline and the handles that trim a clip are plain elements with no role. Clips are options in a list, each with its name, kind, start, length and whether it is selected. The rest needs a manual pass with a screen reader, which has not been done.
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
                 Evidence: apps/artist/src/components/Timeline/TimelinePlayhead.tsx
   success_criteria_level_aa:
     criteria:
@@ -426,7 +426,7 @@ chapters:
             adherence:
               level: does-not-support
               notes: |-
-                Moving a clip along the timeline and trimming its ends are done by dragging, with no number field or button that does the same. Position and size also have sliders in the inspector, and crop has number fields.
+                Moving a clip along the timeline and trimming its ends are done by dragging or from the keyboard, with no number field or button that does the same with a single click. Position and size also have sliders in the inspector, and crop has number fields.
                 Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
       - num: 2.5.8
         components:
@@ -434,7 +434,7 @@ chapters:
             adherence:
               level: does-not-support
               notes: |-
-                The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. Tests check the height of six other buttons only.
+                The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. The keyboard trims a clip too, but no larger control does. Tests check the height of six other buttons only.
                 Evidence: apps/artist/src/components/Timeline/Timeline.module.css
       - num: 3.1.2
         components:
@@ -616,7 +616,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                What the browser passes to assistive technology has not been checked by hand. Clips on the timeline cannot take keyboard focus (see 2.1.1).
+                What the browser passes to assistive technology has not been checked by hand.
                 Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
       - num: 502.3.13
         components:
