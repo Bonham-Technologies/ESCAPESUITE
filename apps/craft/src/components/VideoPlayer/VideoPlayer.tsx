@@ -31,6 +31,33 @@ function spaceBelongsToTarget(target: EventTarget | null): boolean {
     && (target.isContentEditable || target.matches(SPACE_ACTIVATES));
 }
 
+/** How far the pointer must travel, in px, before a press on the progress bar is a drag. */
+const DRAG_THRESHOLD = 3;
+
+/** "1 minute 5 seconds": a time as a screen reader should say it, not "1:05". */
+function spokenTime(seconds: number): string {
+  const total = Math.floor(seconds);
+  const parts = ([
+    [Math.floor(total / 3600), 'hour'],
+    [Math.floor((total % 3600) / 60), 'minute'],
+    [total % 60, 'second'],
+  ] as const)
+    .filter(([value]) => value > 0)
+    .map(([value, unit]) => `${value} ${unit}${value === 1 ? '' : 's'}`);
+  return parts.join(' ') || '0 seconds';
+}
+
+/**
+ * Drop the click the browser sends after a mouse button that went down on the
+ * progress bar comes up. Released over the dialog's backdrop, that click lands
+ * on the backdrop and would close the player.
+ */
+function swallowNextClick(): void {
+  const swallow = (e: MouseEvent) => e.stopPropagation();
+  window.addEventListener('click', swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+}
+
 interface VideoPlayerProps {
   src: string;
   title?: string;
@@ -57,7 +84,7 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [isSeeking, setIsSeeking] = useState(false);
-  // The two document listeners a progress-bar drag installs, so the unmount
+  // The document and window listeners a progress-bar press installs, so the unmount
   // effect below can remove them if the dialog goes away mid-drag — a parent-
   // driven close, a `?loadVideo` navigation, or HMR all skip the mouseup that
   // would otherwise remove them (ESCSUITE-176).
@@ -162,50 +189,87 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     }
   }, [duration, isLoaded]);
 
-  // Handle progress bar click/drag
-  const handleProgressClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const progressBar = progressRef.current;
-    if (!progressBar || !isLoaded) return;
-
-    const rect = progressBar.getBoundingClientRect();
-    const percent = (e.clientX - rect.left) / rect.width;
-    seekTo(percent * duration);
-  }, [duration, isLoaded, seekTo]);
-
-  // Handle progress bar drag
+  // Press, drag and release on the progress bar. One rule (ESCSUITE-665, WCAG
+  // 2.5.2): pressing alone moves nothing, dragging previews the position, and
+  // releasing the button is what seeks. Escape before the release cancels, and
+  // puts the playhead back where a drag found it.
   const handleProgressMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    setIsSeeking(true);
-    handleProgressClick(e);
+    // Ctrl+click is the context menu on a Mac, and its release may never come.
+    if (e.button !== 0 || e.ctrlKey) return;
 
-    const handleMouseMove = (moveEvent: MouseEvent) => {
+    const startX = e.clientX;
+    let phase: 'pressed' | 'dragging' | 'cancelled' = 'pressed';
+    // Where the drag finds the player, for Escape to put back. Read when the
+    // drag starts, not at the press: a playing take moves on in between.
+    let startTime = 0;
+    let wasPlaying = false;
+
+    const seekToPointer = (clientX: number) => {
       const progressBar = progressRef.current;
       if (!progressBar) return;
 
       const rect = progressBar.getBoundingClientRect();
-      const percent = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width));
+      const percent = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
       seekTo(percent * duration);
+    };
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      if (phase === 'cancelled') return;
+      if (phase === 'pressed') {
+        if (Math.abs(moveEvent.clientX - startX) < DRAG_THRESHOLD) return;
+        phase = 'dragging';
+        startTime = videoRef.current?.currentTime ?? 0;
+        wasPlaying = videoRef.current?.paused === false;
+        setIsSeeking(true);
+      }
+      seekToPointer(moveEvent.clientX);
+    };
+
+    // On `window` in the capture phase, so it runs before the dialog's own
+    // Escape (useDialogBehaviour, capture on `document`), which would close it.
+    const handleEscape = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== 'Escape') return;
+      // For as long as the button is down, a repeat or a second press too: none
+      // of them is a request to close the player.
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      const video = videoRef.current;
+      if (phase === 'dragging' && video) {
+        // Not seekTo: fastSeek would land on a keyframe near the old position.
+        video.currentTime = startTime;
+        setCurrentTime(startTime);
+        setIsSeeking(false);
+        // Dragged past its end, a playing take has ended and stopped.
+        if (wasPlaying && video.paused) video.play().catch(() => setIsPlaying(false));
+      }
+      phase = 'cancelled';
     };
 
     const removeListeners = () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('keydown', handleEscape, true);
       dragCleanupRef.current = null;
     };
 
-    const handleMouseUp = () => {
+    const handleMouseUp = (upEvent: MouseEvent) => {
+      if (upEvent.button !== 0) return;
+      if (phase !== 'cancelled') seekToPointer(upEvent.clientX);
       setIsSeeking(false);
       removeListeners();
+      swallowNextClick();
     };
 
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('keydown', handleEscape, true);
     // So the unmount effect can tear this down if mouseup never fires.
     dragCleanupRef.current = removeListeners;
-  }, [duration, handleProgressClick, seekTo]);
+  }, [duration, seekTo]);
 
   // A drag that is still in progress when the player unmounts — the dialog
   // closed from elsewhere, a `?loadVideo` navigation, HMR — otherwise leaves
-  // both document listeners behind for the life of the tab, calling seekTo
+  // its listeners behind for the life of the tab, calling seekTo
   // against a detached <video> and setting state on an unmounted component
   // (ESCSUITE-176).
   useEffect(() => () => {
@@ -396,11 +460,20 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
 
       {/* Controls */}
       <div className={styles.controls}>
-        {/* Progress bar */}
+        {/* Progress bar. A slider to assistive tech (ESCSUITE-665); its keys
+            (Left/Right, Home, End) are the player's own, bound on the window
+            above, so Up and Down stay the volume here too. */}
         <div
           ref={progressRef}
           className={styles.progressContainer}
-          onClick={handleProgressClick}
+          role="slider"
+          tabIndex={0}
+          aria-label="Playback position"
+          aria-valuemin={0}
+          aria-valuemax={Math.floor(Math.max(duration, currentTime))}
+          aria-valuenow={Math.floor(currentTime)}
+          aria-valuetext={duration > 0 ? `${spokenTime(currentTime)} of ${spokenTime(duration)}` : spokenTime(currentTime)}
+          aria-disabled={!isLoaded || hasError}
           onMouseDown={handleProgressMouseDown}
         >
           <div className={styles.progressTrack}>
