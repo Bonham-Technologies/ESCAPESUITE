@@ -598,3 +598,16 @@ describe('PreviewPlayer with the preview muted (ESCSUITE-515)', () => {
     for (const element of doubles.media.videos) expect(element.muted).toBe(true)
   })
 })
+
+it('ESCSUITE-694: scrubs the already-playing lower clip through a cross-track fade', async () => {
+  const lower = trackId()
+  addClip('out', 0, 1, store().addTrack('Upper').id)
+  addClip('in', 0, 2, lower)
+  store().updateClip('in', { startTime: 5, endTime: 9, speed: 2 })
+  expect(store().updateClipTransition('out', { type: 'fade', duration: 0.5 })).toBe(true)
+  const preview = await renderPreview()
+  store().seekTo(0.75)
+  await settle(100)
+  const draws = preview.frame().of('drawImage').slice(-2)
+  expect(draws.map(d => (d.args[0] as HTMLVideoElement).currentTime)).toEqual([0.75, 6.5])
+})
