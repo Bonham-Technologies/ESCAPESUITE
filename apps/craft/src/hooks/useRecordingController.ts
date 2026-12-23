@@ -84,8 +84,8 @@ export interface RecordingControllerDeps {
   /** Written here at createRecorder time, read by saveRecording. */
   recorderTypeRef: RefObject<'webcodecs' | 'mediarecorder'>;
   /**
-   * Written by handleStopRecording (past its own `cancelledRef` guard — see
-   * there), read and cleared by saveRecording. The authoritative clear for
+   * Written by handleStopRecording for the same live recorder only,
+   * read and cleared by saveRecording. The authoritative clear for
    * every path that throws a take away instead of saving it is
    * `handleStartRecording`'s own, beside `setNotice(null)`: a new take never
    * inherits the previous one's frame, whether that take was thrown away by
@@ -253,6 +253,7 @@ export function useRecordingController({
   // teardown keeps it for recovery, and a stop hands it to the save, which
   // deletes it once the library has the take (see `settleTake`).
   const takeStoreRef = useRef<TakeStore | null>(null);
+  const stoppingRef = useRef<AnyRecorder | null>(null);
   const durationIntervalRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
   // A recorder can flush its last chunk — and call onStop — after the take has
@@ -538,22 +539,21 @@ export function useRecordingController({
 
   // Stop recording
   const handleStopRecording = useCallback(async () => {
-    clearDurationTicker();
-
-    // Capture thumbnail from live preview BEFORE stopping (more reliable than from blob)
-    const frame = await capturePreviewThumbnail();
-    // A cancel (or the unmount teardown) can land while that grab was still
-    // in flight — capturePreviewThumbnail's own canvas.toBlob is a real async
-    // hop, and nothing sets 'saving' until the recorder's onStop, so Cancel
-    // is still on screen throughout (ESCSUITE-176). Either already cleared
-    // the ref and disposed the recorder; writing the frame back here would
-    // re-arm the exact bug item 1 fixed, for the next take that ends on its
-    // own.
-    if (cancelledRef.current) return;
-    capturedThumbnailRef.current = frame;
-
-    if (recorderRef.current) {
-      await recorderRef.current.stop();
+    const recorder = recorderRef.current;
+    if (!recorder || stoppingRef.current === recorder) return;
+    stoppingRef.current = recorder;
+    try {
+      clearDurationTicker();
+      const frame = await capturePreviewThumbnail();
+      // A restart resets cancelledRef. Only the recorder that requested
+      // this frame may use it, and Stop sharing may have ended even that
+      // recorder while the canvas was encoding (ESCSUITE-176, ESCSUITE-692).
+      if (recorderRef.current !== recorder) return;
+      if (!recorder.isRecording() && !recorder.isPaused()) return;
+      capturedThumbnailRef.current = frame;
+      await recorder.stop();
+    } finally {
+      if (stoppingRef.current === recorder) stoppingRef.current = null;
     }
   }, [capturePreviewThumbnail, capturedThumbnailRef, clearDurationTicker]);
 

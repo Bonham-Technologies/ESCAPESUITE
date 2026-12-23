@@ -980,6 +980,86 @@ describe('useRecordingController stopping a take', () => {
     return { ...view, recorder: recorderFactory.last() }
   }
 
+  function holdThumbnail() {
+    let release!: BlobCallback
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementationOnce(callback => { release = callback })
+    return { encode, finish: () => release(new Blob(['old frame'], { type: 'image/jpeg' })) }
+  }
+
+  it('keeps a restarted take live when the cancelled take’s thumbnail arrives (ESCSUITE-692)', async () => {
+    const { result, recorder } = await startLiveTake(previewWithFrames())
+    const held = holdThumbnail()
+    const firstStop = result.current.handleStopRecording()
+    act(() => { result.current.handleCancelRecording() })
+
+    const screen = screenStream()
+    harness.acquireStreams.mockResolvedValueOnce({ ...harness.streams, screen })
+    await startTake(result)
+    const next = recorderFactory.last()
+    expect(next).not.toBe(recorder)
+    expect(next.initializeCalls[0].screen).toBe(screen)
+    next.duration = 7
+    await act(async () => { held.finish(); await firstStop })
+    act(() => { vi.advanceTimersByTime(100) })
+
+    expect(next.stop).not.toHaveBeenCalled()
+    expect(recorder.stop).not.toHaveBeenCalled()
+    expect(harness.deps.capturedThumbnailRef.current).toBeNull()
+    expect(harness.setPreviewStream).toHaveBeenLastCalledWith(screen)
+    expect(harness.saveRecording).not.toHaveBeenCalled()
+    expect(useRecorderStore.getState()).toMatchObject({ state: 'recording', currentDuration: 7 })
+    expect(useRecorderStore.getState().screenStream).toBe(screen)
+
+    await act(async () => { await result.current.handleStopRecording() })
+    expect(next.stop).toHaveBeenCalledTimes(1)
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+    const [blob, duration, parts, captured] = harness.saveRecording.mock.calls[0]
+    expect(blob).toBe(next.stopBlob)
+    expect(duration).toBe(7)
+    expect(parts).toBeNull()
+    expect(captured).toEqual({ micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS })
+    expect(harness.deps.capturedThumbnailRef.current).toBeInstanceOf(Blob)
+  })
+
+  it('takes a single frame and saves once for overlapping Stop requests (ESCSUITE-692)', async () => {
+    const { result, recorder } = await startLiveTake(previewWithFrames())
+    const held = holdThumbnail()
+    await act(async () => {
+      const first = result.current.handleStopRecording()
+      const second = result.current.handleStopRecording()
+      held.finish()
+      await Promise.all([first, second])
+    })
+    expect(held.encode).toHaveBeenCalledTimes(1)
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops the held frame if the screen unmounts (ESCSUITE-692)', async () => {
+    const { result, recorder, unmount } = await startLiveTake(previewWithFrames())
+    const held = holdThumbnail()
+    const stop = result.current.handleStopRecording()
+    unmount()
+    held.finish()
+    await stop
+    expect(harness.deps.capturedThumbnailRef.current).toBeNull()
+    expect(recorder.stop).not.toHaveBeenCalled()
+    expect(harness.saveRecording).not.toHaveBeenCalled()
+  })
+
+  it('drops a frame when capture already ended on its own (ESCSUITE-692)', async () => {
+    const { result, recorder } = await startLiveTake(previewWithFrames())
+    const held = holdThumbnail()
+    const stop = result.current.handleStopRecording()
+    vi.spyOn(recorder, 'isRecording').mockReturnValue(false)
+    await act(async () => { recorder.callbacks.onStop?.(recorder.stopBlob) })
+    await act(async () => { held.finish(); await stop })
+    expect(recorder.stop).not.toHaveBeenCalled()
+    expect(harness.deps.capturedThumbnailRef.current).toBeNull()
+    expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+  })
+
   it('grabs a thumbnail off the live preview, stops, saves and returns to idle', async () => {
     const { result, recorder } = await startLiveTake(previewWithFrames())
     recorder.duration = 8
