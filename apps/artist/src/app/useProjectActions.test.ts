@@ -1079,6 +1079,15 @@ describe('saving to a file (ESCSUITE-470)', () => {
     return opened
   }
 
+  it('refuses an invalid range before opening the picker (ESCSUITE-683)', async () => {
+    useEditorStore.setState({ inPoint: 2, outPoint: 2 })
+    const { result } = mountActions()
+    await save(result, true)
+    expect(picker()).not.toHaveBeenCalled()
+    expect(saveProjectToFile).not.toHaveBeenCalled()
+    expect(deps.showNotification).toHaveBeenCalledWith(expect.stringContaining('editor.inPoint'), 'error')
+  })
+
   it('asks where the first save goes, then writes there again without asking', async () => {
     const { result } = mountActions()
 

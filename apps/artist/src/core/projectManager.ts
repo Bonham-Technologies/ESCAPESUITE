@@ -14,7 +14,7 @@ import {
 } from './storage';
 import { loadMediaDuration, loadVideoDurationAndSize, resolveStoredDuration } from './videoProcessor';
 import { STORAGE_BLOCKED_MESSAGE, STORAGE_QUOTA_MESSAGE, isQuotaExceeded, isStorageUnavailable } from './storageErrors';
-import { parseProject } from '../store/projectMigration';
+import { parseProject, recoverSavedRange } from '../store/projectMigration';
 import { extractWaveformData } from '../utils/waveform';
 import {
   ProjectFileError,
@@ -676,7 +676,8 @@ async function loadJsonFile(
   onProgress?: (progress: number, message: string) => void
 ): Promise<LoadedFile> {
   const projectFile = readJsonFile(await readOrRefuse(() => file.text()));
-  assertProjectParses(projectFile.project, projectFile.editor);
+  const editor = recoverSavedRange(projectFile.editor);
+  assertProjectParses(projectFile.project, editor);
 
   const sourceVideos = await restoreSources(
     projectFile.videos.length,
@@ -691,7 +692,7 @@ async function loadJsonFile(
     },
     onProgress
   );
-  return { project: projectFile.project, editor: projectFile.editor, sourceVideos };
+  return { project: projectFile.project, editor, sourceVideos };
 }
 
 /**
@@ -738,7 +739,8 @@ async function loadContainer(
   onProgress?: (progress: number, message: string) => void
 ): Promise<LoadedFile> {
   assertRangesTile(index, payloadStart, file.size);
-  assertProjectParses(index.project, index.editor);
+  const editor = recoverSavedRange(index.editor);
+  assertProjectParses(index.project, editor);
   const existing = await Promise.all(index.videos.map((video) => getVideo(video.id)));
   await assertRoomFor(index, existing);
 
@@ -754,7 +756,7 @@ async function loadContainer(
     },
     onProgress
   );
-  return { project: index.project, editor: index.editor, sourceVideos };
+  return { project: index.project, editor, sourceVideos };
 }
 
 /**
@@ -783,8 +785,8 @@ export async function loadProject(
 
   onProgress?.(100, 'Project loaded!');
 
-  // Validated already (`assertProjectParses`) but handed back unmigrated, as
-  // found: the hook's own `parseProject` migrates it and clamps the editor block.
+  // The empty range from older saves has been cleared. The hook's own
+  // `parseProject` still migrates the project and clamps the editor block.
   return { project, sourceVideos: loaded.sourceVideos, editor: loaded.editor };
 }
 

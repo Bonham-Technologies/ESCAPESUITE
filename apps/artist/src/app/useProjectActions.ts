@@ -25,7 +25,7 @@ import {
   showOpenProjectDialog,
 } from '../core/projectManager';
 import { FileWriteError, canPickSaveFile, chooseSaveDestination, fileHandleOf, mayWrite } from '../core/saveFile';
-import { ProjectFileError, missingSourcesRefusal } from '../core/projectFileFormat';
+import { ProjectFileError, assertEditorForSave, missingSourcesRefusal } from '../core/projectFileFormat';
 import { revokeSourceThumbnails } from '../core/storage';
 import { requestStoragePersistence } from '@escapesuite/shared/storage';
 import { analytics } from '../utils/analytics';
@@ -230,6 +230,7 @@ export function useProjectActions({
   // awaited.
   const writeFile = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
     const editor = currentEditorBlock();
+    assertEditorForSave(editor);
     if (!canPickSaveFile()) {
       await saveProject(project, sourceVideos, undefined, editor);
       return [];
