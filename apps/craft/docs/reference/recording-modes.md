@@ -42,8 +42,8 @@ the bitrate (`hasSeparateTracksSpace`, computed beside the record button's own
 `hasStorageSpace` by one `refreshStorageSpace()`). **The same headroom check also reaches the
 Record button** (ESCSUITE-176): the toggle's gate can refuse switching the mode *on*, but not a
 take already configured for it, so before this the button stayed live and a take with no room for
-two tracks started anyway, failing at the save (`SAVE_FAILED`) or losing a companion
-(`SEPARATE_TRACK_NOT_SAVED`). `recordBlockedReason()` asks the same `hasSeparateTracksSpace`
+two tracks started anyway. A failed save reports `SAVE_FAILED`. A partial write names
+the missing tracks and keeps the temporary copy for recovery. `recordBlockedReason()` asks the same `hasSeparateTracksSpace`
 question whenever the config would actually run the mode (both sources on, the toggle on), and
 reuses `SEPARATE_TRACKS_NO_SPACE_REASON` rather than a reason of its own — the two gates say the
 exact same sentence for the exact same fact. The webcam pipeline is deliberately

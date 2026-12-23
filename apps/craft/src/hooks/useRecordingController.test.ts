@@ -172,7 +172,7 @@ function makeHarness(config: Partial<RecordingConfig> = {}, acquired?: Partial<A
   }
   const acquireStreams = vi.fn(async () => streams)
   const stopAllStreams = vi.fn()
-  const saveRecording = vi.fn(async () => {})
+  const saveRecording = vi.fn(async () => ({ saved: ['primary'], failed: [] }))
   const setPreviewStream = vi.fn()
   const setIsPiPActive = vi.fn()
   const refreshStorageSpace = vi.fn(async () => {})
@@ -937,7 +937,7 @@ describe('useRecordingController running a take', () => {
     // no companion argument at all — which it reads as a single-part take.
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 9, undefined, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
     expect(useRecorderStore.getState().currentDuration).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -982,7 +982,7 @@ describe('useRecordingController stopping a take', () => {
     expect(analyticsModule.track).toHaveBeenCalledWith('Recording Completed', { duration: 8 })
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 8, null, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
     expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
     expect(useRecorderStore.getState().currentDuration).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
@@ -1078,7 +1078,7 @@ describe('useRecordingController stopping a take', () => {
 
     expect(harness.saveRecording).toHaveBeenCalledWith(recorder.stopBlob, 42, null, {
       micAcquired: false, separateTracks: false, ...CAPTURED_DEFAULTS,
-    })
+    }, undefined, takeStoreFactory.last().journal.takeId)
   })
 
   it('reports a save that failed and still returns to idle', async () => {
@@ -1366,8 +1366,8 @@ describe('useRecordingController a save that completes (ESCSUITE-174)', () => {
     // save the take asks for.
     let settle!: { resolve: () => void; reject: (error: Error) => void }
     harness.saveRecording.mockImplementation(
-      () => new Promise<void>((resolve, reject) => {
-        settle = { resolve: () => resolve(), reject }
+      () => new Promise((resolve, reject) => {
+        settle = { resolve: () => resolve({ saved: ['primary'], failed: [] }), reject }
       })
     )
     return {
@@ -1706,7 +1706,8 @@ describe('a separate-tracks take', () => {
       recorder.stopBlob,
       expect.any(Number),
       recorder.companionParts,
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -1740,7 +1741,8 @@ describe('a separate-tracks take', () => {
       recorder.stopBlob,
       expect.any(Number),
       null,
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -1785,7 +1787,8 @@ describe('a separate-tracks take', () => {
       null,
       // Every field is the take's own, from before the setting moved — none of
       // the four mutations above show up here.
-      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true }
+      { micAcquired: false, separateTracks: true, ...CAPTURED_DEFAULTS, webcamEnabled: true },
+      undefined, takeStoreFactory.last().journal.takeId
     )
   })
 
@@ -3039,6 +3042,14 @@ describe('useRecordingController keeping the take on the device (ESCSUITE-466)',
     expect(lastStore().release).not.toHaveBeenCalled()
   })
 
+  it('releases the whole take when only a companion write failed', async () => {
+    const { result } = await startLiveTake()
+    harness.saveRecording.mockResolvedValue({ saved: ['screen'], failed: ['mic'] })
+    await act(async () => { await result.current.handleStopRecording() })
+    expect(lastStore().release).toHaveBeenCalledTimes(1)
+    expect(lastStore().discard).not.toHaveBeenCalled()
+  })
+
   it('keeps the copy for recovery when the save fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { result } = await startLiveTake()
@@ -3051,7 +3062,7 @@ describe('useRecordingController keeping the take on the device (ESCSUITE-466)',
   it('a stopped take is the save\'s: tearing down afterwards does not touch its copy', async () => {
     let finishSave!: () => void
     const { result, unmount } = await startLiveTake()
-    harness.saveRecording.mockImplementation(() => new Promise<void>((resolve) => (finishSave = resolve)))
+    harness.saveRecording.mockImplementation(() => new Promise((resolve) => (finishSave = () => resolve({ saved: ['primary'], failed: [] }))))
     await act(async () => { await result.current.handleStopRecording() })
     unmount()
     expect(lastStore().release).not.toHaveBeenCalled()

@@ -30,6 +30,8 @@ describe('RecoverTakeDialog', () => {
     expect(dialog).toHaveAccessibleDescription(/never reached your library/)
     expect(dialog).toHaveAccessibleDescription(/\(12\.3 MB\)/)
     expect(dialog).toHaveAccessibleDescription(/2026/)
+    expect(dialog).toHaveAccessibleDescription(/Discard permanently deletes any parts not in your library/)
+    expect(dialog).toHaveAccessibleDescription(/Tracks already saved stay in your library/)
   })
 
   it('gives sizes under a megabyte in kilobytes, never zero', () => {

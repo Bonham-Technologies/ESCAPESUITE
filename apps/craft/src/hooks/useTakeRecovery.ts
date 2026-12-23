@@ -98,7 +98,7 @@ export function useTakeRecovery({
           return;
         }
         const { journal } = recovered;
-        await saveRecording(
+        const { failed } = await saveRecording(
           recovered.blob,
           recovered.duration,
           recovered.companions.length > 0 ? recovered.companions : null,
@@ -110,6 +110,13 @@ export function useTakeRecovery({
             marks: recovered.marks,
           }
         );
+        // The journal and primary must stay together for the next scan.
+        // Keep the partial-save warning on the one notice channel, even
+        // when this repair also failed to make a part seekable.
+        if (failed.length > 0) {
+          putAside(take);
+          return;
+        }
         // Stored: the copy on disk has done its job.
         await discardUnfinishedTake(take);
         if (!recovered.seekable) setNotice(NOT_SEEKABLE);

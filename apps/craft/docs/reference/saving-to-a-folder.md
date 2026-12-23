@@ -38,7 +38,11 @@ also written there as ordinary files. The library works exactly as before: the f
 
 ## The copy (`useRecordingSave`)
 
-- **After the library has it.** Once every part of the take is stored and listed,
+- **Partial saves and retries** (ESCSUITE-685). A partial save names the missing
+  tracks and keeps the temporary copy. Recover adds the missing parts and reads
+  the original library bytes and marks for any parts already saved. A retry that
+  adds nothing makes no new folder copy. A failed primary save writes nothing.
+- **After the library write.** When the save adds media to the library,
   `useRecordingSave` hands `copyTakeToFolder` the files that reached the library: the primary
   first, then each companion part that was stored (a part lost to `SEPARATE_TRACK_NOT_SAVED` is
   not written). The default name is `downloadFileStem(name, createdAt) + '.webm'`, exactly what that
@@ -91,9 +95,8 @@ also written there as ordinary files. The library works exactly as before: the f
   folder” to give it back"), `QuotaExceededError` "the disk is full", `NotFoundError` "the folder
   was moved or deleted", `NoModificationAllowedError`/`InvalidStateError` "another program is
   using the file", anything else in its own words. The console has each file's error. The copy
-  finishes after the save, on the same single channel. When the save lost a part to the library
-  (`SEPARATE_TRACK_NOT_SAVED`), that notice stays: a missing copy must not hide that the library
-  itself lost a track, so the folder notice then goes to the console only. Otherwise the folder
+  finishes after the save, on the same single channel. A partial save keeps the warning
+  that lists the missing tracks, with any folder failure logged separately. Otherwise the folder
   notice replaces one the save raised (`NOT_SEEKABLE`) in the rare take that has both.
 
 ## Testing
@@ -102,7 +105,7 @@ also written there as ordinary files. The library works exactly as before: the f
   directory whose writable commits on `close()`), the ESCSUITE-530 block in
   `hooks/useRecordingSave.test.ts` (names match Download, every part of a separate-tracks take, a
   lapsed permission and a failed write leave the take listed with one notice; a take that lost a
-  part keeps `SEPARATE_TRACK_NOT_SAVED` when its folder copy fails too; ESCSUITE-579: the copy is
+  part keeps the missing-track warning when its folder copy fails too. The copy is
   counted as running until it lands), and
   `components/RecordingFolderSetting/RecordingFolderSetting.test.tsx` (ESCSUITE-579: with the
   double's `writeGate` holding writes, the status line, the `beforeunload` guard across several

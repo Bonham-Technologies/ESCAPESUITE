@@ -12,18 +12,20 @@ import { act, renderHook } from '@testing-library/react'
 import { useRecordingSave, type RecordingSaveDeps, type CapturedTake } from './useRecordingSave'
 import {
   getRecordingsMetadata,
+  getVideoBlob,
   getThumbnail,
   storeVideo,
   storeThumbnail,
   requestStoragePersistence,
   getSetting,
 } from '../core/storage'
+import { preserveBlobsInStorage } from '../test/blobStorage'
 import { clearAllRecordings } from '../test/recordingsDb'
 import { converterModule, thumbnailModule, resetAppDoubles } from '../test/appDoubles'
 import { useRecorderStore } from '../store/recorderStore'
 import { getLastCanvasContext, resetCanvasContextDouble } from '../test/doubles/canvas'
 import type { Recording, RecordingState } from '../store/types'
-import { SEPARATE_TRACK_NOT_SAVED } from '../utils/notices'
+import { partialSaveNotice } from '../utils/notices'
 import { FOLDER_SETTING_KEY } from '../core/recordingFolder'
 import { folderCopyStatus } from '../core/folderCopyStatus'
 import { downloadFileStem } from '../utils/recordingFormat'
@@ -40,6 +42,7 @@ vi.mock('../core/storage', async (importOriginal) => {
   return {
     ...actual,
     storeVideo: vi.fn(actual.storeVideo),
+    getVideoBlob: vi.fn(actual.getVideoBlob),
     storeThumbnail: vi.fn(actual.storeThumbnail),
     // ESCSUITE-468: the request itself is the shared module's, tested there.
     requestStoragePersistence: vi.fn(async () => false),
@@ -271,7 +274,7 @@ describe('useRecordingSave thumbnails', () => {
     vi.mocked(storeThumbnail).mockRejectedValueOnce(new Error('quota exceeded'))
     const { result } = mountSave()
 
-    await expect(result.current(RAW, 4)).resolves.toBeUndefined()
+    await expect(result.current(RAW, 4)).resolves.toEqual({ saved: ['primary'], failed: [] })
 
     // SAVE_FAILED is the controller's notice for a promise that rejects
     // (useRecordingController.ts) — this hook resolving is what keeps the
@@ -701,6 +704,78 @@ describe('useRecordingSave for a separate-tracks take', () => {
     expect(added).toHaveLength(1)
   })
 
+  it.each(['webcam', 'mic', 'system'] as const)('retries only %s across recovery visits', async (failed) => {
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    const parts = (['webcam', 'mic', 'system'] as const).map(role => ({
+      role, blob: new Blob([role]), startOffset: 0,
+    }))
+    const save = () => mountSave().result.current(
+      RAW, 6, parts, captured({ separateTracks: true }), { takeId: 'journal-id', createdAt: 1, systemAudioShared: true }
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(getVideoBlob).mockClear()
+    const store = vi.mocked(storeVideo).mockClear()
+    try {
+      store.mockImplementation(async (id, blob, metadata) => {
+        if (metadata.role === failed) throw new DOMException('full', 'QuotaExceededError')
+        await write(id, blob, metadata)
+      })
+      const saved = ['screen', 'system', 'mic', 'webcam'].filter(role => role !== failed)
+      expect(await save()).toEqual({ saved, failed: [failed] })
+      expect(notices[0]).toContain('reload to retry')
+      const before = await getRecordingsMetadata()
+      expect(before).toHaveLength(3)
+      store.mockClear()
+      expect(await save()).toEqual({ saved, failed: [failed] })
+      expect(store).toHaveBeenCalledTimes(1)
+      store.mockImplementation(write).mockClear()
+      const complete = await save()
+      expect(complete.failed).toEqual([])
+      expect(complete.saved.sort()).toEqual(['mic', 'screen', 'system', 'webcam'])
+      expect(store).toHaveBeenCalledTimes(1)
+      expect(store.mock.calls[0][1]).toBe(parts.find(part => part.role === failed)!.blob)
+      await save()
+      expect(store).toHaveBeenCalledTimes(1)
+      const rows = await getRecordingsMetadata()
+      expect(rows).toHaveLength(4)
+      expect(rows).toEqual(expect.arrayContaining(before))
+      expect(added).toHaveLength(4)
+      await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
+      expect(getVideoBlob).not.toHaveBeenCalled()
+    } finally {
+      store.mockImplementation(write)
+    }
+  })
+
+  it.each([null, 'Another notice'])('clears only this take’s own warning after same-tab recovery (%s)', async other => {
+    recorderTypeRef.current = 'webcodecs'
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    vi.mocked(storeVideo).mockImplementationOnce(write).mockRejectedValueOnce(new Error('quota'))
+    const { result } = mountSave()
+    const take = captured({ separateTracks: true })
+    await result.current(RAW, 6, [companionPart], take, undefined, 'same-tab')
+    const warning = notices[0]
+    expect(warning).toContain('webcam')
+    useRecorderStore.setState({ notice: other ?? warning })
+    try {
+      await result.current(RAW, 6, [companionPart], take, { takeId: 'same-tab', createdAt: 1, systemAudioShared: true })
+      expect(notices).toEqual(other ? [warning] : [warning, null])
+    } finally {
+      useRecorderStore.setState({ notice: null })
+    }
+  })
+
+  it('does not overwrite a different library item when a journal ID collides', async () => {
+    const { result } = mountSave()
+    await result.current(RAW, 4)
+    const [prior] = await getRecordingsMetadata()
+    await expect(result.current(RAW, 6, [companionPart], captured({ separateTracks: true }), {
+      takeId: prior.id, createdAt: 1, systemAudioShared: false,
+    })).rejects.toThrow('another library item')
+    expect(await getRecordingsMetadata()).toEqual([prior])
+  })
+
   // A companion may never cost the take its primary. Here the companion's
   // own metadata extraction throws (standing in for any failure in its
   // metadata/thumbnail/storeVideo/storeThumbnail chain) — the primary must
@@ -722,7 +797,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
     expect(stored).toHaveLength(1)
     expect(consoleWarn).toHaveBeenCalledTimes(1)
     expect(consoleWarn).toHaveBeenCalledWith('Webcam track could not be saved:', expect.any(Error))
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual([partialSaveNotice(['screen'], ['webcam'], false)])
   })
 
   // ESCSUITE-107. The primary's thumbnail write happens before the companion
@@ -801,7 +876,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
       await result.current(RAW, 6, [companionPart])
 
       expect(added.map(entry => entry.role)).toEqual(['screen'])
-      expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+      expect(notices).toEqual([partialSaveNotice(['screen'], ['webcam'], false)])
       expect(consoleWarn).toHaveBeenCalledWith('Webcam track could not be saved:', expect.any(Error))
       expect(consoleWarn).not.toHaveBeenCalledWith('Webcam thumbnail could not be saved:', expect.anything())
     })
@@ -945,9 +1020,7 @@ describe('useRecordingSave for a separate-tracks take', () => {
       'Webcam track could not be saved:',
       expect.any(Error)
     )
-    // One sentence however many parts were lost: there is one notice channel,
-    // and "which one" is what the log is for.
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual(['A separate track could not be saved. Your library has the screen, system audio, and microphone. Still missing the webcam.'])
   })
 })
 
@@ -986,6 +1059,7 @@ describe('useRecordingSave for a recovered take', () => {
 // ESCSUITE-530: a take saved while a folder is chosen is also written there,
 // under the name Download gives it, after it is in the library.
 describe('useRecordingSave copies the take to the chosen folder', () => {
+  preserveBlobsInStorage()
   let folder: PickedFolderDouble
   let realGetSetting: typeof getSetting
 
@@ -1059,6 +1133,45 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
     expect(await folder.text(`${downloadFileStem(mic.name, mic.createdAt)}.webm`)).toBe('mic-bytes')
   })
 
+  it.each([false, true])('backs up committed media and marks on retry (read fails: %s)', async readFails => {
+    recorderTypeRef.current = 'webcodecs'
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { storeVideo: write } = await vi.importActual<typeof import('../core/storage')>('../core/storage')
+    vi.mocked(storeVideo).mockImplementationOnce(write).mockImplementationOnce(write)
+      .mockRejectedValueOnce(new DOMException('quota', 'QuotaExceededError'))
+    const parts = [
+      { role: 'webcam' as const, blob: new Blob(['camera']), startOffset: 0 },
+      { role: 'mic' as const, blob: new Blob(['original mic']), startOffset: 0 },
+    ]
+    const { result } = mountSave()
+    const take = captured({ separateTracks: true })
+    useRecorderStore.setState({ takeMarks: [1, 4] })
+    await result.current(RAW, 6, parts, take, undefined, 'live-take')
+    await vi.waitFor(() => expect(folder.committedNames()).toHaveLength(3))
+    const stem = downloadNames()[0].replace(/\.webm$/, '')
+    if (readFails) vi.mocked(getVideoBlob).mockRejectedValueOnce(new Error('unreadable'))
+    const retry = await result.current(new Blob(['repaired screen']), 3, [
+      parts[0], { ...parts[1], blob: new Blob(['repaired mic']) },
+    ], take, { takeId: 'live-take', createdAt: 1, systemAudioShared: true, marks: [1] })
+    expect(retry.failed).toEqual([])
+    expect(await getRecordingsMetadata()).toHaveLength(3)
+    await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
+    const checkOriginals = async (name: string) => {
+      expect(await folder.text(`${name}.webm`)).toBe('recorded-bytes')
+      expect(await folder.text(`${name}_microphone.webm`)).toBe('original mic')
+      expect(await folder.text(`${name}_marks.txt`)).toBe('0:01 Mark 1\n0:04 Mark 2\n')
+    }
+    await checkOriginals(stem)
+    if (readFails) {
+      expect(notices.at(-1)).toMatch(/not copied/)
+      expect(folder.committedNames()).toHaveLength(3)
+    } else {
+      const camera = folder.committedNames().find(name => name.endsWith('_webcam.webm'))!
+      expect(await folder.text(camera)).toBe('camera')
+      await checkOriginals(camera.slice(0, -'_webcam.webm'.length))
+    }
+  })
+
   it('keeps the take in the library and says why when permission has lapsed', async () => {
     folder.permission = 'prompt'
     const { result } = mountSave()
@@ -1110,7 +1223,7 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
         'Saved in your library, but 1 of its 2 files was not copied to the folder “Takes”: the disk is full.',
       ),
     )
-    expect(notices).toEqual([SEPARATE_TRACK_NOT_SAVED])
+    expect(notices).toEqual([partialSaveNotice(['screen', 'webcam'], ['mic'], false)])
     expect(folder.committedNames()).toHaveLength(1)
   })
 
