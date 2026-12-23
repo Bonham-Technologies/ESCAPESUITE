@@ -73,6 +73,7 @@ const NOTHING_CAPTURED: CapturedTake = {
  * is doing now, so they come from the take's journal instead.
  */
 export interface RecoveredSave {
+  takeId?: string;
   createdAt: number;
   systemAudioShared: boolean;
   /** The marks read back from the take's copy on disk (ESCSUITE-567). */
@@ -324,6 +325,7 @@ export function useRecordingSave({
     const folderFile = (name: string, bytes: Blob): TakeFile => ({
       name: `${downloadFileStem(name, now)}.webm`,
       blob: bytes,
+      ...(recovered?.takeId ? { recoveryId: recovered.takeId } : {}),
     });
 
     // Reverse role order, because `addRecording` prepends: adding system,

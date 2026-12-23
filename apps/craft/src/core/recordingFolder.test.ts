@@ -33,7 +33,7 @@ import {
   marksFileText,
   subscribeFolder,
 } from './recordingFolder'
-import { getSetting } from './storage'
+import { getSetting, setSetting } from './storage'
 import { folderCopyFailed } from '../utils/notices'
 
 type PickerWindow = { showDirectoryPicker?: (options?: unknown) => Promise<unknown> }
@@ -60,6 +60,8 @@ afterEach(() => {
 })
 
 const take = (...names: string[]) => names.map((name) => ({ name, blob: new Blob([`bytes of ${name}`]) }))
+
+const recovered = (recoveryId: string, files: ReturnType<typeof take>) => files.map(file => ({ ...file, recoveryId }))
 
 describe('canSaveToFolder', () => {
   it('is false where the browser has no directory picker', () => {
@@ -217,12 +219,13 @@ describe('copyTakeToFolder', () => {
 
   it('writes no marks file for a take without marks', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
-    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'), [])).toEqual({
+    const files = recovered('same-take', take('recording_2026-12-06_10-00-00.webm'))
+    expect(await copyTakeToFolder(files, [])).toEqual({
       kind: 'copied',
       folderName: 'Takes',
       count: 1,
     })
-    expect(await copyTakeToFolder(take('recording_2026-12-06_10-00-00.webm'))).toEqual({
+    expect(await copyTakeToFolder(files)).toEqual({
       kind: 'copied',
       folderName: 'Takes',
       count: 1,
@@ -347,13 +350,13 @@ describe('copyTakeToFolder', () => {
     })
   })
 
-  it('leaves a file that was already there when writing over it fails', async () => {
+  it('leaves a file that was already there when writing the new file fails', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     await folder.getFileHandle('a.webm', { create: true })
     folder.writeErrorAt = 1
     folder.writeError = new DOMException('full', 'QuotaExceededError')
     await copyTakeToFolder(take('a.webm'))
-    expect(folder.removed).toEqual([])
+    expect(folder.removed).toEqual(['a-2.webm'])
     expect(folder.files.has('a.webm')).toBe(true)
   })
 
@@ -402,6 +405,169 @@ describe('copyTakeToFolder', () => {
     expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ reason: 'Something odd happened.' })
     folder.createWritableError = 'odd' as unknown as DOMException
     expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ reason: 'odd' })
+  })
+})
+
+describe('folder name collisions (ESCSUITE-686)', () => {
+  const stem = 'recording_2026-11-01_01-25-12'
+  const suffixes = ['.webm', '_webcam.webm', '_microphone.webm', '_system_audio.webm']
+  const parts = (id: string) => suffixes.map(suffix => ({ name: stem + suffix, blob: new Blob([id + suffix]) }))
+
+  beforeEach(() => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+  })
+
+  it('gives each take one stem, avoiding every pre-existing role and marks', async () => {
+    const existing = [stem + '.webm', stem + '-2_marks.txt', stem + '-3_webcam.webm']
+    for (const name of existing) {
+      const file = await folder.getFileHandle(name, { create: true })
+      file.committed = new Blob(['unrelated'])
+    }
+    const outcomes = await Promise.all([copyTakeToFolder(parts('A'), [1]), copyTakeToFolder(parts('B'), [2])])
+    expect(outcomes.map(o => o.kind)).toEqual(['copied', 'copied'])
+    for (const name of existing) expect(await folder.text(name)).toBe('unrelated')
+    for (const [id, ordinal, mark] of [['A', 4, 1], ['B', 5, 2]] as const) {
+      for (const suffix of suffixes) expect(await folder.text(`${stem}-${ordinal}${suffix}`)).toBe(id + suffix)
+      expect(await folder.text(`${stem}-${ordinal}_marks.txt`)).toBe(`0:0${mark} Mark 1\n`)
+    }
+    expect(folder.committedNames()).toHaveLength(13)
+  })
+
+  it('keeps a lone companion or marks file separate even from a primary-only take', async () => {
+    await folder.getFileHandle(stem + '_webcam.webm', { create: true })
+    await folder.getFileHandle(stem + '-2_marks.txt', { create: true })
+    await copyTakeToFolder(parts('A').slice(0, 1))
+    expect(folder.committedNames()).toEqual([stem + '-3.webm'])
+  })
+
+  it('reuses only a complete unchanged recovery, even after an earlier stem becomes free', async () => {
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
+    expect(folder.committedNames()).toHaveLength(10)
+    for (const suffix of [...suffixes, '_marks.txt']) await folder.removeEntry(stem + suffix)
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
+    expect(folder.writes).toBe(10)
+    const marks = await folder.getFileHandle(stem + '-2_marks.txt')
+    marks.committed = new Blob(['custom!!!'])
+    await copyTakeToFolder(recovered('journal-2', parts('A')), [1])
+    expect(await folder.text(marks.name)).toBe('custom!!!')
+    expect(await folder.text(stem + '_marks.txt')).toBe('0:01 Mark 1\n')
+  })
+
+  it('never removes a replacement found on a delayed cleanup attempt', async () => {
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    const remove = folder.removeEntry.bind(folder)
+    let first = true
+    folder.removeEntry = async name => {
+      if (!first) return remove(name)
+      first = false
+      const file = await folder.getFileHandle(name)
+      file.committed = new Blob(['someone else'])
+      throw new DOMException('busy', 'NoModificationAllowedError')
+    }
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed' })
+    expect(await folder.text('a.webm')).toBe('someone else')
+  })
+
+  it('leaves a different empty entry that appeared during delayed cleanup', async () => {
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    const remove = folder.removeEntry.bind(folder)
+    const replacement = await new PickedFolderDouble().getFileHandle('a.webm', { create: true })
+    folder.removeEntry = async name => {
+      if (folder.files.get(name) === replacement) return remove(name)
+      folder.files.set(name, replacement)
+      throw new DOMException('busy', 'NoModificationAllowedError')
+    }
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed' })
+    expect(folder.files.get('a.webm')).toBe(replacement)
+  })
+
+  it('does not write if the browser refuses cross-tab locking', async () => {
+    vi.spyOn(navigator.locks, 'request').mockRejectedValueOnce(new DOMException('no lock', 'SecurityError'))
+    expect(await copyTakeToFolder(parts('A'))).toMatchObject({ kind: 'failed', failedCount: 4 })
+    expect(folder.files.size).toBe(0)
+  })
+
+  it('reserves a fresh stem for a partial recovery, keeping earlier files', async () => {
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
+    await folder.removeEntry(stem + '_microphone.webm')
+    await copyTakeToFolder(recovered('journal-1', parts('A')), [1])
+    expect(await folder.text(stem + '-2_microphone.webm')).toBe('A_microphone.webm')
+    expect(folder.committedNames()).toHaveLength(9)
+  })
+
+  it('fails safely if an entry appears between allocation and writing', async () => {
+    const get = folder.getFileHandle.bind(folder)
+    let checks = 0
+    folder.getFileHandle = async (name, options) => {
+      if (name === 'a.webm' && ++checks === 2) {
+        const file = await get(name, { create: true })
+        file.committed = new Blob(['user file'])
+      }
+      return get(name, options)
+    }
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed' })
+    expect(await folder.text('a.webm')).toBe('user file')
+  })
+
+  it('does nothing for an empty take', async () => {
+    expect(await copyTakeToFolder([])).toMatchObject({ kind: 'copied', count: 0 })
+    expect(folder.files.size).toBe(0)
+  })
+
+  it('stops when every name is already occupied by a directory', async () => {
+    folder.getFileHandleError = new DOMException('directory', 'TypeMismatchError')
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({
+      kind: 'failed', reason: 'no free recording name was found',
+    })
+    expect(folder.writes).toBe(0)
+  })
+
+  it('keeps a nonempty file returned by create, even after successful probes', async () => {
+    const get = folder.getFileHandle.bind(folder)
+    folder.getFileHandle = async (name, options) => {
+      const file = await get(name, options)
+      if (options?.create) file.committed = new Blob(['other'])
+      return file
+    }
+    expect(await copyTakeToFolder(take('a.webm'))).toMatchObject({ kind: 'failed' })
+    expect(await folder.text('a.webm')).toBe('other')
+    expect(folder.removed).toEqual([])
+  })
+
+  it('never treats equal size or an extra companion as proof of a retry', async () => {
+    await copyTakeToFolder(recovered('journal', parts('A').slice(0, 1)), [])
+    await copyTakeToFolder(recovered('journal', parts('B').slice(0, 1)), [])
+    await folder.getFileHandle(stem + '-2_webcam.webm', { create: true })
+    await copyTakeToFolder(recovered('journal', parts('B').slice(0, 1)), [])
+    expect(await folder.text(stem + '.webm')).toBe('A.webm')
+    expect(await folder.text(stem + '-2.webm')).toBe('B.webm')
+    expect(await folder.text(stem + '-3.webm')).toBe('B.webm')
+  })
+
+  it('still copies to fresh names if the retry history cannot be read or saved', async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce(folder).mockRejectedValueOnce(new Error('blocked'))
+    vi.mocked(setSetting).mockRejectedValueOnce(new Error('full'))
+    expect(await copyTakeToFolder(recovered('journal', take('a.webm')), [])).toMatchObject({ kind: 'copied' })
+    expect(await copyTakeToFolder(recovered('journal', take('a.webm')), [])).toMatchObject({ kind: 'copied' })
+    expect(folder.committedNames()).toEqual(['a-2.webm', 'a.webm'])
+  })
+
+  it('keeps the other take intact when one primary fails and cleanup is delayed', async () => {
+    folder.writeErrorAt = 1
+    folder.writeError = new DOMException('full', 'QuotaExceededError')
+    folder.lockedAfterAbort = 2
+    const [failed, copied] = await Promise.all([
+      copyTakeToFolder(parts('A'), [1]), copyTakeToFolder(parts('B').slice(0, 1)),
+    ])
+    expect(failed).toMatchObject({ kind: 'failed', failedCount: 1 })
+    expect(copied.kind).toBe('copied')
+    expect(await folder.text(stem + '-2.webm')).toBe('B.webm')
+    expect(await folder.text(stem + '_webcam.webm')).toBe('A_webcam.webm')
+    expect(await folder.text(stem + '_marks.txt')).toBe('0:01 Mark 1\n')
+    expect(folder.files.has(stem + '.webm')).toBe(false)
   })
 })
 

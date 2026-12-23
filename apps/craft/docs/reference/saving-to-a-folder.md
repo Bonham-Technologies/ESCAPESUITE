@@ -41,10 +41,23 @@ also written there as ordinary files. The library works exactly as before: the f
 - **After the library has it.** Once every part of the take is stored and listed,
   `useRecordingSave` hands `copyTakeToFolder` the files that reached the library: the primary
   first, then each companion part that was stored (a part lost to `SEPARATE_TRACK_NOT_SAVED` is
-  not written). Each is named `downloadFileStem(name, createdAt) + '.webm'`, exactly what that
-  row's Download WebM uses, so a separate-tracks take writes `recording_<stamp>.webm`,
+  not written). The default name is `downloadFileStem(name, createdAt) + '.webm'`, exactly what that
+  row's Download WebM uses. A separate-tracks take writes `recording_<stamp>.webm`,
   `…_webcam.webm`, `…_microphone.webm`, `…_system_audio.webm`. A recovered take (ESCSUITE-466)
   goes through the same save and is copied too. A save that fails writes nothing.
+- **One available name for the whole take** (ESCSUITE-686). The local timestamp can repeat,
+  even an hour apart when the clocks change. If the primary, any companion or the marks name
+  already exists, even for a track this take lacks, CRAFT tries `recording_<stamp>-2`, then
+  `-3` and so on, up to 1,000 choices. Every part uses the same number, for example
+  `recording_<stamp>-2_webcam.webm`. Manual downloads keep their usual names.
+  Tabs on the same origin hold an exclusive Web Lock for that timestamp from the first
+  check through the last write and any cleanup. A lock refusal or an unreadable folder
+  stops the copy. Web Locks cannot coordinate with other sites or native programs.
+- **Repeated recovery.** The shared settings store keeps the journal ID and chosen stem of
+  the last 64 successful recovery copies under `craft:recoveredFolderStems`. On a retry,
+  CRAFT checks the entire set against that hint and compares the bytes in 1 MiB chunks.
+  An exact match needs no writes. If a file changed, the set is incomplete, or the hint
+  is missing, CRAFT keeps the old files and looks for a fresh name.
 - **Marks beside the take** (ESCSUITE-577). A take with marks (ESCSUITE-567) also gets a text
   file after its media, named after the primary with `_marks.txt` (`recording_<stamp>_marks.txt`),
   one `m:ss Mark N` line per mark (`marksFileText`: seconds floored, minutes past 59 rather than
@@ -67,11 +80,10 @@ also written there as ordinary files. The library works exactly as before: the f
   nothing is shown or guarded.
 - **It never asks.** The copy only reads the permission: at save time there is no click to ask
   from. Not `granted`, it writes nothing and fails with "permission to write there has lapsed".
-- **Whole files or none.** Each file is written through `createWritable()` (no
-  `keepExistingData`, so a file of the same name, the same take downloaded there before, ends up
-  holding this take) and committed by `close()`. A failed write `abort()`s, and a file this copy
-  made (it did not exist before) is removed, so a failed copy leaves no empty file named like the
-  take. Every file is tried; one that fails costs only itself.
+- **Whole files or none.** CRAFT rechecks each name before creating the file and writes
+  through `createWritable()`. A successful `close()` commits the file. On failure it aborts
+  the stream and tries to remove the empty file it created, checking again before each retry
+  in case another program has written to it. Every file is tried independently.
 - **One notice.** A failure raises one notice through the usual channel (`folderCopyFailed`):
   `Saved in your library, but not copied to the folder “<folder>”: <reason>.`, or `… but 1 of its
   4 files was not copied …` when only some failed. Reasons: permission lapsed (`prompt`/`denied`,
@@ -105,7 +117,9 @@ also written there as ordinary files. The library works exactly as before: the f
   library with the notice and nothing in the folder; and without the stand-in there is no
   setting. `ESCSUITE-579.spec.ts` holds the take's writes on a gate and checks the status line
   ("Saving to folder…", then "Saved to “<folder>”.") and that a dispatched `beforeunload` is
-  cancelled only while the copy runs.
+  cancelled only while the copy runs. `ESCSUITE-686.spec.ts` saves two simultaneous takes
+  in separate tabs during the repeated hour in Denver, then checks each file against the
+  corresponding WebM download and checks which file owns the marks.
 - Unverified: the offline single-file build (`file://`). Chromium offers the picker there (checked:
   `showDirectoryPicker` is a function on a `file://` page and IndexedDB opens), so the setting
   appears, but remembering a real picked folder and writing to it from a `file://` page have not
