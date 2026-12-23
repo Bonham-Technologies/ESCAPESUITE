@@ -319,10 +319,12 @@ is the rule the single-clip commit now asks of the row under the pointer, beside
 check it already made; `canMoveSelectedClips` applies the same locked rule inline, over a Set of
 the locked rows, to every member's origin row and landing row (it already refused a row that is
 not on the timeline by index), so the group's veto has a fourth way to refuse. Silent, like the
-other three. A rule added to `trackRefusesDrop` has to be added to that loop too. The ticket also named the ripple trim, and that half was wrong: `shiftClipsAfter`
-is asked for the trimmed clip's *own* row (so is `rippleDeleteClip`'s shift), and a trim cannot
-start on a locked one, so a ripple never reaches a locked row's clips — `useTrimDrag.test.ts`
-pins it beside the new refusals in `useClipDrag.test.ts` and `timelineSnapping.test.ts`.
+other three. A rule added to `trackRefusesDrop` has to be added to that loop too.
+
+A ripple trim calls `shiftClipsAfter` for the trimmed clip's own row and cannot start on a
+locked row. Ripple delete checks the rows of every deleted part and every clip that would
+move, including partners on other rows. Any lock refuses the whole delete. See
+[`linked-clips.md`](linked-clips.md) for the shared shift and the Alt override.
 
 **One row never holds two overlapping clips, and four writers keep it that way**
 (ESCSUITE-161, ESCSUITE-162). The invariant is what `store/clipQueries.ts`'s `getClipsAtTime`
@@ -492,10 +494,9 @@ its own hand-written `0.001`. All of them still mean exactly what `false` means
 above. ESCSUITE-115 gave `removeClipFromTimeline` the same treatment: it used to filter the
 clips, bump `modified` and push an undo entry for an id naming no clip, unable to say so because
 it returned `void`; it now reads through `get()` the same as the guards above, refuses (`false`,
-nothing written) for an unknown id — the "nothing to do" `rippleDeleteClip` already recognised
-(`if (!clipToDelete) return state`) without a way to report it — and only then runs its `set`.
-`useAppKeyboardShortcuts`'s Delete key follows the return the same way it already follows
-`deleteSelectedClips`'s: a refusal toasts nothing, because there is nothing to announce.
+nothing written) for an unknown id. `rippleDeleteClip` also returns `false` for a missing
+clip. The Delete shortcut stays silent for a stale selection. If a selected clip still exists
+but a lock or a lack of room blocks the ripple, the shortcut reports the refusal.
 
 ESCSUITE-172 found the same "nothing to do" gap in twelve of the thirteen actions above:
 `updateClip`, `trimClip`, `moveClipToTrack`, `setClipTimelinePosition`, `updateClipTransform`,

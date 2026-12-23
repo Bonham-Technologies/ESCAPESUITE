@@ -39,9 +39,9 @@ function sessionSlots(page: Page): Promise<number> {
 }
 
 /**
- * Leave a saved session with one imported clip (a slot without media is never
- * offered), then reload so the editor offers it. Under the prompt the library
- * is still empty, which is exactly where the offer used to show.
+ * Leave a saved session with one imported clip, then reload so the editor
+ * offers it. Under the prompt the library is still empty, which is exactly
+ * where the sample offer used to show.
  */
 async function reloadToRestorePrompt(page: Page): Promise<void> {
   await page.goto(ARTIST_URL)

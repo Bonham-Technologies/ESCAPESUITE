@@ -51,6 +51,15 @@ in all three states:
   lands in that window, and reporting it as an error would have the controller dispose the muxer
   mid-finalize and lose the recording
 
+**When the recorder sees a canvas** (composited picture-in-picture or a MediaRecorder
+region), ending the shared display leaves the canvas live. The controller watches the original
+display track from acquisition, including while waiting for another device, framing a region
+or initializing the recorder. It cancels before recording starts. Once recording or paused,
+it stops the recorder directly and the usual save runs once. A recorder still finalizing
+an earlier Stop is left alone. The listener detaches on end, cancellation, failure, timeout,
+unmount or delivery of the take. When the recorder gets the raw display, its own listener
+takes over after initialization (ESCSUITE-690).
+
 That same synchronous `state` flip used to cost `recorder.ts` a correct duration when Stop was
 pressed **while paused** (ESCSUITE-105): `getDuration()` only subtracted the open pause while
 `state === 'paused'`, but `stop()` had already flipped it to `'inactive'` by the time `onstop`
@@ -188,16 +197,12 @@ guard. That move is **structural**, not a repair of anything the loop did: monit
 unreachable after a dispose, so neither the rAF loop nor that one stray sample can belong to a
 take that is gone.
 
-The controller closes the same window from its own side, with **two** guards after
-`initialize()`, because being superseded and being torn down are different facts and want
-different answers (ESCSUITE-109):
+The controller checks **three** things after `initialize()` resolves (ESCSUITE-109, ESCSUITE-690).
 
 1. **Superseded — touch nothing.** `if (attemptRef.current !== null && attemptRef.current !==
    myAttempt) return;`. A cancel frees Record while this await is parked, so by the time it
    resumes the next take may have acquired its capture and built *its* recorder — and
    `recorderRef`, the store's streams and `stopAllStreams` all belong to that take by then.
-   Whatever this attempt owned was released by the cancel that superseded it, so it has nothing
-   left to do and no right to do anything.
 2. **Torn down — tear down.** `if (!recorderRef.current) { disposeRecorder(); stopAllStreams();
    return; }`. Any `disposeRecorder()` nulls that ref: the unmount teardown, both cancels, and
    the recorder's own `onError`, which cancels nothing and so raises no flag — the case
@@ -206,6 +211,10 @@ different answers (ESCSUITE-109):
    next mount coming up inside it. `cancelledRef` is deliberately *not* asked here — every path
    that raises it disposes the recorder on the same line, so the ref answers for it, and asking
    both would be a decision that can never go the other way.
+3. **A newer take finished setup.** `if (recorderRef.current !== me) return;`. Its start
+   already cleared the attempt token, so only the recorder's identity distinguishes the two
+   takes. A late return from the cancelled setup must leave the new display listener in place
+   and avoid starting the new recorder or its countdown a second time.
 
 Getting that split wrong is not a cosmetic bug and has its own test ("when a newer take is
 already being set up"): one guard that tore down on both facts disposed the newer take's recorder
@@ -213,7 +222,7 @@ and put its sharing bar out mid-take, and then the newer take's own resume found
 ref and returned **without setting a state** — leaving the UI in `'preparing'`, where the record
 button is disabled and Cancel does not render, with a reload as the only way out.
 
-The start notice is withheld on both of them — the `catch` returns as soon as the token is not its
+The start notice is withheld on a stale failure — the `catch` returns as soon as the token is not its
 own — so a browser that *does* reject out of a half-torn-down setup (an AudioContext closed under
 a pending `resume()`) still says nothing to a user who has left. Guard 2 **tears the take down**
 rather than returning bare (ESCSUITE-93): both calls are no-ops on every path that reaches it
@@ -222,35 +231,20 @@ Escape in `'preparing'` while `initialize()` is parked — because each has alre
 bare return is nevertheless a promise that every *future* way of arriving there will have cleaned
 up first, and the window below is the one that broke it.
 
-**There is an earlier window still, and a cancel cannot clean up after it** (ESCSUITE-93).
-`handleStartRecording` parks on `await acquireStreams()` — the screen-share picker is on screen,
-or the camera permission prompt is — and that is *before* `setStreams()`, so the Escape that
-lands underneath it (in `'preparing'`, which `useKeyboardShortcuts` routes to
-`handleCancelRecording`) raises the flag, disposes a recorder that does not exist yet, returns
-the app to idle and calls a `stopAllStreams()` that reads the store and **finds nothing there**.
-The resumed start then did all of it anyway — the live streams into the store, the compositor
-started, `createRecorder()`, `await initialize()` — and only then reached the guard above, which
-returned without disposing: the sharing bar and the camera light stayed on for the rest of the
-session behind a UI that said idle, a compositor rAF loop drew forever in PiP, and an orphaned
-recorder pushed audio levels ~12x/s into the store. Repeat it and Chrome refuses further
-AudioContexts, so later takes fail to start. So the attempt is asked again **immediately after
-`acquireStreams()` answers** — the token and `cancelledRef` together, one `abandoned` question
-(ESCSUITE-109) — and that exit releases what the request handed back itself —
-`stopStream()` on each of the three captures — and builds nothing on top of it: no `setStreams`
-(the store would mirror a capture already being thrown away, on a component that may be
-unmounted), no preview, no compositor, no recorder. It is deliberately the earliest exit, and the
-only one whose law is that nothing was ever *made*: `useRecordingController.test.ts`'s "while the
-capture request is still outstanding" asserts zero recorders built, a null `compositorRef`, an
-untouched store and every acquired track stopped **exactly once** — in the cancel case and in the
-unmount case alike — and then that the *next* Record click still starts a take, because a gate
-left closed on the cancelled path would brick the button for the session and say nothing.
+**Before the store receives the streams** (ESCSUITE-93, ESCSUITE-691), the current
+attempt owns every input reported by `acquireStreams`. Escape and the unmount teardown
+abort that attempt before returning to idle. Its abort handler immediately stops every
+track reported so far, even if another prompt never settles. A late report or final
+answer releases only that attempt's streams. The controller never publishes those
+streams or builds a compositor or recorder for them. Once acquisition succeeds, the
+store and microphone ref own the streams and `stopAllStreams` releases them as usual.
 
 **One start at a time, and the token that says which start.** `state` is the *rendered* truth and
 is written a render before it is read, so nothing but that lag stood between two fast clicks on
 Record — or two presses of R — and two overlapping starts, with the second `recorderRef.current =`
 orphaning the first recorder's AudioContext, level monitor and muxer where no `dispose()` could
-ever reach them. `attemptRef` is the synchronous truth: an **attempt token** — an empty object,
-because identity is all it carries — set at entry and dropped in the `finally` of the same attempt
+ever reach them. `attemptRef` is the synchronous truth: an **attempt token** — an `AbortController`
+unique to this start — set at entry and dropped in the `finally` of the same attempt
 (per attempt, not a latch), with a second call while one is in flight a no-op.
 
 It replaced a boolean (ESCSUITE-109) because a boolean could only be dropped when the attempt
@@ -259,12 +253,11 @@ picker was answered — bounded and sub-second when a device opens normally, and
 ever answers, dead for the rest of the session with nothing said about it. So
 `handleCancelRecording`, `cancelCountdown` and the unmount teardown all **drop the token**, which
 does both halves at once: Record is free at cancel time, and the attempt that resumes afterwards
-finds a token that is no longer its own. **Every post-`await` guard in the start path asks it** —
-the one after `acquireStreams()` and the pair after `initialize()` (see "two guards" below) — so
-an abandoned attempt
-releases what it was handed and builds nothing, rather than walking on into a take that is now
-live; and the `catch` asks it first of all, because tearing down there would tear down *that*
-take. A stale attempt has nothing of its own to release beyond what the request handed it: only a
+finds a token that is no longer its own. After `acquireStreams()`, an abandoned attempt releases
+the returned streams and builds nothing. After `initialize()`, the first of the three checks
+above compares tokens, and the other two check the recorder itself. The `catch` also checks
+the token before teardown to protect any newer take. A stale attempt has nothing of its own to
+release beyond what the request handed it. Only a
 cancel or the unmount teardown can drop the token mid-flight, and both dispose the recorder and
 release the capture on their way past. `useRecordingController.test.ts`'s "and the next take is
 started before it arrives" drives the ordering both ways round — the abandoned request answering
@@ -433,32 +426,13 @@ Record inert behind it (ESCSUITE-109). So the request is raced against
 `CAPTURE_TIMEOUT_MS` (60 s, a constant in `useRecordingController.ts`, generous because the share
 picker is a dialog a user may legitimately leave sitting). On expiry the app raises
 `CAPTURE_UNANSWERED` through the one notice channel, returns to `'idle'` and frees Record. The
-request is still out there, so `acquireStreams` is not a black box for the deadline branch:
-`acquireStreams` takes an optional `onPartial` reporter, called after each stage lands
-(screen, then webcam, then microphone) with the streams acquired so far — nulls for stages not
-yet reached — and `handleStartRecording` keeps the latest report in a local, closed over by
-nothing but this one attempt. Answered-and-parked used to mean live: the picker settled, the
-camera prompt never did, and the browser's "sharing your screen" bar stayed up until *that*
-prompt eventually settled too (ESCSUITE-116). Now the deadline branch releases the latest
-partial report immediately — the share bar goes down at the deadline, not whenever the stalled
-prompt gets around to it — whether or not the take had already been cancelled (the release sits
-before the `abandoned` guard that decides whether to say anything, so a thrown-away take still
-gets its screen share stopped, silently). A second, narrower window stays open past the deadline
-itself: a stage that lands *after* the clock has given up but before the whole request finally
-settles — the camera prompt answered a minute late, the microphone driver unwedging itself an
-hour later — used to sit in `onPartial`'s latest report with nothing reading it again until the
-request settled, which could be never. An `expired` flag closes it: once the deadline branch has
-fired, the same `onPartial` callback releases whatever it is handed on the spot, rather than only
-updating the local the deadline branch already read. Only *then* — whether through the deadline's
-own release, the `expired` callback, or both — does whatever the request eventually hands over
-also get released on arrival, same as before: `releaseAcquired`, the same three `stopStream()`
-calls the cancelled path makes, moved onto a promise nobody is awaiting any more. The releases can
-name the same stream more than once — a stage already reported through `onPartial`, before or
-after the deadline, is handed back again inside the final `acquired` once the request does settle
-— and that is safe on purpose: `stopStream` stops tracks, and stopping an already-stopped track is
-a no-op. A request that *rejects* after the clock ran out still says nothing, because the user was
-already told. The token is the abort:
-nothing is plumbed into the browser APIs, which would not take it. The clock is armed *after* the
+deadline aborts the same attempt as a cancellation. Only the deadline raises the notice.
+The browser may still answer a pending prompt. After each stage (screen, webcam, microphone)
+`onPartial` reports the inputs acquired so far. Once the attempt has expired it releases
+the report immediately. The signal also prevents starting another device request,
+including a retry with the default device. A final result can overlap a partial report,
+and stopping an ended track again is harmless. A late rejection raises no notice.
+The clock is armed *after* the
 request is issued and with nothing awaited in between, so it costs the click's user activation
 nothing, and it is cleared however the race ends, including by the request throwing — a 60-second
 timer left armed behind every take is a leak, which
