@@ -354,6 +354,68 @@ describe('VideoPlayer progress bar', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('a held Escape cancels the drag without closing the player', () => {
+    const onClose = vi.fn();
+    const player = mountPlayer({ onClose });
+    player.load(200);
+
+    press(player.progressBar, 120);
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 250 });
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // With the button up, Escape is the player's again.
+    release(250);
+    expect(player.video.currentTime).toBe(0);
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape goes back to where the drag began, playing again if the drag ended the take', async () => {
+    const player = mountPlayer();
+    player.load(200);
+    player.video.play();
+    player.play.mockClear();
+
+    press(player.progressBar, 120);
+    // The take plays on while the button is held still.
+    player.setCurrentTime(30);
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 400 });
+    });
+    expect(player.video.currentTime).toBe(200);
+    act(() => {
+      player.video.pause();
+      fireEvent.ended(player.video);
+    });
+    player.play.mockImplementationOnce(() => Promise.reject(new Error('blocked')));
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+
+    expect(player.video.currentTime).toBe(30);
+    expect(player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('only the main button coming up ends the drag', () => {
+    const player = mountPlayer();
+    player.load(200);
+
+    press(player.progressBar, 120);
+    act(() => {
+      fireEvent.mouseUp(document, { clientX: 250, button: 2 });
+    });
+    expect(player.video.currentTime).toBe(0);
+    release(250);
+    expect(player.video.currentTime).toBe(150);
+  });
+
   it('Escape before the pointer has moved cancels the press', () => {
     const player = mountPlayer();
     player.load(200);
@@ -380,6 +442,7 @@ describe('VideoPlayer progress bar', () => {
 
     act(() => {
       fireEvent.mouseDown(player.progressBar, { clientX: 150, button: 2 });
+      fireEvent.mouseDown(player.progressBar, { clientX: 150, ctrlKey: true });
     });
     release(150);
 
@@ -416,6 +479,8 @@ describe('VideoPlayer progress bar', () => {
     const slider = screen.getByRole('slider', { name: 'Playback position' });
     expect(slider).toHaveAttribute('aria-disabled', 'true');
     expect(slider).toHaveAttribute('tabindex', '0');
+    // No length known yet, so none is spoken.
+    expect(slider).toHaveAttribute('aria-valuetext', '0 seconds');
 
     player.load(3725.4);
     expect(slider).toHaveAttribute('aria-disabled', 'false');

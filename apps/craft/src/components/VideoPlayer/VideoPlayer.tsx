@@ -194,11 +194,15 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
   // releasing the button is what seeks. Escape before the release cancels, and
   // puts the playhead back where a drag found it.
   const handleProgressMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    // Ctrl+click is the context menu on a Mac, and its release may never come.
+    if (e.button !== 0 || e.ctrlKey) return;
 
     const startX = e.clientX;
-    const startTime = videoRef.current?.currentTime ?? 0;
     let phase: 'pressed' | 'dragging' | 'cancelled' = 'pressed';
+    // Where the drag finds the player, for Escape to put back. Read when the
+    // drag starts, not at the press: a playing take moves on in between.
+    let startTime = 0;
+    let wasPlaying = false;
 
     const seekToPointer = (clientX: number) => {
       const progressBar = progressRef.current;
@@ -214,6 +218,8 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
       if (phase === 'pressed') {
         if (Math.abs(moveEvent.clientX - startX) < DRAG_THRESHOLD) return;
         phase = 'dragging';
+        startTime = videoRef.current?.currentTime ?? 0;
+        wasPlaying = videoRef.current?.paused === false;
         setIsSeeking(true);
       }
       seekToPointer(moveEvent.clientX);
@@ -222,14 +228,19 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     // On `window` in the capture phase, so it runs before the dialog's own
     // Escape (useDialogBehaviour, capture on `document`), which would close it.
     const handleEscape = (keyEvent: KeyboardEvent) => {
-      if (keyEvent.key !== 'Escape' || phase === 'cancelled') return;
+      if (keyEvent.key !== 'Escape') return;
+      // For as long as the button is down, a repeat or a second press too: none
+      // of them is a request to close the player.
       keyEvent.preventDefault();
       keyEvent.stopPropagation();
-      if (phase === 'dragging' && videoRef.current) {
+      const video = videoRef.current;
+      if (phase === 'dragging' && video) {
         // Not seekTo: fastSeek would land on a keyframe near the old position.
-        videoRef.current.currentTime = startTime;
+        video.currentTime = startTime;
         setCurrentTime(startTime);
         setIsSeeking(false);
+        // Dragged past its end, a playing take has ended and stopped.
+        if (wasPlaying && video.paused) video.play().catch(() => setIsPlaying(false));
       }
       phase = 'cancelled';
     };
@@ -242,6 +253,7 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     };
 
     const handleMouseUp = (upEvent: MouseEvent) => {
+      if (upEvent.button !== 0) return;
       if (phase !== 'cancelled') seekToPointer(upEvent.clientX);
       setIsSeeking(false);
       removeListeners();
@@ -458,9 +470,9 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
           tabIndex={0}
           aria-label="Playback position"
           aria-valuemin={0}
-          aria-valuemax={Math.floor(duration)}
+          aria-valuemax={Math.floor(Math.max(duration, currentTime))}
           aria-valuenow={Math.floor(currentTime)}
-          aria-valuetext={`${spokenTime(currentTime)} of ${spokenTime(duration)}`}
+          aria-valuetext={duration > 0 ? `${spokenTime(currentTime)} of ${spokenTime(duration)}` : spokenTime(currentTime)}
           aria-disabled={!isLoaded || hasError}
           onMouseDown={handleProgressMouseDown}
         >

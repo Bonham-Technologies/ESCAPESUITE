@@ -8,8 +8,8 @@ Reusable video player with full playback controls:
   named "Playback position", its value spoken as a time ("5 seconds of 1 minute 2 seconds"). Its
   keys are the player's own window shortcuts, so Up/Down stay the volume while it has focus
 - **One rule for the pointer on it** (ESCSUITE-665, WCAG 2.5.2): pressing alone moves nothing,
-  dragging more than 3px previews the position, and releasing the button seeks there. Escape
-  before the release cancels and puts the playhead back where the drag found it; that listener is
+  dragging 3px or more previews the position, and releasing the button seeks there. Escape
+  before the release cancels and puts the playhead back where the drag found it, playing again if it was; that listener is
   on `window` in the capture phase, so the dialog's own Escape doesn't close the player. The click
   that follows the release is swallowed: over the backdrop it would have closed the dialog
 - **Volume**: a slider with a mute toggle (M); Up/Down move it in 0.1 steps. The slider carries

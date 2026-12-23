@@ -39,6 +39,8 @@ test.describe('ESCSUITE-665: the player progress bar is a slider', () => {
 
     await page.getByRole('button', { name: 'Close playback' }).focus()
     await page.keyboard.press('Tab')
+    // Firefox makes the <video> itself a Tab stop, before the controls.
+    if (await video.evaluate((el) => el === document.activeElement)) await page.keyboard.press('Tab')
     await expect(slider).toBeFocused()
     await expect(slider).toHaveCSS('outline-style', 'solid')
     await expect(slider).toHaveAttribute('aria-valuemin', '0')
@@ -47,15 +49,25 @@ test.describe('ESCSUITE-665: the player progress bar is a slider', () => {
     const max = Number(await slider.getAttribute('aria-valuemax'))
     expect(max).toBeGreaterThan(0)
 
-    // End, Home and the arrows, each five seconds or as far as the take goes.
+    // The arrows go five seconds or as far as the take does, End to its end and
+    // Home to its start. A take that reaches its end may go back to the start
+    // by itself, so a move to the end is read from the seek, not from where the
+    // playhead is a moment later.
+    await video.evaluate((el: HTMLVideoElement) => {
+      el.addEventListener('seeking', () => {
+        el.dataset.furthest = String(Math.max(Number(el.dataset.furthest ?? 0), el.currentTime))
+      })
+    })
+    const resetFurthest = () => video.evaluate((el: HTMLVideoElement) => { el.dataset.furthest = '0' })
+    const furthest = () => video.evaluate((el: HTMLVideoElement) => Number(el.dataset.furthest ?? 0))
     await page.keyboard.press('End')
-    await expect(slider).toHaveAttribute('aria-valuenow', String(max))
-    await expect.poll(currentTime).toBeGreaterThan(0)
+    await expect.poll(furthest).toBeGreaterThanOrEqual(max)
     await page.keyboard.press('Home')
     await expect(slider).toHaveAttribute('aria-valuenow', '0')
     await expect.poll(currentTime).toBe(0)
+    await resetFurthest()
     await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveAttribute('aria-valuenow', String(Math.min(5, max)))
+    await expect.poll(furthest).toBeGreaterThanOrEqual(Math.min(5, max))
     await page.keyboard.press('ArrowLeft')
     await expect(slider).toHaveAttribute('aria-valuenow', '0')
 
@@ -100,7 +112,10 @@ test.describe('ESCSUITE-665: the player progress bar is a slider', () => {
     await page.mouse.down()
     await page.mouse.move(at(0.8), y, { steps: 4 })
     await expect.poll(currentTime).toBeGreaterThan(0)
-    await page.keyboard.press('Escape')
+    // Held down, the key repeats; the player still stays open.
+    await page.keyboard.down('Escape')
+    await page.keyboard.down('Escape')
+    await page.keyboard.up('Escape')
     await expect.poll(currentTime).toBe(0)
     await page.mouse.move(at(0.6), y)
     await page.mouse.up()
