@@ -47,10 +47,11 @@ recording, editing and exporting there are not supported.
 
 Yes. On escapesuite.tech, each app keeps working offline once you have opened it while online.
 For a computer that never connects, use the offline single-file builds:
-[Air-gapped deployment](offline.md) says which to use and how to check them. There is an
-exception: Translate captions, and Transcribe to captions without a speech model folder, use a
-translation or speech model your browser may download from its maker the first time, so with no
-network they work only if that model is already installed in that browser. With
+[Air-gapped deployment](offline.md) says which to use and how to check them.
+
+Two features may need a download first: Translate captions, and Transcribe to captions without a
+speech model folder. Your browser may download the model for each from its maker the first time, so
+with no network they work only if that model is already installed in that browser. With
 [your own speech model](captions.md#with-your-own-speech-model), Transcribe to captions works with
 no network and no download.
 

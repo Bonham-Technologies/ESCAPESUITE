@@ -91,3 +91,10 @@ test('neither captions.md nor faq.md says transcribing needs built-in recognitio
   assert.doesNotMatch(faq, /Transcribing and translating use your browser's own/)
   assert.doesNotMatch(faq, /Transcribe to captions and Translate captions are the exception/)
 })
+
+test('faq.md says you can bring your own speech model, and that translating needs the browser', () => {
+  const faq = flat(read('docs/user/faq.md'))
+  // Once in the offline answer, once in the captions answer.
+  assert.equal(faq.split('](captions.md#with-your-own-speech-model)').length - 1, 2)
+  assert.match(faq, /Translating uses your browser's own on-device translation, so it appears only in browsers that have it/)
+})

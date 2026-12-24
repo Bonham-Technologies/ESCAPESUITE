@@ -73,7 +73,7 @@
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "fbdae8e594985acdd5f2cdd5103ea74bc8df9d8998f85677f148635acda152a6"
+    "sha256": "e611b592a6bb578cce6cd31c3a232c669a6f3b330027758a2d0b9302992be45b"
   },
   "/docs/getting-started": {
     "lastmod": "2026-12-24",
