@@ -143,7 +143,8 @@ arrows, keep working, and this browser remembers your choice. A few to start wit
 | Key | Action |
 |---|---|
 | **Space** | Play or pause |
-| **←** / **→** | Previous or next frame |
+| **←** / **→** | Previous or next frame; hold to keep stepping |
+| **Shift**+**←** / **→** | Back or forward a second |
 | **Ctrl**+**Z** (**⌘**+**Z** on a Mac) | Undo |
 | **Ctrl**+**B** (**⌘**+**B** on a Mac) | Split the clip at the playhead |
 | **Delete** | Delete the selected clip |

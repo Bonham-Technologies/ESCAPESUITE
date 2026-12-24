@@ -137,8 +137,8 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
     })
 
     // Two steps of one second each put the playhead at 2 s.
-    await page.locator('body').press('ArrowRight')
-    await page.locator('body').press('ArrowRight')
+    await page.locator('body').press('Shift+ArrowRight')
+    await page.locator('body').press('Shift+ArrowRight')
     await expect.poll(() => playheadSeconds(page)).toBeCloseTo(START, 2)
 
     let recordedFor = 0

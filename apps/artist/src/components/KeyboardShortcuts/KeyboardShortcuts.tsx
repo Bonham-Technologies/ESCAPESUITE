@@ -66,6 +66,8 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ['Space'], description: 'Play / Pause' },
       { keys: ['←'], description: 'Previous Frame' },
       { keys: ['→'], description: 'Next Frame' },
+      { keys: ['Shift', '←'], description: 'Back One Second' },
+      { keys: ['Shift', '→'], description: 'Forward One Second' },
       { keys: ['Home'], description: 'Go to Start' },
       { keys: ['End'], description: 'Go to End' },
     ],

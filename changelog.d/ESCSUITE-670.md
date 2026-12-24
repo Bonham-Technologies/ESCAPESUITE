@@ -1,0 +1,1 @@
+- Changed: in ESCAPEARTIST, ← and → (and the step buttons) move the playhead one frame instead of one second, and Shift+← and Shift+→ move it a second; the preview shows the exact frame of each step (ESCSUITE-670).

@@ -693,6 +693,12 @@ export interface EditorState {
    * position: only whether it moved matters.
    */
   seekSequence: number;
+  /**
+   * Where the last `exact` seek put the playhead (ESCSUITE-670), or null after
+   * any other `seekTo`. It counts only while `currentTime` still equals it, so
+   * a writer that moves the playhead another way has nothing to clear.
+   */
+  exactSeekTime: number | null;
 
   // Selection state
   selectedClipId: string | null;
@@ -1085,9 +1091,10 @@ export interface EditorState {
    * Move the playhead for the user (ESCSUITE-287): a ruler or track click, a
    * marker, Home/End, a step, a scrub, a session restore. Writes `time` as
    * given — every caller already clamps to its own bounds — adds one to
-   * `seekSequence`, and pushes no undo entry.
+   * `seekSequence`, and pushes no undo entry. `exact` asks the paused preview
+   * for that time's own frame, however near the last one (`exactSeekTime`).
    */
-  seekTo: (time: number) => void;
+  seekTo: (time: number, options?: { exact?: boolean }) => void;
   setIsPlaying: (playing: boolean) => void;
 
   // Actions - Selection
