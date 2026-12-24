@@ -354,7 +354,9 @@ lists `../../docs/user/videos.json` in its `sources` in `apps/plan/src/lib/sitem
   proxy, and checks the policy, that nothing loads before play, that the redirect plays, that a
   redirect anywhere else is refused, and axe in both themes. It then checks each video the site
   declares on its own page: the poster and captions are served, the transcript opens from the
-  keyboard, nothing is asked of another host before play, and axe in both themes.
+  keyboard, nothing is asked of another host before play, and axe in both themes. On the intranet
+  build, which the Nightly tests, those pages show the transcript alone, and it checks that instead
+  (ESCSUITE-728).
 
 **Publishing the videos (the owner's step).** Upload each WebM with the content type
 `video/webm` (an asset uploaded as `application/octet-stream` is served as that, and a browser
