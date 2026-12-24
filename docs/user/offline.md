@@ -327,7 +327,7 @@ document.
 
 The DISA Google Chrome STIG is a set of browser settings that many US government computers must
 have. What follows was measured against
-[Version 2, Release 11 (2025-05-15)](https://stigviewer.com/stigs/google_chrome_current_windows/2025-05-15).
+[Version 2, Release 11 (2025-05-15)](https://www.stigviewer.com/stigs/google_chrome_current_windows).
 
 **Short version.** Recording, handing a take over, editing and exporting all work. **But nothing
 you leave in the browser survives closing it:** recordings, projects and settings are deleted.

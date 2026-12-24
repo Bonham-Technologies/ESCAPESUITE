@@ -1,6 +1,6 @@
 {
   "stig": "Google Chrome Current Windows STIG, Version 2, Release 11 (2025-05-15)",
-  "source": "https://stigviewer.com/stigs/google_chrome_current_windows/2025-05-15",
+  "source": "https://www.stigviewer.com/stigs/google_chrome_current_windows",
   "findings": [
     {"finding": "V-221558", "policy": "RemoteAccessHostFirewallTraversal", "value": false, "state": "applied", "why": "Chrome Remote Desktop only."},
     {"finding": "V-221559", "policy": "DefaultGeolocationSetting", "value": 2, "state": "applied", "why": "The suite never asks for a location."},
