@@ -10,6 +10,7 @@ import { test, expect, chromium, type Browser, type Page } from '@playwright/tes
 import { createServer } from '../../scripts/serve-dist.mjs'
 import { AV_FIXTURE_WEBM } from '../../utils/mediaHealth'
 import { runAxeCheck } from '../../utils/accessibility'
+import { distFlavour } from '../../utils/distFlavour'
 import { waitForAppReady } from '../../utils/ready'
 
 /**
@@ -41,9 +42,16 @@ import { waitForAppReady } from '../../utils/ready'
  * The videos `docs/user/videos.json` really declares are checked at the end, on
  * their own built pages: each page shows its player, with its poster and
  * captions served, and asks no other host for anything.
+ *
+ * ESCSUITE-728: the intranet build (`pnpm build:intranet`), which never reaches
+ * GitHub, shows a declared video's transcript alone. On it those checks assert
+ * that: no player, poster or link to the video on the page, the transcript
+ * there. The Nightly runs this suite on that build, PR CI on the hosted one
+ * (`utils/distFlavour.ts`).
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
+const INTRANET = distFlavour() === 'intranet'
 const REPO = resolve(here, '../../../..')
 const DIST = join(REPO, 'dist')
 const FIXTURE = resolve(here, '../../fixtures/docs-video')
@@ -312,46 +320,63 @@ test.describe('a docs page with a how-to video (ESCSUITE-641)', () => {
 test.describe('the how-to videos the site declares (ESCSUITE-642)', () => {
   const pathOf = (declared: DeclaredVideo) => declared.page.replace(/^docs\/user\//, '/docs/').replace(/\.md$/, '')
 
-  test('each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play', async () => {
+  /** The hosted build: the page's player, with its poster and captions served. */
+  async function expectPlayer(declared: DeclaredVideo): Promise<void> {
+    const video = page.locator('main video')
+    await expect(video).toHaveCount(1)
+    await expect(video).toHaveAttribute('src', declared.src)
+    await expect(video).toHaveAttribute('preload', 'none')
+    await expect(video).not.toHaveAttribute('autoplay', /.*/)
+    await expect(video).toHaveAccessibleName(declared.title)
+
+    // The poster is served, as an image of the video's own shape.
+    const poster = await page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return image.naturalWidth / image.naturalHeight
+    }, declared.poster)
+    expect(poster).toBeCloseTo(declared.width / declared.height, 2)
+
+    // The browser reads the caption file: every cue has words, a length, and its turn.
+    const cues = await video.evaluate(
+      (v: HTMLVideoElement) =>
+        new Promise<{ start: number; end: number; text: string }[]>((done, fail) => {
+          const element = v.querySelector('track')!
+          const read = () =>
+            done([...(element.track.cues ?? [])].map((cue) => ({ start: cue.startTime, end: cue.endTime, text: (cue as VTTCue).text })))
+          if (element.readyState === HTMLTrackElement.LOADED) return read()
+          element.addEventListener('load', read)
+          element.addEventListener('error', () => fail(new Error('the caption file did not load')))
+          // A default track may wait for the video to load; showing it loads the file now.
+          element.track.mode = 'hidden'
+        })
+    )
+    expect(cues.length).toBeGreaterThan(0)
+    cues.forEach((cue, i) => {
+      expect(cue.text.trim()).not.toBe('')
+      expect(cue.end).toBeGreaterThan(cue.start)
+      if (i > 0) expect(cue.start).toBeGreaterThanOrEqual(cues[i - 1].end)
+    })
+  }
+
+  /** The intranet build: the transcript, and nothing else of the video on the page. */
+  async function expectNoPlayer(declared: DeclaredVideo): Promise<void> {
+    await expect(page.locator('main details summary')).toHaveText(`Transcript: ${declared.title}`)
+    await expect(page.locator('main video')).toHaveCount(0)
+    const html = await page.content()
+    for (const address of [declared.src, declared.poster, declared.captions]) expect(html).not.toContain(address)
+  }
+
+  const promise = INTRANET
+    ? 'each declared video is its transcript alone on its page, and nothing is fetched'
+    : 'each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play'
+  test(promise, async () => {
     for (const declared of DECLARED) {
       await page.goto(`${base}${pathOf(declared)}`)
       await waitForAppReady(page, 'plan')
-      const video = page.locator('main video')
-      await expect(video).toHaveCount(1)
-      await expect(video).toHaveAttribute('src', declared.src)
-      await expect(video).toHaveAttribute('preload', 'none')
-      await expect(video).not.toHaveAttribute('autoplay', /.*/)
-      await expect(video).toHaveAccessibleName(declared.title)
-
-      // The poster is served, as an image of the video's own shape.
-      const poster = await page.evaluate(async (src) => {
-        const image = new Image()
-        image.src = src
-        await image.decode()
-        return image.naturalWidth / image.naturalHeight
-      }, declared.poster)
-      expect(poster).toBeCloseTo(declared.width / declared.height, 2)
-
-      // The browser reads the caption file: every cue has words, a length, and its turn.
-      const cues = await video.evaluate(
-        (v: HTMLVideoElement) =>
-          new Promise<{ start: number; end: number; text: string }[]>((done, fail) => {
-            const element = v.querySelector('track')!
-            const read = () =>
-              done([...(element.track.cues ?? [])].map((cue) => ({ start: cue.startTime, end: cue.endTime, text: (cue as VTTCue).text })))
-            if (element.readyState === HTMLTrackElement.LOADED) return read()
-            element.addEventListener('load', read)
-            element.addEventListener('error', () => fail(new Error('the caption file did not load')))
-            // A default track may wait for the video to load; showing it loads the file now.
-            element.track.mode = 'hidden'
-          })
-      )
-      expect(cues.length).toBeGreaterThan(0)
-      cues.forEach((cue, i) => {
-        expect(cue.text.trim()).not.toBe('')
-        expect(cue.end).toBeGreaterThan(cue.start)
-        if (i > 0) expect(cue.start).toBeGreaterThanOrEqual(cues[i - 1].end)
-      })
+      if (INTRANET) await expectNoPlayer(declared)
+      else await expectPlayer(declared)
 
       // The transcript opens from the keyboard.
       const summary = page.locator('main details summary')
