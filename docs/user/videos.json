@@ -55,6 +55,29 @@
         "The dialog scrolls down to File size. File size sets a limit: under 10, 25 or 100 MB, or your own size. Here it stays at No limit.",
         "Press Export WebM… Your browser asks where to save the file. This Export WebM… button is under File size and uses the settings above it. The video ends before it is pressed. In a browser that cannot ask, the button reads Download WebM and the file goes to your downloads."
       ]
+    },
+    {
+      "page": "docs/user/recording.md",
+      "id": "craft-record-your-screen",
+      "title": "Record your screen",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/craft-record-your-screen.webm",
+      "bytes": 7315929,
+      "width": 1920,
+      "height": 1080,
+      "poster": "/docs-media/craft-record-your-screen/poster.jpg",
+      "captions": "/docs-media/craft-record-your-screen/captions.vtt",
+      "transcript": [
+        "This video has no spoken words. Its captions say what to do.",
+        "Record your screen in your browser. ESCAPECRAFT is open, with no recordings yet.",
+        "Choose your Sources. Screen is on. Sources is at the top of the panel on the left, with switches for Screen, Webcam, Microphone and System Audio. Webcam and Microphone are unavailable here. ESCAPECRAFT gives the reasons “No camera found on this device” and “No microphone found on this device”. They are about the computer this video was recorded on; yours may have both.",
+        "Press Start recording. It is the round button under the preview.",
+        "Your browser asks what to share. Pick a tab, a window or your screen. This video does not show the browser's dialog. Here a browser tab is shared, with the ESCAPE Suite home page in it, and it appears in the preview.",
+        "After a three-second countdown, recording starts. Three-second countdown: 3, 2 and 1 show over the preview. Then the timer runs, and the top of the page says Recording.",
+        "Press Mark this moment to flag it for editing. It is the button with a flag, to the left of the timer. The mark shows at the top, with its time. Your mark reads “Mark 1 at 00:03” here.",
+        "Press Stop recording when you are done. It is the round button again, now with a square in it.",
+        "The recording is saved in this browser, under Recordings. Recordings is in the panel on the left. A note there says “MP4 will have no audio in this browser (no AAC encoder)”. That is about the browser this video was recorded in; yours may not show it. Another says your browser may delete recordings if it runs low on space, so download what you want to keep.",
+        "Download it, or open it in ESCAPEARTIST. Both are buttons on the recording: Download WebM has an arrow and Open in Editor a pencil. The video points at each and presses neither."
+      ]
     }
   ]
 }

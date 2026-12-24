@@ -24,6 +24,7 @@ are hosted as GitHub release assets and shown on the hub's `/docs` pages (**On a
 | `apps/e2e/howto/<id>/callouts.json` | The plan: the steps and their times, the controls (anchors) they point at, which step each clip belongs to, the highlights and the zooms, the steps that open another page (`leaves`) and the poster's moment (`poster`) |
 | `apps/e2e/howto/<id>/project.json` | The ESCAPEARTIST project (`{ "project": … }`), authored at the planned times |
 | `apps/e2e/howto/recordHowto.ts` | Records, checks and renders one video, and makes the clip it edits (`recordClip`) |
+| `apps/e2e/howto/homePage.ts` | When the home page is ready to be recorded, for every video that shows it |
 | `apps/e2e/howto/clipToEdit.ts` | The clip ESCAPEARTIST's videos edit, and the steps they share |
 | `apps/e2e/scripts/howto.mjs` | The deterministic part: offsets from the marks, the shift, the checks, the kit's job, the caption file (`howto.test.mjs`) |
 | `apps/artist/src/utils/howtoProjects.test.ts` | Checks every committed project opens in ESCAPEARTIST, its captions pass Check captions, its zooms are exactly what Zoom to region writes, and the caption file the hub serves is the project's captions |
@@ -34,10 +35,11 @@ The videos:
 |---|---|---|
 | `artist-add-text` | ESCAPEARTIST's Add Text, 11 s: the proof (ESCSUITE-596) | no page |
 | `plan-open-the-tools` | ESCAPEPLAN: opening ESCAPECRAFT and ESCAPEARTIST from the home page, 20 s (ESCSUITE-642) | `/docs/getting-started` |
+| `craft-record-your-screen` | ESCAPECRAFT: choosing the screen, starting, marking a moment, stopping, and the saved recording, 27 s (ESCSUITE-643) | `/docs/recording` |
 | `artist-edit-a-video` | ESCAPEARTIST: bringing in a video, trimming it and adding text, 27 s (ESCSUITE-644) | `/docs/editing` |
 | `artist-export-a-video` | ESCAPEARTIST: the Export Video dialog and its File size setting, 15 s (ESCSUITE-644) | `/docs/export` |
 
-ESCAPECRAFT's follow in ESCSUITE-643; the `/docs` player is ESCSUITE-641.
+The `/docs` player is ESCSUITE-641.
 
 The export video ends pointing at **Export WebM…** and never presses it: Chromium would open the
 system's save dialog, which is not in a recording of a tab and would wait for a person. **File size** is
@@ -97,6 +99,10 @@ in Chromium's share dialog. The run gives the demo tab that title as the last th
 page is pre-rendered: its buttons show before they work, and it sets its own title as it starts,
 which would leave the share dialog waiting for a person.
 
+Chromium matches the word against every open tab, so the run also checks, right before **Start recording**,
+that exactly one tab holds it (`checkOneTarget`). None would leave the dialog waiting for a person; of two,
+either could be recorded.
+
 The take is a real capture of that tab. Chromium's fake-device flags would replace the screen with
 a test pattern, and they are never used. `scripts/howto.test.mjs` imports the config and checks its
 launch arguments are exactly that one flag. It also checks that no how-to source mentions a fake
@@ -112,8 +118,28 @@ ESCAPEARTIST through the page's own file input, as a file picked in the browser'
 `howto.test.mjs` refuses a how-to source that names a media fixture or file, or gives the page a file
 `recordClip` did not make.
 
+**A video of ESCAPECRAFT is two real captures.** In `craft-record-your-screen` the demo is a second
+ESCAPECRAFT, and it really records the ESCAPE Suite home page in a third tab while the first one
+records it. Both answer to the one launch argument, so the title moves:
+
+1. The demo holds the title when the first ESCAPECRAFT starts.
+2. A step then calls `capture.handTitleTo(tab, ready)`. It waits until the first ESCAPECRAFT is recording
+   and the third tab is ready, gives the demo its own title back and titles the third tab.
+3. The step that presses the demo's **Start recording** calls `capture.checkOneTarget()` as the last thing
+   before the press. `howto.test.mjs` fails if anything comes between them.
+
+The launch argument answers the share dialog, so it never opens and is not in the video. A caption says what
+it asks. Never draw or imitate the dialog.
+
+Both takes land in the one library every tab shares. The video's take is the one the library did not hold as
+the first ESCAPECRAFT's **Stop recording** was pressed, with as many marks as the run made (`newTake`). So
+the demo's own take must be in its **Recordings** list before the video ends: its stop step waits for that.
+A demo's take saved late stops the run.
+
 A run that cannot record fails. It never falls back to anything else, and it fails when:
 
+- no open tab, or more than one, holds the title as a capture starts;
+- the library holds no new take, two, or one with other marks than the run made;
 - the take is missing or empty;
 - the take is not the size in `callouts.json`;
 - a mark is missing or out of order;
@@ -149,8 +175,9 @@ A mark is a click event dispatched on CRAFT's **Mark this moment** button, so CR
 records it, exactly as a person's click would. It is dispatched rather than clicked through
 Playwright's actionability wait, which can hold a click for hundreds of milliseconds.
 Each clip listed in `items` moves by its step's offset (measured mark minus plan). So does each
-zoom's four keyframes on the take clip. A clip on step `start` does not move. The shifted copy is
-written only to `howto-out/`.
+zoom's four keyframes on the take clip. A clip on step `start` does not move:
+it is the beginning of the video, so no step of your own may have that name. The shifted copy is written
+only to `howto-out/`.
 
 ## When the UI changes
 
@@ -237,8 +264,8 @@ means to keep, such as an `aria-label`.
 **Something made first.** A video's optional `before` runs once its output folder is empty and before
 the demo opens. It must close every tab it opens, so that one tab holds the capture title.
 `recordClip(context, outDir, clip)` does all this for a clip: a page of the suite, a file name and a
-length. The main take is the one CRAFT saved after its own **Start recording** press, so an earlier take
-in the library both apps share is never picked up. What must be in place before the recording, such as
+length. The main take is the one the library did not hold as its **Stop recording** was pressed, so an earlier
+take is never picked up. What must be in place before the recording, such as
 a clip already on the timeline, belongs in `ready`: same tab, no reload, so ESCAPEARTIST does not ask
 about resuming a session.
 
@@ -251,10 +278,14 @@ from just below the clip instead.
 
 **Timeout.** `playwright.howto.config.ts` gives each video 5 minutes. Measured on a 4-core Linux
 container: 0.5 min for `artist-add-text`, 1.7 min for `artist-edit-a-video`, 1.1 min for
-`artist-export-a-video` and 1 to 1.2 min for `plan-open-the-tools`. Raise it only from a measured run.
+`artist-export-a-video`, 1.4 min for `craft-record-your-screen` and 1 to 1.2 min for
+`plan-open-the-tools`. Raise it only from a measured run.
 
-Showing ESCAPECRAFT itself needs a second CRAFT tab as the demo, given the target title. CRAFT
-leaves its own tab out of the tabs it offers to share.
+**Showing ESCAPECRAFT itself** needs a second ESCAPECRAFT tab as the demo, because ESCAPECRAFT leaves its own
+tab out of the tabs it offers to share, and a third tab for the demo to record (**Never a mocked recording**,
+above). The names of a recording's buttons hold its date and time, so find them by their `title`. What
+the demo says about the recording machine, such as a missing camera, is real: say so in the transcript, in the
+app's own words.
 
 ## On a docs page (ESCSUITE-641)
 

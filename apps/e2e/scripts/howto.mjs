@@ -13,6 +13,8 @@
  *   step's offset, on a copy, and refuses a shift that would overlap, reorder
  *   or leave the take;
  * - `trimTake` starts the take clip at the first mark;
+ * - `checkOneTarget` refuses a capture Chromium could answer with the wrong tab,
+ *   and `newTake` picks the recording a run just made out of CRAFT's library;
  * - `checkTake` and `checkAnchors` refuse a take that is missing, empty or the
  *   wrong size, and a control that moved since the project was authored;
  * - `checkPageChanges` refuses a call-out, caption or zoom that would still be
@@ -43,6 +45,19 @@ export const HOWTO_LAUNCH_ARGS = [`--auto-select-tab-capture-source-by-title=${H
 
 /** The port `serve-dist.mjs` serves the combined `dist/` on for a how-to run. */
 export const HOWTO_PORT = 5196
+
+/**
+ * Refuses a capture Chromium could answer with the wrong tab, or with none: of
+ * the titles of every open tab, exactly one must hold the word the launch
+ * argument picks a tab by (it matches part of a title). None would leave the
+ * share dialog waiting for a person; of two, either might be recorded.
+ */
+export function checkOneTarget(titles) {
+  const holding = titles.filter((title) => title.includes(HOWTO_TARGET_TITLE)).length
+  if (holding !== 1) {
+    throw new Error(`exactly one open tab must hold the title "${HOWTO_TARGET_TITLE}", ${holding} of ${titles.length} do: ${JSON.stringify(titles)}`)
+  }
+}
 
 /** The most a step may land from its planned time, in seconds. */
 export const MAX_STEP_DRIFT = 1.0
@@ -210,6 +225,29 @@ export function trimTake(project, callouts, m0, takeDuration) {
   return out
 }
 
+/**
+ * The recording a run just stopped, out of the library every tab shares.
+ * `before` holds the ids the library had as Stop was pressed, `takes` what it
+ * holds now, and `marks` how many marks the run made in its own ESCAPECRAFT.
+ * Null while nothing new is there. Refuses two new recordings, and a new one
+ * with other marks: a video that shows ESCAPECRAFT recording saves a recording
+ * of its own, which must be in `before`, and one saved late is not the video's.
+ * A recording's own id is what tells them apart: its `takeId` is there only
+ * when it was saved as separate tracks.
+ */
+export function newTake({ before, takes, marks }) {
+  const known = new Set(before)
+  const fresh = takes.filter((take) => !known.has(take.id))
+  if (fresh.length === 0) return null
+  const names = fresh.map((take) => `"${take.name}"`).join(' and ')
+  if (fresh.length > 1) throw new Error(`CRAFT saved ${fresh.length} new takes (${names}), expected one`)
+  const made = fresh[0].marks?.length ?? 0
+  if (made !== marks) {
+    throw new Error(`the new take ${names} has ${made} mark(s), this recording made ${marks}: another recording's take, or marks were lost`)
+  }
+  return fresh[0]
+}
+
 /** Refuses a take that is missing, empty, has no length or is not the expected size. */
 export function checkTake(take, expected) {
   if (!take) throw new Error('CRAFT saved no take')
@@ -368,6 +406,8 @@ export function checkCallouts(project, callouts) {
   if (take.sourceVideoId !== callouts.take.sourceId) {
     throw new Error(`the take clip uses source "${take.sourceVideoId}", callouts.json names "${callouts.take.sourceId}"`)
   }
+  // `start` is the implicit step at time 0 (`stepOffsets`): a step of that name would move what is pinned to it.
+  if (callouts.steps.some((s) => s.id === 'start')) throw new Error('no step may be called "start": that is the start of the video')
   const stepIds = new Set(['start', ...callouts.steps.map((s) => s.id)])
   const anchors = new Map(callouts.anchors.map((a) => [a.id, a]))
   for (const anchor of callouts.anchors) {

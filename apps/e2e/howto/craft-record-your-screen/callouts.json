@@ -1,0 +1,315 @@
+{
+  "id": "craft-record-your-screen",
+  "title": "ESCAPECRAFT: record your screen",
+  "demoPath": "/craft/",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "take": {
+    "clipId": "take",
+    "sourceId": "take",
+    "width": 1920,
+    "height": 1080
+  },
+  "steps": [
+    {
+      "id": "point-screen",
+      "at": 1.2
+    },
+    {
+      "id": "point-start",
+      "at": 4.4
+    },
+    {
+      "id": "press-start",
+      "at": 6.8
+    },
+    {
+      "id": "point-mark",
+      "at": 11.6
+    },
+    {
+      "id": "mark",
+      "at": 13.8
+    },
+    {
+      "id": "point-stop",
+      "at": 17
+    },
+    {
+      "id": "stop",
+      "at": 19
+    },
+    {
+      "id": "point-recording",
+      "at": 20.4
+    },
+    {
+      "id": "point-download",
+      "at": 23
+    },
+    {
+      "id": "point-editor",
+      "at": 24.6
+    }
+  ],
+  "anchors": [
+    {
+      "id": "screen-switch",
+      "step": "point-screen",
+      "role": "button",
+      "name": "Screen",
+      "box": {
+        "x": 221,
+        "y": 106,
+        "width": 44,
+        "height": 24
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "start-recording-button",
+      "step": "point-start",
+      "role": "button",
+      "name": "Start recording",
+      "box": {
+        "x": 1125,
+        "y": 943,
+        "width": 64,
+        "height": 64
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "mark-button",
+      "step": "point-mark",
+      "role": "button",
+      "name": "Mark this moment",
+      "box": {
+        "x": 980,
+        "y": 951,
+        "width": 48,
+        "height": 48
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "mark-in-header",
+      "step": "point-stop",
+      "selector": "[class*=\"markIndicator\"]",
+      "box": {
+        "x": 982,
+        "y": 14,
+        "width": 97,
+        "height": 18
+      },
+      "tolerance": 8
+    },
+    {
+      "id": "stop-recording-button",
+      "step": "point-stop",
+      "role": "button",
+      "name": "Stop recording",
+      "box": {
+        "x": 1156,
+        "y": 943,
+        "width": 64,
+        "height": 64
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "recording",
+      "step": "point-recording",
+      "selector": "[class*=\"recordingItem\"]",
+      "box": {
+        "x": 21,
+        "y": 806,
+        "width": 237,
+        "height": 83
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "download-button",
+      "step": "point-download",
+      "selector": "button[title=\"Download WebM\"]",
+      "box": {
+        "x": 59,
+        "y": 856,
+        "width": 26,
+        "height": 26
+      },
+      "tolerance": 4
+    },
+    {
+      "id": "editor-button",
+      "step": "point-editor",
+      "selector": "button[title=\"Open in Editor\"]",
+      "box": {
+        "x": 167,
+        "y": 856,
+        "width": 26,
+        "height": 26
+      },
+      "tolerance": 4
+    }
+  ],
+  "items": {
+    "highlight-screen": "point-screen",
+    "highlight-start-recording": "point-start",
+    "highlight-mark": "point-mark",
+    "highlight-mark-in-header": "mark",
+    "highlight-stop-recording": "point-stop",
+    "highlight-recording": "point-recording",
+    "highlight-download": "point-download",
+    "highlight-editor": "point-editor",
+    "label-screen": "point-screen",
+    "label-start-recording": "point-start",
+    "label-countdown": "press-start",
+    "label-mark": "point-mark",
+    "label-mark-in-header": "mark",
+    "label-stop-recording": "point-stop",
+    "label-recording": "point-recording",
+    "label-download": "point-download",
+    "label-editor": "point-editor",
+    "caption-1": "start",
+    "caption-2": "point-screen",
+    "caption-3": "point-start",
+    "caption-4": "press-start",
+    "caption-5": "press-start",
+    "caption-6": "point-mark",
+    "caption-7": "mark",
+    "caption-8": "point-stop",
+    "caption-9": "point-recording",
+    "caption-10": "point-editor"
+  },
+  "highlights": {
+    "highlight-screen": {
+      "anchor": "screen-switch",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-start-recording": {
+      "anchor": "start-recording-button",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-mark": {
+      "anchor": "mark-button",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-mark-in-header": {
+      "anchor": "mark-in-header",
+      "padding": 5
+    },
+    "highlight-stop-recording": {
+      "anchor": "stop-recording-button",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-recording": {
+      "anchor": "recording",
+      "padding": 12,
+      "zoomed": true
+    },
+    "highlight-download": {
+      "anchor": "download-button",
+      "padding": 12,
+      "zoomed": "point-recording"
+    },
+    "highlight-editor": {
+      "anchor": "editor-button",
+      "padding": 12,
+      "zoomed": "point-recording"
+    }
+  },
+  "zooms": [
+    {
+      "step": "point-screen",
+      "start": 1.2,
+      "region": {
+        "x": 0,
+        "y": 48,
+        "width": 640,
+        "height": 360
+      },
+      "settings": {
+        "hold": 2,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "screen-switch"
+    },
+    {
+      "step": "point-start",
+      "start": 4.4,
+      "region": {
+        "x": 860,
+        "y": 810,
+        "width": 480,
+        "height": 270
+      },
+      "settings": {
+        "hold": 2.1,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "start-recording-button"
+    },
+    {
+      "step": "point-mark",
+      "start": 11.6,
+      "region": {
+        "x": 860,
+        "y": 810,
+        "width": 480,
+        "height": 270
+      },
+      "settings": {
+        "hold": 2.1,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "mark-button"
+    },
+    {
+      "step": "point-stop",
+      "start": 17,
+      "region": {
+        "x": 860,
+        "y": 810,
+        "width": 480,
+        "height": 270
+      },
+      "settings": {
+        "hold": 1.8,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "stop-recording-button"
+    },
+    {
+      "step": "point-recording",
+      "start": 20.4,
+      "region": {
+        "x": 0,
+        "y": 720,
+        "width": 640,
+        "height": 360
+      },
+      "settings": {
+        "hold": 5.3,
+        "transition": 0.5,
+        "easing": "ease-in-out"
+      },
+      "anchor": "recording"
+    }
+  ],
+  "poster": {
+    "step": "mark",
+    "at": 15.8
+  }
+}

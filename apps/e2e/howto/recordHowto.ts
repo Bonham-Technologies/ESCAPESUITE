@@ -7,9 +7,11 @@ import {
   HOWTO_TARGET_TITLE,
   anchorTarget,
   buildBundle,
+  checkOneTarget,
   checkTake,
   clipJob,
   clipProject,
+  newTake,
   prepareRender,
   type Box,
   type HowtoCallouts,
@@ -70,7 +72,23 @@ export interface HowtoVideo {
    */
   ready: (demo: Page) => Promise<void>
   /** One action per step in callouts.json, run on the demo tab at the step's time. */
-  actions: Record<string, (demo: Page) => Promise<void>>
+  actions: Record<string, (demo: Page, capture: HowtoCapture) => Promise<void>>
+}
+
+/**
+ * What a video's steps may do with the title Chromium picks a tab by. Only a
+ * demo that asks to share a tab itself, ESCAPECRAFT, needs it: the demo holds
+ * the title when it is recorded, and ESCAPECRAFT leaves its own tab out of the
+ * tabs it offers, so the title must be on another tab by the time it asks.
+ */
+export interface HowtoCapture {
+  /**
+   * Moves the title from the demo to `shown`, once the recording of the demo has
+   * started and `ready` says `shown` is loaded: the demo gets its own title back.
+   */
+  handTitleTo: (shown: Page, ready: (page: Page) => Promise<void>) => Promise<void>
+  /** Fails unless exactly one open tab holds the title. Call it last before the demo asks to share a tab. */
+  checkOneTarget: () => Promise<void>
 }
 
 /** What the kit printed for a delivered render. */
@@ -82,8 +100,9 @@ export interface RenderOutcome {
 }
 
 interface StoredTake {
+  /** The take's row in the library. Every take has one; `takeId` is only on a take saved as separate tracks. */
+  id: string
   name: string
-  recordedAt: number
   width: number
   height: number
   duration: number
@@ -96,11 +115,11 @@ const sleepUntil = (when: number) => new Promise((done) => setTimeout(done, Math
 const sourceToggle = (craft: Page, label: string) =>
   craft.locator('[class*="sourceToggle"]').filter({ hasText: label }).last().getByRole('button')
 
-/** The newest take CRAFT saved after `since` (ms), from the library both apps share: never an earlier take of the run. */
-async function newestTake(craft: Page, since: number): Promise<StoredTake | null> {
+/** Every take in the library all of the suite's tabs share. */
+async function libraryTakes(craft: Page): Promise<StoredTake[]> {
   return craft.evaluate(
-    (after) =>
-      new Promise<StoredTake | null>((done, fail) => {
+    () =>
+      new Promise<StoredTake[]>((done, fail) => {
         const open = indexedDB.open('video-editor-db')
         open.onerror = () => fail(open.error)
         open.onsuccess = () => {
@@ -109,21 +128,16 @@ async function newestTake(craft: Page, since: number): Promise<StoredTake | null
           all.onerror = () => fail(all.error)
           all.onsuccess = () => {
             type Row = { metadata?: StoredTake & { source?: string } }
-            const takes = (all.result as Row[])
-              .map((row) => row.metadata)
-              .filter((m): m is StoredTake => m?.source === 'recording' && m.recordedAt > after)
-              .sort((a, b) => b.recordedAt - a.recordedAt)
             db.close()
-            const take = takes[0]
             done(
-              take
-                ? { name: take.name, recordedAt: take.recordedAt, width: take.width, height: take.height, duration: take.duration, marks: take.marks }
-                : null
+              (all.result as Row[])
+                .map((row) => row.metadata)
+                .filter((m): m is StoredTake & { source: string } => m?.source === 'recording')
+                .map(({ id, name, width, height, duration, marks }) => ({ id, name, width, height, duration, marks }))
             )
           }
         }
-      }),
-    since
+      })
   )
 }
 
@@ -135,8 +149,13 @@ async function titleForCapture(demo: Page): Promise<void> {
   await expect(demo, 'the demo tab must hold the title Chromium picks it by').toHaveTitle(HOWTO_TARGET_TITLE)
 }
 
+/** Fails unless exactly one tab of the whole browser context holds that title. */
+async function checkOneTargetOpen(context: BrowserContext): Promise<void> {
+  checkOneTarget(await Promise.all(context.pages().map((page) => page.title())))
+}
+
 /** Opens `path` in a window of its own, beside CRAFT, and waits for it to load. */
-async function openBeside(context: BrowserContext, craft: Page, path: string): Promise<Page> {
+export async function openBeside(context: BrowserContext, craft: Page, path: string): Promise<Page> {
   const [page] = await Promise.all([
     context.waitForEvent('page'),
     craft.evaluate((url) => {
@@ -150,9 +169,9 @@ async function openBeside(context: BrowserContext, craft: Page, path: string): P
 /**
  * Starts a real take of the screen alone, with no camera, microphone or system
  * audio: CRAFT's own getDisplayMedia call gets the shown tab (the config's
- * flag). Returns when Start was pressed, which every earlier take is older than.
+ * flag).
  */
-async function startTake(craft: Page, shown: Page): Promise<number> {
+async function startTake(craft: Page, shown: Page): Promise<void> {
   await craft.bringToFront()
   await expect(sourceToggle(craft, 'Screen')).toBeEnabled({ timeout: 30_000 })
   await expect(sourceToggle(craft, 'Screen')).toHaveAttribute('aria-pressed', 'true')
@@ -162,27 +181,30 @@ async function startTake(craft: Page, shown: Page): Promise<number> {
   // Last thing before CRAFT asks for a tab: a title the page set again since
   // would leave Chromium's picker waiting for a person.
   await titleForCapture(shown)
-  const startedAt = Date.now()
+  await checkOneTargetOpen(craft.context())
   await craft.getByRole('button', { name: 'Start recording' }).click()
   await expect(craft.getByRole('button', { name: 'Pause recording' })).toBeVisible({ timeout: 30_000 })
   await shown.bringToFront()
-  return startedAt
 }
 
 /**
- * Stops the take, waits for CRAFT to save it (a take made after `startedAt`,
- * so never one the library already held) and downloads it to `takeFile`.
+ * Stops the take, waits for CRAFT to save it and downloads it to `takeFile`. It
+ * is the one take the library did not hold as Stop was pressed, with the `marks`
+ * marks this recording made (`newTake`): never an earlier one, or one a video of
+ * ESCAPECRAFT itself saved on camera.
  */
-async function stopTake(craft: Page, startedAt: number, takeFile: string): Promise<{ stored: StoredTake; take: HowtoTake }> {
+async function stopTake(craft: Page, marks: number, takeFile: string): Promise<{ stored: StoredTake; take: HowtoTake }> {
+  const before = (await libraryTakes(craft)).map((take) => take.id)
   await craft.getByRole('button', { name: 'Stop recording' }).click()
+  const saved = async () => newTake({ before, takes: await libraryTakes(craft), marks })
   let stored: StoredTake | null = null
-  await expect
-    .poll(async () => (stored = await newestTake(craft, startedAt)) !== null, { message: 'CRAFT saved no take', timeout: 60_000 })
-    .toBe(true)
+  await expect.poll(async () => (stored = await saved()) !== null, { message: 'CRAFT saved no take', timeout: 60_000 }).toBe(true)
   const { name, width, height, duration } = stored!
   const download = craft.waitForEvent('download')
   await craft.getByRole('button', { name: `Download ${name}`, exact: true }).click()
   await (await download).saveAs(takeFile)
+  // Still the only new one: no other take was saved meanwhile.
+  await saved()
   return { stored: stored!, take: { size: existsSync(takeFile) ? statSync(takeFile).size : 0, width, height, duration } }
 }
 
@@ -232,10 +254,11 @@ export async function recordClip(context: BrowserContext, outDir: string, clip: 
   await craft.goto('/craft/')
   const shown = await openBeside(context, craft, clip.path)
   await clip.ready(shown)
-  const startedAt = await startTake(craft, shown)
+  await startTake(craft, shown)
   await sleepUntil(Date.now() + (clip.length + CLIP_LEAD * 2) * 1000)
   const takeFile = join(workDir, 'take.webm')
-  const { take } = await stopTake(craft, startedAt, takeFile)
+  // Nothing is marked in a clip.
+  const { take } = await stopTake(craft, 0, takeFile)
   // Closed before the main take: one open tab may hold the title CRAFT's share picks.
   await shown.close()
   await craft.close()
@@ -315,7 +338,20 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
   await video.ready(demo)
 
   // 2. A real take of the demo tab.
-  const startedAt = await startTake(craft, demo)
+  const ownTitle = await demo.title()
+  await startTake(craft, demo)
+  const capture: HowtoCapture = {
+    handTitleTo: async (shown, ready) => {
+      // The demo must be on the recording before it stops being the tab to pick.
+      await expect(craft.getByRole('button', { name: 'Pause recording' }), 'the demo must be recording first').toBeVisible()
+      await ready(shown)
+      await demo.evaluate((title) => {
+        document.title = title
+      }, ownTitle)
+      await titleForCapture(shown)
+    },
+    checkOneTarget: () => checkOneTargetOpen(context),
+  }
 
   // 3. The steps, each marked in CRAFT as it begins.
   const mark = craft.getByRole('button', { name: 'Mark this moment' })
@@ -356,7 +392,7 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
     await markNow()
     await measure(step.id)
     const from = new URL(demo.url()).pathname
-    await video.actions[step.id](demo)
+    await video.actions[step.id](demo, capture)
     const to = new URL(demo.url()).pathname
     expect(to !== from, `callouts.json's "leaves" must list exactly the steps that open another page ("${step.id}": ${from} to ${to})`).toBe(
       callouts.leaves?.includes(step.id) ?? false
@@ -366,7 +402,7 @@ export async function makeHowtoVideo(context: BrowserContext, video: HowtoVideo)
 
   // 4. Stop, read the take back and download it.
   const takeFile = join(outDir, 'take.webm')
-  const { stored, take } = await stopTake(craft, startedAt, takeFile)
+  const { stored, take } = await stopTake(craft, callouts.steps.length + 1, takeFile)
 
   // 5. Shift, trim, check and render.
   const prepared = prepareRender({ project, callouts, marks: stored.marks, take, measured, takeFile, outDir })

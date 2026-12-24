@@ -202,11 +202,12 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
     for (const { html } of plain) expect(html).not.toMatch(/<video|<details/)
 
     const { videos } = JSON.parse(videosManifest) as { videos: DocVideo[] }
-    // The how-to videos so far (ESCSUITE-642, 644).
+    // The how-to videos so far (ESCSUITE-642, 643, 644).
     expect(videos.map(({ page, id }) => [page, id])).toEqual([
       ['docs/user/getting-started.md', 'plan-open-the-tools'],
       ['docs/user/editing.md', 'artist-edit-a-video'],
       ['docs/user/export.md', 'artist-export-a-video'],
+      ['docs/user/recording.md', 'craft-record-your-screen'],
     ])
     const expected = plain.map((doc) => {
       const video = videos.find(({ page }) => page === doc.file)
