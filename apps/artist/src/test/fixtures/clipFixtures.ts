@@ -164,3 +164,14 @@ export function makeTransitionInfo(overrides: Partial<TransitionInfo> = {}): Tra
     ...overrides,
   }
 }
+
+/** At 0.75 s the upper clip fades into the same source at 5 + 0.75 × 2 = 6.5 s. */
+export function crossTrackFade() {
+  return {
+    tracks: [makeTrack(), makeTrack({ id: 'upper', index: 1 })],
+    clips: [
+      makeClip({ id: 'out', trackId: 'upper', duration: 1, transition: { type: 'fade', duration: 0.5 } }),
+      makeClip({ id: 'in', startTime: 5, endTime: 9, duration: 2, speed: 2 }),
+    ],
+  }
+}

@@ -31,6 +31,7 @@ import {
   assertExportableLength,
   exportedLengthReason,
   getActiveTransition,
+  mediaClipsForFrame,
   findSupportedVideoConfig,
   mp4VideoCodecConfigs,
   aacEncoderConfig,
@@ -39,7 +40,7 @@ import {
   ExportError,
   exportErrorCodeOf,
   sourceMissingError,
-  MediaLoadTimeoutError,
+  mediaLoadFailureMessage,
   EXPORT_AUDIO_CHANNELS,
   EXPORT_AUDIO_SAMPLE_RATE,
   noAudioNote,
@@ -87,9 +88,6 @@ import { MEASURING_LOUDNESS, exportLoudness, formatLoudnessSummary } from './lou
 // which re-exports from here) keeps resolving unchanged.
 export type { ExportLogEntry } from './exportTypes';
 export { ExportError } from './exportTypes';
-
-/** Marks a promise's rejection handled where another `await` of it rethrows it. */
-const ignoreRejection = (): void => {};
 
 /**
  * Export timeline to MP4 using WebCodecs + Mediabunny
@@ -384,12 +382,9 @@ export async function exportToMP4(
       // Every load failure fails the export by name (ESCSUITE-328): a source
       // the browser neither decodes (`error`) nor reports on within the 15 s
       // deadline (ESCSUITE-325) would otherwise be dropped from the file
-      // without a word. The element exporters still warn and skip.
+      // without a word.
       const loadFailure = (e: unknown): ExportError => {
-        const message =
-          e instanceof MediaLoadTimeoutError
-            ? e.message
-            : `Could not read ${mediaName} \u2014 the browser could not decode it`;
+        const message = mediaLoadFailureMessage(mediaName, e);
         log('error', message);
         return new ExportError(message, exportLog);
       };
@@ -590,13 +585,7 @@ export async function exportToMP4(
       // can be drawn; overlays don't. `activeClips` itself — `getClipsAtTime`'s
       // result — is already sorted by track index, and stays the single source
       // of composite order: see the draw loop below.
-      const mediaClips: typeof activeClips = [];
-
-      for (const clipData of activeClips) {
-        if (!clipData.clip.overlayType) {
-          mediaClips.push(clipData);
-        }
-      }
+      const mediaClips = mediaClipsForFrame(activeClips, activeTransition, currentTime);
 
       // Helper to calculate clip time
       const getClipTime = (clip: Clip) => currentTime - clip.timelinePosition;
@@ -632,61 +621,15 @@ export async function exportToMP4(
         }
       }
 
-      // Gather the regular clips' frames now, before the transition fetches
-      // below are awaited (ESCSUITE-305 review round 1): a fetch can reject —
-      // a source whose seeks never complete fails the export by name — and one
-      // that rejects while a transition fetch is being awaited, or after one
-      // has already thrown, must still have someone listening. `Promise.all`
-      // listens to every fetch from here on; the no-op `catch` listens to it in
-      // turn for the one case nothing else will, a transition fetch throwing
-      // first, and the `await` below still rethrows the first failure.
-      const regularFrames = Promise.all(
+      // Both transition sides are in this batch. Await them together so
+      // each rejection is observed even when another source fails first.
+      const frames = await Promise.all(
         framePromises.map(async ({ clip, clipTime, framePromise }) => ({
           clip,
           clipTime,
           frame: await framePromise,
         }))
       );
-      regularFrames.catch(ignoreRejection);
-
-      // Also fetch frames for transition clips if active
-      let outgoingFrame: DrawableMediaSource | null = null;
-      let incomingFrame: DrawableMediaSource | null = null;
-
-      if (activeTransition) {
-        const outClipTime = currentTime - activeTransition.outgoingClip.timelinePosition;
-        const outSourceTime = sourceTimeAt(activeTransition.outgoingClip, outClipTime);
-
-        const clipEnd = activeTransition.outgoingClip.timelinePosition + activeTransition.outgoingClip.duration;
-        const inClipTime = currentTime - clipEnd;
-        const inSourceTime = inClipTime >= 0
-          ? sourceTimeAt(activeTransition.incomingClip, inClipTime)
-          : activeTransition.incomingClip.startTime;
-
-        // Fetch outgoing frame
-        if (frameManager.sources.has(activeTransition.outgoingClip.sourceVideoId)) {
-          outgoingFrame = await getFrameAtTime(
-            frameManager, activeTransition.outgoingClip.sourceVideoId, outSourceTime,
-            slots.get(activeTransition.outgoingClip.id)!
-          );
-        } else if (imageElements.has(activeTransition.outgoingClip.sourceVideoId)) {
-          outgoingFrame = imageElements.get(activeTransition.outgoingClip.sourceVideoId)!;
-        }
-
-        // Fetch incoming frame
-        if (frameManager.sources.has(activeTransition.incomingClip.sourceVideoId)) {
-          incomingFrame = await getFrameAtTime(
-            frameManager, activeTransition.incomingClip.sourceVideoId, inSourceTime,
-            slots.get(activeTransition.incomingClip.id)!
-          );
-        } else if (imageElements.has(activeTransition.incomingClip.sourceVideoId)) {
-          incomingFrame = imageElements.get(activeTransition.incomingClip.sourceVideoId)!;
-        }
-      }
-
-      // Wait for all regular clip frames
-      const frames = await regularFrames;
-
       const frameByClipId = new Map(
         frames.map(({ clip, clipTime, frame }) => [clip.id, { clipTime, frame }])
       );
@@ -776,7 +719,10 @@ export async function exportToMP4(
       // Draw transition if active
       if (activeTransition) {
         drawTransitionWithFrames(
-          ctx, outgoingFrame, incomingFrame, activeTransition, currentTime,
+          ctx,
+          frameByClipId.get(activeTransition.outgoingClip.id)?.frame ?? null,
+          frameByClipId.get(activeTransition.incomingClip.id)?.frame ?? null,
+          activeTransition, currentTime,
           projectSize.width, projectSize.height, drawOptions
         );
       }

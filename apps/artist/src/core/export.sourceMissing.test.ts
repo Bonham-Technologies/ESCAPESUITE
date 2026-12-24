@@ -9,8 +9,11 @@
 // fails such a job as a permanent input error — and release what they loaded.
 //
 // This is not a load failure (ESCSUITE-325 / 328): there the bytes exist and the
-// browser cannot read them, and WebM and GIF still warn and skip. Here there is
+// browser cannot read them. Here there is
 // nothing to try, in any exporter.
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { renderFramePng } from './exportFrame'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { exportToMP4 } from './exportMP4'
 import { exportToWebM } from './exportWebM'
@@ -36,9 +39,9 @@ import type { Clip, ExportOptions, SourceVideo } from '../store/types'
 
 type ExportFormat = ExportOptions['format']
 
-vi.mock('mediabunny', async () => {
+vi.mock('mediabunny', async (importOriginal) => {
   const { createMediabunnyDouble } = await import('../test/doubles/mediabunny')
-  return createMediabunnyDouble()
+  return { ...await importOriginal<typeof import('mediabunny')>(), ...createMediabunnyDouble() }
 })
 
 vi.mock('./audioMixer', () => ({
@@ -256,5 +259,80 @@ describe.each(EXPORTERS)('a %s export whose clip\'s source has no stored bytes (
     const result = await run([clipOf('kept')], [sourceOf('kept', 'Kept take'), sourceOf('gone', 'Gone take')])
 
     expect(result.blob.size).toBeGreaterThan(0)
+  })
+})
+
+// Read real container headers. The video element can play the sound of
+// either file, even when the second one's video codec is unsupported.
+describe.each(['webm', 'gif', 'png'] as const)('%s with zero picture dimensions (ESCSUITE-695)', format => {
+  it.each(['video', undefined] as const)('checks the tracks with mediaType %s', async mediaType => {
+    async function render(name: string, mimeType: string) {
+      const source = sourceOf('kept', name, { mediaType, mimeType, width: 1920, height: 1080 })
+      const path = fileURLToPath(new URL('../../../e2e/fixtures/av/' + name, import.meta.url))
+      await storeVideo('kept', new Blob([new Uint8Array(readFileSync(path))], { type: mimeType }), source)
+      // WebKit can fire image.onload for an unsupported MP4 while drawing
+      // transparent pixels. A known video must never take that fallback.
+      media.script({ video: { videoWidth: 0, videoHeight: 0 } })
+      const clips = [clipOf('kept')]
+      if (format === 'png') return renderFramePng({ clips, tracks: [makeTrack()], sourceVideos: [source], time: 0 })
+      const run = exporter(format === 'gif' ? exportToGIF : exportToWebM, format)
+      return (await run(clips, [source])).blob
+    }
+    await expect(render('unsupported-picture.mp4', 'video/mp4')).rejects.toThrow('Could not read unsupported-picture.mp4')
+    await expect(render('program.mpg', 'video/mpeg')).rejects.toThrow('Could not read program.mpg')
+    expect(nothingEncoded()).toBe(true)
+    const blob = await render('narration.webm', 'video/webm;codecs=vp9,opus')
+    expect(blob.size).toBeGreaterThan(0)
+    expect(media.images).toHaveLength(0)
+  })
+})
+
+describe.each(EXPORTERS.filter(([format]) => format !== 'mp4'))('unreadable input in %s (ESCSUITE-695)', (_, run) => {
+  it('refuses a required video whose audio loads with no picture', async () => {
+    const source = sourceOf('kept', 'speech.mp4', { mediaType: 'video' })
+    media.script({ video: { videoWidth: 0, videoHeight: 0 }, image: { fail: true } })
+    await expect(run([clipOf('kept')], [source])).rejects.toThrow('Could not read speech.mp4')
+    expect(media.images).toHaveLength(1)
+    expect(nothingEncoded()).toBe(true)
+    expect(gif.frames).toBe(0)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a real audio-only source without asking a picture decoder to load it', async () => {
+    const source = sourceOf('kept', 'speech.wav', { mediaType: 'audio', mimeType: 'audio/wav' })
+    const result = await run([clipOf('kept')], [source])
+    expect(result.blob.size).toBeGreaterThan(0)
+    expect(media.videos).toHaveLength(0)
+  })
+
+  it.each([
+    ['unsupported.avi', 'video/x-msvideo', 'video' as const],
+    ['damaged.png', 'image/png', 'image' as const],
+  ])('names %s, logs the failure and never starts encoding', async (name, mimeType, mediaType) => {
+    const source = sourceOf('bad', name, { mimeType, mediaType })
+    await storeVideo('bad', new Blob([new Uint8Array(8)], { type: mimeType }), source)
+    media.script({ video: { fail: true }, image: { fail: true } })
+    const error = await run([clipOf('bad')], [source]).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ExportError)
+    expect((error as ExportError).message).toContain('Could not read ' + name)
+    expect((error as ExportError).code).not.toBe('SOURCE_MISSING')
+    const log = (error as ExportError).exportLog
+    expect(log[log.length - 1]).toMatchObject({ phase: 'error', detail: (error as Error).message })
+    expect(nothingEncoded()).toBe(true)
+    expect(gif.frames).toBe(0)
+  })
+})
+
+describe.each([['webm', exportToWebM], ['gif', exportToGIF]] as const)('pictures needed in a %s range (ESCSUITE-695)', (format, encode) => {
+  it.each([false, true])('checks a future picture only when its transition needs it (fade %s)', async fade => {
+    const later = sourceOf('still', 'next.png', { mediaType: 'image', mimeType: 'image/png' })
+    await storeVideo('still', new Blob(['bad png'], { type: 'image/png' }), later)
+    media.script({ image: { fail: true } })
+    const first = clipOf('kept')
+    if (fade) first.transition = { type: 'fade', duration: CLIP_DURATION }
+    const output = encode([first, clipOf('still', 2)], [sourceOf('kept', 'first.webm'), later],
+      makeExportOptions({ format, timeRange: { start: 0, end: 0.15 } }), vi.fn(), [makeTrack()])
+    if (fade) await expect(output).rejects.toThrow('Could not read next.png')
+    else await expect(output).resolves.toBeDefined()
   })
 })

@@ -1,0 +1,1 @@
+- Changed: The progress bar in ESCAPECRAFT's player is a slider that the keyboard and screen readers can use, and a mouse press on it can be cancelled with Escape (ESCSUITE-665).

@@ -27,6 +27,7 @@
 // selector anywhere in `App`'s tree re-renders the whole timeline every
 // playback tick (`App.rerender.test.tsx`).
 import { useEffect } from 'react';
+import { singleKeyIsOff } from '@escapesuite/shared/utils';
 import { useEditorStore } from '../store/projectStore';
 import { clipCountMessage, formatTimeForNotification } from './appFormat';
 import { anyClipOnLockedTrack, lockedTrackIds } from '../store/trackLock';
@@ -107,7 +108,7 @@ export interface AppKeyboardShortcutsDeps {
   selectedClipId: string | null;
   /** `alone` (Alt held) acts on the clip only, not its linked clips (ESCSUITE-355). */
   removeClipFromTimeline: (clipId: string, alone?: boolean) => boolean;
-  rippleDeleteClip: (clipId: string, alone?: boolean) => void;
+  rippleDeleteClip: (clipId: string, alone?: boolean) => boolean;
   activeTool: ToolType;
   duplicateClip: (clipId: string) => void;
   /**
@@ -227,6 +228,13 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
+      // One letter or punctuation key, Shift or not, while the shortcut sheet's
+      // switch is off (ESCSUITE-663): `BOUND_SINGLE_KEYS`' characters and all of
+      // `BOUND_SHIFT_KEYS`. Read at the press, so no listener is re-bound for it.
+      if (singleKeyIsOff('escapeartist', e)) {
+        return;
+      }
+
       // Read the lock on demand — the same reason `currentTime` is read through
       // `getState()` rather than subscribed to (see the file banner): a `tracks`
       // dependency here would re-run this whole effect, and re-render the app,
@@ -281,8 +289,12 @@ export function useAppKeyboardShortcuts({
             return;
           }
           if (activeTool === 'ripple') {
-            rippleDeleteClip(selectedClipId, e.altKey);
-            showNotification('Clip deleted (ripple)', 'info');
+            if (rippleDeleteClip(selectedClipId, e.altKey)) {
+              showNotification('Clip deleted (ripple)', 'info');
+            } else if (useEditorStore.getState().project.timeline.clips.some((c) => c.id === selectedClipId)) {
+              // As for a plain delete, a stale selection has nothing to announce.
+              showNotification('Could not ripple delete. Check for locked tracks or clips in the way.', 'info');
+            }
           } else if (removeClipFromTimeline(selectedClipId, e.altKey)) {
             // ESCSUITE-115: an id that names no clip (a stale selection, the
             // same way deleteSelectedClips's above can be) refuses silently —

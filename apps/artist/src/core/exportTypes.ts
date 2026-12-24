@@ -59,7 +59,9 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
     if (!isTrackVisible(tracks, clip.trackId)) continue;
 
     const clipEnd = clip.timelinePosition + clip.duration;
-    const transitionStart = clipEnd - clip.transition.duration;
+    // A split can leave a tail shorter than its inherited transition. Only
+    // its active interval has outgoing frames available to preview and export.
+    const transitionStart = Math.max(clip.timelinePosition, clipEnd - clip.transition.duration);
 
     // Check if we're in the transition period
     if (time >= transitionStart && time < clipEnd) {
@@ -94,7 +96,7 @@ export function getActiveTransition(clips: Clip[], tracks: Track[], time: number
       }
 
       if (incomingClip) {
-        const progress = (time - transitionStart) / clip.transition.duration;
+        const progress = (time - transitionStart) / (clipEnd - transitionStart);
         return {
           outgoingClip: clip,
           incomingClip,
@@ -126,19 +128,9 @@ export function drawsOverTransition(clip: Clip, transition: TransitionInfo | nul
 }
 
 /**
- * The clip-relative time to evaluate the incoming clip's *animation* at,
- * during a transition (ESCSUITE-133).
- *
- * The same-track case `getActiveTransition` looks for first places the
- * incoming clip's `timelinePosition` at or after the outgoing clip's end, so
- * a plain `currentTime - incomingClip.timelinePosition` is negative for the
- * whole transition — the renderer was asking for the clip's animated state
- * (opacity, transform, blur) at a time the *frame* it was handed does not
- * correspond to: the frame fetch (`exportMP4.ts`'s `inSourceTime`) already
- * clamps to the incoming clip's first frame in this same case. Shared by
- * `drawTransition` and `drawTransitionWithFrames` — the two functions the
- * preview and both exporters draw a transition's incoming side through — so
- * the clamp can't drift between them.
+ * Clip-relative time for the incoming picture and its animation. A future
+ * clip holds its first frame. A clip already visible on another track keeps
+ * playing from its own timeline position (ESCSUITE-133, ESCSUITE-694).
  *
  * This does not, on its own, make a `fade` in-preset visible during the
  * transition: `interpolateKeyframes` already floors any time at or before a
@@ -150,6 +142,28 @@ export function drawsOverTransition(clip: Clip, transition: TransitionInfo | nul
  */
 export function getIncomingClipTime(transition: TransitionInfo, currentTime: number): number {
   return Math.max(0, currentTime - transition.incomingClip.timelinePosition);
+}
+
+interface TimedClip {
+  clip: Clip;
+  clipTime: number;
+}
+
+/**
+ * One seek per clip, including both sides of a transition. A live incoming
+ * clip already has its own time in the active list. Only a future clip
+ * needs adding. Compare clip IDs because two clips can share a source.
+ */
+export function mediaClipsForFrame(
+  activeClips: readonly TimedClip[],
+  transition: TransitionInfo | null,
+  currentTime: number
+): TimedClip[] {
+  const media = activeClips.filter(({ clip }) => !clip.overlayType);
+  if (transition && !media.some(({ clip }) => clip.id === transition.incomingClip.id)) {
+    media.push({ clip: transition.incomingClip, clipTime: getIncomingClipTime(transition, currentTime) });
+  }
+  return media;
 }
 
 /**
@@ -298,6 +312,14 @@ export type ExportErrorCode =
   | 'TARGET_SIZE_UNREACHABLE'
   | 'TARGET_SIZE_EXCEEDED';
 
+// A decoder refusal and a timeout both leave a required picture missing.
+// Preserve the browser deadline detail, including the affected file's name.
+export function mediaLoadFailureMessage(name: string, error: unknown): string {
+  return error instanceof MediaLoadTimeoutError
+    ? error.message
+    : `Could not read ${name} — the browser could not decode it`;
+}
+
 /**
  * The refusal of a clip whose source has no stored bytes (ESCSUITE-330),
  * written to the export's trail and returned for the caller to throw.
@@ -305,10 +327,7 @@ export type ExportErrorCode =
  * The storage row is gone, or holds no blob: the bytes are shared by every
  * editor tab, and another tab's Clear All or Remove deleted them under this
  * one. This is not a load failure (ESCSUITE-325 / 328) — there the bytes exist
- * and the browser cannot read them — so it refuses in all three exporters,
- * where WebM and GIF still warn and skip a load failure: there is nothing here
- * to try, and an export that drew nothing for the clip used to report
- * "Export complete!" over black frames. `name` is the source's
+ * and the browser cannot read them — so it has a distinct error code. `name` is the source's
  * `SourceVideo.name`, or its id when the exporter was not handed the record.
  */
 export function sourceMissingError(name: string, exportLog: ExportLogEntry[]): ExportError {
@@ -1267,8 +1286,8 @@ export const TAB_VISIBLE_NOTE = 'needs this tab visible';
 
 /**
  * Thrown when a `<video>` neither reports `loadeddata` nor `error` within
- * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-325). A distinct class so the MP4
- * exporter can fail by name on it where every other load failure is skipped.
+ * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-325). A distinct class lets exporters
+ * distinguish a stalled decoder from an explicit load error.
  */
 export class MediaLoadTimeoutError extends Error {
   constructor(message: string) {

@@ -23,6 +23,7 @@ import { useEditorStore, getClipsAtTime } from '../../store/projectStore';
 import { getAnimatedVolume } from '../../utils/animation';
 import type { Clip, Track } from '../../store/types';
 import { getActiveTransition } from './transitions';
+import { mediaClipsForFrame } from '../../core/exportTypes';
 import { createStickySlotAssigner, videoForSlot } from '../../core/elementSlots';
 import { previewVideoForSlot } from './usePreviewMedia';
 import { clipSpeed, isAudibleSpeed, sourceTimeAt } from '../../store/clipSpeed';
@@ -298,15 +299,8 @@ export function usePreviewRenderLoop({
         seekTargets.set(video, sourceTime);
       };
 
-      for (const { clip, clipTime } of activeClips) {
-        if (clip.overlayType) continue; // Text/shape overlays don't need seeking
+      for (const { clip, clipTime } of mediaClipsForFrame(activeClips, activeTransition, currentTime)) {
         wantSeek(clip, sourceTimeAt(clip, clipTime));
-      }
-
-      if (activeTransition) {
-        const { incomingClip } = activeTransition;
-        const inClipTime = Math.max(0, currentTime - incomingClip.timelinePosition);
-        wantSeek(incomingClip, sourceTimeAt(incomingClip, inClipTime));
       }
     }
 

@@ -21,12 +21,12 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-19",
+    "lastmod": "2026-12-22",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "4d69afc8362d39856dee45cb19f94ce748cdf0a5c4708b38ac72093f9857baa5"
+    "sha256": "890ac74ccba753bde97dff74e035bc84015d7d43d8a00b1297747668854efe02"
   },
   "/docs": {
     "lastmod": "2026-12-18",
@@ -47,17 +47,17 @@
     "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/editing.md",
       "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "06bc4ff8c1a641e596e5daafeadf5d640411747a2dfb474f233925ad93bae872"
+    "sha256": "c03b4ac71eac5e5b18aef78655247bcd89091cff94ac50f44911afdf55638538"
   },
   "/docs/export": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/export.md",
       "../../docs/user/videos.json",
@@ -76,7 +76,7 @@
     "sha256": "0ce66646a1b37e5df731ad49f0a3f2ba2ffd5c4e1ced5ef700910b10a3898f6b"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/getting-started.md",
       "../../docs/user/videos.json",
@@ -104,13 +104,13 @@
     "sha256": "af8339edb7545772599a3b1855e756f2bc19e6173595ced89058320a8695eeba"
   },
   "/docs/recording": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-23",
     "sources": [
       "../../docs/user/recording.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "8a074b2dae62cc4bc91d6c59795edaa35fc81faa1cf306bdf28a542d74fd23db"
+    "sha256": "049be046088d81c9eccc1ef0ede4a0b320cd5c216c0d1f33a3b8b0d399a87a39"
   },
   "/docs/remove-silences": {
     "lastmod": "2026-12-18",

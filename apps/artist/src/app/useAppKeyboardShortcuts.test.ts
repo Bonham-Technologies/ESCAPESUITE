@@ -20,6 +20,7 @@ import {
   BOUND_SHIFT_KEYS,
   type AppKeyboardShortcutsDeps,
 } from './useAppKeyboardShortcuts'
+import { setSingleKeyShortcuts } from '@escapesuite/shared/utils'
 import { useEditorStore } from '../store/projectStore'
 import { addClip, resetStoreForTest } from '../test/fixtures/projectStore'
 import type { Clip } from '../store/types'
@@ -63,7 +64,7 @@ beforeEach(() => {
     redo: vi.fn(),
     selectedClipId: null,
     removeClipFromTimeline: vi.fn(() => true),
-    rippleDeleteClip: vi.fn(),
+    rippleDeleteClip: vi.fn(() => true),
     activeTool: 'select',
     duplicateClip: vi.fn(),
     handleSaveProject: vi.fn(),
@@ -335,6 +336,40 @@ describe('the chord table the sheet and the File menu are pinned to', () => {
   })
 })
 
+describe('with single-key shortcuts switched off (ESCSUITE-663)', () => {
+  beforeEach(() => setSingleKeyShortcuts('escapeartist', false))
+  afterEach(() => setSingleKeyShortcuts('escapeartist', true))
+  const mountAll = () =>
+    mountShortcuts({ selectedClipId: 'clip-1', selectedClipIds: new Set(['clip-1']), clipboard: [clip] })
+  const isCharacter = (key: string) => key.length === 1
+
+  it.each(BOUND_SINGLE_KEYS.filter(isCharacter))('%s is left alone', (key) => {
+    mountAll()
+    expect(press(key)).toBe(true)
+  })
+
+  it.each([...BOUND_SHIFT_KEYS])('Shift+%s is left alone', (key) => {
+    mountAll()
+    expect(press(key.toUpperCase(), { shiftKey: true })).toBe(true)
+  })
+
+  it.each(BOUND_SINGLE_KEYS.filter((key) => !isCharacter(key)))('%s still works', (key) => {
+    mountAll()
+    expect(press(key)).toBe(false)
+  })
+
+  it.each([...BOUND_CHORDS])('Ctrl+$key (shift: $shift) still works', (chord) => {
+    mountAll()
+    expect(press(chord.key, { ctrlKey: true, shiftKey: chord.shift })).toBe(false)
+  })
+
+  it('works again as soon as it is switched back on', () => {
+    mountAll()
+    setSingleKeyShortcuts('escapeartist', true)
+    expect(press('v')).toBe(false)
+  })
+})
+
 describe('undo and redo', () => {
   it('Ctrl+Z undoes', () => {
     mountShortcuts()
@@ -429,6 +464,19 @@ describe('deleting', () => {
     expect(deps.rippleDeleteClip).toHaveBeenCalledWith('clip-1', false)
     expect(deps.removeClipFromTimeline).not.toHaveBeenCalled()
     expect(deps.showNotification).toHaveBeenCalledWith('Clip deleted (ripple)', 'info')
+  })
+
+  it('stays silent when the ripple selection is stale', () => {
+    mountShortcuts({ selectedClipId: 'gone', activeTool: 'ripple', rippleDeleteClip: () => false })
+    press('Delete')
+    expect(deps.showNotification).not.toHaveBeenCalled()
+  })
+
+  it('does not announce a deletion when the linked ripple was refused', () => {
+    mountShortcuts({ selectedClipId: 'clip-1', activeTool: 'ripple', rippleDeleteClip: () => false })
+    press('Delete')
+    expect(deps.showNotification).toHaveBeenCalledWith(expect.stringContaining('Could not ripple delete'), 'info')
+    expect(deps.showNotification).toHaveBeenCalledTimes(1)
   })
 
   it('Delete with nothing selected leaves the key to the browser', () => {

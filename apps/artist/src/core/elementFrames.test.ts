@@ -30,10 +30,7 @@ import { makeClip, makeSourceVideo, makeTrack } from '../test/fixtures/clipFixtu
 import type { Clip, SourceVideo } from '../store/types'
 
 // Real storage — fake-indexeddb, the same bytes `store()` writes — with
-// `getVideoBlob` wrapped so one case can make a single read fail. That is the
-// only way to reach `loadElementSources`' own ownership guard: once both media
-// branches warn and skip, a failed read is the one thing left inside its loop
-// that can reject (ESCSUITE-156).
+// `getVideoBlob` wrapped so one case can make a single read fail (ESCSUITE-156).
 vi.mock('./storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./storage')>()
   return { ...actual, getVideoBlob: vi.fn(actual.getVideoBlob) }
@@ -163,8 +160,7 @@ describe('loadElementSources', () => {
   // deleted them — used to be skipped here without a word, and the export drew
   // nothing for its clip and reported "Export complete!". It refuses by name now,
   // and the loader frees what it had loaded before it, by the same ownership rule
-  // a failed read follows below. (A load *failure* — bytes the browser cannot
-  // read — still warns and skips; there is nothing to try here.)
+  // a failed read follows below.
   it('refuses a source with no bytes in storage by name, releasing what it loaded before it', async () => {
     await store('v1')
     vi.mocked(URL.revokeObjectURL).mockClear()
@@ -217,41 +213,81 @@ describe('loadElementSources', () => {
     expect(warns).toHaveBeenCalled()
   })
 
-  it('gives up on media that loads as neither video nor image', async () => {
+  it('releases a video with sound but no dimensions before trying the image fallback', async () => {
     await store('v1')
-    media.script({ video: { fail: true }, image: { fail: true } })
-
+    media.script({ video: { videoWidth: 0, videoHeight: 0 } })
+    vi.mocked(URL.revokeObjectURL).mockClear()
     const sources = await loadElementSources(
       [makeClip({ sourceVideoId: 'v1' })],
-      sourceMapOf([makeSourceVideo({ id: 'v1' })]),
+      sourceMapOf([makeSourceVideo({ id: 'v1', mediaType: 'video' })]),
       []
     )
-
     expect(sources.videoElements.size).toBe(0)
-    expect(sources.imageElements.size).toBe(0)
-    expect(warns).toHaveBeenCalledWith('Failed to load media v1')
+    expect(sources.imageElements.get('v1')).toBe(media.images[0])
+    expect(media.videos[0].src).toBe('')
+    expect(media.videos[0].load).toHaveBeenCalledOnce()
+    expect(vi.mocked(media.videos[0].load).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(URL.revokeObjectURL).mock.invocationCallOrder[0])
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(media.srcAssignments[0])
+    releaseElementSources(sources)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
   })
 
-  // ESCSUITE-156. The video branch degrades — video, then image, then a warning
-  // — and the image branch used to have no fallback at all: one corrupt PNG
-  // rejected the whole load and took every element already loaded with it.
-  it('warns and skips an image that will not decode, keeping the sources around it', async () => {
+  it('logs an unreadable image outside the requested frames without failing the export', async () => {
+    await store('still', 'image/png', 'image')
+    media.script({ image: { fail: true } })
+    const log: ExportLogEntry[] = []
+    const sources = await loadElementSources(
+      [makeClip({ sourceVideoId: 'still', timelinePosition: 5 })],
+      sourceMapOf([makeSourceVideo({ id: 'still', mediaType: 'image', name: 'outside.png' })]),
+      log, { tracks: [makeTrack()], start: 0, frameRate: 30, totalFrames: 30 }
+    )
+    expect(sources.imageElements.size).toBe(0)
+    expect(log).toContainEqual(expect.objectContaining({ phase: 'warning', detail: expect.stringContaining('outside.png') }))
+  })
+
+  it('checks an incoming picture first exposed when a competing fade ends', async () => {
+    await store('v1')
+    await store('still', 'image/png', 'image')
+    media.script({ image: { fail: true } })
+    const transition = { type: 'fade' as const, duration: 1 }
+    // On [0, 1) the first fade wins. On [1, 1.5) the second fade draws
+    // still even though the still itself starts beyond the selected range.
+    const clips = [
+      makeClip({ id: 'first', sourceVideoId: 'v1', trackId: 'one', timelinePosition: 0, duration: 1, transition }),
+      makeClip({ id: 'next', sourceVideoId: 'v1', trackId: 'one', timelinePosition: 1, duration: 1 }),
+      makeClip({ id: 'second', sourceVideoId: 'v1', trackId: 'two', timelinePosition: 0, duration: 1.5, transition }),
+      makeClip({ id: 'last', sourceVideoId: 'still', trackId: 'two', timelinePosition: 1.5, duration: 1 }),
+    ]
+    const tracks = [makeTrack({ id: 'one' }), makeTrack({ id: 'two', index: 1 })]
+    const sourceMap = sourceMapOf([makeSourceVideo({ id: 'v1' }),
+      makeSourceVideo({ id: 'still', mediaType: 'image', name: 'incoming.png' })])
+    await expect(loadElementSources(clips, sourceMap, [], { tracks, start: 0, frameRate: 30, totalFrames: 36 }))
+      .rejects.toThrow('Could not read incoming.png')
+  })
+
+  it('names the id when neither decoder can open an unlabelled video', async () => {
+    await store('v1')
+    media.script({ video: { fail: true }, image: { fail: true } })
+    await expect(loadElementSources([makeClip({ sourceVideoId: 'v1' })], new Map(), []))
+      .rejects.toThrow('Could not read v1')
+    expect(media.images).toHaveLength(1)
+  })
+
+  it('fails on an unreadable image and releases all earlier elements', async () => {
     await store('v1')
     await store('i1', 'image/png', 'image')
     media.script({ image: { fail: true } })
-
-    const sources = await loadElementSources(
+    vi.mocked(URL.revokeObjectURL).mockClear()
+    const log: ExportLogEntry[] = []
+    await expect(loadElementSources(
       [makeClip({ id: 'c1', sourceVideoId: 'v1' }), makeClip({ id: 'c2', sourceVideoId: 'i1' })],
-      sourceMapOf([makeSourceVideo({ id: 'v1' }), makeSourceVideo({ id: 'i1', mediaType: 'image' })]),
-      []
-    )
-
-    expect([...sources.videoElements.keys()]).toEqual(['v1'])
-    expect(sources.imageElements.size).toBe(0)
-    expect(warns).toHaveBeenCalledWith('Failed to load media i1')
-    // The video is the caller's to draw from and to free: a skipped image must
-    // not take the elements loaded before it with it.
-    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(sources.videoElements.get('v1')!.src)
+      sourceMapOf([makeSourceVideo({ id: 'v1' }), makeSourceVideo({ id: 'i1', name: 'insert.png', mediaType: 'image' })]),
+      log
+    )).rejects.toThrow('Could not read insert.png')
+    expect(log[log.length - 1]).toMatchObject({ phase: 'error', detail: expect.stringContaining('insert.png') })
+    expect(media.videos[0].pause).toHaveBeenCalledTimes(1)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
   })
 
   it('releases what it has already loaded when a read fails partway through', async () => {
@@ -731,7 +767,7 @@ describe('createFrameComposer seek wait', () => {
 // wait for `loadeddata` / `error` with no deadline, so a source the browser
 // neither decodes nor rejects hung every WebM and GIF export before its first
 // frame. It now shares the import probe's 15 s deadline (ESCSUITE-249) and the
-// loader skips the source with its existing warning.
+// loader tries an image after the video times out.
 describe('loadElementSources with a <video> that never loads (ESCSUITE-316, 325)', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -745,7 +781,7 @@ describe('loadElementSources with a <video> that never loads (ESCSUITE-316, 325)
     )
   }
 
-  it('skips the silent source within 15 s with one warning, torn down', async () => {
+  it('tears down the silent video after 15 s and loads its image fallback', async () => {
     await store('v1')
     media.script({ video: { silent: true } })
     vi.useFakeTimers()
@@ -758,6 +794,7 @@ describe('loadElementSources with a <video> that never loads (ESCSUITE-316, 325)
     await vi.advanceTimersByTimeAsync(2)
     expect(sources).toBeDefined()
     expect(sources!.videoElements.size).toBe(0)
+    expect(sources!.imageElements.has('v1')).toBe(true)
     const video = media.videos[0]
     expect(video.onloadeddata).toBeNull()
     expect(video.onerror).toBeNull()
@@ -979,23 +1016,19 @@ describe('createFrameComposer with two live clips of one source', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
   })
 
-  it('skips the clip whose element will not load, once, and still draws the other', async () => {
+  it.each([
+    { fail: true },
+    { videoWidth: 0, videoHeight: 0 },
+  ])('fails by name when a second element has no picture (%o)', async video => {
     await store('v1')
     const { composeFrame, sources, ctx } = await composerFor(zoomedPair())
-    media.script({ video: { fail: true } })
-
-    await composeFrame(0)
-    expect(ctx.argsFor('drawImage').map((args) => args[0])).toEqual([media.videos[0]])
-    await composeFrame(1 / 30)
-
-    // A, from the source's own element, each frame; B nowhere.
-    expect(ctx.argsFor('drawImage').map((args) => args[0])).toEqual([media.videos[0], media.videos[0]])
-    // Not retried every frame: one failed element, one warning.
+    media.script({ video })
+    vi.mocked(URL.revokeObjectURL).mockClear()
+    await expect(composeFrame(0)).rejects.toThrow('Could not read ' + sources.sourceNames.get('v1'))
+    expect(ctx.argsFor('drawImage')).toHaveLength(0)
     expect(media.videos).toHaveLength(2)
-    expect(warns.mock.calls.filter((call: unknown[]) => String(call[0]).includes('second element'))).toHaveLength(1)
-
-    // The failed slot is held as `null`, and the release walks past it: the one
-    // loaded element is paused once and the source's one URL revoked once.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    // The first element owns the shared URL. Releasing it still revokes it once.
     for (const video of media.videos) vi.mocked(video.pause).mockClear()
     vi.mocked(URL.revokeObjectURL).mockClear()
     expect(() => releaseElementSources(sources)).not.toThrow()
@@ -1283,11 +1316,14 @@ describe('createFrameComposer seek wedge', () => {
     await expect(frame(composeFrame, 1)).rejects.toThrow('This browser cannot read "gone.webm" frame by frame')
   })
 
-  it('refuses by name when the reloaded copy will not load', async () => {
+  it.each([
+    { fail: true },
+    { videoWidth: 0, videoHeight: 0 },
+  ])('refuses by name when the reloaded copy has no picture (%o)', async video => {
     await store('v1')
     media.script({ video: { wedgeSeekAt: (t) => t > 0.02 } })
     const { composeFrame } = await composerOver(oneClip(), sourceMapOf([makeSourceVideo({ id: 'v1', name: 'broken.webm' })]))
-    media.script({ video: { fail: true } })
+    media.script({ video })
 
     await expect(frame(composeFrame, 1)).rejects.toThrow('This browser cannot read "broken.webm" frame by frame')
   })

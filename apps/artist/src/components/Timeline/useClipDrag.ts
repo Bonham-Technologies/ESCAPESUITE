@@ -74,36 +74,13 @@
 import type * as React from 'react';
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { useDocumentListener } from '../../hooks/useDocumentListener';
-import {
-  canMoveSelectedClips,
-  getSnapPoints,
-  preexistingOverlaps,
-  trackIndexDelta,
-  trackRefusesDrop,
-  wouldOverlap,
-} from '../../store/timelineSnapping';
-import { withLinkedClips } from '../../store/linkedClips';
+import { getSnapPoints, preexistingOverlaps } from '../../store/timelineSnapping';
 import type { Clip, ToolType, Track } from '../../store/types';
 import { pixelsToTime, timeToPixels } from '../../utils/timeUtils';
+import { commitClipMove, moveFloor, movingClipIds } from './clipMoveCommit';
 import { getSplitOffset, pointerTime, snapDragPosition } from './timelineGeometry';
 import type { DragState } from './types';
 import { useTrackAreaCache } from './useTrackAreaCache';
-
-/**
- * Every clip a drop of `clipId` moves (ESCSUITE-355): the selection when the
- * clip is in it, else the clip — plus, unless `alone`, the clips linked to
- * any of those. The preview's companions and the commit both read this, so
- * the boxes that follow the ghost are the boxes the drop moves.
- */
-function movingClipIds(
-  clips: Clip[],
-  selectedClipIds: Set<string>,
-  clipId: string,
-  alone: boolean
-): Set<string> {
-  const base = selectedClipIds.has(clipId) ? selectedClipIds : new Set([clipId]);
-  return alone ? new Set(base) : withLinkedClips(clips, base);
-}
 
 /** `moving` without `clipId`, or nothing when that leaves none. */
 function companionsOf(moving: ReadonlySet<string>, clipId: string): ReadonlySet<string> | undefined {
@@ -150,7 +127,7 @@ export interface ClipDragDeps {
    * already pushed the gesture's undo entry through `moveClipToTrack`, so this
    * write joins that entry instead of opening one of its own.
    */
-  setClipTimelinePosition: (clipId: string, position: number, skipHistory?: boolean) => void;
+  setClipTimelinePosition: (clipId: string, position: number, skipHistory?: boolean) => boolean;
   /**
    * The store's `moveClipToTrack`. It answers whether it wrote (ESCSUITE-87),
    * and the commit reads that: a row that refuses the clip leaves no undo entry
@@ -252,11 +229,7 @@ export function useClipDrag({
     // (ESCSUITE-355): each one clamped at 0 on its own would land out of step
     // with the rest. Unchanged for a clip moving alone, whose own floor is 0.
     const moving = movingClipIds(clips, selectedClipIds, drag.clipId, e.altKey);
-    let earliest = drag.originalPosition;
-    for (const clip of clips) {
-      if (moving.has(clip.id)) earliest = Math.min(earliest, clip.timelinePosition);
-    }
-    const floor = drag.originalPosition - earliest;
+    const floor = moveFloor(clips, moving, drag.originalPosition);
     newPosition = Math.max(floor, newPosition);
 
     // Apply snapping if enabled
@@ -307,88 +280,29 @@ export function useClipDrag({
   const handleMouseUp = () => {
     const drag = dragRef.current;
     if (drag) {
-      const clip = clips.find(c => c.id === drag.clipId);
-      if (clip) {
-        const deltaTime = drag.currentPosition - drag.originalPosition;
-
-        // Bulk drag: the dragged clip is part of a multi-selection, so the
-        // whole selection moves — in time, across rows, or both (ESCSUITE-80).
-        // A clip linked to others moves them with it (ESCSUITE-355): its
-        // drop is the bulk drop below, over the clip and its partners, and
-        // so is refused whole when any of them cannot land.
-        const moving = movingClipIds(clips, selectedClipIds, drag.clipId, aloneRef.current);
-        const linkedMove = moving.size > (selectedClipIds.has(drag.clipId) ? selectedClipIds.size : 1);
-
-        if ((selectedClipIds.has(drag.clipId) && selectedClipIds.size > 1) || linkedMove) {
-          const deltaTrack = trackIndexDelta(
-            tracks,
-            drag.originalTrackId,
-            drag.currentTrackId
-          );
-          if (
-            // A drop onto a row that left the timeline mid-drag: refused whole,
-            // like any other row the selection cannot take. Reading it as "no
-            // row change" would commit the time half of a move the user aimed
-            // somewhere else.
-            deltaTrack !== null &&
-            // A release where the drag began writes nothing — the same "did
-            // anything actually move?" gate the single-clip commit applies to
-            // each of its two writes.
-            (deltaTime !== 0 || deltaTrack !== 0) &&
-            // All or nothing. One member off the stack or onto another clip
-            // vetoes the drop entire, rather than the group arriving with some
-            // of its clips stacked up against the edge.
-            canMoveSelectedClips({ clips, tracks, selectedClipIds: moving, deltaTime, deltaTrack })
-          ) {
-            if (linkedMove) moveClips(moving, deltaTime, deltaTrack);
-            else moveSelectedClips(deltaTime, deltaTrack);
-          }
-        } else {
-          // Single clip move
-          // Check the row and the ground before committing: a locked row (or
-          // one that has left the timeline) takes nothing, and neither does a
-          // spot another clip is standing on.
-          const found = foundOverlapsRef.current;
-          const refused =
-            trackRefusesDrop(tracks, drag.currentTrackId) ||
-            wouldOverlap(
-              clips.filter((other) => !found.has(other.id)),
-              drag.currentTrackId,
-              drag.currentPosition,
-              clip.duration,
-              drag.clipId
-            );
-
-          if (!refused) {
-            // Commit the move. A drop that changed the row *and* the time is two
-            // store writes and **one** undo entry (ESCSUITE-79): the first one
-            // pushes it — so the entry holds the clip on the track and at the
-            // position the gesture found it — and the second passes
-            // `skipHistory`. Both writes pushing made one drag two undo steps,
-            // and the first Ctrl+Z then left the clip on its new row at its old
-            // time, a half-state the drag had never produced.
-            //
-            // No `useGestureHistory` here, unlike `useTrimDrag`: a clip drag
-            // writes nothing until release, so both writes happen in this one
-            // handler and "has the entry been pushed?" is just "did the row
-            // change, and did that write land?".
-            //
-            // Which is the second half, and ESCSUITE-87's: the row write can be
-            // refused (locked, or the row gone mid-drag), and then there is no
-            // entry for the time write to join.
-            const movedTrack = drag.currentTrackId !== drag.originalTrackId;
-            if (movedTrack && !moveClipToTrack(drag.clipId, drag.currentTrackId)) {
-              // The row refused: the user aimed at a row the clip cannot take,
-              // so moving it in time on its OLD row would be a half-drop nobody
-              // asked for — and one carrying `skipHistory` for an entry that was
-              // never pushed. Commit nothing; the clip springs back, as silently
-              // as it does for the vetoes above.
-            } else if (deltaTime !== 0) {
-              setClipTimelinePosition(drag.clipId, drag.currentPosition, movedTrack);
-            }
-          }
+      // The rules a drop obeys are `clipMoveCommit.ts`'s, shared with the
+      // keyboard (ESCSUITE-661). No `useGestureHistory` here, unlike
+      // `useTrimDrag`: a clip drag writes nothing until release.
+      commitClipMove(
+        {
+          clipId: drag.clipId,
+          fromTrackId: drag.originalTrackId,
+          fromPosition: drag.originalPosition,
+          toTrackId: drag.currentTrackId,
+          toPosition: drag.currentPosition,
+          alone: aloneRef.current,
+          found: foundOverlapsRef.current,
+        },
+        {
+          clips,
+          tracks,
+          selectedClipIds,
+          moveSelectedClips,
+          moveClips,
+          setClipTimelinePosition,
+          moveClipToTrack,
         }
-      }
+      );
     }
     dragRef.current = null;
     trackArea.end();

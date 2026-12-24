@@ -1,0 +1,1 @@
+- Fixed: WebM, GIF and still-frame exports stop and name unreadable media instead of leaving out a picture (ESCSUITE-695).

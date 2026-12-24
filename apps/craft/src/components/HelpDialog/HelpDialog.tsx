@@ -1,8 +1,9 @@
 import { OFFLINE_DOCS_NOTE, appVersionLabel, docsUrl, isStandaloneMode } from '@escapesuite/shared/config';
-import { useDialogBehaviour } from '@escapesuite/shared/hooks';
-import { NetworkReadout } from '@escapesuite/shared/components';
+import { useDialogBehaviour, useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
+import { NetworkReadout, SingleKeySwitch } from '@escapesuite/shared/components';
 import { CloseIcon } from '../icons';
 import { canFloatControls } from '../../hooks/useFloatingControlsWindow';
+import { SINGLE_KEYS } from '../RecorderControls/singleKeys';
 import styles from '../../App.module.css';
 
 interface HelpDialogProps {
@@ -24,6 +25,7 @@ interface HelpDialogProps {
  */
 export function HelpDialog({ onClose }: HelpDialogProps) {
   const dialogRef = useDialogBehaviour(onClose);
+  const { on: singleKeysOn } = useSingleKeyShortcuts('escapecraft');
 
   return (
     <div
@@ -87,12 +89,22 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
                 to record sounds from videos, games, and other applications.
               </li>
               <li>
-                <strong>Use keyboard shortcuts</strong> - Press <kbd>R</kbd> to start,
-                <kbd>P</kbd> to pause, <kbd>S</kbd> to stop, and <kbd>Esc</kbd> to cancel.
+                <strong>Use keyboard shortcuts</strong> -{' '}
+                {singleKeysOn ? (
+                  <>
+                    Press <kbd>R</kbd> to start, <kbd>P</kbd> to pause, <kbd>S</kbd> to stop,
+                    and <kbd>Esc</kbd> to cancel. If you dictate or press keys by accident, turn
+                    the letters off below.
+                  </>
+                ) : (
+                  <>
+                    Press <kbd>Esc</kbd> to cancel. The letter keys are off: turn them on below.
+                  </>
+                )}
               </li>
               <li>
-                <strong>Mark the moments you will want to find</strong> - Press <kbd>M</kbd>
-                (or the flag button) while recording to mark a mistake or the start of a
+                <strong>Mark the moments you will want to find</strong> -{' '}
+                {singleKeysOn ? <>Press <kbd>M</kbd> (or the flag button)</> : 'Press the flag button'} while recording to mark a mistake or the start of a
                 section. Open the recording in the Editor, or add it to the timeline again from
                 the Editor's library, and each mark is a marker on its timeline. If you save
                 recordings to a folder, a recording with marks also gets a text file there
@@ -146,6 +158,11 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
           </p>
           {/* The offline file's link above needs a network; the release has the guide as one file too (ESCSUITE-588). */}
           {isStandaloneMode() && <p className={styles.helpGuideNote}>{OFFLINE_DOCS_NOTE}</p>}
+        </div>
+
+        {/* The keys the tips name, and the way to turn them off (ESCSUITE-663). */}
+        <div className={styles.helpNetwork}>
+          <SingleKeySwitch tool="escapecraft" keys={SINGLE_KEYS} />
         </div>
 
         {/* What this page has requested so far, as it reports it itself (ESCSUITE-529). */}

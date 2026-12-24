@@ -28,6 +28,7 @@ import {
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 import { removeWebCodecsGlobals } from '../test/doubles/webcodecs'
 import {
+  crossTrackFade,
   makeClip,
   makeExportOptions,
   makeSourceVideo,
@@ -791,4 +792,20 @@ describe('exportToGIF on a source that cannot seek', () => {
     expect(error).toMatchObject({ code: 'SOURCE_NOT_SEEKABLE', message: UNSEEKABLE_SENTENCE, frameIndex: 3 })
     expect(gifWriters[0].frames).toHaveLength(3)
   })
+})
+
+it('ESCSUITE-694: the headless GIF renderer samples the live lower track', async () => {
+  const { renderProject } = await import('../headless/renderProject')
+  const result = await renderProject({
+    project: {
+      id: 'fade', name: 'Fade', created: 1, modified: 1, resolution: { width: 640, height: 360 },
+      timeline: { ...crossTrackFade(), textOverlays: [], shapeOverlays: [], duration: 2 },
+    },
+    sourceVideos: [makeSourceVideo({ width: 640, height: 360 })],
+    sourceBlobs: { video1: new ArrayBuffer(8) },
+    options: makeExportOptions({ format: 'gif', resolution: 'project', timeRange: { start: 0.75, end: 0.76 } }),
+  })
+  expect(result.meta.format).toBe('gif')
+  const incoming = ctx().argsFor('drawImage')[1][0] as HTMLVideoElement
+  expect(incoming.currentTime).toBeCloseTo(6.5, 2)
 })
