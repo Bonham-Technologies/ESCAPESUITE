@@ -115,7 +115,7 @@
   combined build over HTTPS (`scripts/serve-dist.mjs --https`, a throwaway certificate). It runs
   twice with the same tests: `STIG_RUN=control`, then `STIG_RUN=policy` after
   `sudo node scripts/stig-policy.mjs install` (`playwright.stig.config.ts` has the commands). Only
-  the Nightly runs it. `fixtures/stig/chrome-stig-policy.json` lists all 46 findings, each
+  the Nightly's `stig` job runs it. `fixtures/stig/chrome-stig-policy.json` lists all 46 findings, each
   `measured` (names its test), `applied`, `automation-overrides` or `not-applied` with the reason;
   `scripts/stig-policy.test.mjs` holds the list to that.
   - Chrome for Testing on Linux reads managed policy from
