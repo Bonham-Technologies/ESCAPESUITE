@@ -13,14 +13,13 @@ export interface HowtoStep {
   at: number
 }
 
-export interface HowtoAnchor {
+/** A control a video points at, found by role and accessible name, or by a CSS selector where it has no role. */
+export type HowtoAnchor = {
   id: string
   step: string
-  role: string
-  name: string
   box: Box
   tolerance: number
-}
+} & ({ role: string; name: string; selector?: undefined } | { selector: string; role?: undefined; name?: undefined })
 
 export interface HowtoZoom {
   step: string
@@ -41,8 +40,11 @@ export interface HowtoCallouts {
   steps: HowtoStep[]
   anchors: HowtoAnchor[]
   items: Record<string, string>
-  /** `padding` is in the frame's pixels; `zoomed` when it frames the control inside its step's zoom. */
-  highlights?: Record<string, { anchor: string; padding: number; zoomed?: boolean }>
+  /**
+   * `padding` is in the frame's pixels. `zoomed` when it frames the control inside a zoom: `true` for its
+   * own step's zoom on that control, or the id of the step whose zoom is still up.
+   */
+  highlights?: Record<string, { anchor: string; padding: number; zoomed?: boolean | string }>
   zooms?: HowtoZoom[]
   /** The steps whose action opens another page. */
   leaves?: string[]
@@ -82,6 +84,10 @@ export function checkTake(take: HowtoTake | undefined, expected: { width: number
 export function highlightGeometry(box: Box, padding: number, frame: { width: number; height: number }): Box
 export function takeScale(callouts: HowtoCallouts): number
 export function zoomedBox(box: Box, callouts: HowtoCallouts, zoom: HowtoZoom): Box
+export function anchorTarget(
+  anchor: HowtoAnchor
+): { selector: string; role?: undefined; name?: undefined; label: string } | { role: string; name: string; selector?: undefined; label: string }
+export function checkZoomedHighlights(project: HowtoProject, callouts: HowtoCallouts, offsets?: Record<string, number>): void
 export function checkAnchors(callouts: HowtoCallouts, measured: Record<string, Box>): void
 export function checkCallouts(project: HowtoProject, callouts: HowtoCallouts): void
 export function posterTime(callouts: HowtoCallouts, offsets: Record<string, number>, length: number): number
@@ -105,6 +111,26 @@ export function buildJob(
   jobId: string
   input: { manifest: { path: string } }
   options: { format: 'webm'; quality: 'high'; resolution: 'project'; fitUnderBytes: number }
+  output: { sink: 'volume'; config: { dir: string } }
+}
+export function clipProject(args: {
+  /** The take's id in the kit's manifest. */
+  sourceId: string
+  name: string
+  startTime: number
+  length: number
+  takeDuration: number
+  width: number
+  height: number
+}): HowtoProject
+export function clipJob(
+  name: string,
+  manifestPath: string,
+  outDir: string
+): {
+  jobId: string
+  input: { manifest: { path: string } }
+  options: { format: 'webm'; quality: 'high'; resolution: 'project' }
   output: { sink: 'volume'; config: { dir: string } }
 }
 export function prepareRender(args: {

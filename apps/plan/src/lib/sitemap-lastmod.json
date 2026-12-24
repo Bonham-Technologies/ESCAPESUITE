@@ -47,22 +47,24 @@
     "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-23",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/editing.md",
+      "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "aa27935566a5d09476fe3e7b049f5d7e66d3b4a1c8c2a0156644ef180069e7e1"
+    "sha256": "c03b4ac71eac5e5b18aef78655247bcd89091cff94ac50f44911afdf55638538"
   },
   "/docs/export": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/export.md",
+      "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "4a0de3d4088a90e3e617ddaec501f52fa78ef8754e288c609aaa01e526181d21"
+    "sha256": "a93c57575867a6de01cf263a0b290c35a17fb06545542f34abbcebf7a28b9ecc"
   },
   "/docs/faq": {
     "lastmod": "2026-12-18",
@@ -74,14 +76,14 @@
     "sha256": "0ce66646a1b37e5df731ad49f0a3f2ba2ffd5c4e1ced5ef700910b10a3898f6b"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/getting-started.md",
       "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "7654531107dc10c82f95f7eb3b1050aeb5b4a04018c8c0472d151278e0c82f7b"
+    "sha256": "a5ee917b9ae961a76c29de84d1922c84107e88d60d254a2e43830ab5566beefc"
   },
   "/docs/offline": {
     "lastmod": "2026-12-18",

@@ -19,6 +19,8 @@
  *   up after the step that leaves its page;
  * - `buildManifest` and `buildJob` write the headless kit's input, and
  *   `buildBundle` a `.veditor` of the finished project to open in ARTIST;
+ * - `anchorTarget` says how a control is found on the page, and `clipProject`
+ *   and `clipJob` cut the clip a video edits on camera from an earlier take;
  * - `captionsVtt` writes the finished project's captions as the page's caption
  *   file, and `posterTime` says which moment of the video is its poster.
  *
@@ -262,11 +264,67 @@ export function zoomedBox(box, callouts, zoom) {
   return scaled({ x: x - zoom.region.x, y: y - zoom.region.y, width, height }, k)
 }
 
+/**
+ * How an anchor's control is found on the page: by role and accessible name,
+ * as `getByRole` finds it, or by a CSS `selector` for something that has no
+ * role (a drop zone, a clip on the timeline, its trim handle). Exactly one of
+ * the two, so a control with a name is never pinned by its styling as well.
+ * `label` is what an error message calls it.
+ */
+export function anchorTarget(anchor) {
+  const { id, role, name, selector } = anchor
+  if (selector !== undefined) {
+    if (role !== undefined || name !== undefined) {
+      throw new Error(`anchor "${id}" has a selector as well as a role or name: give one or the other`)
+    }
+    if (typeof selector !== 'string' || selector.trim() === '') throw new Error(`anchor "${id}" has an empty selector`)
+    return { selector, label: `selector ${selector}` }
+  }
+  if (!role || !name) throw new Error(`anchor "${id}" needs a role and a name, or a selector`)
+  return { role, name, label: `${role} "${name}"` }
+}
+
 const contains = (outer, inner) =>
   inner.x >= outer.x - EPSILON &&
   inner.y >= outer.y - EPSILON &&
   inner.x + inner.width <= outer.x + outer.width + EPSILON &&
   inner.y + inner.height <= outer.y + outer.height + EPSILON
+
+/**
+ * The zoom a zoomed highlight sits in: with `zoomed: true` its own step's zoom
+ * on its own control, and with `zoomed: "<step>"` that step's zoom, for a
+ * control pointed at later in a zoom that is already up.
+ */
+function zoomOf(callouts, clipId) {
+  const { anchor, zoomed } = callouts.highlights[clipId]
+  const step = zoomed === true ? callouts.items[clipId] : zoomed
+  const found = (callouts.zooms ?? []).filter((z) => z.step === step && (zoomed !== true || z.anchor === anchor))
+  if (found.length === 1) return found[0]
+  throw new Error(
+    zoomed === true
+      ? `highlight "${clipId}" is zoomed, but its step has no zoom on "${anchor}"`
+      : `highlight "${clipId}" is zoomed by step "${zoomed}", which has ${found.length} zooms, not one`
+  )
+}
+
+const zoomedHighlights = (callouts) => Object.keys(callouts.highlights ?? {}).filter((id) => callouts.highlights[id].zoomed)
+
+/**
+ * Refuses a zoomed highlight that is not up only while its zoom holds: before
+ * or after, the control is somewhere else in the frame. `project` is planned
+ * times with no `offsets`, or the shifted copy with what it was shifted by.
+ */
+export function checkZoomedHighlights(project, callouts, offsets = {}) {
+  for (const clipId of zoomedHighlights(callouts)) {
+    const zoom = zoomOf(callouts, clipId)
+    const clip = project.timeline.clips.find((c) => c.id === clipId)
+    const from = zoom.start + (offsets[zoom.step] ?? 0) + zoom.settings.transition
+    const to = from + zoom.settings.hold
+    if (clip.timelinePosition < from - EPSILON || clip.timelinePosition + clip.duration > to + EPSILON) {
+      throw new Error(`highlight "${clipId}" is not inside its zoom's hold (${seconds(from)} to ${seconds(to)})`)
+    }
+  }
+}
 
 /**
  * Refuses a control (an anchor) the run measured somewhere other than its
@@ -287,10 +345,12 @@ export function checkAnchors(callouts, measured) {
     }
   }
   const k = takeScale(callouts)
-  for (const zoom of callouts.zooms ?? []) {
-    const box = measured[zoom.anchor]
+  const held = (callouts.zooms ?? []).map((zoom) => [zoom, zoom.anchor])
+  for (const clipId of zoomedHighlights(callouts)) held.push([zoomOf(callouts, clipId), callouts.highlights[clipId].anchor])
+  for (const [zoom, anchor] of held) {
+    const box = measured[anchor]
     if (box && !contains(zoom.region, scaled(box, k))) {
-      problems.push(`the zoom at ${seconds(zoom.start)} (region ${JSON.stringify(zoom.region)}) does not hold "${zoom.anchor}"`)
+      problems.push(`the zoom at ${seconds(zoom.start)} (region ${JSON.stringify(zoom.region)}) does not hold "${anchor}"`)
     }
   }
   if (problems.length > 0) {
@@ -312,6 +372,7 @@ export function checkCallouts(project, callouts) {
   const anchors = new Map(callouts.anchors.map((a) => [a.id, a]))
   for (const anchor of callouts.anchors) {
     if (!stepIds.has(anchor.step)) throw new Error(`anchor "${anchor.id}" names unknown step "${anchor.step}"`)
+    anchorTarget(anchor)
   }
   for (const [clipId, step] of Object.entries(callouts.items)) {
     if (!project.timeline.clips.some((c) => c.id === clipId)) throw new Error(`items names unknown clip "${clipId}"`)
@@ -325,21 +386,13 @@ export function checkCallouts(project, callouts) {
     const box = anchors.get(anchor)?.box
     if (!clip?.shapeData || !box) throw new Error(`highlight "${clipId}" names no shape clip or no anchor "${anchor}"`)
     let want = highlightGeometry(box, padding, callouts.viewport)
-    if (zoomed) {
-      const zoom = (callouts.zooms ?? []).find((z) => z.anchor === anchor && z.step === callouts.items[clipId])
-      if (!zoom) throw new Error(`highlight "${clipId}" is zoomed, but its step has no zoom on "${anchor}"`)
-      const from = zoom.start + zoom.settings.transition
-      const to = from + zoom.settings.hold
-      if (clip.timelinePosition < from - EPSILON || clip.timelinePosition + clip.duration > to + EPSILON) {
-        throw new Error(`highlight "${clipId}" is not inside its zoom's hold (${seconds(from)} to ${seconds(to)})`)
-      }
-      want = highlightGeometry(zoomedBox(box, callouts, zoom), padding, callouts.take)
-    }
+    if (zoomed) want = highlightGeometry(zoomedBox(box, callouts, zoomOf(callouts, clipId)), padding, callouts.take)
     const off = ['x', 'y', 'width', 'height'].some((k) => Math.abs(clip.shapeData[k] - want[k]) > 1e-4)
     if (off) {
       throw new Error(`highlight "${clipId}" does not frame "${anchor}": expected ${JSON.stringify(want)}`)
     }
   }
+  checkZoomedHighlights(project, callouts)
   for (const zoom of callouts.zooms ?? []) {
     if (!stepIds.has(zoom.step)) throw new Error(`a zoom names unknown step "${zoom.step}"`)
     if (!anchors.has(zoom.anchor)) throw new Error(`a zoom names unknown anchor "${zoom.anchor}"`)
@@ -441,6 +494,60 @@ export function buildJob(jobId, manifestPath, outDir) {
 }
 
 /**
+ * A project that is `length` seconds of a take from `startTime` on, and nothing else:
+ * the kit renders it into the clip a how-to video edits on camera, so the clip
+ * is the same length in every run however long the take came out.
+ */
+export function clipProject({ sourceId, name, startTime, length, takeDuration, width, height }) {
+  if (startTime + length > takeDuration + EPSILON) {
+    throw new Error(
+      `the take is too short for the clip: ${seconds(takeDuration)} recorded, ${seconds(startTime + length)} needed`
+    )
+  }
+  return {
+    id: `howto-clip-${name}`,
+    name,
+    created: 0,
+    modified: 0,
+    resolution: { width, height },
+    timeline: {
+      tracks: [
+        { id: 'track-take', name: 'Take', index: 0, visible: true, locked: false, muted: false, volume: 1, height: 64 },
+      ],
+      clips: [
+        {
+          id: 'take',
+          sourceVideoId: sourceId,
+          name,
+          startTime: round(startTime),
+          endTime: round(startTime + length),
+          duration: length,
+          trackId: 'track-take',
+          timelinePosition: 0,
+          blendMode: 'normal',
+          transform: { x: 0.5, y: 0.5, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, scaleLocked: true },
+          effects: { blur: 0 },
+          transition: { type: 'none', duration: 0.5 },
+        },
+      ],
+      textOverlays: [],
+      shapeOverlays: [],
+      duration: length,
+    },
+  }
+}
+
+/** The kit's job for that clip: WebM at the project's size. The job's id is the file's name. */
+export function clipJob(name, manifestPath, outDir) {
+  return {
+    jobId: name,
+    input: { manifest: { path: manifestPath } },
+    options: { format: 'webm', quality: 'high', resolution: 'project' },
+    output: { sink: 'volume', config: { dir: outDir } },
+  }
+}
+
+/**
  * Every check and transform a run makes, in order: the take, the anchors, the
  * step offsets, the shift, the page changes and the trim. Returns the finished
  * project, the kit's manifest (which hides the captions) and job, the caption
@@ -452,6 +559,7 @@ export function prepareRender({ project, callouts, marks, take, measured, takeFi
   checkAnchors(callouts, measured)
   const { m0, offsets } = stepOffsets(callouts.steps, marks)
   const shifted = shiftProject(project, callouts, offsets)
+  checkZoomedHighlights(shifted, callouts, offsets)
   checkPageChanges(shifted, callouts, offsets)
   const rendered = trimTake(shifted, callouts, m0, take.duration)
   return {

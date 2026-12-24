@@ -18,9 +18,10 @@ import { waitForAppReady } from '../../utils/ready'
  * The player is tested on one page built from a fixture manifest
  * (`fixtures/docs-video/`), so these tests hold whatever videos the site
  * declares: the hub's own renderer (`loadUserDocs`, run by Node from
- * `apps/plan`) renders `docs/user/editing.md` with and without the fixture,
- * and the built page in a copy of `dist/` (from `pnpm build:deploy`) has its
- * doc swapped for the one with the video, exactly where the build puts it.
+ * `apps/plan`) renders `docs/user/faq.md`, a page the site gives no video, with
+ * and without the fixture, and the built page in a copy of `dist/` (from
+ * `pnpm build:deploy`) has its doc swapped for the one with the video, exactly
+ * where the build puts it.
  * `serve-dist.mjs` serves that copy and derives the hosted policy from its
  * pages as the build does, so the hub's `media-src` gains the two release
  * sources because a page now carries a video.
@@ -59,7 +60,8 @@ interface DeclaredVideo {
 }
 /** The videos the site itself declares. */
 const DECLARED = (JSON.parse(readFileSync(join(REPO, 'docs/user/videos.json'), 'utf8')) as { videos: DeclaredVideo[] }).videos
-const PAGE = '/docs/editing'
+const DOC = 'docs/user/faq.md'
+const PAGE = '/docs/faq'
 const DOWNLOAD_SOURCE = 'https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/'
 const VIDEO_URL = `${DOWNLOAD_SOURCE}docs-videos-v1/fixture-clip.webm`
 const ASSET_HOST = 'https://release-assets.githubusercontent.com'
@@ -69,8 +71,8 @@ const FAKE_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'cdn.e
 /** `MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED`, which the test process (Node) has no global for. */
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4
 
-/** `docs/user/editing.md` rendered by the hub, without and with the fixture's video. */
-function renderEditingPage(): { plain: string; video: string } {
+/** `DOC` rendered by the hub, without and with the fixture's video. */
+function renderFixturePage(): { plain: string; video: string } {
   const plan = join(REPO, 'apps/plan')
   const script = `
     import { existsSync, readFileSync } from 'node:fs'
@@ -89,8 +91,8 @@ function renderEditingPage(): { plain: string; video: string } {
       read: (path) => (isFixture(path) ? readFileSync(fixtureFile(path), 'utf8') : real.read(path)),
     }
     const plain = { ...real, exists: (path) => path !== MANIFEST && real.exists(path) }
-    const editing = (docs) => docs.find((doc) => doc.file === 'docs/user/editing.md').html
-    console.log(JSON.stringify({ plain: editing(loadUserDocs(plain)), video: editing(loadUserDocs(withVideo)) }))
+    const page = (docs) => docs.find((doc) => doc.file === ${JSON.stringify(DOC)}).html
+    console.log(JSON.stringify({ plain: page(loadUserDocs(plain)), video: page(loadUserDocs(withVideo)) }))
   `
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: plan,
@@ -127,15 +129,17 @@ const received: string[] = []
 const refused: string[] = []
 
 test.beforeAll(async () => {
-  expect(existsSync(join(DIST, 'docs/editing/index.html')), 'run pnpm build:deploy first').toBe(true)
-  const { plain, video } = renderEditingPage()
+  expect(existsSync(join(DIST, 'docs/faq/index.html')), 'run pnpm build:deploy first').toBe(true)
+  // Its own video would be overwritten by the fixture's, and never checked.
+  expect(DECLARED.map((declared) => declared.page)).not.toContain(DOC)
+  const { plain, video } = renderFixturePage()
   expect(video.endsWith(plain)).toBe(true)
   expect(video).toContain(`src="${VIDEO_URL}"`)
 
   site = mkdtempSync(join(tmpdir(), 'escsuite-641-site-'))
   // The hub's files only: CRAFT and ARTIST play no part here.
   cpSync(DIST, site, { recursive: true, filter: (src) => !/[/\\]dist[/\\](craft|artist)(?:[/\\]|$)/.test(src) })
-  const pageFile = join(site, 'docs/editing/index.html')
+  const pageFile = join(site, 'docs/faq/index.html')
   const html = readFileSync(pageFile, 'utf8')
   expect(html.split(plain).length, 'the built page holds the rendered doc exactly once').toBe(2)
   writeFileSync(pageFile, html.replace(plain, () => video))

@@ -23,7 +23,8 @@ are hosted as GitHub release assets and shown on the hub's `/docs` pages (**On a
 | `apps/e2e/howto/<id>.howto.ts` | One video: the actions its steps run on the demo page |
 | `apps/e2e/howto/<id>/callouts.json` | The plan: the steps and their times, the controls (anchors) they point at, which step each clip belongs to, the highlights and the zooms, the steps that open another page (`leaves`) and the poster's moment (`poster`) |
 | `apps/e2e/howto/<id>/project.json` | The ESCAPEARTIST project (`{ "project": … }`), authored at the planned times |
-| `apps/e2e/howto/recordHowto.ts` | Records, checks and renders one video |
+| `apps/e2e/howto/recordHowto.ts` | Records, checks and renders one video, and makes the clip it edits (`recordClip`) |
+| `apps/e2e/howto/clipToEdit.ts` | The clip ESCAPEARTIST's videos edit, and the steps they share |
 | `apps/e2e/scripts/howto.mjs` | The deterministic part: offsets from the marks, the shift, the checks, the kit's job, the caption file (`howto.test.mjs`) |
 | `apps/artist/src/utils/howtoProjects.test.ts` | Checks every committed project opens in ESCAPEARTIST, its captions pass Check captions, its zooms are exactly what Zoom to region writes, and the caption file the hub serves is the project's captions |
 
@@ -33,8 +34,15 @@ The videos:
 |---|---|---|
 | `artist-add-text` | ESCAPEARTIST's Add Text, 11 s: the proof (ESCSUITE-596) | no page |
 | `plan-open-the-tools` | ESCAPEPLAN: opening ESCAPECRAFT and ESCAPEARTIST from the home page, 20 s (ESCSUITE-642) | `/docs/getting-started` |
+| `artist-edit-a-video` | ESCAPEARTIST: bringing in a video, trimming it and adding text, 27 s (ESCSUITE-644) | `/docs/editing` |
+| `artist-export-a-video` | ESCAPEARTIST: the Export Video dialog and its File size setting, 15 s (ESCSUITE-644) | `/docs/export` |
 
-ESCAPECRAFT's and ESCAPEARTIST's follow in ESCSUITE-643 and 644; the `/docs` player is ESCSUITE-641.
+ESCAPECRAFT's follow in ESCSUITE-643; the `/docs` player is ESCSUITE-641.
+
+The export video ends pointing at **Export WebM…** and never presses it: Chromium would open the
+system's save dialog, which is not in a recording of a tab and would wait for a person. **File size** is
+a native list, and its open list is not in a recording of a tab either, so the video points at the
+closed control and the caption names the choices.
 
 ## Run it
 
@@ -71,6 +79,8 @@ Each video writes these files to `apps/e2e/howto-out/<id>/`:
 - `take.webm`: CRAFT's take, as downloaded from its library.
 - `project.json`, `manifest.json`, `job.json`: the finished project, and what the kit rendered.
 - `run.json`: the marks, each step's offset, the measured controls and the take's size.
+- `clip/`: only for a video with a `before` that makes a clip: that clip, its own take and what the
+  kit rendered it from.
 
 **The captions are not drawn into the picture.** The kit renders the project with its Captions track
 hidden (`withoutCaptions`), because the docs page shows the same captions from `captions.vtt`, where a
@@ -93,6 +103,15 @@ launch arguments are exactly that one flag. It also checks that no how-to source
 media flag, or swaps the page's capture for a stand-in from inside the page (`addInitScript`, a
 replaced `getDisplayMedia`, a canvas `captureStream`).
 
+**The clip a video edits is a real take too.** ESCAPEARTIST's videos need a video to edit. `recordClip`
+makes it earlier in the same run: ESCAPECRAFT records the ESCAPE Suite home page as it records every
+how-to, and the headless kit renders that take to `my-recording.webm`, exactly 8 s at 1920x1080. So the
+file the videos show is a kit render of a real CRAFT take, not the take itself. A take's own length
+varies from run to run, which would move the clip's end, a control the video points at. It reaches
+ESCAPEARTIST through the page's own file input, as a file picked in the browser's dialog does.
+`howto.test.mjs` refuses a how-to source that names a media fixture or file, or gives the page a file
+`recordClip` did not make.
+
 A run that cannot record fails. It never falls back to anything else, and it fails when:
 
 - the take is missing or empty;
@@ -103,6 +122,8 @@ A run that cannot record fails. It never falls back to anything else, and it fai
 - a call-out, caption or zoom would still be up when a step opens another page, or up before it;
 - a step opens another page and `leaves` does not list it, or the other way round;
 - a control has moved, or is gone, renamed or no longer unique (this stops the run at its step);
+- a zoomed highlight would outlast the zoom it sits in, or that zoom does not hold its control;
+- the clip a video edits is not exactly the length and size it asks for;
 - the kit does not deliver a video of the expected size and length.
 
 **Why the page is 1920x1080.** CRAFT asks Chromium for a 1920x1080 capture. A smaller tab was
@@ -113,7 +134,8 @@ was recorded at 1920x1080 every time. So the demo page, the take and the project
 
 - anchors (controls) are measured in page pixels;
 - highlight boxes are fractions of the frame, the same on page and take, or, with `"zoomed": true`,
-  fractions of the frame while the step's zoom holds, where the control is magnified (`zoomedBox`);
+  fractions of the frame while the step's zoom holds, where the control is magnified (`zoomedBox`).
+  `"zoomed": "<step id>"` names an earlier step's zoom that is still up, for a second control in it;
 - a highlight's `padding` is in frame pixels;
 - a zoom region is in take pixels.
 
@@ -200,11 +222,36 @@ line, two lines, and on screen for at least 5/6 s.
 
 1. Copy `apps/e2e/howto/artist-add-text/` and `artist-add-text.howto.ts` under the new id.
 2. In `callouts.json`, set `id`, `demoPath`, the `steps`, the `anchors` (role and accessible name, as
-   `getByRole` finds them), the `poster` and, if a step opens another page, `leaves`. A page change
+   `getByRole` finds them, or a CSS `selector`; see below), the `poster` and, if a step opens another page, `leaves`. A page change
    uses the app's own link or button: the browser's Back button is not in a recording of a tab. Bring
    the next page's caption up a little after the step, once the page shows.
 3. Write the project at the planned times, with every clip other than the take in `items`.
 4. Run the tests above, then the video.
+
+**A control with no role** (a drop zone, a clip, a trim handle) is given by a CSS `selector` in place of
+`role` and `name`. Either way it must match exactly one element, or the run stops. Class names from CSS
+modules are hashed, so match a part of one, and check what else holds that part: `[class*="dropZone"]`
+also matches the zone's icon and text, and a clip has two trim handles. Prefer an attribute the app
+means to keep, such as an `aria-label`.
+
+**Something made first.** A video's optional `before` runs once its output folder is empty and before
+the demo opens. It must close every tab it opens, so that one tab holds the capture title.
+`recordClip(context, outDir, clip)` does all this for a clip: a page of the suite, a file name and a
+length. The main take is the one CRAFT saved after its own **Start recording** press, so an earlier take
+in the library both apps share is never picked up. What must be in place before the recording, such as
+a clip already on the timeline, belongs in `ready`: same tab, no reload, so ESCAPEARTIST does not ask
+about resuming a session.
+
+**Length.** The 8 MiB limit bounds a video's length: at 1920x1080 the kit takes about 27 s and refused
+29.5 s, naming the size it would need.
+
+**No flicker.** Look at the frames while something is dragged. A clip changes colour under the pointer,
+and a pointer level with the clip's moving end crosses it again and again; `artist-edit-a-video` drags
+from just below the clip instead.
+
+**Timeout.** `playwright.howto.config.ts` gives each video 5 minutes. Measured on a 4-core Linux
+container: 0.5 min for `artist-add-text`, 1.7 min for `artist-edit-a-video`, 1.1 min for
+`artist-export-a-video` and 1 to 1.2 min for `plan-open-the-tools`. Raise it only from a measured run.
 
 Showing ESCAPECRAFT itself needs a second CRAFT tab as the demo, given the target title. CRAFT
 leaves its own tab out of the tabs it offers to share.

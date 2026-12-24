@@ -1,0 +1,2 @@
+- Added: the Editing and Export pages each have a how-to video, "Edit a video: add it, trim it and put text on it" and "Export your video as a WebM file", with posters, captions and transcripts. `pnpm howto` can now make the clip a video edits, a real ESCAPECRAFT take cut to length by the headless ARTIST kit, and point at a control by CSS selector (ESCSUITE-644).
+- Fixed: the Editing page said media could be dragged from the Media Library onto the timeline; it now says to press + (**Add to timeline**) (ESCSUITE-644).

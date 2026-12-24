@@ -1,7 +1,7 @@
 {
   "videos": [
     {
-      "page": "docs/user/editing.md",
+      "page": "docs/user/faq.md",
       "id": "fixture-clip",
       "title": "Test pattern with a tone",
       "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/fixture-clip.webm",

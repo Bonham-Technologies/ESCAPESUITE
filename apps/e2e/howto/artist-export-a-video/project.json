@@ -1,0 +1,994 @@
+{
+  "project": {
+    "id": "howto-artist-export-a-video",
+    "name": "How to export a video from ESCAPEARTIST",
+    "created": 0,
+    "modified": 0,
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "timeline": {
+      "tracks": [
+        {
+          "id": "track-take",
+          "name": "Take",
+          "index": 0,
+          "visible": true,
+          "locked": false,
+          "muted": false,
+          "volume": 1,
+          "height": 64
+        },
+        {
+          "id": "track-highlights",
+          "name": "Highlights",
+          "index": 1,
+          "visible": true,
+          "locked": false,
+          "muted": false,
+          "volume": 1,
+          "height": 64
+        },
+        {
+          "id": "track-callouts",
+          "name": "Call-outs",
+          "index": 2,
+          "visible": true,
+          "locked": false,
+          "muted": false,
+          "volume": 1,
+          "height": 64
+        },
+        {
+          "id": "track-captions",
+          "name": "Captions",
+          "index": 3,
+          "visible": true,
+          "locked": false,
+          "muted": false,
+          "volume": 1,
+          "height": 64,
+          "kind": "captions",
+          "language": "en"
+        }
+      ],
+      "clips": [
+        {
+          "id": "take",
+          "sourceVideoId": "take",
+          "name": "take.webm",
+          "startTime": 0,
+          "endTime": 14.8,
+          "duration": 14.8,
+          "trackId": "track-take",
+          "timelinePosition": 0,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "animation": {
+            "in": {
+              "type": "none",
+              "duration": 0.5,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "none",
+              "duration": 0.5,
+              "easing": "ease-in"
+            },
+            "keyframes": {
+              "x": [
+                {
+                  "time": 0.5,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 1,
+                  "value": -0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 2.5,
+                  "value": -0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 3,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 4.1,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 4.6,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 6,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 6.5,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 7.9,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 8.4,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 13.5,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 14,
+                  "value": 0.5,
+                  "easing": "linear"
+                }
+              ],
+              "y": [
+                {
+                  "time": 0.5,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 1,
+                  "value": 1.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 2.5,
+                  "value": 1.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 3,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 4.1,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 4.6,
+                  "value": 0.25925925925925924,
+                  "easing": "linear"
+                },
+                {
+                  "time": 6,
+                  "value": 0.25925925925925924,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 6.5,
+                  "value": 0.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 7.9,
+                  "value": 0.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 8.4,
+                  "value": -0.25,
+                  "easing": "linear"
+                },
+                {
+                  "time": 13.5,
+                  "value": -0.25,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 14,
+                  "value": 0.5,
+                  "easing": "linear"
+                }
+              ],
+              "scaleX": [
+                {
+                  "time": 0.5,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 1,
+                  "value": 3,
+                  "easing": "linear"
+                },
+                {
+                  "time": 2.5,
+                  "value": 3,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 3,
+                  "value": 1,
+                  "easing": "linear"
+                },
+                {
+                  "time": 4.1,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 4.6,
+                  "value": 2,
+                  "easing": "linear"
+                },
+                {
+                  "time": 6,
+                  "value": 2,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 6.5,
+                  "value": 1,
+                  "easing": "linear"
+                },
+                {
+                  "time": 7.9,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 8.4,
+                  "value": 2.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 13.5,
+                  "value": 2.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 14,
+                  "value": 1,
+                  "easing": "linear"
+                }
+              ],
+              "scaleY": [
+                {
+                  "time": 0.5,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 1,
+                  "value": 3,
+                  "easing": "linear"
+                },
+                {
+                  "time": 2.5,
+                  "value": 3,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 3,
+                  "value": 1,
+                  "easing": "linear"
+                },
+                {
+                  "time": 4.1,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 4.6,
+                  "value": 2,
+                  "easing": "linear"
+                },
+                {
+                  "time": 6,
+                  "value": 2,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 6.5,
+                  "value": 1,
+                  "easing": "linear"
+                },
+                {
+                  "time": 7.9,
+                  "value": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 8.4,
+                  "value": 2.5,
+                  "easing": "linear"
+                },
+                {
+                  "time": 13.5,
+                  "value": 2.5,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "time": 14,
+                  "value": 1,
+                  "easing": "linear"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "highlight-export",
+          "sourceVideoId": "",
+          "name": "Highlight: Export",
+          "startTime": 0,
+          "endTime": 1.3,
+          "duration": 1.3,
+          "trackId": "track-highlights",
+          "timelinePosition": 1.1,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "shape",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "shapeData": {
+            "type": "rectangle",
+            "x": 0.915955,
+            "y": 0.065278,
+            "width": 0.130591,
+            "height": 0.094444,
+            "fillColor": "#00000000",
+            "strokeColor": "#facc15",
+            "strokeWidth": 5,
+            "rotation": 0,
+            "blurAmount": 0
+          }
+        },
+        {
+          "id": "highlight-advanced-options",
+          "sourceVideoId": "",
+          "name": "Highlight: Advanced options",
+          "startTime": 0,
+          "endTime": 1.2,
+          "duration": 1.2,
+          "trackId": "track-highlights",
+          "timelinePosition": 4.7,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "shape",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "shapeData": {
+            "type": "rectangle",
+            "x": 0.5,
+            "y": 0.606481,
+            "width": 0.379167,
+            "height": 0.05,
+            "fillColor": "#00000000",
+            "strokeColor": "#facc15",
+            "strokeWidth": 5,
+            "rotation": 0,
+            "blurAmount": 0
+          }
+        },
+        {
+          "id": "highlight-file-size",
+          "sourceVideoId": "",
+          "name": "Highlight: File size",
+          "startTime": 0,
+          "endTime": 2.3,
+          "duration": 2.3,
+          "trackId": "track-highlights",
+          "timelinePosition": 8.5,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "shape",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "shapeData": {
+            "type": "rectangle",
+            "x": 0.494792,
+            "y": 0.412037,
+            "width": 0.460417,
+            "height": 0.105556,
+            "fillColor": "#00000000",
+            "strokeColor": "#facc15",
+            "strokeWidth": 5,
+            "rotation": 0,
+            "blurAmount": 0
+          }
+        },
+        {
+          "id": "highlight-export-webm",
+          "sourceVideoId": "",
+          "name": "Highlight: Export WebM…",
+          "startTime": 0,
+          "endTime": 2.2,
+          "duration": 2.2,
+          "trackId": "track-highlights",
+          "timelinePosition": 11.1,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "shape",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "shapeData": {
+            "type": "rectangle",
+            "x": 0.494792,
+            "y": 0.694444,
+            "width": 0.460417,
+            "height": 0.100926,
+            "fillColor": "#00000000",
+            "strokeColor": "#facc15",
+            "strokeWidth": 5,
+            "rotation": 0,
+            "blurAmount": 0
+          }
+        },
+        {
+          "id": "label-export",
+          "sourceVideoId": "",
+          "name": "Export",
+          "startTime": 0,
+          "endTime": 1.3,
+          "duration": 1.3,
+          "trackId": "track-callouts",
+          "timelinePosition": 1.1,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "textData": {
+            "text": "Export",
+            "x": 0.57,
+            "y": 0.0653,
+            "fontFamily": "Arial",
+            "fontSize": 44,
+            "fontWeight": "bold",
+            "fontStyle": "normal",
+            "color": "#111827",
+            "backgroundColor": "#facc15ff",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "label-advanced-options",
+          "sourceVideoId": "",
+          "name": "Advanced options",
+          "startTime": 0,
+          "endTime": 1.2,
+          "duration": 1.2,
+          "trackId": "track-callouts",
+          "timelinePosition": 4.7,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "textData": {
+            "text": "Advanced options",
+            "x": 0.1811,
+            "y": 0.6065,
+            "fontFamily": "Arial",
+            "fontSize": 44,
+            "fontWeight": "bold",
+            "fontStyle": "normal",
+            "color": "#111827",
+            "backgroundColor": "#facc15ff",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "label-file-size",
+          "sourceVideoId": "",
+          "name": "File size",
+          "startTime": 0,
+          "endTime": 2.3,
+          "duration": 2.3,
+          "trackId": "track-callouts",
+          "timelinePosition": 8.5,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "textData": {
+            "text": "File size",
+            "x": 0.1882,
+            "y": 0.412,
+            "fontFamily": "Arial",
+            "fontSize": 44,
+            "fontWeight": "bold",
+            "fontStyle": "normal",
+            "color": "#111827",
+            "backgroundColor": "#facc15ff",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "label-export-webm",
+          "sourceVideoId": "",
+          "name": "Export WebM…",
+          "startTime": 0,
+          "endTime": 2.2,
+          "duration": 2.2,
+          "trackId": "track-callouts",
+          "timelinePosition": 11.1,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "animation": {
+            "in": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-out"
+            },
+            "out": {
+              "type": "fade",
+              "duration": 0.25,
+              "easing": "ease-in"
+            },
+            "keyframes": {}
+          },
+          "textData": {
+            "text": "Export WebM…",
+            "x": 0.155,
+            "y": 0.6944,
+            "fontFamily": "Arial",
+            "fontSize": 44,
+            "fontWeight": "bold",
+            "fontStyle": "normal",
+            "color": "#111827",
+            "backgroundColor": "#facc15ff",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "caption-1",
+          "sourceVideoId": "",
+          "name": "When your video is ready, press Export.",
+          "startTime": 0,
+          "endTime": 2.2,
+          "duration": 2.2,
+          "trackId": "track-captions",
+          "timelinePosition": 0.7,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "textData": {
+            "text": "When your video is ready, press Export.",
+            "x": 0.5,
+            "y": 0.8,
+            "fontFamily": "Arial",
+            "fontSize": 49,
+            "fontWeight": "normal",
+            "fontStyle": "normal",
+            "color": "#ffffff",
+            "backgroundColor": "#000000b3",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "caption-2",
+          "sourceVideoId": "",
+          "name": "The Export Video dialog opens.",
+          "startTime": 0,
+          "endTime": 1.5,
+          "duration": 1.5,
+          "trackId": "track-captions",
+          "timelinePosition": 3.1,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "textData": {
+            "text": "The Export Video dialog opens.",
+            "x": 0.5,
+            "y": 0.8,
+            "fontFamily": "Arial",
+            "fontSize": 49,
+            "fontWeight": "normal",
+            "fontStyle": "normal",
+            "color": "#ffffff",
+            "backgroundColor": "#000000b3",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "caption-3",
+          "sourceVideoId": "",
+          "name": "Open Advanced options.",
+          "startTime": 0,
+          "endTime": 1.8,
+          "duration": 1.8,
+          "trackId": "track-captions",
+          "timelinePosition": 4.7,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "textData": {
+            "text": "Open Advanced options.",
+            "x": 0.5,
+            "y": 0.8,
+            "fontFamily": "Arial",
+            "fontSize": 49,
+            "fontWeight": "normal",
+            "fontStyle": "normal",
+            "color": "#ffffff",
+            "backgroundColor": "#000000b3",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "caption-4",
+          "sourceVideoId": "",
+          "name": "File size sets a limit: under 10, 25 or 100 MB, or your own size.",
+          "startTime": 0,
+          "endTime": 3.3,
+          "duration": 3.3,
+          "trackId": "track-captions",
+          "timelinePosition": 7.6,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "textData": {
+            "text": "File size sets a limit: under 10, 25\nor 100 MB, or your own size.",
+            "x": 0.5,
+            "y": 0.8,
+            "fontFamily": "Arial",
+            "fontSize": 49,
+            "fontWeight": "normal",
+            "fontStyle": "normal",
+            "color": "#ffffff",
+            "backgroundColor": "#000000b3",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        },
+        {
+          "id": "caption-5",
+          "sourceVideoId": "",
+          "name": "Press Export WebM… Your browser asks where to save the file.",
+          "startTime": 0,
+          "endTime": 3,
+          "duration": 3,
+          "trackId": "track-captions",
+          "timelinePosition": 11,
+          "blendMode": "normal",
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 1,
+            "scaleLocked": true
+          },
+          "effects": {
+            "blur": 0
+          },
+          "transition": {
+            "type": "none",
+            "duration": 0.5
+          },
+          "overlayType": "text",
+          "textData": {
+            "text": "Press Export WebM… Your browser\nasks where to save the file.",
+            "x": 0.5,
+            "y": 0.8,
+            "fontFamily": "Arial",
+            "fontSize": 49,
+            "fontWeight": "normal",
+            "fontStyle": "normal",
+            "color": "#ffffff",
+            "backgroundColor": "#000000b3",
+            "textAlign": "center",
+            "rotation": 0,
+            "scale": 1
+          }
+        }
+      ],
+      "textOverlays": [],
+      "shapeOverlays": [],
+      "duration": 14.8
+    }
+  }
+}
