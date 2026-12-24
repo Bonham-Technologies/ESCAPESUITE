@@ -1,0 +1,65 @@
+/**
+ * ESCSUITE-654: the STIG policy file and its installer.
+ *
+ *   node --test scripts/stig-policy.test.mjs   (or pnpm test:scripts)
+ */
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { INSTALLED_NAME, chromePolicy, install, readFindings, remove } from './stig-policy.mjs'
+
+const e2e = fileURLToPath(new URL('..', import.meta.url))
+const findings = readFindings()
+
+/** Every finding of V2R11 (2025-05-15), from the STIG's own list. */
+const V2R11 = [
+  221558, 221559, 221561, 221562, 221563, 221564, 221565, 221566, 221567, 221570, 221571, 221572, 221573, 221574,
+  221575, 221576, 221577, 221578, 221579, 221580, 221581, 221584, 221586, 221587, 221588, 221590, 221591, 221594,
+  221595, 221596, 221597, 221598, 221599, 226401, 226402, 226403, 226404, 241787, 245538, 245539, 275780, 275781,
+  275782, 275783, 275784, 275785,
+].map((n) => `V-${n}`)
+
+test('the policy file lists all 46 findings, once each', () => {
+  assert.equal(V2R11.length, 46)
+  assert.deepEqual(findings.map(({ finding }) => finding).sort(), V2R11)
+})
+
+test('every finding has a known state and says why', () => {
+  for (const { finding, state, why, policy, value } of findings) {
+    assert.ok(['measured', 'applied', 'automation-overrides', 'not-applied'].includes(state), `${finding}: ${state}`)
+    assert.ok(why?.length > 10, `${finding} has no reason`)
+    if (state !== 'not-applied') assert.ok(policy && value !== undefined, `${finding} is applied but has no policy or value`)
+  }
+})
+
+test('every measured finding names a test that exists, and no other finding names one', () => {
+  for (const { finding, state, test: proof } of findings) {
+    assert.equal(Boolean(proof), state === 'measured', finding)
+    if (proof) assert.ok(readFileSync(join(e2e, proof.file), 'utf8').includes(proof.title), `${finding}: no test "${proof.title}" in ${proof.file}`)
+  }
+})
+
+test('Chrome is given every setting but the ones marked not-applied', () => {
+  const policy = chromePolicy()
+  assert.equal(policy.DefaultCookiesSetting, 4)
+  // Playwright cannot start a browser with DevTools turned off.
+  assert.equal('DeveloperToolsAvailability' in policy, false)
+  assert.equal(Object.keys(policy).length, findings.filter(({ state }) => state !== 'not-applied').length)
+})
+
+test('install writes one file and remove takes away only that one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stig-'))
+  try {
+    writeFileSync(join(dir, 'someone-elses.json'), '{}')
+    install(dir)
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, INSTALLED_NAME), 'utf8')), chromePolicy())
+    remove(dir)
+    remove(dir)
+    assert.deepEqual(readdirSync(dir), ['someone-elses.json'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

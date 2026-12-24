@@ -323,6 +323,46 @@ document.
 | Float controls | Yes, in Chromium (`apps/e2e/tests/standalone/craft.spec.ts`) | Shown only if the browser has Document Picture-in-Picture (`apps/craft/src/hooks/useFloatingControlsWindow.ts`) | No |
 | Recovering an unfinished recording | Not on some `file://` pages; ESCAPECRAFT then records in memory and says the take is not protected (`apps/craft/docs/reference/crash-safe-takes.md`) | As Chrome | As Chrome |
 
+## On a STIG-configured browser
+
+The DISA Google Chrome STIG is a set of browser settings that many US government computers must
+have. What follows was measured against
+[Version 2, Release 11 (2025-05-15)](https://www.stigviewer.com/stigs/google_chrome_current_windows).
+
+**Short version.** Recording, handing a take over, editing and exporting all work. **But nothing
+you leave in the browser survives closing it:** recordings, projects and settings are deleted.
+Before you close the browser, download each take and save each project to a file.
+
+The Nightly workflow runs the same tests in Chromium without the STIG and then with it, on the
+offline files opened from disk and on the combined build, as `pnpm build:intranet` makes it, over
+HTTPS (`apps/e2e/tests/stig/`).
+
+| Finding | What it sets | What it does to the suite | What to do |
+|---|---|---|---|
+| V-245539 | Site data lasts only while the browser is open | Closing the browser deletes recordings, unsaved projects and settings, including the choice to save recordings to a folder. Reloading, or closing a tab while another stays open, does not (`persistence.spec.ts`). Closing the last tab or window closes the browser. | Use **Download** on each take and **Save Project** in the editor, and keep both files. Import the take, or load the project file, next time. |
+| V-221561 | Pop-ups are blocked | **Open in Editor** still opens the editor, because the tab comes from your click (`journey.spec.ts`, `browser.spec.ts`). It works on the combined build; the offline files hand a take over as a download either way. | Nothing. |
+| V-221595 | Sound does not play by itself | The preview plays from the Play button (`journey.spec.ts`, `browser.spec.ts`). | Nothing. |
+| V-221599 | Developer tools are off | You can't open the browser's Network panel to check that nothing is sent. Not in force in these tests: with it on, the test tool can't start the browser. | Use the app's own count: "This session: N requests" at the foot of ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet (`journey.spec.ts` reads it in both). |
+| V-221587 | The browser asks where to save each file | Expect a Save dialog for each download. Not measured: the test tool takes over downloads. | Choose a folder you keep. |
+| V-221588 | Downloads the browser judges dangerous are blocked | Not measured, for the same reason. | If a download is blocked, ask your administrator. |
+
+**What was not tested.**
+
+- The STIG is written for Chrome on Windows. The tests use its values in Chrome for Testing on
+  Linux, not in Google Chrome or Edge on a managed Windows computer.
+- 38 of the 46 findings were set in the test browser. Two of those, V-221587 and V-221588, had no
+  effect, because the test tool takes over downloads. The other eight, each with its reason, are in
+  [`chrome-stig-policy.json`](../../apps/e2e/fixtures/stig/chrome-stig-policy.json), which lists
+  all 46.
+- The recordings were of a test picture and sound, not a real screen, camera or microphone, so the
+  browser's own sharing dialog and permission questions were not tested. The exports were WebM, not
+  MP4. The combined build was the intranet flavour, not the hosted one.
+- "Save recordings to a folder" was tested only for whether ESCAPECRAFT remembers the choice, on
+  the combined build and with a stand-in folder. A real folder, and the browser's own folder dialog
+  and permission question, were not tested.
+- The STIG has no finding that turns off the camera, the microphone or screen capture. Your
+  organisation may add settings of its own that do.
+
 ## The shared `file://` origin
 
 Opened from disk in Chromium, every local HTML file has the same origin for storage: any other

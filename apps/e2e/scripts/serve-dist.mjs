@@ -55,11 +55,18 @@
  * test that rewrites a copy of `dist/` (a second build id, the kill switch)
  * is served the policy a deploy of those bytes would get.
  *
- * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>]
+ * `--https` serves the same over HTTPS with a certificate for `localhost` made
+ * for this run with `openssl` and kept only in memory (ESCSUITE-654). No
+ * browser trusts it, so a test opens it with `ignoreHTTPSErrors`.
+ *
+ * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>] [--https]
  */
 
+import { execFileSync } from 'node:child_process'
 import { createServer as createHttpServer } from 'node:http'
-import { createReadStream, readFileSync, statSync } from 'node:fs'
+import { createServer as createHttpsServer } from 'node:https'
+import { createReadStream, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vercelConfig from '../../../vercel.json' with { type: 'json' }
@@ -361,8 +368,26 @@ function createRequestHandler(base) {
  * temporary `dist/` for a real HTTP-level assertion, without binding the
  * default port or touching the real build output.
  */
-export function createServer(base = root) {
-  return createHttpServer(createRequestHandler(base))
+export function createServer(base = root, tls = null) {
+  const handler = createRequestHandler(base)
+  return tls ? createHttpsServer(tls, handler) : createHttpServer(handler)
+}
+
+/** A new self-signed certificate for `localhost`, as `{ key, cert }`. Nothing is left on disk. */
+export function throwawayCertificate() {
+  const dir = mkdtempSync(join(tmpdir(), 'serve-dist-'))
+  try {
+    const [key, cert] = [join(dir, 'key.pem'), join(dir, 'cert.pem')]
+    execFileSync(
+      'openssl',
+      ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
+        '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert],
+      { stdio: ['ignore', 'ignore', 'pipe'] }
+    )
+    return { key: readFileSync(key), cert: readFileSync(cert) }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 // Loopback only — this serves a local build directory to a local browser.
@@ -370,8 +395,9 @@ export function createServer(base = root) {
 // pure helpers (and build its own server via `createServer`) without binding
 // the default port — the same entry-point pattern `profile-top.mjs` uses.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = createServer(root)
+  const https = args.includes('--https')
+  const server = createServer(root, https ? throwawayCertificate() : null)
   server.listen(port, '127.0.0.1', () => {
-    console.log(`Serving ${root} at http://localhost:${port} (vercel.json redirects + rewrites)`)
+    console.log(`Serving ${root} at ${https ? 'https' : 'http'}://localhost:${port} (vercel.json redirects + rewrites)`)
   })
 }

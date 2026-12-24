@@ -47,6 +47,8 @@ describe('LIMITATIONS', () => {
     ['player-page', 'apps/artist/docs/reference/player-page.md'],
     // ESCSUITE-566
     ['record-a-region', 'apps/craft/docs/reference/recording-modes.md'],
+    // ESCSUITE-654
+    ['stig-browser', 'docs/user/offline.md'],
   ])('lists %s with its source document %s', (id, path) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation).toBeDefined()
@@ -67,6 +69,7 @@ describe('LIMITATIONS', () => {
     ['air-gapped', 'ESCSUITE-531'],
     ['speaker-notes', 'ESCSUITE-533'],
     ['player-page', 'ESCSUITE-564'],
+    ['stig-browser', 'ESCSUITE-654'],
   ])('lists %s with its ticket %s', (id, ticket) => {
     const limitation = LIMITATIONS.find((l) => l.id === id)
     expect(limitation!.sources.some((s) => s.label.startsWith(ticket))).toBe(true)

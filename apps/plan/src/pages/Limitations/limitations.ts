@@ -296,6 +296,22 @@ export const LIMITATIONS: Limitation[] = [
     ],
   },
   {
+    id: 'stig-browser',
+    title: 'On a browser set up to the DISA Chrome STIG: closing it deletes your recordings and projects',
+    body: [
+      'Many US government computers have Chrome set up to the DISA Chrome STIG, a published list of browser settings. Recording, editing and exporting work there. But one of its settings (V-245539) keeps what a site stores only while the browser is open, so closing the browser deletes the recordings and projects in it, and your settings. Reloading the page, or closing a tab while another stays open, does not; closing the last tab or window closes the browser.',
+      'Before you close the browser, download each recording, and in ESCAPEARTIST use Save Project to keep the project as a file. Both open again next time.',
+      'We test this in Chromium on Linux with 38 of the STIG’s 46 settings turned on (Version 2, Release 11) and a test picture and sound, not in Chrome on a managed Windows computer with a real screen or camera. The Air-gapped deployment guide lists what each setting that matters does to the apps, and what we could not test.',
+    ],
+    sources: [
+      repoFile('docs/user/offline.md'),
+      repoFile('apps/e2e/tests/stig/journey.spec.ts'),
+      repoFile('apps/e2e/tests/stig/persistence.spec.ts'),
+      repoFile('apps/e2e/fixtures/stig/chrome-stig-policy.json'),
+      ticket('ESCSUITE-654'),
+    ],
+  },
+  {
     id: 'screen-stays-on',
     title: 'Screen-on lock: only while the ESCAPECRAFT tab is visible',
     body: [

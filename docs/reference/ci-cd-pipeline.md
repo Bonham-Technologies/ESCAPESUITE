@@ -74,6 +74,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
 | `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy | As `nightly` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -127,7 +128,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   state but not a mix.
 
 **Nightly** (ESCSUITE-353):
-- **What it runs**, one job, in order:
+- **What the `nightly` job runs**, in order:
   1. The ESCSUITE-349 timeline property tests
      (`apps/artist/src/store/__tests__/timelineInvariants.property.test.ts`) with
      `ARTIST_FUZZ_RUNS=5000` and `ARTIST_FUZZ_SEED` = the run id mod 2³¹−1 (or the dispatch's
@@ -156,6 +157,14 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
      step 3, a failure fails the job and is read in this step's log. Wiring test:
      `scripts/intranet-nightly.test.mjs`.
+- **The `stig` job** (ESCSUITE-654, `playwright.stig.config.ts`, `testing.md`) runs beside it: it
+  builds the intranet flavour and the offline files, runs the suite as the control
+  (`STIG_RUN=control`), installs the policy with `sudo` (`apps/e2e/scripts/stig-policy.mjs`) and runs
+  the same suite again (`STIG_RUN=policy`), even when the control was red. A job of its own because
+  the policy is machine-wide and the `nightly` job has little time to spare. No secret, and the
+  workflow's read-only permissions. A failure fails the workflow and is read in the step's log,
+  with `nightly-stig-results` (7 days); a red control run means the app or the test broke, not the
+  policy. Wiring test: `scripts/stig-nightly.test.mjs`.
 - **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -184,10 +193,10 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `nightly-e2e-flaky` (30 days), `nightly-test-results` (on failure, 7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
-- **Actions minutes.** About one 45–65 min job a day (PR e2e takes ~15 min for Chromium alone;
-  Firefox and WebKit roughly add one suite each, the longer soak ~15 min, and the intranet build
-  and its suite ~5 min), so ~1,350–1,950 Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
-  `workflow_dispatch` run and update this line with the measured time.
+- **Actions minutes.** The `nightly` job took 87–113 min on the six scheduled runs of 2026-12-18 to
+  2026-12-23, nearly all of it the three-browser e2e step (102 of 107 min on 2026-12-23), so its
+  `timeout-minutes` of 120 leaves little room: put new suites in a job of their own. The `stig` job
+  should add about 8 min (an estimate until its first run).
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
   failing run's summary, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/nightly.yml/dispatches
   -f ref=main -f 'inputs[seed]=<seed>'`. "Re-run jobs" on the failing run reuses its run id and so

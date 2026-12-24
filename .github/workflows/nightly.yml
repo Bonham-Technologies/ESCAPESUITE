@@ -8,7 +8,9 @@ name: Nightly
 # - the ESCSUITE-349 timeline property tests at 5,000 runs (PR CI: 200 on a fixed
 #   seed) on a seed drawn from the run id, printed in the log and the job summary;
 # - the air-gapped journey on the offline builds, and the production-layout suite on the
-#   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only).
+#   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only);
+# - in a job of its own, record, edit, export and reopen in a browser set up to the DISA Chrome
+#   STIG, beside the same tests without it (ESCSUITE-654; not in PR CI).
 #
 # Informational for PRs: `ci-status` (ci.yml) never depends on this workflow. A red
 # nightly counts as a red main for autopilot's "Main must stay green" (see
@@ -261,5 +263,100 @@ jobs:
         if: failure()
         with:
           name: nightly-test-results
+          path: apps/e2e/test-results/
+          retention-days: 7
+
+  # ESCSUITE-654: the suite in a browser set up to the DISA Chrome STIG (apps/e2e/fixtures/stig/,
+  # docs/user/offline.md): the combined build over HTTPS (dist/, as `pnpm build:intranet` makes
+  # it) and the offline files from disk. A job of its own, for two reasons: the job above already
+  # takes most of its 120 minutes, and the policy folder is machine-wide, so here it can touch no
+  # other suite. The same tests run twice: first as the control, then with the policy installed.
+  stig:
+    runs-on: ubuntu-latest
+    # Expected ~8 min. The two Playwright installs alone may take 37 at their full timeouts.
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Chromium alone, so ci.yml's cache and key.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/e2e/package.json', 'services/headless-artist/package.json') }}
+
+      # Same split, cap and retry as ci.yml's browser installs.
+      - name: Install Playwright browser (cache miss)
+        if: ${{ steps.playwright-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            if pnpm --filter=@escapesuite/e2e exec playwright install chromium; then
+              exit 0
+            fi
+            echo "::warning::playwright install chromium failed (attempt ${attempt}/2)"
+            [ "$attempt" = "2" ] || sleep 20
+          done
+          echo "::error::playwright install chromium failed after 2 attempts"
+          exit 1
+
+      - name: Install Playwright system dependencies
+        # As in the job above (ESCSUITE-552, ESCSUITE-583).
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh chromium
+
+      # This order: build:intranet rebuilds apps/*/dist, which the offline files then replace.
+      - name: Build the intranet flavour (no analytics)
+        run: pnpm build:intranet
+
+      - name: Build the offline single-file builds
+        id: stig-build
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      - name: Run the STIG suite without the policy (control)
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          CI: true
+          STIG_RUN: control
+
+      # Even if the control run failed: the two results are read together. `sudo` has its own
+      # PATH, hence `command -v node`. The policy stays: the runner is thrown away after the job.
+      - name: Install the STIG policy
+        id: stig-policy
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/stig-policy.mjs install
+
+      - name: Run the STIG suite under the policy
+        if: ${{ !cancelled() && steps.stig-policy.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          CI: true
+          STIG_RUN: policy
+
+      - name: Upload STIG test results
+        uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: nightly-stig-results
           path: apps/e2e/test-results/
           retention-days: 7

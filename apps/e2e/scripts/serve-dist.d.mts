@@ -2,5 +2,5 @@
 
 import type { Server } from 'node:http'
 
-/** A fresh server for the built folder `base`, sending the hosted headers; not yet listening. */
-export function createServer(base?: string): Server
+/** A fresh server for the built folder `base`, sending the hosted headers; not yet listening. HTTPS with `tls` (ESCSUITE-654). */
+export function createServer(base?: string, tls?: { key: string | Buffer; cert: string | Buffer } | null): Server
