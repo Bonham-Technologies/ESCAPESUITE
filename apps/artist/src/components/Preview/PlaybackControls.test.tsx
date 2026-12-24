@@ -4,12 +4,15 @@
 // duration and the playhead, and writes back through the same actions the
 // keyboard shortcuts use. Nothing here renders the preview.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { PlaybackControls } from './PlaybackControls'
-import { TRANSPORT_KEYS } from './transportKeys'
+import { TRANSPORT_KEYS, TRANSPORT_SHIFT_KEYS } from './transportKeys'
 import { addClip, resetStoreForTest, store } from '../../test/fixtures/projectStore'
 
 vi.mock('../../core/storage', async () => (await import('../../test/appDoubles')).storageDouble())
+
+const BACK = 'Previous frame (←); with Shift, back one second'
+const FORWARD = 'Next frame (→); with Shift, forward one second'
 
 beforeEach(() => {
   resetStoreForTest()
@@ -27,9 +30,9 @@ describe('PlaybackControls', () => {
     render(<PlaybackControls />)
 
     expect(screen.getByTitle('Go to start (Home)')).toBeInTheDocument()
-    expect(screen.getByTitle('Step backward (←)')).toBeInTheDocument()
+    expect(screen.getByTitle(BACK)).toBeInTheDocument()
     expect(screen.getByTitle('Play (Space)')).toBeInTheDocument()
-    expect(screen.getByTitle('Step forward (→)')).toBeInTheDocument()
+    expect(screen.getByTitle(FORWARD)).toBeInTheDocument()
     expect(screen.getByTitle('Go to end (End)')).toBeInTheDocument()
   })
 
@@ -65,23 +68,34 @@ describe('PlaybackControls', () => {
     expect(store().currentTime).toBe(0)
   })
 
-  it('steps backward when the button is clicked', () => {
+  it('names the step buttons for the frame they step', () => {
+    render(<PlaybackControls />)
+
+    expect(screen.getByRole('button', { name: 'Previous frame' })).toBe(screen.getByTitle(BACK))
+    expect(screen.getByRole('button', { name: 'Next frame' })).toBe(screen.getByTitle(FORWARD))
+  })
+
+  it('steps a frame backward when the button is clicked, and a second with Shift', () => {
     store().setCurrentTime(5)
     render(<PlaybackControls />)
 
-    fireEvent.click(screen.getByTitle('Step backward (←)'))
+    fireEvent.click(screen.getByTitle(BACK))
+    expect(store().currentTime).toBe(149 / 30)
 
-    expect(store().currentTime).toBe(4)
+    fireEvent.click(screen.getByTitle(BACK), { shiftKey: true })
+    expect(store().currentTime).toBe(119 / 30)
   })
 
-  it('steps forward when the button is clicked', () => {
+  it('steps a frame forward when the button is clicked, and a second with Shift', () => {
     withClip()
     store().setCurrentTime(5)
     render(<PlaybackControls />)
 
-    fireEvent.click(screen.getByTitle('Step forward (→)'))
+    fireEvent.click(screen.getByTitle(FORWARD))
+    expect(store().currentTime).toBe(151 / 30)
 
-    expect(store().currentTime).toBe(6)
+    fireEvent.click(screen.getByTitle(FORWARD), { shiftKey: true })
+    expect(store().currentTime).toBe(181 / 30)
   })
 
   it('goes to end when the button is clicked', () => {
@@ -122,21 +136,34 @@ describe('PlaybackControls', () => {
     expect(store().isPlaying).toBe(false)
   })
 
-  it('clamps step backward to 0', () => {
-    store().setCurrentTime(0.5)
+  it.each([[false, 0.02], [true, 0.5]])('clamps step backward to 0 (Shift %s)', (shiftKey, from) => {
+    store().setCurrentTime(from)
     render(<PlaybackControls />)
 
-    fireEvent.click(screen.getByTitle('Step backward (←)'))
+    fireEvent.click(screen.getByTitle(BACK), { shiftKey })
+    fireEvent.click(screen.getByTitle(BACK), { shiftKey })
 
     expect(store().currentTime).toBe(0)
   })
 
-  it('clamps step forward to the timeline duration', () => {
+  it.each([[false, 9.99], [true, 9.5]])('clamps step forward to the timeline duration (Shift %s)', (shiftKey, from) => {
     withClip()
-    store().setCurrentTime(9.5)
+    store().setCurrentTime(from)
     render(<PlaybackControls />)
 
-    fireEvent.click(screen.getByTitle('Step forward (→)'))
+    fireEvent.click(screen.getByTitle(FORWARD), { shiftKey })
+    fireEvent.click(screen.getByTitle(FORWARD), { shiftKey })
+
+    expect(store().currentTime).toBe(10)
+  })
+
+  it('steps back from an end that is on no frame to the last frame before it', () => {
+    addClip('clip1', 0, 10.01)
+    render(<PlaybackControls />)
+
+    fireEvent.click(screen.getByTitle('Go to end (End)'))
+    expect(store().currentTime).toBe(10.01)
+    fireEvent.click(screen.getByTitle(BACK))
 
     expect(store().currentTime).toBe(10)
   })
@@ -146,7 +173,7 @@ describe('PlaybackControls', () => {
     store().setIsPlaying(true)
     render(<PlaybackControls />)
 
-    fireEvent.click(screen.getByTitle('Step backward (←)'))
+    fireEvent.click(screen.getByTitle(BACK))
 
     expect(store().isPlaying).toBe(false)
   })
@@ -178,22 +205,40 @@ describe('PlaybackControls keyboard shortcuts', () => {
     expect(store().isPlaying).toBe(true)
   })
 
-  it('handles ArrowLeft for step backward', () => {
-    store().setCurrentTime(5)
-    render(<PlaybackControls />)
-
-    fireEvent.keyDown(window, { code: 'ArrowLeft' })
-
-    expect(store().currentTime).toBe(4)
-  })
-
-  it('handles ArrowRight for step forward', () => {
+  it('steps a frame with ArrowLeft and ArrowRight, and a second with Shift (ESCSUITE-670)', () => {
     store().setCurrentTime(5)
     render(<PlaybackControls />)
 
     fireEvent.keyDown(window, { code: 'ArrowRight' })
+    expect(store().currentTime).toBe(151 / 30)
+    fireEvent.keyDown(window, { code: 'ArrowRight', shiftKey: true })
+    expect(store().currentTime).toBe(181 / 30)
+    fireEvent.keyDown(window, { code: 'ArrowLeft', shiftKey: true })
+    expect(store().currentTime).toBe(151 / 30)
+    fireEvent.keyDown(window, { code: 'ArrowLeft' })
+    expect(store().currentTime).toBe(5)
+  })
 
-    expect(store().currentTime).toBe(6)
+  it('loses no step of a held key, even when React renders none of them in between', () => {
+    render(<PlaybackControls />)
+
+    // One batch: nothing re-renders until every keydown has been handled.
+    act(() => {
+      for (let i = 0; i < 40; i++) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', repeat: i > 0 }))
+      }
+    })
+
+    expect(store().currentTime).toBe(40 / 30)
+  })
+
+  it('asks for the exact frame of every place it puts the playhead', () => {
+    render(<PlaybackControls />)
+
+    for (const code of ['ArrowRight', 'End', 'ArrowLeft', 'Home']) {
+      fireEvent.keyDown(window, { code })
+      expect(store().exactSeekTime, code).toBe(store().currentTime)
+    }
   })
 
   it('handles Home for go to start', () => {
@@ -308,7 +353,7 @@ describe('PlaybackControls Space handling', () => {
   it('leaves Space to a focused transport button and does not toggle playback', () => {
     addClip('clip1', 0, 10)
     render(<PlaybackControls />)
-    const button = screen.getByTitle('Step forward (→)')
+    const button = screen.getByTitle(FORWARD)
     focusByKeyboard(button)
 
     const notPrevented = press(button, { code: 'Space', key: ' ' })
@@ -374,7 +419,7 @@ describe('PlaybackControls Space handling', () => {
   it('toggles playback when the focused button was focused by the mouse', () => {
     addClip('clip1', 0, 10)
     render(<PlaybackControls />)
-    const button = screen.getByTitle('Step forward (→)')
+    const button = screen.getByTitle(FORWARD)
     const onClick = vi.fn()
     button.addEventListener('click', onClick)
     focusByMouse(button)
@@ -387,9 +432,9 @@ describe('PlaybackControls Space handling', () => {
   it('leaves Space to the button once the keyboard has moved focus onto it', () => {
     addClip('clip1', 0, 10)
     render(<PlaybackControls />)
-    const button = screen.getByTitle('Step forward (→)')
+    const button = screen.getByTitle(FORWARD)
     focusByMouse(button)
-    focusByKeyboard(screen.getByTitle('Step backward (←)'))
+    focusByKeyboard(screen.getByTitle(BACK))
     focusByKeyboard(button)
 
     expect(press(button, { code: 'Space', key: ' ' })).toBe(true)
@@ -401,8 +446,8 @@ describe('PlaybackControls Space handling', () => {
     store().setCurrentTime(5)
     render(<PlaybackControls />)
 
-    expect(press(screen.getByTitle('Step forward (→)'), { code: 'ArrowRight', key: 'ArrowRight' })).toBe(false)
-    expect(store().currentTime).toBe(6)
+    expect(press(screen.getByTitle(FORWARD), { code: 'ArrowRight', key: 'ArrowRight' })).toBe(false)
+    expect(store().currentTime).toBe(151 / 30)
   })
 
   it('keeps ignoring the arrows on a slider and a text field', () => {
@@ -430,5 +475,14 @@ describe('PlaybackControls claims every key the sheet lists for the transport', 
     render(<PlaybackControls />)
     expect(TRANSPORT_KEYS).toContain(label)
     expect(fireEvent.keyDown(window, { code, cancelable: true })).toBe(false)
+  })
+
+  it.each([
+    ['←', 'ArrowLeft'], ['→', 'ArrowRight'],
+  ])('Shift + %s is claimed (code %s)', (label, code) => {
+    addClip('clip1', 0, 10)
+    render(<PlaybackControls />)
+    expect(TRANSPORT_SHIFT_KEYS).toContain(label)
+    expect(fireEvent.keyDown(window, { code, shiftKey: true, cancelable: true })).toBe(false)
   })
 })

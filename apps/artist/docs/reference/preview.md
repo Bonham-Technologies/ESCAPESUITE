@@ -336,9 +336,18 @@ with its cleanup, and the element already reads the target, so the paint after i
 otherwise be lost). Before ESCSUITE-275 "the first `seeked`" was literal — with two elements
 seeking at once (picture-in-picture, a transition's two sides, the incoming one of which was not
 listened to at all) the one that finished second kept its pre-step frame while paused. The
-"every run after a frame step" in the ESCSUITE-264 report was the transport's one-second step on a
+"every run after a frame step" in the ESCSUITE-264 report was the transport's step (a second then, ESCSUITE-670) on a
 one-second fixture: from 0 s it lands on 1.0 s, the clip's own end, where no clip is active and
 black is the correct frame; the probe steps a two-second source for that reason.
+
+**An exact seek** (ESCSUITE-670). A paused element within 0.05 s of its target is left alone, which is wider
+than a frame (33 ms), so one-frame steps moved the timecode and kept the old picture. The transport's
+steps, Home and End therefore call `seekTo(time, { exact: true })`, which leaves the time in the store's
+`exactSeekTime`; while the playhead is still there, the scrub effect decides by `elementSitsAt` and seeks to
+`elementSeekTarget`, the export's own pair (`core/elementSeek.ts`). The millisecond the target adds
+matters: seeking to exactly n / 30 showed frame 1 again for frame 2 of a 30 fps WebM, whose timecodes are
+rounded to the millisecond. Every other seek (a scrub, a click, a marker) keeps the 0.05 s window.
+`apps/e2e/tests/regressions/ESCSUITE-670.spec.ts` reads the frame on the canvas after each step.
 
 **An element created while paused is seeked to the playhead** (ESCSUITE-275). The scrub effect
 also runs when the element set changes (`videoUrlsKey`), so a `<video>` created while the

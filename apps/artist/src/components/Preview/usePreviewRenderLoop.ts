@@ -26,6 +26,7 @@ import { getActiveTransition } from './transitions';
 import { mediaClipsForFrame } from '../../core/exportTypes';
 import { createStickySlotAssigner, videoForSlot } from '../../core/elementSlots';
 import { previewVideoForSlot } from './usePreviewMedia';
+import { elementSeekTarget, elementSitsAt } from '../../core/elementSeek';
 import { clipSpeed, isAudibleSpeed, sourceTimeAt } from '../../store/clipSpeed';
 
 /**
@@ -250,11 +251,11 @@ export function usePreviewRenderLoop({
   // <video> created while paused — a source restored by undo mid-clip, a
   // project opened with the playhead off 0, a frame step pressed before the
   // element existed — starts at source time 0 and nothing else seeks it. On
-  // such a run every element already at its target (within 0.05 s) is left
-  // alone, so an unchanged element costs one comparison, and the immediate
-  // paint is left to the media-change effect above, which paints 50 ms after
-  // any change of the set: the arrival paints once, as before, plus once after
-  // its seek if it needed one.
+  // such a run every element already at its target (within 0.05 s, or on the
+  // frame itself after an exact seek) is left alone, so an unchanged element
+  // costs one comparison, and the immediate paint is left to the media-change
+  // effect above, which paints 50 ms after any change of the set: the arrival
+  // paints once, as before, plus once after its seek if it needed one.
   useEffect(() => {
     const elementsChanged = scrubVideoUrlsKeyRef.current !== videoUrlsKey;
     scrubVideoUrlsKeyRef.current = videoUrlsKey;
@@ -264,7 +265,8 @@ export function usePreviewRenderLoop({
     // commit before this effect (ESCSUITE-281). The run for the newer time
     // follows at once, so this one would only seek every video back to a
     // position up to 200 ms stale and paint it.
-    if (useEditorStore.getState().currentTime !== currentTime) return;
+    const { currentTime: storeTime, exactSeekTime } = useEditorStore.getState();
+    if (storeTime !== currentTime) return;
 
     publishDisplayTime(currentTime, true);
 
@@ -304,6 +306,14 @@ export function usePreviewRenderLoop({
       }
     }
 
+    // How near is near enough to leave an element alone. After a scrub or a
+    // pause, 0.05 s. After an exact seek (a frame step, ESCSUITE-670) that
+    // would keep the old picture under a timecode 33 ms on, so the element has
+    // to sit on the frame asked for; and it is seeked the way an export seeks
+    // it, a millisecond past the frame's start, or a WebM's rounded timecodes
+    // would show the frame before every third one (`core/elementSeek.ts`).
+    const exact = exactSeekTime === currentTime;
+
     // One comparison and at most one seek per element, and one 'seeked' to
     // wait for per element that is moving: one this run sent, or one an
     // earlier run sent that is still under way (`seeking`) — an earlier run's
@@ -326,8 +336,10 @@ export function usePreviewRenderLoop({
     let seekedHandler: (() => void) | undefined;
 
     for (const [video, sourceTime] of seekTargets) {
-      const offTarget = Math.abs(video.currentTime - sourceTime) > 0.05;
-      if (offTarget) video.currentTime = sourceTime;
+      const offTarget = exact
+        ? !elementSitsAt(video.currentTime, sourceTime)
+        : Math.abs(video.currentTime - sourceTime) > 0.05;
+      if (offTarget) video.currentTime = exact ? elementSeekTarget(sourceTime) : sourceTime;
       if (offTarget || video.seeking) {
         pendingSeeks += 1;
         seekedHandler ??= () => {

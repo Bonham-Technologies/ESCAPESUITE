@@ -523,18 +523,21 @@ test.describe('ESCAPEARTIST Keyboard Navigation', () => {
 
   test('timeline keyboard shortcuts', async ({ page }) => {
     // `PlaybackControls.tsx`'s global ArrowLeft/ArrowRight handler steps the
-    // playhead a whole second at a time (not a frame — the test's own name
-    // is loose about that, the shortcut itself is real) whenever focus is
-    // off an input, select or textarea. The preview's timecode readout is
-    // the real, observable consequence.
+    // playhead a frame, or a second with Shift (ESCSUITE-670), whenever
+    // focus is off an input, select or textarea. The preview's timecode
+    // readout is the real, observable consequence.
     await seedTextClip(page)
     const timecode = page.locator('[class*="timecode"]').first()
     await expect(timecode).toHaveText('00:00.000')
 
     await page.keyboard.press('ArrowRight')
-    await expect(timecode).toHaveText('00:01.000')
-
+    await expect(timecode).toHaveText('00:00.033')
     await page.keyboard.press('ArrowLeft')
+    await expect(timecode).toHaveText('00:00.000')
+
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(timecode).toHaveText('00:01.000')
+    await page.keyboard.press('Shift+ArrowLeft')
     await expect(timecode).toHaveText('00:00.000')
   })
 })

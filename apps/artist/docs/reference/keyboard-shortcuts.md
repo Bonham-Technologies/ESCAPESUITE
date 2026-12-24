@@ -30,11 +30,25 @@ transport in `components/Preview/PlaybackControls.tsx` (Space, the arrows, Home,
   before any handler runs. ESCAPECRAFT's player is left as it is: three buttons, no toolbar, and its Space rule is
   ESCSUITE-185's own.
 
+**← and → step one frame, Shift+← and Shift+→ one second** (ESCSUITE-670; before it, the plain arrows
+moved a second and no key reached a frame). The previous and next frame buttons do the same, Shift+click
+included. A project has no frame rate of its own, so a frame is the video exports'
+(`VIDEO_EXPORT_FRAME_RATE`, 30 a second), as it is for Alt+← → on a clip. `Preview/frameStep.ts` works each
+step out from the frame's number (n / rate), so a step from between two frames lands on one, any count of
+steps drifts by nothing, and a time within half a millisecond of a frame counts as on it. The transport
+clamps to 0 and the timeline's end; from an end that is on no frame, ← goes to the last frame before it. A
+step reads the playhead from the store at the keydown, so a held key loses no repeat to a render that has
+not happened yet, and one pressed while playing pauses first (`flushSync`) and steps from the frame on
+screen. The picture follows each step: see "An exact seek" in [`preview.md`](preview.md). The keyframe
+graph, the crop handles and the entered clip list still claim their own arrows before `window` sees them;
+the clip list leaves Shift+← → to the transport.
+
 **The shortcut sheet may list only keys something binds.** `BOUND_SINGLE_KEYS` (the hook) and
 `TRANSPORT_KEYS` (`Preview/transportKeys.ts`) are the key tables; `KeyboardShortcuts.test.tsx` fails
 if a single-key row is in neither, unless its group is the Keyframe Graph's or the Timeline Clips' (whose keys the
 focused widget binds: see [`timeline.md`](timeline.md), and `Timeline.keyboard.test.tsx` presses every row), and the hook's test proves every
-`BOUND_SINGLE_KEYS` entry is claimed. The sheet once listed J/K/L playback keys and a loop toggle that
+`BOUND_SINGLE_KEYS` entry is claimed. `TRANSPORT_SHIFT_KEYS` is the transport's table
+of keys it also binds with Shift, ← and → (ESCSUITE-670). The sheet once listed J/K/L playback keys and a loop toggle that
 never existed. The same rule covers chords (ESCSUITE-269): `BOUND_CHORDS` (the hook) lists every
 Ctrl/Cmd chord the cascade binds, redo's Shift spelling as its own entry; the sheet test fails on a
 Ctrl/⌘ row outside it and `FileMenu.test.tsx` fails on a menu hint outside it, and the hook's test proves
@@ -44,7 +58,8 @@ label and shows no hint. Add a chord to the table when you bind one, and never o
 
 **Shift+letter keys (ESCSUITE-568).** `BOUND_SHIFT_KEYS` (the hook) lists the Shift+letter keys the
 cascade binds with no Ctrl/Cmd: `m` (Go to Next Marker) and `e` (Export Frame, the File menu's Export
-Frame...). The sheet test fails on a `Shift` + letter row outside it (those two groups aside),
+Frame...). The sheet test fails on a `Shift` row outside it and
+`TRANSPORT_SHIFT_KEYS` (those two groups aside),
 `FileMenu.test.tsx` fails on a Shift hint outside it, and the hook's test proves each is claimed.
 Shift+E was picked because nothing bound `e` or `E`, it reaches the page in every browser, and it is
 Export Frame in other editors; Ctrl+Shift+E would have broken the rule that every Ctrl+Shift chord
