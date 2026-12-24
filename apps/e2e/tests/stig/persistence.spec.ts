@@ -24,6 +24,7 @@ import { saveProject } from '../../utils/timeline'
  */
 
 const FOLDER_SETTING = 'Save recordings to a folder'
+const KEYS_SETTING = 'Single-key shortcuts'
 const RESUME = 'Resume Previous Session?'
 const survives = !UNDER_POLICY
 
@@ -75,6 +76,9 @@ for (const [place, urls] of Object.entries(PLACES)) {
     let craft = await context.newPage()
     await openCraft(craft, urls.craft)
     await recordATake(craft)
+    // A setting kept in localStorage, on by default, in both places.
+    await craft.getByRole('switch', { name: KEYS_SETTING }).click()
+    await expect(craft.getByRole('switch', { name: KEYS_SETTING })).not.toBeChecked()
     if (folderMeasured) {
       const setting = craft.getByRole('checkbox', { name: FOLDER_SETTING })
       await setting.click()
@@ -94,11 +98,24 @@ for (const [place, urls] of Object.entries(PLACES)) {
     await expect.poll(() => savedSessions(artist), { timeout: 15_000 }).toBeGreaterThan(0)
     const project = await saveProject(artist)
 
-    // While the browser stays open, nothing is lost: closing a tab is not closing the browser.
+    // While the browser stays open, nothing is lost: not by a reload, nor by closing the tab.
+    const stillThere = async () => {
+      await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
+      await expect(craft.getByRole('switch', { name: KEYS_SETTING })).not.toBeChecked()
+      if (folderMeasured) await expect(craft.getByRole('checkbox', { name: FOLDER_SETTING })).toBeChecked()
+      await expect(artist.getByRole('dialog', { name: RESUME })).toBeVisible({ timeout: 15_000 })
+    }
+    await craft.reload()
+    await artist.reload()
+    await stillThere()
     await craft.close()
+    await artist.close()
     craft = await context.newPage()
     await openCraft(craft, urls.craft)
-    await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
+    artist = await context.newPage()
+    await artist.goto(urls.artist)
+    await waitForAppReady(artist, 'artist')
+    await stillThere()
     await context.close()
 
     context = await openBrowser(profile)
@@ -106,6 +123,7 @@ for (const [place, urls] of Object.entries(PLACES)) {
     await openCraft(craft, urls.craft)
     if (survives) await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
     else await expect(craft.getByText('No recordings yet')).toBeVisible({ timeout: 15_000 })
+    await expect(craft.getByRole('switch', { name: KEYS_SETTING })).toBeChecked({ checked: !survives })
     if (folderMeasured) await expect(craft.getByRole('checkbox', { name: FOLDER_SETTING })).toBeChecked({ checked: survives })
 
     artist = await context.newPage()

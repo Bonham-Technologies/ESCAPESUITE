@@ -71,15 +71,15 @@ test('the checker flags a missing control, a policy left behind and a policy ins
   assert.deepEqual(stigNightlyProblems(swapped), ['the steps are out of order']);
 });
 
-test('the guide and the limitations page count the findings in force as the policy file does', () => {
+test('the guide and the limitations page count the findings set as the policy file does', () => {
   const { findings } = JSON.parse(read('apps/e2e/fixtures/stig/chrome-stig-policy.json'));
-  const inForce = findings.filter(({ state }) => state !== 'not-applied').length;
+  const set = findings.filter(({ state }) => state !== 'not-applied').length;
   const guide = read('docs/user/offline.md');
   const section = guide.slice(guide.indexOf('## On a STIG-configured browser'), guide.indexOf('## The shared `file://` origin'));
-  assert.match(section, new RegExp(`^- ${inForce} of the ${findings.length} findings were in force`, 'm'));
+  assert.match(section, new RegExp(`^- ${set} of the ${findings.length} findings were set`, 'm'));
   assert.match(
     read('apps/plan/src/pages/Limitations/limitations.ts'),
-    new RegExp(`with ${inForce} of the STIG’s ${findings.length} settings in force`)
+    new RegExp(`with ${set} of the STIG’s ${findings.length} settings turned on`)
   );
   for (const [id] of section.matchAll(/V-\d{6}/g)) assert.ok(findings.some(({ finding }) => finding === id), `${id} is not in the policy file`);
 });

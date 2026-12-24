@@ -334,7 +334,8 @@ you leave in the browser survives closing it:** recordings, projects and setting
 Before you close the browser, download each take and save each project to a file.
 
 The Nightly workflow runs the same tests in Chromium without the STIG and then with it, on the
-offline files opened from disk and on the combined build over HTTPS (`apps/e2e/tests/stig/`).
+offline files opened from disk and on the combined build, as `pnpm build:intranet` makes it, over
+HTTPS (`apps/e2e/tests/stig/`).
 
 | Finding | What it sets | What it does to the suite | What to do |
 |---|---|---|---|
@@ -350,9 +351,13 @@ offline files opened from disk and on the combined build over HTTPS (`apps/e2e/t
 
 - The STIG is written for Chrome on Windows. The tests use its values in Chrome for Testing on
   Linux, not in Google Chrome or Edge on a managed Windows computer.
-- 38 of the 46 findings were in force. The other eight, each with its reason, are in
+- 38 of the 46 findings were set in the test browser. Two of those, V-221587 and V-221588, had no
+  effect, because the test tool takes over downloads. The other eight, each with its reason, are in
   [`chrome-stig-policy.json`](../../apps/e2e/fixtures/stig/chrome-stig-policy.json), which lists
   all 46.
+- The recordings were of a test picture and sound, not a real screen, camera or microphone, so the
+  browser's own sharing dialog and permission questions were not tested. The exports were WebM, not
+  MP4. The combined build was the intranet flavour, not the hosted one.
 - "Save recordings to a folder" was tested only for whether ESCAPECRAFT remembers the choice, on
   the combined build and with a stand-in folder. Files already written to a real folder are
   ordinary files outside the browser's storage, but the tests don't check that, nor the browser's
