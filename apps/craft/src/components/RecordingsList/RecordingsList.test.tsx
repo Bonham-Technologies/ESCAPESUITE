@@ -37,6 +37,7 @@ function renderList(
     mp4Note?: string | null
     editorBlockedReason?: string | null
     storagePersisted?: boolean | null
+    savedTakeId?: string | null
   } = {},
   // Absent by default, because that is what standalone CRAFT passes: no host,
   // no button. The panel is what decides; this component only draws.
@@ -60,6 +61,7 @@ function renderList(
       mp4Note={mp4.mp4Note ?? null}
       editorBlockedReason={mp4.editorBlockedReason ?? null}
       storagePersisted={mp4.storagePersisted ?? null}
+      savedTakeId={mp4.savedTakeId}
       onUploadToHost={onUploadToHost}
       {...calls}
     />
@@ -70,6 +72,47 @@ function renderList(
 function items(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(`.${styles.recordingItem}`)]
 }
+
+// ESCSUITE-669: the take just saved.
+describe('RecordingsList saved take', () => {
+  const region = (container: HTMLElement) => container.querySelector<HTMLElement>('[aria-live]')!
+  const marked = (container: HTMLElement) => items(container).filter((row) => row.textContent?.includes('New'))
+
+  it('marks nothing and keeps an empty polite region when no take was just saved', () => {
+    const { container } = renderList()
+    expect(marked(container)).toEqual([])
+    expect(region(container)).toHaveAttribute('aria-live', 'polite')
+    expect(region(container)).toBeEmptyDOMElement()
+  })
+
+  it('has the region before the first take, so that take is announced', () => {
+    const { container } = renderList([])
+    expect(region(container)).toBeEmptyDOMElement()
+  })
+
+  it('marks one row of a take of several files and announces its name', () => {
+    const { container } = renderList(
+      [
+        makeRecording({ id: 'a', name: 'Demo', takeId: 'a', role: 'screen' }),
+        makeRecording({ id: 'cam', name: 'Demo — webcam', takeId: 'a', role: 'webcam' }),
+        makeRecording({ id: 'old', name: 'Old' }),
+      ],
+      { savedTakeId: 'a' }
+    )
+    expect(marked(container)).toEqual([items(container)[0]])
+    expect(items(container)[0]).toHaveClass(styles.recordingItemNew)
+    // Its own element: the length and size read the same as any other row's.
+    expect(screen.getByText('New')).not.toHaveClass(styles.recordingMeta)
+    expect(items(container)[0].querySelector(`.${styles.recordingMeta}`)).toHaveTextContent(/MB$/)
+    expect(region(container)).toHaveTextContent(/^Saved: Demo$/)
+  })
+
+  it('announces nothing for a take that has since been deleted', () => {
+    const { container } = renderList([makeRecording()], { savedTakeId: 'gone' })
+    expect(marked(container)).toEqual([])
+    expect(region(container)).toBeEmptyDOMElement()
+  })
+})
 
 // ESCSUITE-468: under the list, whether the browser has agreed to keep it.
 describe('RecordingsList storage persistence line', () => {

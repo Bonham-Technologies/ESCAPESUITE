@@ -241,6 +241,13 @@ export interface RecorderStore {
   mp4Support: Mp4Support;
   recordings: Recording[];
   /**
+   * The take a save has just put in the library (ESCSUITE-669), as its primary
+   * row's id, or null. `addRecording` sets it, so a library read back by
+   * `loadRecordings` never does; leaving 'idle' for another take or save
+   * clears it, and so does `useSavedTakeReveal` a few seconds on.
+   */
+  savedTakeId: string | null;
+  /**
    * The one thing the app has to say that is not a state change — a failed
    * save, an unreadable library, a source that did not arrive. Rendered in the
    * header's live region and cleared when the next take starts. See
@@ -335,6 +342,7 @@ export interface RecorderStore {
   setFraming: (framing: FramingRequest | null) => void;
   addRecording: (recording: Recording) => void;
   removeRecording: (id: string) => void;
+  clearSavedTake: () => void;
   loadRecordings: () => Promise<void>;
 }
 

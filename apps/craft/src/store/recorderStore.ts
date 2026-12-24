@@ -65,6 +65,7 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   // Nothing is claimed about MP4 until the codec probe has answered.
   mp4Support: { state: 'checking', supported: false, audio: false },
   recordings: [],
+  savedTakeId: null,
   notice: null,
   systemAudioShared: true,
   hasStorageSpace: true,
@@ -142,7 +143,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   },
 
   setState: (newState: RecordingState) =>
-    set({ state: newState }),
+    // The next take, or the next save, makes the last one old news. Cleared
+    // before that save adds its own, so two takes saved within the same second,
+    // which share a name, are still announced one after the other.
+    set(newState === 'idle' ? { state: newState } : { state: newState, savedTakeId: null }),
 
   setCountdown: (countdownValue: number) =>
     set({ countdownValue }),
@@ -165,8 +169,16 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
       const recordings = [recording, ...state.recordings];
       // A retried companion arrives after its primary, possibly days later.
       const rejoiningTake = recording.takeId && state.recordings.some(row => row.id === recording.takeId);
-      return { recordings: rejoiningTake ? orderTakes(recordings) : recordings };
+      // One take, one mark, on its primary. In a fresh save the companions
+      // arrive first, with no primary to name yet, and mark nothing.
+      const takeId = recording.takeId ?? recording.id;
+      return {
+        recordings: rejoiningTake ? orderTakes(recordings) : recordings,
+        ...(recordings.some(row => row.id === takeId) ? { savedTakeId: takeId } : {}),
+      };
     }),
+
+  clearSavedTake: () => set({ savedTakeId: null }),
 
   removeRecording: (id: string) => {
     // `loadRecordings` mints one object URL per recording's thumbnail, and

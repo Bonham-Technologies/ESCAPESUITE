@@ -179,6 +179,10 @@
    hidden`, which let it shrink to nothing (ESCSUITE-574). */
 .recordingsSection {
   flex: 1 0 auto;
+  /* Contains the visually hidden announcement, which is absolutely positioned:
+     without this it escapes the sidebar's clipping and makes the page itself
+     scroll (ESCSUITE-669). */
+  position: relative;
 }
 
 .sidebarSection {
@@ -378,6 +382,31 @@
   background-color: var(--bg-primary);
 }
 
+/* The take just saved (ESCSUITE-669): an accent bar and a "New" label, both
+   static, for a few seconds. Neither takes space from the row, so nothing in
+   the library moves when they go. */
+.recordingItemNew {
+  box-shadow: inset 3px 0 0 var(--accent);
+  /* Room between the row and the sidebar's edge when it is scrolled to. */
+  scroll-margin: 0.5rem;
+}
+
+.newBadge {
+  flex-shrink: 0;
+  padding: 0 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--accent-on-fill);
+  background-color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recordingItem {
+    transition: none;
+  }
+}
+
 .recordingThumbnail {
   width: 64px;
   height: 36px;
@@ -399,6 +428,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.recordingDetails {
+  display: flex;
+  gap: 0.375rem;
 }
 
 .recordingMeta {

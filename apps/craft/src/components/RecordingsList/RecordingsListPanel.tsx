@@ -3,6 +3,7 @@ import { isEmbedded } from '@escapesuite/shared/config';
 import { useStoragePersisted } from '@escapesuite/shared/hooks';
 import { useRecorderStore } from '../../store/recorderStore';
 import { useMp4Download } from '../../hooks/useMp4Download';
+import { useSavedTakeReveal } from '../../hooks/useSavedTakeReveal';
 import { editorBlockedReasonFor } from '../../utils/sendToEditor';
 import { uploadToHost } from '../../utils/uploadToHost';
 import { UPLOAD_UNAVAILABLE, UPLOAD_NO_HOST_ORIGIN } from '../../utils/notices';
@@ -55,6 +56,10 @@ export function RecordingsListPanel({
   // ESCSUITE-468: whether the browser will keep the library, read on mount
   // and again after every save (`useRecordingSave` asks after the first).
   const storagePersisted = useStoragePersisted();
+  // ESCSUITE-669: the take just saved, scrolled into view and marked for a few
+  // seconds. Here rather than in `App`, so marking and unmarking redraw the
+  // library alone.
+  const { savedTakeId, savedRowRef } = useSavedTakeReveal();
   // Selected here rather than in `App` for the same reason the conversion
   // state lives here: it is the library's gate and nothing above it draws it.
   // It is written once, by the capability bootstrap, so this panel re-renders
@@ -189,6 +194,8 @@ export function RecordingsListPanel({
       mp4Note={note}
       editorBlockedReason={editorBlockedReason}
       storagePersisted={storagePersisted}
+      savedTakeId={savedTakeId}
+      savedRowRef={savedRowRef}
       onPlay={onPlay}
       onDownload={onDownload}
       onDownloadMp4={(id, name) => void startMp4Download(id, name)}
