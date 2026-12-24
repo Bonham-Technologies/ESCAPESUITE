@@ -1,3 +1,22 @@
 {
-  "videos": []
+  "videos": [
+    {
+      "page": "docs/user/getting-started.md",
+      "id": "plan-open-the-tools",
+      "title": "Open the tools from the home page",
+      "src": "https://github.com/Bonham-Technologies/ESCAPESUITE/releases/download/docs-videos-v1/plan-open-the-tools.webm",
+      "bytes": 6459424,
+      "width": 1920,
+      "height": 1080,
+      "poster": "/docs-media/plan-open-the-tools/poster.jpg",
+      "captions": "/docs-media/plan-open-the-tools/captions.vtt",
+      "transcript": [
+        "This video has no spoken words. Its captions say what to do.",
+        "Start at the home page. No account needed. Under the introduction are two buttons: Start recording and, to its right, Open the editor. Click Start recording to open the recorder.",
+        "ESCAPECRAFT opens in the same tab. It records your screen, webcam and sound. To go back, click ← ESCAPE Suite, the link at the top left.",
+        "The home page opens again. Now click Open the editor.",
+        "ESCAPEARTIST opens in the same tab. Trim your video, add text and export it."
+      ]
+    }
+  ]
 }

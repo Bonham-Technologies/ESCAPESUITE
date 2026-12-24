@@ -19,7 +19,7 @@ vendor:
 report_date: "2026-12-22"
 last_modified_date: "2026-12-22"
 version: 1
-notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels. The hub's rows 1.2.1 to 1.2.5, 1.4.2, 2.2.2, 2.3.1, 503.4.1 and 503.4.2 were read later, from the change that put the first how-to video on a docs page. The how-to videos reviewed are plan-open-the-tools (docs-videos-v1).
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
 legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
 license: Apache-2.0
@@ -43,24 +43,27 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: no audio or video is published on the hub. Its docs list none.
-                Evidence: docs/user/videos.json
+                One docs page (Getting started) has a how-to video. Its sound track is silent, so it is video-only. A written transcript under the player gives the same steps. Tests check that the transcript is there, opens from the keyboard and says everything the video's captions and labels say, in order. That it matches the rest of the picture was checked by reading it against the video, not by a test.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
+                Evidence: apps/e2e/scripts/howto.test.mjs :: the transcript on a docs page says everything its video's captions and labels say, in order
       - num: 1.2.2
         components:
           - name: web
             adherence:
               level: supports
               notes: |-
-                No such content: no video is published on the hub. Its docs list none.
-                Evidence: docs/user/videos.json
+                The one video has no speech or other sound to caption. Its written instructions are a caption track, on by default. Tests check that the track loads, has text and shows.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
       - num: 1.2.3
         components:
           - name: web
             adherence:
               level: supports
               notes: |-
-                No such content: no video is published on the hub. Its docs list none.
-                Evidence: docs/user/videos.json
+                The transcript under the one video is its media alternative: it says in words what the picture shows, and the video has no sound to transcribe. Tests check that the transcript is there and says everything the video's captions and labels say, in order.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
+                Evidence: apps/e2e/scripts/howto.test.mjs :: the transcript on a docs page says everything its video's captions and labels say, in order
       - num: 1.3.1
         components:
           - name: web
@@ -99,8 +102,9 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: nothing on the hub plays sound.
-                Evidence: docs/user/videos.json
+                Nothing on the hub plays by itself. The one video starts only when you press play, and its sound track is silent.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
       - num: 2.1.1
         components:
           - name: web
@@ -139,17 +143,18 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: nothing on the hub moves, blinks, scrolls or updates by itself.
+                Nothing on the hub moves, blinks, scrolls or updates by itself. The one video starts only when you press play, and the browser's player can pause it.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: shows the player with poster, captions and transcript, and fetches the video only on play
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
                 Evidence: apps/plan/src/index.css
       - num: 2.3.1
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: the hub has no video and no animation.
-                Evidence: apps/plan/src/index.css
-                Evidence: docs/user/videos.json
+                The hub has no animation, but one docs page has a 20-second video, which has not been run through a flash analysis tool. Sampled 15 times a second, it showed page changes and half-second zooms, and no flashing.
+                Related: docs/user/videos.json
       - num: 2.4.1
         components:
           - name: web
@@ -297,16 +302,16 @@ chapters:
             adherence:
               level: supports
               notes: |-
-                No such content: there is no live media.
-                Evidence: docs/user/videos.json
+                There is no live media: the one video is a recorded file.
+                Evidence: apps/e2e/tests/production/docs-video.spec.ts :: each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play
       - num: 1.2.5
         components:
           - name: web
             adherence:
-              level: supports
+              level: not-evaluated
               notes: |-
-                No such content: no video is published on the hub. Its docs list none.
-                Evidence: docs/user/videos.json
+                The one video has no audio description track. The criterion covers video with sound, and this video's sound track is silent, but no test shows that. A transcript says in words what the picture shows.
+                Related: docs/user/videos.json
       - num: 1.3.4
         components:
           - name: web
@@ -658,7 +663,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                No video is published yet. A docs page that carries one would use the browser's own video controls, which have not been assessed.
+                One docs page has a video, shown in the browser's own player. In Chromium the player's bar shows volume but no captions button beside it. Other browsers have not been checked, and the provision has not been assessed.
                 Related: apps/plan/src/lib/docVideos.ts
       - num: 503.4.2
         components:
@@ -666,7 +671,7 @@ chapters:
             adherence:
               level: not-evaluated
               notes: |-
-                No video is published yet. A docs page that carries one would use the browser's own video controls, which have not been assessed.
+                One docs page has a video, shown in the browser's own player. It has no audio description track, so there is no such control to assess.
                 Related: apps/plan/src/lib/docVideos.ts
       - num: "504.2"
         components:

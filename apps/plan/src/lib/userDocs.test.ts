@@ -3,7 +3,7 @@ import type { Plugin } from 'vite'
 import docs from 'virtual:user-docs'
 import { USER_DOCS_MODULE, loadUserDocs, userDocsPlugin, type UserDocsSource } from './userDocs'
 import { SUPPORTED_BROWSERS } from './routeMeta'
-import { DOC_VIDEOS_MANIFEST } from './docVideos'
+import { DOC_VIDEOS_MANIFEST, renderDocVideo, type DocVideo } from './docVideos'
 import videosManifest from '../../../../docs/user/videos.json?raw'
 
 /**
@@ -184,10 +184,10 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
     }
   })
 
-  // ESCSUITE-641: while docs/user/videos.json declares nothing, every page is
-  // exactly what it is with no manifest at all, key for key.
-  it('declares no video yet, so every page is what it would be with no manifest', () => {
-    expect(JSON.parse(videosManifest)).toEqual({ videos: [] })
+  // ESCSUITE-641: a page shows a video only when docs/user/videos.json gives
+  // it one. Every other page is exactly what it is with no manifest at all,
+  // key for key, and a page with one has its player first and is otherwise the same.
+  it('puts each declared video at the top of its own page and changes nothing else', () => {
     const raw = import.meta.glob<string>('../../../../docs/user/*.md', { query: '?raw', import: 'default', eager: true })
     const byFile = new Map(Object.entries(raw).map(([key, text]) => [key.replace('../../../../', ''), text]))
     // Every link already resolved when the plugin loaded the module; only the manifest is taken away.
@@ -197,8 +197,18 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
       exists: (path) => path !== DOC_VIDEOS_MANIFEST,
       absolute: (file) => file,
     }
+    const plain = loadUserDocs(none)
     expect(none.files()).toEqual(docs.map((doc) => doc.file))
-    expect(JSON.stringify(docs)).toBe(JSON.stringify(loadUserDocs(none)))
-    for (const { html } of docs) expect(html).not.toMatch(/<video|<details/)
+    for (const { html } of plain) expect(html).not.toMatch(/<video|<details/)
+
+    const { videos } = JSON.parse(videosManifest) as { videos: DocVideo[] }
+    // One how-to video so far (ESCSUITE-642).
+    expect(videos.map(({ page, id }) => [page, id])).toEqual([['docs/user/getting-started.md', 'plan-open-the-tools']])
+    const expected = plain.map((doc) => {
+      const video = videos.find(({ page }) => page === doc.file)
+      return video === undefined ? doc : { ...doc, html: renderDocVideo(video, 'player') + doc.html }
+    })
+    expect(JSON.stringify(docs)).toBe(JSON.stringify(expected))
+    expect(docs.filter(({ html }) => /<video|<details/.test(html)).map(({ file }) => file)).toEqual(videos.map(({ page }) => page))
   })
 })

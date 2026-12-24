@@ -6,6 +6,9 @@
 //   validates it the same way.
 // - Its captions are on a Captions track and pass "Check captions" with no
 //   finding (reading rate, line length, lines, duration, overlap).
+// - Where the hub shows the video, the caption file it serves
+//   (apps/plan/public/docs-media/<id>/captions.vtt, written by the run that
+//   rendered the video) is those captions, read back with ARTIST's own parser.
 // - Each zoom on the take clip is exactly what Zoom to region writes for the
 //   region and timing named in callouts.json, so the zoom can be redone from
 //   the editor and come out the same.
@@ -13,12 +16,13 @@
 // The recording, the shift by CRAFT's marks and the render are
 // apps/e2e/howto/*.howto.ts and apps/e2e/scripts/howto.mjs; see
 // docs/reference/howto-videos.md.
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseProject } from '../store/projectMigration'
 import type { Clip, Project } from '../store/types'
 import { captionCuesOf, checkCaptions } from '../core/captionCheck'
+import { parseCaptions } from '../core/captions'
 import { ZOOM_PROPERTIES, planZoomToRegion, type ZoomRect, type ZoomSettings } from './zoomToRegion'
 
 interface Callouts {
@@ -28,6 +32,10 @@ interface Callouts {
 }
 
 const HOWTO_DIR = fileURLToPath(new URL('../../../e2e/howto/', import.meta.url))
+
+const DOCS_MEDIA = fileURLToPath(new URL('../../../plan/public/docs-media/', import.meta.url))
+/** A step may land this far from its plan, and its captions with it (MAX_STEP_DRIFT, apps/e2e/scripts/howto.mjs). */
+const MAX_STEP_DRIFT = 1
 
 const videos = readdirSync(HOWTO_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -56,6 +64,8 @@ function withoutZooms(take: Clip, callouts: Callouts): Clip {
   return { ...take, animation: { ...take.animation!, keyframes } }
 }
 
+const publishedCaptions = (id: string) => `${DOCS_MEDIA}${id}/captions.vtt`
+
 describe('committed how-to video projects', () => {
   it('there is at least one', () => {
     expect(videos.length).toBeGreaterThan(0)
@@ -81,6 +91,18 @@ describe('committed how-to video projects', () => {
       const cues = captionCuesOf(project.timeline.clips, project.timeline.tracks)
       expect(cues.length).toBeGreaterThan(0)
       expect(checkCaptions(cues)).toEqual([])
+    })
+
+    // Only a video the hub shows has a caption file there.
+    if (existsSync(publishedCaptions(id))) it('has the captions the docs page shows with it', () => {
+      const published = parseCaptions(readFileSync(publishedCaptions(id), 'utf8'), 'vtt')
+      expect(published.dropped).toEqual([])
+      const planned = captionCuesOf(project.timeline.clips, project.timeline.tracks).sort((a, b) => a.start - b.start)
+      expect(published.cues.map(({ text }) => text)).toEqual(planned.map(({ text }) => text))
+      published.cues.forEach((cue, i) => {
+        expect(Math.abs(cue.start - planned[i].start)).toBeLessThanOrEqual(MAX_STEP_DRIFT)
+        expect(cue.end - cue.start).toBeCloseTo(planned[i].end - planned[i].start, 2)
+      })
     })
 
     it('zooms exactly as Zoom to region would', () => {

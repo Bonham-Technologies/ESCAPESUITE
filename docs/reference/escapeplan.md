@@ -161,7 +161,8 @@
   text. `src/lib/docVideos.ts` checks the manifest and renders the player; `loadUserDocs` puts it
   inside that page's `html` only (no new key on any doc), and takes `videos: 'player' |
   'transcript'`: `singleFile` and the intranet build (`analyticsSwitch()` off) get the transcript
-  alone. The manifest declares no video yet. Manifest format, checks, hosted policy and the
+  alone. One page has a video so far: `/docs/getting-started`
+  (`plan-open-the-tools`, ESCSUITE-642). Manifest format, checks, hosted policy and the
   owner's release steps: `docs/reference/howto-videos.md` § On a docs page.
 
 ## Design (ESCSUITE-493)
