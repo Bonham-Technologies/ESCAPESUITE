@@ -1,0 +1,1 @@
+- Fixed: an MP4 export of MP4 clips could slow to a crawl in a hidden tab whenever the video encoder fell behind; it now waits on the encoder itself instead of a timer the browser slows down (ESCSUITE-723).

@@ -1,0 +1,1 @@
+- Docs: the Captions and FAQ pages say you can transcribe with your own speech model folder, also in Firefox and Safari, and which steps apply only to the browser's own recognition (ESCSUITE-672).

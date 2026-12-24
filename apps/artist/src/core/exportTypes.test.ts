@@ -1005,12 +1005,9 @@ describe('waitForEncoderBackpressure', () => {
     vi.useRealTimers()
   })
 
-  // Coverage round: every other case here injects its own `sleep`, so the
-  // default parameter — `(ms) => new Promise((resolve) => setTimeout(resolve, ms))`
-  // — never actually runs. This one calls the function with no `sleep` at
-  // all, under fake timers, and advances the clock by the 5ms the real
-  // default sleeps for.
-  it('uses the real setTimeout-based sleep when none is injected', async () => {
+  // An encoder without the `dequeue` event (it is no EventTarget here): the
+  // default wait falls back to its 5ms timer.
+  it('falls back to the 5ms timer for an encoder that has no dequeue event', async () => {
     vi.useFakeTimers()
     const encoder = { encodeQueueSize: 25 }
 
@@ -1030,6 +1027,89 @@ describe('waitForEncoderBackpressure', () => {
     await vi.advanceTimersByTimeAsync(5)
 
     await expect(promise).resolves.toBeUndefined()
+  })
+
+  /** An encoder whose queue this test empties, with the `dequeue` event a real one fires. */
+  class QueuedEncoder extends EventTarget {
+    encodeQueueSize: number
+    listeners = 0
+    constructor(size: number) {
+      super()
+      this.encodeQueueSize = size
+    }
+    addEventListener(...args: Parameters<EventTarget['addEventListener']>) {
+      this.listeners += 1
+      super.addEventListener(...args)
+    }
+    removeEventListener(...args: Parameters<EventTarget['removeEventListener']>) {
+      this.listeners -= 1
+      super.removeEventListener(...args)
+    }
+    dequeue(count = 1) {
+      this.encodeQueueSize -= count
+      this.dispatchEvent(new Event('dequeue'))
+    }
+  }
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+  const waitOn = (encoder: { encodeQueueSize: number }, getError: () => Error | null = () => null) =>
+    waitForEncoderBackpressure({
+      encoder,
+      threshold: 5,
+      getError,
+      log: vi.fn(),
+      exportLog: [],
+      frameIndex: 0,
+      totalFrames: 10,
+    })
+
+  // ESCSUITE-723: a hidden tab's timers run about once a second, so the wait
+  // must not need one. Fake timers that nothing advances hold every timer back.
+  it("resolves on the encoder's own dequeue event while timers are held back", async () => {
+    vi.useFakeTimers()
+    const encoder = new QueuedEncoder(8)
+    let resolved = false
+    const wait = waitOn(encoder).then(() => {
+      resolved = true
+    })
+
+    encoder.dequeue()
+    await settle()
+    expect(resolved).toBe(false) // 7 queued: still over the threshold
+
+    encoder.dequeue(2)
+    await settle()
+    expect(resolved).toBe(true)
+    await wait
+    expect(encoder.listeners).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('checks for an encoder error on the backstop timer when no dequeue comes', async () => {
+    vi.useFakeTimers()
+    const encoder = new QueuedEncoder(8)
+    let error: Error | null = null
+    const wait = waitOn(encoder, () => error)
+    const outcome = expect(wait).rejects.toThrow('encoder exploded')
+
+    error = new Error('encoder exploded')
+    await vi.advanceTimersByTimeAsync(5)
+
+    await outcome
+    expect(encoder.listeners).toBe(0)
+  })
+
+  it('still gives up on a stuck encoder that fires dequeue without draining', async () => {
+    vi.useFakeTimers()
+    const encoder = new QueuedEncoder(8)
+    const outcome = expect(waitOn(encoder)).rejects.toThrow('Video encoder backpressure timeout')
+
+    encoder.dequeue(0)
+    await vi.advanceTimersByTimeAsync(30_010)
+
+    await outcome
+    expect(encoder.listeners).toBe(0)
   })
 
   it('resolves immediately when the queue is already at or under the threshold', async () => {

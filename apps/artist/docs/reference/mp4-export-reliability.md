@@ -23,6 +23,14 @@ MP4 export includes robust error handling and codec compatibility:
 - **Backpressure timeout**: 30-second timeout on encoder queue wait to detect stuck encoders, via
   the same `waitForEncoderBackpressure()` (`exportTypes.ts`) `exportWebM.ts` calls — see "WebM
   Export Reliability" below for why it is one function rather than two copies of the same loop
+- **The backpressure wait ends on the encoder's `dequeue` event, not on a timer (ESCSUITE-723).**
+  The wait used to sleep 5 ms between looks at `encodeQueueSize`. A browser runs a hidden tab's
+  timers about once a second, so every wait cost a second and an export whose decoder kept full
+  speed in the worker still crawled as soon as the encoder fell behind. `dequeueOrTimer()`
+  (`exportTypes.ts`) now resolves on the encoder's next `dequeue`, which a hidden tab still gets at
+  once; the 5 ms timer stays only as the backstop for an encoder that dies or stops without firing
+  one. WebM export shares the function. `apps/e2e/tests/regressions/ESCSUITE-723.spec.ts` slows the
+  encoder and the timers and checks that no wait runs out its timer
 - **Quality-based audio bitrate**: Audio bitrate scales with quality setting (128k/192k/256k) instead of hardcoded value
 - **Error checkpoints**: Validates encoder state at loop start, during backpressure, and before finalization
 - **The decode worker starting up can no longer hang the export (`core/videoDecodeManager.ts`,
