@@ -339,13 +339,12 @@ HTTPS (`apps/e2e/tests/stig/`).
 
 | Finding | What it sets | What it does to the suite | What to do |
 |---|---|---|---|
-| V-245539 | Site data lasts only while the browser is open | Closing the browser deletes recordings, unsaved projects and settings, including the choice to save recordings to a folder. Closing one tab, or reloading, does not (`persistence.spec.ts`). | Use **Download** on each take and **Save Project** in the editor, and keep both files. Import the take, or load the project file, next time. |
+| V-245539 | Site data lasts only while the browser is open | Closing the browser deletes recordings, unsaved projects and settings, including the choice to save recordings to a folder. Reloading, or closing a tab while another stays open, does not (`persistence.spec.ts`). Closing the last tab or window closes the browser. | Use **Download** on each take and **Save Project** in the editor, and keep both files. Import the take, or load the project file, next time. |
 | V-221561 | Pop-ups are blocked | **Open in Editor** still opens the editor, because the tab comes from your click (`journey.spec.ts`, `browser.spec.ts`). It works on the combined build; the offline files hand a take over as a download either way. | Nothing. |
 | V-221595 | Sound does not play by itself | The preview plays from the Play button (`journey.spec.ts`, `browser.spec.ts`). | Nothing. |
 | V-221599 | Developer tools are off | You can't open the browser's Network panel to check that nothing is sent. Not in force in these tests: with it on, the test tool can't start the browser. | Use the app's own count: "This session: N requests" at the foot of ESCAPECRAFT's Recording Tips and ESCAPEARTIST's keyboard shortcuts sheet (`journey.spec.ts` reads it in both). |
 | V-221587 | The browser asks where to save each file | Expect a Save dialog for each download. Not measured: the test tool takes over downloads. | Choose a folder you keep. |
 | V-221588 | Downloads the browser judges dangerous are blocked | Not measured, for the same reason. | If a download is blocked, ask your administrator. |
-| V-275782 | No built-in AI model | Not measured: the test browser has no speech or translation model with or without the STIG. | [Bring a speech model folder](#transcribe-with-your-own-speech-model-folder) to transcribe. |
 
 **What was not tested.**
 
@@ -359,9 +358,8 @@ HTTPS (`apps/e2e/tests/stig/`).
   browser's own sharing dialog and permission questions were not tested. The exports were WebM, not
   MP4. The combined build was the intranet flavour, not the hosted one.
 - "Save recordings to a folder" was tested only for whether ESCAPECRAFT remembers the choice, on
-  the combined build and with a stand-in folder. Files already written to a real folder are
-  ordinary files outside the browser's storage, but the tests don't check that, nor the browser's
-  own folder dialog and permission question.
+  the combined build and with a stand-in folder. A real folder, and the browser's own folder dialog
+  and permission question, were not tested.
 - The STIG has no finding that turns off the camera, the microphone or screen capture. Your
   organisation may add settings of its own that do.
 
