@@ -1,5 +1,25 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
+import { ROUTE_PATHS } from '../../../plan/src/lib/routeMeta'
 import { waitForAppReady } from '../../utils/ready'
+
+// ESCSUITE-671: the paths in the hub's sitemap (`SITEMAP_PATHS` in the hub's
+// `src/lib/sitemap.ts`) are the hub's routes plus the two tools. `sitemap.ts`
+// itself can't be imported here (it imports JSON with no import attribute), so
+// the routes come from `routeMeta.ts` and the tools are read from its source.
+const sitemapSource = readFileSync(
+  new URL('../../../plan/src/lib/sitemap.ts', import.meta.url),
+  'utf8'
+)
+const TOOL_DEV_URLS: Record<string, string> = {
+  '/craft/': 'http://localhost:5174/',
+  '/artist/': 'http://localhost:5175/',
+}
+const UNKNOWN_PATH = '/no-such-page'
+const mobilePages = [
+  ...[...ROUTE_PATHS, UNKNOWN_PATH].map((path) => ({ path, url: `http://localhost:5173${path}` })),
+  ...Object.entries(TOOL_DEV_URLS).map(([path, url]) => ({ path, url })),
+]
 
 test.describe('ESCAPEPLAN Mobile Layout', () => {
   test.beforeEach(async ({ page }) => {
@@ -114,6 +134,28 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
     }))
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
   })
+
+  test('the pages checked for horizontal scroll are the sitemap’s', () => {
+    expect(sitemapSource).toContain(
+      'SITEMAP_PATHS: readonly string[] = [...ROUTE_PATHS, ...Object.values(TOOL_PATHS)]'
+    )
+    const tools = /TOOL_PATHS = \{([^}]*)\}/.exec(sitemapSource)![1]
+    expect([...tools.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(Object.keys(TOOL_DEV_URLS))
+  })
+
+  // ESCSUITE-671: every page in the sitemap, and the not-found page.
+  for (const { path, url } of mobilePages) {
+    test(`no horizontal scroll on mobile: ${path}`, async ({ page }) => {
+      await page.goto(url)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+    })
+  }
 
   test('tool cards stack on mobile', async ({ page }) => {
     const craftButton = page.getByRole('button', { name: 'Use ESCAPECRAFT' })
