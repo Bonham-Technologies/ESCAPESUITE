@@ -422,9 +422,9 @@ writes no position, so Space, the Pause button and a grab of the playhead (ESCSU
 resume from up to 200 ms plus a frame behind the readout. The loop now keeps the time of the last
 frame it drew in a local (one number assignment a frame, no allocation) and publishes it to the
 store once, in the playback effect's cleanup — the one path every pauser goes through. Not from
-the pause branch: a pause that comes with a seek (a ruler click, Home, a step, a marker) writes
+the pause branch: a pause that comes with a seek (a ruler click, Home, a marker) writes
 `setIsPlaying(false)` and its target in one batch, and drawing or writing the playback position
-there raced it. The cleanup writes only when the store says playback has stopped (so an edit
+there raced it (a step pauses first and then seeks from the time published, ESCSUITE-670). The cleanup writes only when the store says playback has stopped (so an edit
 that restarts the effect mid-playback, or an unmount, writes nothing) **and** no seek has
 happened since the loop's own last write — a seek keeps its target. A loop-back counts as the
 loop's write, and a pause between it and the next frame lands on the in point the readout shows.
