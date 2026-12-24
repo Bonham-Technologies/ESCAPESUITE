@@ -47,14 +47,18 @@ recording, editing and exporting there are not supported.
 
 Yes. On escapesuite.tech, each app keeps working offline once you have opened it while online.
 For a computer that never connects, use the offline single-file builds:
-[Air-gapped deployment](offline.md) says which to use and how to check them. Transcribe to captions
-and Translate captions are the exception: they use a speech or translation model your browser may
-download from its maker the first time, so with no network they work only if that model is already
-installed in that browser.
+[Air-gapped deployment](offline.md) says which to use and how to check them. There is an
+exception: Translate captions, and Transcribe to captions without a speech model folder, use a
+translation or speech model your browser may download from its maker the first time, so with no
+network they work only if that model is already installed in that browser. With
+[your own speech model](captions.md#with-your-own-speech-model), Transcribe to captions works with
+no network and no download.
 
 ## Can I caption a video, or cut out the pauses?
 
 Yes, in ESCAPEARTIST: see [Captions](captions.md) and [Remove silences](remove-silences.md).
-Transcribing and translating use your browser's own on-device speech recognition and translation,
-so they appear only in browsers that have them. Your audio and captions are not sent anywhere for
-them.
+Transcribing uses your browser's own on-device speech recognition, or
+[your own speech model](captions.md#with-your-own-speech-model). Without a speech model folder, the
+button appears only where your browser has on-device recognition. Translating uses your browser's
+own on-device translation, so it appears only in browsers that have it. Your audio and captions are
+not sent anywhere for them.

@@ -38,13 +38,13 @@
     "sha256": "e0d2bf85b5e4c4e00783f39e27577e0eb59067f17874a6d56d653032569fa223"
   },
   "/docs/captions": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/captions.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
+    "sha256": "95a5858d5f4afdd6f5f84a81546a4f1104d86c89adf342d6ddbc666b4e7f061b"
   },
   "/docs/editing": {
     "lastmod": "2026-12-24",
@@ -67,13 +67,13 @@
     "sha256": "513ca692f1776951e8b626ae5da1075576627a44cbfe466f2abaf2e79a67b944"
   },
   "/docs/faq": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/faq.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "0ce66646a1b37e5df731ad49f0a3f2ba2ffd5c4e1ced5ef700910b10a3898f6b"
+    "sha256": "fbdae8e594985acdd5f2cdd5103ea74bc8df9d8998f85677f148635acda152a6"
   },
   "/docs/getting-started": {
     "lastmod": "2026-12-24",

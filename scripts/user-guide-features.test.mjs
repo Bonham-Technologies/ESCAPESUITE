@@ -71,3 +71,23 @@ test('captions.md has a "Check captions" section: the button, what it flags and 
   assert.match(text, /42 characters/)
   assert.match(text, /overlap/i)
 })
+
+// ESCSUITE-672: since ESCSUITE-607 a speech model folder the user brings
+// transcribes in Firefox and Safari too.
+const flat = (text) => text.replace(/\s+/g, ' ')
+
+test('captions.md has a "With your own speech model" section that links to the offline guide\'s', () => {
+  const text = read('docs/user/captions.md')
+  assert.match(text, /\n### With your own speech model\n/)
+  assert.match(text, /\]\(offline\.md#transcribe-with-your-own-speech-model-folder\)/)
+  assert.match(read('docs/user/offline.md'), /\n## Transcribe with your own speech model folder\n/)
+})
+
+test('neither captions.md nor faq.md says transcribing needs built-in recognition', () => {
+  const captions = flat(read('docs/user/captions.md'))
+  const faq = flat(read('docs/user/faq.md'))
+  assert.doesNotMatch(captions, /The button appears only where your browser has that; see \[Known limitations\]\([^)]*#transcribe-captions\)/)
+  assert.doesNotMatch(captions, /With no network, transcription works only if/)
+  assert.doesNotMatch(faq, /Transcribing and translating use your browser's own/)
+  assert.doesNotMatch(faq, /Transcribe to captions and Translate captions are the exception/)
+})
