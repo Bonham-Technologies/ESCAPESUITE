@@ -14,7 +14,8 @@
  * imports it in Node and the tests run it in jsdom.
  */
 import { ROUTE_PATHS, SITE_URL, type HubPath } from './routeMeta'
-import pageLastmod from './sitemap-lastmod.json'
+// The e2e specs import this module, and Playwright needs the attribute (ESCSUITE-671).
+import pageLastmod from './sitemap-lastmod.json' with { type: 'json' }
 
 /** Where the hosted site serves each tool. `launch.ts` links to them here. */
 export const TOOL_PATHS = { craft: '/craft/', artist: '/artist/' } as const
