@@ -14,21 +14,32 @@ the editor says so when it leaves something out.
 ## Transcribe to captions
 
 **Transcribe to captions** turns the timeline's sound into captions with your browser's own
-on-device speech recognition. The button appears only where your browser has that; see
-[Known limitations](https://escapesuite.tech/limitations#transcribe-captions).
+on-device speech recognition, or with [your own speech model](#with-your-own-speech-model).
+Without a speech model folder, the button appears only where your browser has on-device
+recognition; see [Known limitations](https://escapesuite.tech/limitations#transcribe-captions).
 
 1. Pick the language spoken in the recording, in the list beside the button. It starts with your
    browser's own language.
 2. Press **Transcribe to captions**. If the timeline already has captions, choose whether to
    replace them or add to them.
-3. The first time for a language, your browser may need to download a speech language pack. The
-   editor asks first, and the browser downloads the pack from its maker. Your audio never leaves
-   this device.
-4. The editor listens to the timeline in real time, so a 10-minute timeline takes about 10
-   minutes. You can stop at any point and keep the captions made so far.
+3. With your browser's recognition, the first time for a language your browser may need to
+   download a speech language pack. The editor asks first, and the browser downloads the pack from
+   its maker. Your audio never leaves this device.
+4. With your browser's recognition, the editor listens to the timeline in real time, so a
+   10-minute timeline takes about 10 minutes. You can stop at any point and keep the captions made
+   so far.
 
-With no network, transcription works only if the language pack is already installed in that
-browser.
+With your browser's recognition and no network, transcription works only if the language pack is
+already installed in that browser.
+
+### With your own speech model
+
+ESCAPEARTIST can transcribe with a Whisper speech model that you bring as files, instead of the
+browser's own recogniser. It works with the network off, in Chrome, Edge, Firefox and Safari.
+ESCAPEARTIST does not include the model and never downloads it. Press **Speech model…** and choose
+a folder holding six files that you fetch once and check yourself.
+[Transcribe with your own speech model folder](offline.md#transcribe-with-your-own-speech-model-folder)
+lists the files and says how to carry them across.
 
 ## Translate captions
 
