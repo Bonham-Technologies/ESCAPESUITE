@@ -36,6 +36,7 @@ describe('recorderStore', () => {
         mediaRecorder: false,
       },
       recordings: [],
+      savedTakeId: null,
       currentDuration: 0,
       countdownValue: 0,
       audioLevels: { microphone: 0, system: 0 },
@@ -332,6 +333,58 @@ describe('recorderStore', () => {
         audio: false,
         audioReason: 'MP4 will have no audio in this browser (no AAC encoder)',
       })
+    })
+  })
+
+  // ESCSUITE-669: which row the library marks "New".
+  describe('savedTakeId', () => {
+    const row = { name: 'test', duration: 6, createdAt: 1, size: 10, hasWebcam: false, hasAudio: false }
+    const savedTakeId = () => useRecorderStore.getState().savedTakeId
+
+    it('names a take saved as one file', () => {
+      useRecorderStore.getState().addRecording({ ...row, id: 'plain' })
+      expect(savedTakeId()).toBe('plain')
+    })
+
+    it('names a take of several files once, by its primary', () => {
+      const { addRecording } = useRecorderStore.getState()
+      addRecording({ ...row, id: 'mic', takeId: 'a', role: 'mic' })
+      addRecording({ ...row, id: 'camera', takeId: 'a', role: 'webcam' })
+      expect(savedTakeId()).toBeNull()
+      addRecording({ ...row, id: 'a', takeId: 'a', role: 'screen' })
+      expect(savedTakeId()).toBe('a')
+    })
+
+    it('names the primary when a recovery adds a track to a take already listed', () => {
+      useRecorderStore.setState({ recordings: [{ ...row, id: 'a', takeId: 'a', role: 'screen' }] })
+      useRecorderStore.getState().addRecording({ ...row, id: 'camera', takeId: 'a', role: 'webcam' })
+      expect(savedTakeId()).toBe('a')
+    })
+
+    it('outlasts the save that set it, and goes when the next take starts', () => {
+      const { addRecording, setState } = useRecorderStore.getState()
+      setState('saving')
+      addRecording({ ...row, id: 'plain' })
+      setState('idle')
+      expect(savedTakeId()).toBe('plain')
+      setState('preparing')
+      expect(savedTakeId()).toBeNull()
+    })
+
+    it('goes when it is cleared', () => {
+      useRecorderStore.getState().addRecording({ ...row, id: 'plain' })
+      useRecorderStore.getState().clearSavedTake()
+      expect(savedTakeId()).toBeNull()
+    })
+
+    it('is not set by a library read back from storage', async () => {
+      vi.mocked(getRecordingsMetadata).mockResolvedValue([
+        { id: 'stored', name: 'Stored', duration: 10, size: 100, recordedAt: 1000 } as SourceVideo,
+      ])
+      vi.mocked(getThumbnail).mockResolvedValue(undefined)
+      await useRecorderStore.getState().loadRecordings()
+      expect(useRecorderStore.getState().recordings).toHaveLength(1)
+      expect(savedTakeId()).toBeNull()
     })
   })
 

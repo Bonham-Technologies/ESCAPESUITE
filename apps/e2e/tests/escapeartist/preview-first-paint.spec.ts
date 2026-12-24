@@ -17,8 +17,8 @@ import { waitForAppReady } from '../../utils/ready'
  * "Go to start", which `video-import.spec.ts` clicks first, is itself a
  * paint and would hide exactly the paint this pins.
  *
- * The step uses a 2 s source, not the 1 s headless fixture: the transport's
- * step is one second, so from 0 s it lands on 1.0 s — the *end* of a 1 s
+ * The step is Shift+→'s second, far enough to change the colour, on a 2 s
+ * source, not the 1 s headless fixture: from 0 s it lands on 1.0 s — the *end* of a 1 s
  * clip, where no clip is active and black is the right frame.
  *
  * Chromium only: it is what this was measured on (and what CI gates), and
@@ -77,7 +77,7 @@ test.describe('ESCAPEARTIST preview first paint (ESCSUITE-264)', () => {
     expect(b).toBeLessThan(40)
   })
 
-  test('a frame step paints the frame it lands on', async ({ page }) => {
+  test('a step paints the frame it lands on', async ({ page }) => {
     await importMediaAndAddToTimeline(page, SEGMENTS_MP4)
     await expect(page.locator('canvas')).toHaveCount(1)
 
@@ -90,7 +90,7 @@ test.describe('ESCAPEARTIST preview first paint (ESCSUITE-264)', () => {
       })
       .toBe(true)
 
-    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
 
     // Closer to frame 30's colour than to frame 0's: not black, and not the
     // frame before the seek.

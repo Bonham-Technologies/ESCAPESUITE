@@ -91,8 +91,8 @@ test.describe('ESCSUITE-600: a pause or seek mid voice-over stops the recording'
     }
 
     await test.step('Space pauses the preview and stops the recording, which lands at the start position', async () => {
-      await page.locator('body').press('ArrowRight')
-      await page.locator('body').press('ArrowRight')
+      await page.locator('body').press('Shift+ArrowRight')
+      await page.locator('body').press('Shift+ArrowRight')
       await expect.poll(() => playheadSeconds(page)).toBeCloseTo(START, 2)
       const startedAt = await record()
       const stop = voiceOver(page).getByRole('button', { name: 'Stop voice-over' })
@@ -120,8 +120,8 @@ test.describe('ESCSUITE-600: a pause or seek mid voice-over stops the recording'
       // Six seconds in: the 8 s timeline ends two seconds into the recording.
       const from = TONE_SECONDS - 2
       await page.locator('body').press('End')
-      await page.locator('body').press('ArrowLeft')
-      await page.locator('body').press('ArrowLeft')
+      await page.locator('body').press('Shift+ArrowLeft')
+      await page.locator('body').press('Shift+ArrowLeft')
       await expect.poll(() => playheadSeconds(page)).toBeCloseTo(from, 2)
       const startedAt = await record()
       await expect.poll(() => playheadSeconds(page), { timeout: 5_000 }).toBeCloseTo(TONE_SECONDS, 1)

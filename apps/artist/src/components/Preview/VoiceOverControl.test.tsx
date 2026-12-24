@@ -571,8 +571,8 @@ describe('VoiceOverControl: pausing or seeking while recording (ESCSUITE-600)', 
   })
 
   it.each([
-    ['ArrowLeft', START],
-    ['ArrowRight', START + 2],
+    ['ArrowLeft', START + 29 / 30],
+    ['ArrowRight', START + 31 / 30],
     ['Home', 0],
     ['End', 10],
   ])('stops when %s moves the playhead, which lands where the key put it', async (code, landsAt) => {
@@ -581,7 +581,7 @@ describe('VoiceOverControl: pausing or seeking while recording (ESCSUITE-600)', 
       fireEvent.keyDown(window, { code })
     })
     await expectStoppedAndPlaced(recorder)
-    expect(store().currentTime).toBe(landsAt)
+    expect(store().currentTime).toBeCloseTo(landsAt, 9)
   })
 
   it('stops on a seek made without a pause (a timeline or ruler click, a "Go to")', async () => {

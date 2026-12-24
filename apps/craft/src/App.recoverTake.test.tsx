@@ -120,6 +120,9 @@ describe('App recovering an unfinished take', () => {
     expect(meta).toMatchObject({ recordedAt: STARTED_AT, source: 'recording', mimeType: 'video/webm' });
     expect(converterModule.fixWebMMetadata).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /^Play / })).toBeInTheDocument();
+    // ESCSUITE-669: marked and announced like a take just recorded.
+    expect(screen.getByText(`Saved: ${meta.name}`)).toBeInTheDocument();
+    expect(screen.getByText('New')).toBeInTheDocument();
   });
 
   it('Discard deletes the copy and stores nothing', async () => {

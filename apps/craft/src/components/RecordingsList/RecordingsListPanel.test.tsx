@@ -516,3 +516,54 @@ describe('RecordingsListPanel editor gate in a standalone build over http (ESCSU
     expect(rowButton()).toBeEnabled()
   })
 })
+
+// ESCSUITE-669: the hook, the store and the row's ref, joined up.
+describe('RecordingsListPanel showing the take just saved', () => {
+  function LivePanel() {
+    const recordings = useRecorderStore((s) => s.recordings)
+    return (
+      <>
+        <RecordingsListPanel
+          recordings={recordings}
+          onPlay={vi.fn()}
+          onDownload={vi.fn()}
+          onSendToEditor={vi.fn()}
+          onDelete={(id) => useRecorderStore.getState().removeRecording(id)}
+        />
+        <ConfirmDialog />
+      </>
+    )
+  }
+  const newTake: Recording = { ...baseRecording, id: 'r8', name: 'Take Eight' }
+
+  beforeEach(() => {
+    useRecorderStore.setState({ recordings: [baseRecording], savedTakeId: null })
+  })
+
+  it('scrolls to the new row and leaves an open dialog, and its focus, alone', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    render(<LivePanel />)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Take Seven' }))
+    const focused = document.activeElement
+    expect(screen.getByRole('alertdialog')).toContainElement(focused as HTMLElement)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    act(() => useRecorderStore.getState().addRecording(newTake))
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    const row = scrollIntoView.mock.contexts[0] as HTMLElement
+    expect(within(row).getByRole('button', { name: 'Play Take Eight' })).toBeInTheDocument()
+    expect(screen.getByText('Saved: Take Eight')).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(document.activeElement).toBe(focused)
+    scrollIntoView.mockRestore()
+  })
+
+  it('stops announcing a take that is deleted while it is still new', () => {
+    render(<LivePanel />)
+    act(() => useRecorderStore.getState().addRecording(newTake))
+    act(() => useRecorderStore.getState().removeRecording('r8'))
+    expect(screen.queryByText(/^Saved: /)).toBeNull()
+    expect(screen.queryByText('New')).toBeNull()
+  })
+})

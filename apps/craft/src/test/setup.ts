@@ -21,6 +21,10 @@ vi.stubGlobal('URL', class extends OriginalURL {
 // src/test/doubles/canvas.ts for how to inspect/configure it per test.
 installCanvasContextDouble()
 
+// jsdom does no layout and has no scrollIntoView. useSavedTakeReveal calls it
+// on the row of a take just saved.
+Element.prototype.scrollIntoView = vi.fn()
+
 // Helper to create a mock MediaStreamTrack with all required methods
 function createMockAudioTrack() {
   return {

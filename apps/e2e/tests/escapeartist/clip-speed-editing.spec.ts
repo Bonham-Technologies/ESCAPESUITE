@@ -106,14 +106,12 @@ async function setSpeedFromInspector(page: Page, clip: Locator, label: string): 
 }
 
 /**
- * Put the playhead at `seconds` (whole seconds) with Home, then ArrowRight a
- * second at a time. Each press steps from the time the transport last
- * rendered, so every step is waited for before the next press: on a slow
- * runner a press sent early would step from a stale time and be lost.
+ * Put the playhead at `seconds` (whole seconds) with Home, then Shift+ArrowRight
+ * a second at a time, each step waited for before the next press.
  */
 async function playheadTo(page: Page, seconds: number): Promise<void> {
   for (let at = 0; at <= seconds; at++) {
-    await page.keyboard.press(at === 0 ? 'Home' : 'ArrowRight')
+    await page.keyboard.press(at === 0 ? 'Home' : 'Shift+ArrowRight')
     await expect.poll(() => playheadSeconds(page), { message: `the playhead is at ${at} s` }).toBeCloseTo(at, 3)
   }
 }

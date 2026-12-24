@@ -6,11 +6,15 @@
 // itself in `seekSequence`, so the loop's pause write — which publishes the
 // last frame it drew (ESCSUITE-281) — can tell a pause that came with a seek
 // from a plain one even when the seek lands on the time the store held.
+//
+// A seek asked to be `exact` (the transport's steps and jumps, ESCSUITE-670)
+// also leaves its time in `exactSeekTime`: while the playhead is there, the
+// paused preview shows that time's own frame, not one within 50 ms of it.
 
 import type { StateCreator } from 'zustand';
 import type { EditorState } from './types';
 
-export type PlaybackSlice = Pick<EditorState, 'currentTime' | 'isPlaying' | 'seekSequence' | 'inPoint' | 'outPoint' | 'setCurrentTime' | 'seekTo' | 'setIsPlaying' | 'setInPoint' | 'setOutPoint' | 'clearInOutPoints'>;
+export type PlaybackSlice = Pick<EditorState, 'currentTime' | 'isPlaying' | 'seekSequence' | 'exactSeekTime' | 'inPoint' | 'outPoint' | 'setCurrentTime' | 'seekTo' | 'setIsPlaying' | 'setInPoint' | 'setOutPoint' | 'clearInOutPoints'>;
 
 /**
  * The fields a seek writes: the new playhead and one more on `seekSequence`
@@ -26,12 +30,16 @@ export const createPlaybackSlice: StateCreator<EditorState, [], [], PlaybackSlic
   currentTime: 0,
   isPlaying: false,
   seekSequence: 0,
+  exactSeekTime: null,
   inPoint: null,
   outPoint: null,
 
   // Playback actions
   setCurrentTime: (time: number) => set({ currentTime: time }),
-  seekTo: (time: number) => set((state) => seekFields(state, time)),
+  seekTo: (time, options) => set((state) => ({
+    ...seekFields(state, time),
+    exactSeekTime: options?.exact ? time : null,
+  })),
   setIsPlaying: (playing: boolean) => set({ isPlaying: playing }),
 
   // In/Out point actions

@@ -70,7 +70,7 @@ Click the overlay buttons to add:
 
 - Press **Space** to play/pause
 - Click the timeline to scrub
-- Use **arrow keys** to step frame-by-frame
+- Use the **←** and **→** keys to step frame-by-frame, or a second at a time with **Shift**
 
 ### 8. Export
 
@@ -87,7 +87,8 @@ Click the overlay buttons to add:
 | Key | Action |
 |-----|--------|
 | `Space` | Play/Pause |
-| `←` / `→` | Step 1 second |
+| `←` / `→` | Step 1 frame |
+| `Shift+←` / `Shift+→` | Step 1 second |
 | `Home` / `End` | Jump to start/end |
 | `Delete` | Delete selected clip |
 | `Ctrl+Z` | Undo |

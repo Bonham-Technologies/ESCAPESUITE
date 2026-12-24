@@ -1,5 +1,17 @@
 import { test, expect } from '@playwright/test'
+import { SITEMAP_PATHS, TOOL_PATHS } from '../../../plan/src/lib/sitemap'
 import { waitForAppReady } from '../../utils/ready'
+
+// ESCSUITE-671: every page in the hub's sitemap, and the not-found page. The
+// tools have their own dev servers; the hub serves the rest.
+const TOOL_DEV_URLS: Record<string, string> = {
+  [TOOL_PATHS.craft]: 'http://localhost:5174/',
+  [TOOL_PATHS.artist]: 'http://localhost:5175/',
+}
+const mobilePages = [...SITEMAP_PATHS, '/no-such-page'].map((path) => ({
+  path,
+  url: TOOL_DEV_URLS[path] ?? `http://localhost:5173${path}`,
+}))
 
 test.describe('ESCAPEPLAN Mobile Layout', () => {
   test.beforeEach(async ({ page }) => {
@@ -114,6 +126,19 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
     }))
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
   })
+
+  for (const { path, url } of mobilePages) {
+    test(`no horizontal scroll on mobile: ${path}`, async ({ page }) => {
+      await page.goto(url)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+    })
+  }
 
   test('tool cards stack on mobile', async ({ page }) => {
     const craftButton = page.getByRole('button', { name: 'Use ESCAPECRAFT' })

@@ -5,7 +5,7 @@ import { KeyboardShortcuts } from './KeyboardShortcuts'
 import { pretendElementsAreVisible } from '../../test/doubles/layout'
 import styles from './KeyboardShortcuts.module.css'
 import { BOUND_SINGLE_KEYS, BOUND_CHORDS, BOUND_SHIFT_KEYS } from '../../app/useAppKeyboardShortcuts'
-import { TRANSPORT_KEYS } from '../Preview/transportKeys'
+import { TRANSPORT_KEYS, TRANSPORT_SHIFT_KEYS } from '../Preview/transportKeys'
 import { modifierKey } from '../../utils/shortcutKeys'
 import { readFileSync } from 'node:fs'
 import { OFFLINE_DOCS_NOTE } from '@escapesuite/shared/config'
@@ -289,8 +289,9 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
     expect(unbound).toEqual([])
   })
 
-  it('every Shift+letter row outside the keyframe graph group is bound by the cascade (ESCSUITE-568)', () => {
+  it('every Shift row outside the keyframe graph group is bound by the cascade or the transport (ESCSUITE-568, ESCSUITE-670)', () => {
     render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+    const bound = [...BOUND_SHIFT_KEYS, ...TRANSPORT_SHIFT_KEYS]
     const shiftRows: string[] = []
     const unbound: string[] = []
     for (const heading of screen.getAllByRole('heading', { level: 3 })) {
@@ -299,11 +300,21 @@ describe('KeyboardShortcuts matches the keys the app binds', () => {
         const keys = Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent ?? '')
         if (keys.length !== 2 || keys[0] !== 'Shift') continue
         shiftRows.push(keys[1])
-        if (!BOUND_SHIFT_KEYS.includes(keys[1].toLowerCase())) unbound.push(keys.join('+'))
+        if (!bound.includes(keys[1].toLowerCase())) unbound.push(keys.join('+'))
       }
     }
-    expect(shiftRows).toEqual(['M', 'E'])
+    expect(shiftRows).toEqual(['←', '→', 'M', 'E'])
     expect(unbound).toEqual([])
+  })
+
+  it('lists the arrows as a frame, and with Shift a second (ESCSUITE-670)', () => {
+    render(<KeyboardShortcuts isOpen={true} onClose={vi.fn()} />)
+    const keysOf = (description: string) =>
+      Array.from(screen.getByText(description).closest(`.${styles.shortcutRow}`)!.querySelectorAll('kbd')).map((k) => k.textContent)
+    expect(keysOf('Previous Frame')).toEqual(['←'])
+    expect(keysOf('Next Frame')).toEqual(['→'])
+    expect(keysOf('Back One Second')).toEqual(['Shift', '←'])
+    expect(keysOf('Forward One Second')).toEqual(['Shift', '→'])
   })
 
   it('lists Export Frame as Shift+E in the File group (ESCSUITE-568)', () => {

@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { NO_AUDIO_TRACK_REASON, type Mp4Conversion } from '../../hooks/useMp4Download';
 import { MP4_NO_VIDEO_REASON } from '../../core/converter';
 import type { Recording } from '../../store/types';
@@ -55,6 +56,14 @@ interface RecordingsListProps {
    * under the list saying what it means for the user.
    */
   storagePersisted: boolean | null;
+  /**
+   * The take just saved (ESCSUITE-669), as its primary row's id, or null. That
+   * row is marked "New" and named in the live region; the take's companion
+   * rows are not, because it is one take.
+   */
+  savedTakeId?: string | null;
+  /** Attached to that row, so the panel can scroll it into view. */
+  savedRowRef?: Ref<HTMLDivElement>;
   onSendToEditor: (id: string) => void;
   /**
    * Asked to delete a row. The whole row comes, because the confirmation the
@@ -136,6 +145,8 @@ export function RecordingsList({
   mp4Note,
   editorBlockedReason,
   storagePersisted,
+  savedTakeId = null,
+  savedRowRef,
   onPlay,
   onDownload,
   onDownloadMp4,
@@ -145,9 +156,18 @@ export function RecordingsList({
   onSendToEditor,
   onDelete,
 }: RecordingsListProps) {
+  // Looked up in the list rather than handed down as text, so a take deleted
+  // while it is still marked stops being announced as saved.
+  const savedTake = savedTakeId === null ? undefined : recordings.find((r) => r.id === savedTakeId);
   return (
     <section className={`${styles.sidebarSection} ${styles.recordingsSection}`}>
       <h2 className={styles.sidebarTitle}>Recordings</h2>
+      {/* Always mounted, so the text arrives in a region already being
+          watched. No `role="status"`: the header's region keeps the page's one
+          (see AppHeader), and `aria-live` is what announces this. */}
+      <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
+        {savedTake && `Saved: ${savedTake.name}`}
+      </div>
       <div className={styles.recordingsList}>
         {recordings.length === 0 ? (
           <div className={styles.emptyState}>
@@ -200,8 +220,13 @@ export function RecordingsList({
             // already running) rather than about this take.
             const conversionDescribedBy =
               mp4Note && !converting ? MP4_NOTE_ID : undefined;
+            const isNew = recording.id === savedTakeId;
             return (
-              <div key={recording.id} className={styles.recordingItem}>
+              <div
+                key={recording.id}
+                ref={isNew ? savedRowRef : undefined}
+                className={isNew ? `${styles.recordingItem} ${styles.recordingItemNew}` : styles.recordingItem}
+              >
                 {recording.thumbnailUrl ? (
                   <img
                     src={recording.thumbnailUrl}
@@ -213,10 +238,13 @@ export function RecordingsList({
                 )}
                 <div className={styles.recordingInfo}>
                   <div className={styles.recordingName}>{recording.name}</div>
-                  <div className={styles.recordingMeta}>
-                    {companionLabel && `${companionLabel.trackLabel} track • `}
-                    {formatDuration(recording.duration)} •{' '}
-                    {(recording.size / 1024 / 1024).toFixed(1)} MB
+                  <div className={styles.recordingDetails}>
+                    <div className={styles.recordingMeta}>
+                      {companionLabel && `${companionLabel.trackLabel} track • `}
+                      {formatDuration(recording.duration)} •{' '}
+                      {(recording.size / 1024 / 1024).toFixed(1)} MB
+                    </div>
+                    {isNew && <div className={styles.newBadge}>New</div>}
                   </div>
                 </div>
                 <div className={styles.recordingActions}>

@@ -15,6 +15,7 @@ import {
 } from './usePreviewRenderLoop'
 import { addClip, resetStoreForTest, store, video } from '../../test/fixtures/projectStore'
 import { useEditorStore } from '../../store/projectStore'
+import { elementSeekTarget } from '../../core/elementSeek'
 import * as transitions from './transitions'
 import { FRAME_MS, installPreviewDoubles, last, settle, type PreviewDoubles } from '../../test/renderPreview'
 
@@ -933,6 +934,62 @@ function pausedOverTwoClips() {
   loop.deps.videoElementsRef.current.set('video2', b)
   return { ...loop, a, b }
 }
+
+// A paused element within 0.05 s of the playhead is left where it is, which is
+// wider than a frame: a step moved the timecode and kept the old picture. An
+// exact seek asks for the frame itself.
+describe('usePreviewRenderLoop exact seeks (ESCSUITE-670)', () => {
+  /** A paused preview over one 4 s clip, its element's seeks held back. */
+  async function pausedOverOneClip() {
+    addClip('clip1', 0, 4)
+    const { deps } = harness([])
+    const element = stalledVideo()
+    deps.videoElementsRef.current.set(video.id, element)
+    const view = renderHook((props: PreviewRenderLoopDeps) => usePreviewRenderLoop(props), { initialProps: deps })
+    await settle(1000)
+    vi.mocked(deps.drawFrame).mockClear()
+    return { deps, element, rerender: view.rerender }
+  }
+
+  it.each([
+    ['30 fps', 1 / 30],
+    ['60 fps', 1 / 60],
+  ])('seeks the video for a step of one frame at %s, just past its start, and paints after the seek', async (_, time) => {
+    const { deps, element } = await pausedOverOneClip()
+
+    act(() => store().seekTo(time, { exact: true }))
+    await settle(FRAME_MS)
+    expect(element.currentTime).toBe(elementSeekTarget(time))
+    expect(drawnTimes(deps)).toEqual([time])
+
+    seeked(element)
+    await settle(FRAME_MS)
+    expect(drawnTimes(deps)).toEqual([time, time])
+  })
+
+  it('leaves the video alone for a scrub that short, as before', async () => {
+    const { element } = await pausedOverOneClip()
+
+    act(() => store().seekTo(1 / 30))
+    await settle(FRAME_MS)
+
+    expect(element.currentTime).toBe(0)
+  })
+
+  it('does not seek again while the playhead stays on the frame', async () => {
+    const { deps, element, rerender } = await pausedOverOneClip()
+    act(() => store().seekTo(1 / 30, { exact: true }))
+    await settle(1000)
+    const seeksBefore = doubles.media.seeks.length
+
+    deps.videoElementsRef.current.set('video2', document.createElement('video'))
+    rerender({ ...deps, videoUrlsKey: `${video.id},video2` })
+    await settle(1000)
+
+    expect(doubles.media.seeks.length).toBe(seeksBefore)
+    expect(element.currentTime).toBe(elementSeekTarget(1 / 30))
+  })
+})
 
 describe('usePreviewRenderLoop seeks (ESCSUITE-275)', () => {
   it('seeks a video that arrives while paused mid-clip, and paints after its seek', async () => {
