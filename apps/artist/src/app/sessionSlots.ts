@@ -24,6 +24,7 @@ import {
   type SessionSlot,
 } from '../core/storage';
 import { claimOfferLock, NO_HOLD, probeTabLock } from './sessionLock';
+import { isEmptySession } from './sessionSnapshot';
 import { readDeclinedSlots, type DeclinedSave } from './declinedSlots';
 import { SESSION_SLOT_MAX_AGE_MS } from './appConstants';
 
@@ -43,11 +44,17 @@ export interface OfferedSlot {
 /** This tab's own slot and the legacy row: no other tab owns either. */
 const NO_OWNER = (): Promise<boolean> => Promise.resolve(false);
 
-const hasMedia = (slot: SessionSlot): boolean => slot.session.sourceVideos.length > 0;
+// IndexedDB rows (including the legacy one) are unchecked. A damaged row
+// without the lists the prompt reads must not abort the lookup for every tab.
+function hasWork({ session }: SessionSlot): boolean {
+  return Array.isArray(session?.sourceVideos) && Array.isArray(session.project?.timeline?.clips) && !isEmptySession(session);
+}
 
 /**
  * The slot the prompt offers, or `null`; slots older than the age limit are
- * deleted on the way.
+ * deleted on the way. Use the autosave's definition of work (ESCSUITE-689):
+ * a library source or a timeline clip, including text, shapes and captions
+ * with no imported media.
  *
  * **This tab's own slot comes first** whenever it exists (fix round 1): it is
  * this tab's own session after a reload or a browser crash-restore — tabs the
@@ -56,10 +63,10 @@ const hasMedia = (slot: SessionSlot): boolean => slot.session.sourceVideos.lengt
  * it would lose it either way: a restore adopts over it, a decline leaves it
  * for this tab's next edit to overwrite. It is offered without a probe (this
  * tab is about to hold that lock itself, so a probe would call it "held"), and
- * an own slot with no media in it offers nothing rather than another slot.
+ * an empty slot of this tab's own results in no offer.
  *
  * Only a tab with no slot of its own is offered someone else's: the newest
- * slot with media whose tab is gone — the legacy row an older build shared
+ * nonempty slot whose tab is gone — the legacy row an older build shared
  * between tabs without a probe or a claim, since no tab owns it, and every
  * other slot's tab lock probed, newest first, and its offer claimed once the
  * tab is found gone (ESCSUITE-283). The claim is held until the caller releases
@@ -83,18 +90,18 @@ export async function findOfferableSlot(
   const candidates: SessionSlot[] = [];
   let own: SessionSlot | undefined;
   for (const slot of await listSessionStates()) {
-    if (slot.session.timestamp < cutoff) {
+    if (slot.session?.timestamp < cutoff) {
       // Not awaited: the prompt does not wait on housekeeping.
       clearSessionState(slot.tabId).catch((error: unknown) => {
         console.error('Failed to prune a session slot:', error);
       });
     } else if (slot.tabId === tabId) {
       own = slot;
-    } else if (hasMedia(slot)) {
+    } else if (hasWork(slot)) {
       candidates.push(slot);
     }
   }
-  if (own) return hasMedia(own) ? { slot: own, release: NO_HOLD, ownerReturned: NO_OWNER } : null;
+  if (own) return hasWork(own) ? { slot: own, release: NO_HOLD, ownerReturned: NO_OWNER } : null;
 
   candidates.sort((a, b) => b.session.timestamp - a.session.timestamp);
   for (const slot of candidates) {

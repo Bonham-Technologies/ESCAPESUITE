@@ -86,7 +86,21 @@ settles it once (`settleTake`):
 | Error after it started (`TakeStorageError` included) | kept |
 | The screen went away mid-take (unmount, `disposeLiveRecordingSession`) | kept |
 | Stopped, saved | deleted once the library has it |
-| Stopped, save failed | kept |
+| Stopped, save failed for any part | kept |
+
+**Partial saves (ESCSUITE-685).** Stop and Recover use the journal's existing `takeId`
+as the primary's library ID. The save reports saved and failed roles separately. A failed
+companion leaves the entire directory in place, including the journal and nonempty
+primary required by the next scan. Under the take lock, Recover checks IndexedDB for
+committed roles and writes only the missing ones. This needs no progress write on a
+full device and works with version 1 journals. A failed retry sets the take aside until
+reload and keeps the partial-save notice visible even when the WebM repair also failed.
+Discard still removes only the temporary copy.
+
+The optional folder backup still receives each part that reached the library on the
+first attempt. A retry that adds tracks sends the full group with the same original
+timestamp. A folder that reserves a new name on collision can therefore contain both
+the earlier partial backup and the complete one. The library has one row per role.
 
 `release()` keeps the files, lets the lock go and fires `onTakeKept`. The recovery hook
 listens for that, so a take that ended in an error is offered back straight away, not on the

@@ -21,12 +21,12 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-19",
+    "lastmod": "2026-12-22",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "4d69afc8362d39856dee45cb19f94ce748cdf0a5c4708b38ac72093f9857baa5"
+    "sha256": "890ac74ccba753bde97dff74e035bc84015d7d43d8a00b1297747668854efe02"
   },
   "/docs": {
     "lastmod": "2026-12-18",
@@ -47,17 +47,17 @@
     "sha256": "7685c9e5c79a46912fbb2ae80823c0cacfd38f53215109842971c3f7464873fe"
   },
   "/docs/editing": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/editing.md",
       "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "00718f50151841a6e5a317cfe7bd1676e872d3bae5e284a0d5e85f1f71045195"
+    "sha256": "5b4fc2cfba21ba9efb6cfc42bc6cb63e7f40b73b1adc08372ab385650f4dcc17"
   },
   "/docs/export": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/export.md",
       "../../docs/user/videos.json",
@@ -76,7 +76,7 @@
     "sha256": "0ce66646a1b37e5df731ad49f0a3f2ba2ffd5c4e1ced5ef700910b10a3898f6b"
   },
   "/docs/getting-started": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/getting-started.md",
       "../../docs/user/videos.json",
@@ -104,14 +104,14 @@
     "sha256": "af8339edb7545772599a3b1855e756f2bc19e6173595ced89058320a8695eeba"
   },
   "/docs/recording": {
-    "lastmod": "2026-12-22",
+    "lastmod": "2026-12-24",
     "sources": [
       "../../docs/user/recording.md",
       "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "dcfbdf30b0348dd287811f76705c6acf5a400ca10d946709ccddeb48259ee5bc"
+    "sha256": "55476db2ff37b017ffc60d7d1536552bf2b8ac4e32758d54815835f55c77ce67"
   },
   "/docs/remove-silences": {
     "lastmod": "2026-12-18",

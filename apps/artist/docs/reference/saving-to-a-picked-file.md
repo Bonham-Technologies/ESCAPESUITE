@@ -121,9 +121,9 @@ checked before anything is awaited, and the download path adds no `await` in fro
   download's behaviour before ESCSUITE-470 (which said nothing) rather than asking first with a
   confirm dialog: the picker is still reached before any `await`, and a cancelled picker still
   saves nothing. The new file becomes the project's, so the next Save writes in place and refuses
-  until its clips are removed. Save & Load in the "unsaved work"
-  dialog leaves the source out the same way, without the notice, since the load's own notice
-  follows at once.
+  until its clips are removed. When Save & Load goes ahead, the load notice follows at
+  once. If Cancel, Escape or another selection stops the load while the write finishes,
+  the editor reports the ordinary Save result, including any omitted media (ESCSUITE-687).
 - **Save As** (File menu, only where the picker exists; no shortcut) always asks and makes the new
   file the project's. When the project already has a file, it suggests `<project name> copy.veditor`
   rather than `<project name>.veditor`, so the picker's default answer is not the project's own file
@@ -131,7 +131,19 @@ checked before anything is awaited, and the download path adds no `await` in fro
   name is known before the picker opens, so nothing is awaited first. New Project forgets the file, and so does opening a file that arrived any
   other way (a drop, the `<input>` fallback) and a host's `LOAD_PROJECT` (`App` wraps the
   `setProject` it hands `useHostIntegration` with `forgetProjectFile`), so the next Save asks.
-- **One save at a time.** `save` ignores a second Save, Save As or Ctrl+S while one is running (a
+- **Each document owns its file and save status** (ESCSUITE-684). New, Open and a host
+  replacement start with a fresh save destination and lock. A write already in progress can
+  finish on its original file. A failed write or a save that omitted media still shows and
+  logs a warning naming the earlier project. An ordinary success stays quiet. Neither outcome
+  changes the new project's destination, releases its save lock or continues a pending Save & Load. Cancelling
+  New or refusing a file before reset leaves the original project and its save intact. A load
+  that fails after reset leaves no destination, so the next Save asks.
+- **Writes to the same file finish in order.** Across document changes, each save reserves
+  its place before the picker or media check. A later save can open its picker or ask for
+  permission immediately. Before writing it waits for earlier pickers to identify their
+  destinations, then for saves to the same entry (including a different handle returned
+  by Open). Other files can save independently. Failure and cancellation release the wait.
+- **One save at a time per document.** Save, Save As, Ctrl+S and Save & Load ignore new requests while one is running (a
   ref, so a press in the same tick is caught): it would open a second picker and clear `isSaving`
   while the first still wrote.
 - **Save & Load** in the "unsaved work" dialog saves the same way; a cancelled picker loads

@@ -36,6 +36,8 @@ export const createPlaybackSlice: StateCreator<EditorState, [], [], PlaybackSlic
 
   // In/Out point actions
   setInPoint: (time: number) => set((state) => {
+    if (!Number.isFinite(time) || time < 0) return state;
+    if (state.outPoint === time) return { inPoint: time, outPoint: null };
     if (state.outPoint !== null && time > state.outPoint) {
       // Swap: in becomes out, out becomes in
       return { inPoint: state.outPoint, outPoint: time };
@@ -44,6 +46,8 @@ export const createPlaybackSlice: StateCreator<EditorState, [], [], PlaybackSlic
   }),
 
   setOutPoint: (time: number) => set((state) => {
+    if (!Number.isFinite(time) || time < 0) return state;
+    if (state.inPoint === time) return { outPoint: time, inPoint: null };
     if (state.inPoint !== null && time < state.inPoint) {
       // Swap: out becomes in, in becomes out
       return { outPoint: state.inPoint, inPoint: time };

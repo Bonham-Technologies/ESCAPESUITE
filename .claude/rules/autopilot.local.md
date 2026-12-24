@@ -71,3 +71,18 @@ vendored policy, where ESCAPESUITE #933 added it.
 
 Once a nightly workflow exists (ESCSUITE-353), also check its latest run on `main`: a
 red nightly counts as a red `main` for steps 2 and 3 of **Main must stay green**.
+
+## Shipped files (adds, every role)
+
+Adds to the builder's **Formerly owner-merge**, **Shipped files** (BORG-329), which covers only the
+paths a local file names. ESCSUITE-660 added it. Every role that classes a ticket or a PR reads it.
+
+- **Shipped for the customer to run:** `services/headless-artist/Dockerfile` and
+  `services/headless-artist/examples/`. Both are in the render kit's `package.json` `files` list, so
+  they are in the kit tarball each `vX.Y.Z` release attaches. CI's `kit-docker` job builds the
+  same image locally as a check; it hosts nothing.
+- **Our hosting or release, still the owner's:** the root `vercel.json`,
+  `.github/workflows/release.yml` and `.github/workflows/standalone-release.yml`.
+- For this rule, a path this section doesn't name counts as hosting. Not named, because they are in
+  no release asset: the server configs `scripts/server-headers.mjs` writes to `dist-server/` and the
+  apps' `.env.example` files.

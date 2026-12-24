@@ -49,6 +49,10 @@ now also clear this ref: `handleCancelRecording`, `cancelCountdown`, and the unm
 zero after a stop asked for and one the recorder fired on its own, zero after each of the two
 cancel paths, and zero already sitting there the moment the next take reaches `'countdown'`.
 
+While a live preview frame is encoding, another Stop for that recorder has no effect
+(ESCSUITE-692). The frame goes into the ref only if its original recorder is still current
+and recording or paused. A new take has its own Stop even if the old frame is still pending.
+
 **A level push now costs the Sources panel and nothing else.** `App` selects each field it
 reads and does not read `audioLevels` at all; `SourceTogglesPanel` owns the subscription and
 hands the value to the props-only `SourceToggles` (see the App section above). Measured

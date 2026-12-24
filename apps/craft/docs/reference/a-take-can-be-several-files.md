@@ -58,7 +58,7 @@ Harmless — nothing in either app branches on `mimeType` to decide audio-vs-vid
 `mediaType` — but worth naming so "stored the way a companion already is" is not read as true of
 every field.
 
-A webcam part's thumbnail write is cosmetic as well (ESCSUITE-224): if it rejects (a quota error right after the video write), the part is still listed with the placeholder tile and still deleted with its take; `SEPARATE_TRACK_NOT_SAVED` is reserved for a part whose bytes were not stored.
+A webcam part's thumbnail write is cosmetic as well (ESCSUITE-224): if it rejects (a quota error right after the video write), the part is still listed with the placeholder tile and still deleted with its take. A failed media write names the missing tracks and keeps the temporary copy for recovery. `SEPARATE_TRACK_NOT_SAVED` covers a part that the recorder never handed to the save.
 
 Each part's stored `name` is the take's name with its part named: `Recording <date> — webcam`,
 `— microphone`, `— system audio`. That is what its own WebM download is called and what ARTIST

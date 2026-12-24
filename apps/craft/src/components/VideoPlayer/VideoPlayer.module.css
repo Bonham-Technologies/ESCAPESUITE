@@ -160,7 +160,13 @@
   transition: height 0.1s ease;
 }
 
-.progressContainer:hover .progressTrack {
+.progressContainer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.progressContainer:hover .progressTrack,
+.progressContainer:focus-visible .progressTrack {
   height: 6px;
 }
 
@@ -191,7 +197,8 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
-.progressContainer:hover .progressHandle {
+.progressContainer:hover .progressHandle,
+.progressContainer:focus-visible .progressHandle {
   opacity: 1;
 }
 
