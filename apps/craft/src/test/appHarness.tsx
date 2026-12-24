@@ -65,6 +65,7 @@ export function resetRecorderStore(config: Partial<RecordingConfig> = {}): void 
     // detectCapabilities() pending rather than reaching in here.
     capabilitiesReady: false,
     recordings: [],
+    savedTakeId: null,
     currentDuration: 0,
     countdownValue: 0,
     audioLevels: { microphone: 0, system: 0 },
