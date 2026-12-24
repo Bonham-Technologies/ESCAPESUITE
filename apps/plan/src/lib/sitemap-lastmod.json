@@ -21,12 +21,12 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-19",
+    "lastmod": "2026-12-22",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitations.ts"
     ],
-    "sha256": "4d69afc8362d39856dee45cb19f94ce748cdf0a5c4708b38ac72093f9857baa5"
+    "sha256": "890ac74ccba753bde97dff74e035bc84015d7d43d8a00b1297747668854efe02"
   },
   "/docs": {
     "lastmod": "2026-12-18",
