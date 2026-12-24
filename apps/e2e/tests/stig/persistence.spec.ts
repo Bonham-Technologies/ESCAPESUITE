@@ -1,0 +1,133 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect, type Page } from '@playwright/test'
+import { seedTextClip } from '../../utils/artist'
+import { recordATake } from '../../utils/craft'
+import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
+import { waitForAppReady } from '../../utils/ready'
+import { PLACES, UNDER_POLICY, openBrowser } from '../../utils/stig'
+import { saveProject } from '../../utils/timeline'
+
+/**
+ * ESCSUITE-654: what is left after the browser closes and opens again.
+ *
+ * The STIG makes site data session-only (V-245539, DefaultCookiesSetting = 4).
+ * Under it, the takes, the unsaved project and the settings are gone; in the
+ * control run, on the same steps, they are all still there, so the loss is the
+ * policy's doing. The files saved out of the browser first open again in both.
+ *
+ * "Save recordings to a folder" is measured only as far as this: does
+ * ESCAPECRAFT still remember the choice? Headless Chromium has no folder
+ * dialog, so the folder is a stand-in in the browser's own storage, as in
+ * `tests/regressions/ESCSUITE-530.spec.ts`. That says nothing about files in a
+ * real folder on disk, nor about Chrome's own permission prompt. A page opened
+ * from disk has no such storage, so there it is not measured.
+ */
+
+const FOLDER_SETTING = 'Save recordings to a folder'
+const RESUME = 'Resume Previous Session?'
+const survives = !UNDER_POLICY
+
+async function installFolderPicker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }
+    w.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('picked', { create: true })
+    const proto = FileSystemHandle.prototype as unknown as Record<string, () => Promise<PermissionState>>
+    proto.queryPermission = async () => 'granted'
+    proto.requestPermission = async () => 'granted'
+  })
+}
+
+async function openCraft(page: Page, url: string): Promise<void> {
+  await mockSyntheticMedia(page)
+  await grantMediaPermissions(page)
+  await installFolderPicker(page)
+  await page.goto(url)
+  await waitForAppReady(page, 'craft')
+}
+
+/** Session slots ARTIST has saved: what its "Resume Previous Session?" prompt offers. */
+function savedSessions(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const request = indexedDB.open('video-editor-db')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const keys = request.result.transaction('settings', 'readonly').objectStore('settings').getAllKeys()
+          keys.onerror = () => reject(keys.error)
+          keys.onsuccess = () => {
+            request.result.close()
+            resolve(keys.result.filter((key) => String(key).startsWith('session')).length)
+          }
+        }
+      })
+  )
+}
+
+for (const [place, urls] of Object.entries(PLACES)) {
+  test(`takes, projects and settings after the browser closes: ${place}`, async ({ browserName }, testInfo) => {
+    expect(browserName).toBe('chromium')
+    test.setTimeout(240_000)
+    const profile = testInfo.outputPath('profile')
+    const folderMeasured = !urls.craft.startsWith('file:')
+
+    let context = await openBrowser(profile)
+    let craft = await context.newPage()
+    await openCraft(craft, urls.craft)
+    await recordATake(craft)
+    if (folderMeasured) {
+      const setting = craft.getByRole('checkbox', { name: FOLDER_SETTING })
+      await setting.click()
+      await expect(setting).toBeChecked()
+    }
+    const [download] = await Promise.all([
+      craft.waitForEvent('download'),
+      craft.getByRole('button', { name: /^Download (?!.* as )/ }).click(),
+    ])
+    const take = await readFile(await download.path())
+
+    let artist = await context.newPage()
+    await artist.goto(urls.artist)
+    await waitForAppReady(artist, 'artist')
+    await seedTextClip(artist)
+    await expect(artist.getByText(/^1 clip · 1 track$/)).toBeVisible()
+    await expect.poll(() => savedSessions(artist), { timeout: 15_000 }).toBeGreaterThan(0)
+    const project = await saveProject(artist)
+
+    // While the browser stays open, nothing is lost: closing a tab is not closing the browser.
+    await craft.close()
+    craft = await context.newPage()
+    await openCraft(craft, urls.craft)
+    await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
+    await context.close()
+
+    context = await openBrowser(profile)
+    craft = await context.newPage()
+    await openCraft(craft, urls.craft)
+    if (survives) await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
+    else await expect(craft.getByText('No recordings yet')).toBeVisible({ timeout: 15_000 })
+    if (folderMeasured) await expect(craft.getByRole('checkbox', { name: FOLDER_SETTING })).toBeChecked({ checked: survives })
+
+    artist = await context.newPage()
+    await artist.goto(urls.artist)
+    await waitForAppReady(artist, 'artist')
+    if (survives) {
+      await expect(artist.getByRole('dialog', { name: RESUME })).toBeVisible({ timeout: 15_000 })
+      await artist.getByRole('button', { name: 'Start Fresh' }).click()
+    } else {
+      // The sample offer waits until the editor knows there is no session to resume (ESCSUITE-618).
+      await expect(artist.getByRole('button', { name: 'Try a sample project' })).toBeEnabled({ timeout: 15_000 })
+      expect(await savedSessions(artist)).toBe(0)
+    }
+    await expect(artist.getByRole('dialog', { name: RESUME })).toHaveCount(0)
+
+    // The way round it: what was saved as a file opens again.
+    await artist.locator('input[type="file"]').setInputFiles({ name: 'saved.veditor', mimeType: 'application/octet-stream', buffer: project })
+    await expect(artist.getByText('Project loaded successfully')).toBeVisible({ timeout: 30_000 })
+    await expect(artist.getByText(/^1 clip · 1 track$/)).toBeVisible()
+    await artist.locator('input[type="file"]').setInputFiles({ name: 'take.webm', mimeType: 'video/webm', buffer: take })
+    await artist.getByRole('button', { name: 'Add to timeline' }).click()
+    await expect(artist.getByText(/^2 clips ·/)).toBeVisible({ timeout: 30_000 })
+    await context.close()
+  })
+}

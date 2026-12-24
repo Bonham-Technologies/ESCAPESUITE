@@ -73,7 +73,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
-| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build + the STIG suite, without and with the policy | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -156,6 +156,13 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
      step 3, a failure fails the job and is read in this step's log. Wiring test:
      `scripts/intranet-nightly.test.mjs`.
+  5. After a successful intranet build: the STIG suite (ESCSUITE-654, `playwright.stig.config.ts`,
+     `testing.md`). It rebuilds the offline files, runs the suite as the control
+     (`STIG_RUN=control`), installs the policy with `sudo` (`apps/e2e/scripts/stig-policy.mjs`),
+     runs the same suite again (`STIG_RUN=policy`) and always removes the policy. No action,
+     secret or permission. A failure fails the job and is read in the step's log; a red control
+     run means the app or the test broke, not the policy. Wiring test:
+     `scripts/stig-nightly.test.mjs`.
 - **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -184,9 +191,9 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   `nightly-e2e-flaky` (30 days), `nightly-test-results` (on failure, 7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
-- **Actions minutes.** About one 45–65 min job a day (PR e2e takes ~15 min for Chromium alone;
-  Firefox and WebKit roughly add one suite each, the longer soak ~15 min, and the intranet build
-  and its suite ~5 min), so ~1,350–1,950 Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
+- **Actions minutes.** About one 50–70 min job a day (PR e2e takes ~15 min for Chromium alone;
+  Firefox and WebKit roughly add one suite each, the longer soak ~15 min, the intranet build
+  and its suite ~5 min, and the STIG runs ~5 min), so ~1,500–2,100 Linux minutes a month. `timeout-minutes` is 120. This is an estimate: check it against the first
   `workflow_dispatch` run and update this line with the measured time.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
   failing run's summary, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/nightly.yml/dispatches

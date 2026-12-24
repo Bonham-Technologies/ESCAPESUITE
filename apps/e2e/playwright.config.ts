@@ -52,7 +52,7 @@ const chromiumUse = {
 // minutes of real encoding, and a run under this config's parallel workers
 // would publish numbers measured while other browsers fought it for the CPU.
 // ESCSUITE-607: `speech-model/` needs the model folder; playwright.speech-model.config.ts runs it.
-const baseIgnore = ['**/standalone/**', '**/production/**', '**/perf/**', '**/speech-model/**']
+const baseIgnore = ['**/standalone/**', '**/production/**', '**/perf/**', '**/speech-model/**', '**/stig/**']
 
 // ESCSUITE-352: specs whose whole point is catching intermittent breakage run in
 // their own `chromium-strict` project with zero retries, so a pass-on-retry there

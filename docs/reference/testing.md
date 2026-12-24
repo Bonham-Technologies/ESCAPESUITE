@@ -110,6 +110,23 @@
   analytics never answered or cached by a worker, installability, a second build id replacing the
   first cache, the kill switch). It serves its own copy of `dist/` on a free port for the update
   and kill-switch cases; details in `vercel-deployment.md`, "Offline after the first visit".
+- **STIG tests** (ESCSUITE-654): `apps/e2e/tests/stig/` runs record, hand-off, edit, export and
+  reopen in a browser set up to the DISA Chrome STIG, on the offline files (`file://`) and the
+  combined build over HTTPS (`scripts/serve-dist.mjs --https`, a throwaway certificate). It runs
+  twice with the same tests: `STIG_RUN=control`, then `STIG_RUN=policy` after
+  `sudo node scripts/stig-policy.mjs install` (`playwright.stig.config.ts` has the commands). Only
+  the Nightly runs it. `fixtures/stig/chrome-stig-policy.json` lists all 46 findings, each
+  `measured` (names its test), `applied`, `automation-overrides` or `not-applied` with the reason;
+  `scripts/stig-policy.test.mjs` holds the list to that.
+  - Chrome for Testing on Linux reads managed policy from
+    `/etc/opt/chrome_for_testing/policies/managed`, machine-wide: every run on that machine obeys
+    it until `remove`. The headless shell reads none, so the specs launch the full browser.
+  - Each test uses a profile folder on disk (`launchPersistentContext`): Playwright's usual
+    contexts are private windows, which keep nothing with or without the STIG.
+  - `DeveloperToolsAvailability: 2` (V-221599) stops Playwright from starting the browser, so it
+    is `not-applied`. Playwright takes over downloads, so V-221587 and V-221588 have no effect.
+  - A new STIG release: update the JSON and the ID list in `stig-policy.test.mjs`, run both runs,
+    then update `docs/user/offline.md`, "On a STIG-configured browser".
 - **Property-based tests**: ESCAPEARTIST's timeline edit logic has a model-based fast-check suite
   (ESCSUITE-349): random edit sequences with invariants checked after every step. What it checks
   and how to add an operation: `apps/artist/docs/reference/testing.md`. PR CI runs 200 sequences on

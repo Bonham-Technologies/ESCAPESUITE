@@ -27,6 +27,7 @@ import {
   matchesSource,
   resolveFile,
   resolveRequestPath,
+  throwawayCertificate,
 } from './serve-dist.mjs'
 import * as serveDist from './serve-dist.mjs'
 import realVercelConfig from '../../../vercel.json' with { type: 'json' }
@@ -567,6 +568,29 @@ test('HTTP: each scope gets its own hashed Content-Security-Policy, recomputed w
     assert.equal(await scriptSrc('/artist/?video=x'), `'self' ${scriptHash('artist()')} blob: 'wasm-unsafe-eval'`)
     page('craft/index.html', 'craft(2)')
     assert.equal(await scriptSrc('/craft/'), `'self' ${scriptHash('craft(2)')} blob:`)
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ESCSUITE-654: `--https`, for the STIG runs, with a certificate made on the spot.
+test('HTTPS: the same pages and headers, with a throwaway certificate for localhost', async () => {
+  const { get } = await import('node:https')
+  const dir = mkdtempSync(join(tmpdir(), 'serve-dist-654-'))
+  mkdirSync(join(dir, 'craft'))
+  writeFileSync(join(dir, 'craft/index.html'), '<!doctype html><meta charset="utf-8"><title>CRAFT</title>')
+  const tls = throwawayCertificate()
+  const server = createServer(dir, tls)
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  try {
+    // The certificate itself is the only authority, so this also checks it names localhost.
+    const response = await new Promise((resolve, reject) => {
+      get({ host: '127.0.0.1', servername: 'localhost', port: server.address().port, path: '/craft/', ca: tls.cert, agent: false }, resolve).on('error', reject)
+    })
+    response.resume()
+    assert.equal(response.statusCode, 200)
+    assert.ok(response.headers['content-security-policy'])
   } finally {
     server.close()
     rmSync(dir, { recursive: true, force: true })

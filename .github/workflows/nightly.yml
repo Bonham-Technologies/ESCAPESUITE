@@ -8,7 +8,9 @@ name: Nightly
 # - the ESCSUITE-349 timeline property tests at 5,000 runs (PR CI: 200 on a fixed
 #   seed) on a seed drawn from the run id, printed in the log and the job summary;
 # - the air-gapped journey on the offline builds, and the production-layout suite on the
-#   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only).
+#   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only);
+# - record, edit, export and reopen in a browser set up to the DISA Chrome STIG, beside the
+#   same tests without it (ESCSUITE-654; not in PR CI).
 #
 # Informational for PRs: `ci-status` (ci.yml) never depends on this workflow. A red
 # nightly counts as a red main for autopilot's "Main must stay green" (see
@@ -37,8 +39,8 @@ env:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    # Expected 45-65 min (ESCSUITE-631 added the intranet build and suite, ~5 min); double that
-    # before calling it hung.
+    # Expected 50-70 min (ESCSUITE-631 added the intranet build and suite, ~5 min; ESCSUITE-654
+    # the STIG runs, ~5 min); nearly double that before calling it hung.
     timeout-minutes: 120
 
     steps:
@@ -223,6 +225,48 @@ jobs:
         env:
           CI: true
           PULSE_SERVER: unix:/nonexistent/pulse-native
+
+      # ESCSUITE-654: the suite in a browser set up to the DISA Chrome STIG
+      # (apps/e2e/fixtures/stig/, docs/user/offline.md): the combined build over HTTPS (dist/ from
+      # the intranet build above) and the offline files from disk, rebuilt here because that build
+      # replaced them. The same tests run twice: first as the control, then with the policy
+      # installed. The policy folder is machine-wide, so the control run comes first and the last
+      # step always takes the policy away. `sudo` has its own PATH, hence `command -v node`.
+      - name: Rebuild the offline files for the STIG runs
+        id: stig-build
+        if: ${{ !cancelled() && steps.intranet-build.outcome == 'success' }}
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      - name: Run the STIG suite without the policy (control)
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+          STIG_RUN: control
+
+      - name: Install the STIG policy
+        id: stig-policy
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/stig-policy.mjs install
+
+      - name: Run the STIG suite under the policy
+        if: ${{ !cancelled() && steps.stig-policy.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+          STIG_RUN: policy
+
+      - name: Remove the STIG policy
+        if: ${{ always() && steps.stig-policy.outcome != 'skipped' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/stig-policy.mjs remove
 
       - name: Report flaky tests
         if: always()
