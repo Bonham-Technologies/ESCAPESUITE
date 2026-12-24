@@ -368,15 +368,12 @@ test.describe('the how-to videos the site declares (ESCSUITE-642)', () => {
     for (const address of [declared.src, declared.poster, declared.captions]) expect(html).not.toContain(address)
   }
 
-  const promise = INTRANET
-    ? 'each declared video is its transcript alone on its page, and nothing is fetched'
-    : 'each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play'
-  test(promise, async () => {
+  /** Every declaring page: what this build shows of the video, its transcript by keyboard, and no request to another host. */
+  async function checkDeclaredPages(expectVideo: (declared: DeclaredVideo) => Promise<void>): Promise<void> {
     for (const declared of DECLARED) {
       await page.goto(`${base}${pathOf(declared)}`)
       await waitForAppReady(page, 'plan')
-      if (INTRANET) await expectNoPlayer(declared)
-      else await expectPlayer(declared)
+      await expectVideo(declared)
 
       // The transcript opens from the keyboard.
       const summary = page.locator('main details summary')
@@ -390,7 +387,15 @@ test.describe('the how-to videos the site declares (ESCSUITE-642)', () => {
       expect(refused).toEqual([])
       expect(await cspViolations()).toEqual([])
     }
-  })
+  }
+
+  // `docs/accessibility/hub.openacr.yaml` cites the hosted build's test by this title.
+  if (INTRANET) {
+    test('each declared video is its transcript alone on its page, and nothing is fetched', () => checkDeclaredPages(expectNoPlayer))
+  } else {
+    test('each declared video shows its poster, captions and transcript on its page, and nothing is fetched before play', () =>
+      checkDeclaredPages(expectPlayer))
+  }
 
   for (const declared of DECLARED) {
     const path = pathOf(declared)
