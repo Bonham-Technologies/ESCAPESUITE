@@ -325,8 +325,10 @@ export async function mockOnline(page: Page): Promise<void> {
  * The members the real exporters actually read from an encoder
  * (`core/exportTypes.ts`'s `waitForEncoderBackpressure`, and both exporters'
  * frame loops) are: `encodeQueueSize`, `state`, `encode`, `flush`, `close`
- * and the static `isConfigSupported`. Everything else a real `VideoEncoder`
- * has (e.g. `ondequeue`) is never read by this app and is not mocked here.
+ * and the static `isConfigSupported`, plus `addEventListener` for `dequeue`,
+ * which `waitForEncoderBackpressure` uses where it exists and falls back to a
+ * timer without (ESCSUITE-723). Everything else a real `VideoEncoder` has is
+ * never read by this app and is not mocked here.
  * K-U4 (ESCSUITE-207): `encodeQueueSize` was missing entirely, so
  * `waitForEncoderBackpressure`'s `while (encoder.encodeQueueSize > threshold)`
  * read `undefined > 0` — always `false` — and its error/timeout/sleep body
