@@ -8,6 +8,12 @@
   text-underline-offset: 0.15em;
 }
 
+/* ESCSUITE-671: a paragraph names SHA-256 values, 64 characters with no break
+   in them, wider than a phone's screen. */
+.content p {
+  overflow-wrap: anywhere;
+}
+
 .content code {
   font-family: var(--font-mono);
   font-size: 0.875em;

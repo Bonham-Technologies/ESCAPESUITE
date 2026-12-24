@@ -131,7 +131,8 @@ The standalone build outputs a single `index.html` file containing all code, sty
 | Key | Action |
 |-----|--------|
 | `Space` | Play/Pause |
-| `←` / `→` | Step backward/forward 1 second |
+| `←` / `→` | Previous/next frame |
+| `Shift+←` / `Shift+→` | Back/forward 1 second |
 | `Home` / `End` | Go to start/end |
 | `Delete` | Delete selected clip |
 | `Ctrl+Z` | Undo |

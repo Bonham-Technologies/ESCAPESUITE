@@ -336,9 +336,18 @@ with its cleanup, and the element already reads the target, so the paint after i
 otherwise be lost). Before ESCSUITE-275 "the first `seeked`" was literal — with two elements
 seeking at once (picture-in-picture, a transition's two sides, the incoming one of which was not
 listened to at all) the one that finished second kept its pre-step frame while paused. The
-"every run after a frame step" in the ESCSUITE-264 report was the transport's one-second step on a
+"every run after a frame step" in the ESCSUITE-264 report was the transport's step (a second then, ESCSUITE-670) on a
 one-second fixture: from 0 s it lands on 1.0 s, the clip's own end, where no clip is active and
 black is the correct frame; the probe steps a two-second source for that reason.
+
+**An exact seek** (ESCSUITE-670). A paused element within 0.05 s of its target is left alone, which is wider
+than a frame (33 ms), so one-frame steps moved the timecode and kept the old picture. The transport's
+steps, Home and End therefore call `seekTo(time, { exact: true })`, which leaves the time in the store's
+`exactSeekTime`; while the playhead is still there, the scrub effect decides by `elementSitsAt` and seeks to
+`elementSeekTarget`, the export's own pair (`core/elementSeek.ts`). The millisecond the target adds
+matters: seeking to exactly n / 30 showed frame 1 again for frame 2 of a 30 fps WebM, whose timecodes are
+rounded to the millisecond. Every other seek (a scrub, a click, a marker) keeps the 0.05 s window.
+`apps/e2e/tests/regressions/ESCSUITE-670.spec.ts` reads the frame on the canvas after each step.
 
 **An element created while paused is seeked to the playhead** (ESCSUITE-275). The scrub effect
 also runs when the element set changes (`videoUrlsKey`), so a `<video>` created while the
@@ -413,9 +422,9 @@ writes no position, so Space, the Pause button and a grab of the playhead (ESCSU
 resume from up to 200 ms plus a frame behind the readout. The loop now keeps the time of the last
 frame it drew in a local (one number assignment a frame, no allocation) and publishes it to the
 store once, in the playback effect's cleanup — the one path every pauser goes through. Not from
-the pause branch: a pause that comes with a seek (a ruler click, Home, a step, a marker) writes
+the pause branch: a pause that comes with a seek (a ruler click, Home, a marker) writes
 `setIsPlaying(false)` and its target in one batch, and drawing or writing the playback position
-there raced it. The cleanup writes only when the store says playback has stopped (so an edit
+there raced it (a step pauses first and then seeks from the time published, ESCSUITE-670). The cleanup writes only when the store says playback has stopped (so an edit
 that restarts the effect mid-playback, or an unmount, writes nothing) **and** no seek has
 happened since the loop's own last write — a seek keeps its target. A loop-back counts as the
 loop's write, and a pause between it and the next frame lands on the in point the readout shows.

@@ -37,6 +37,15 @@ describe('seekTo', () => {
     expect(sequence()).toBe(before + 2)
   })
 
+  it('remembers the time of an exact seek, until any other one (ESCSUITE-670)', () => {
+    store().seekTo(2, { exact: true })
+    expect(store().exactSeekTime).toBe(2)
+    expect(store().currentTime).toBe(2)
+
+    store().seekTo(2.01)
+    expect(store().exactSeekTime).toBeNull()
+  })
+
   it('pushes no undo entry', () => {
     addClip('clip1', 0, 4)
     const past = store().history.past.length

@@ -42,13 +42,13 @@ test.describe('preview pixels', () => {
 
     await loadPerfScene(page)
 
-    // Home, then three one-second steps: an exact 3.000s playhead, with a
+    // Home, then three one-second steps (Shift+click): an exact 3.000s playhead, with a
     // full-frame V1 clip, the V2 picture-in-picture, and both overlays live —
     // and far from any transition boundary, so no float wobble can flip which
     // branch composites the frame.
     await page.getByTitle('Go to start (Home)').click()
     for (let step = 0; step < 3; step++) {
-      await page.getByTitle('Step forward (→)').click()
+      await page.getByRole('button', { name: 'Next frame', exact: true }).click({ modifiers: ['Shift'] })
     }
 
     // The scrub seeks every live source and redraws when the seeks report back.

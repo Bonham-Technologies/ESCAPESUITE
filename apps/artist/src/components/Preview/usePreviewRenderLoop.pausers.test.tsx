@@ -144,6 +144,25 @@ describe('pausing lands on the frame shown (ESCSUITE-281)', () => {
     expect(store().currentTime).toBe(6)
   })
 
+  // A step starts from the frame shown, not from the store's last 200 ms write
+  // (1.04 s here), which would send the picture back (ESCSUITE-670).
+  it.each([
+    ['ArrowRight', false, 35 / 30],
+    ['ArrowLeft', false, 34 / 30],
+    ['ArrowRight', true, 2.15],
+  ])('a step during playback (%s, Shift %s) starts from the frame shown', async (code, shiftKey, lands) => {
+    addClip('clip1', 0, 10)
+    await renderEditor()
+    await playFor1150ms()
+
+    fireEvent.keyDown(window, { code, key: code, shiftKey })
+    await settle(100)
+
+    expect(store().isPlaying).toBe(false)
+    expect(Math.abs(store().currentTime - lands)).toBeLessThan(ONE_FRAME_S)
+    if (!shiftKey) expect(store().currentTime).toBe(lands)
+  })
+
   it('Home during playback lands exactly on 0', async () => {
     addClip('clip1', 0, 10)
     await renderEditor()

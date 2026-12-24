@@ -42,7 +42,7 @@ test.describe('ESCAPEARTIST Timeline Editing', () => {
     await expect(timecode).toHaveText('00:00.000')
 
     await seedTextClip(page)
-    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
     await expect(timecode).toHaveText('00:01.000')
   })
 })

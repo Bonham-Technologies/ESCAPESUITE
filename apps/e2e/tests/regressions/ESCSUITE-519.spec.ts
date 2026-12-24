@@ -21,7 +21,7 @@ import { ANALYSIS_ORIGIN, mediabunnyBundle } from '../../utils/avSync'
  *
  * The clip is the A/V fixture (`tone-gap.webm`): 5 s of testsrc2 over a tone,
  * silent from 2 s to 3 s of source. The in point, the markers and the out
- * point are set with the keys a user presses (the arrows step the playhead by
+ * point are set with the keys a user presses (Shift+→ steps the playhead by
  * a second; I, M and O at the playhead), then the speed from the inspector.
  */
 
@@ -36,7 +36,7 @@ async function setPointsByKey(page: Page, inAt: number, markersAt: number[]) {
     await expect.poll(() => playheadSeconds(page)).toBeCloseTo(second, 1)
     if (second === inAt) await page.keyboard.press('i')
     if (markersAt.includes(second)) await page.keyboard.press('m')
-    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
   }
   await page.keyboard.press('End')
   await page.keyboard.press('o')

@@ -42,6 +42,6 @@ for (const [label, fixture] of [
     await expectPreviewAlive(page, { forMs: 1000 })
     await page.getByTitle('Pause (Space)').click()
 
-    await expectPreviewFrameChangesOnSeek(page, () => page.getByTitle('Step forward (→)').click())
+    await expectPreviewFrameChangesOnSeek(page, () => page.getByRole('button', { name: 'Next frame', exact: true }).click())
   })
 }

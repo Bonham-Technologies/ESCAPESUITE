@@ -982,6 +982,24 @@ export interface ExportResult {
   loudness?: ExportLoudness;
 }
 
+/** The parts of a WebCodecs encoder {@link waitForEncoderBackpressure} reads. */
+interface BackpressureEncoder extends Partial<Pick<EventTarget, 'addEventListener' | 'removeEventListener'>> {
+  encodeQueueSize: number;
+}
+
+/** Resolve on the encoder's next `dequeue` event, or after `ms`, and leave neither behind. */
+function dequeueOrTimer(encoder: BackpressureEncoder, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      encoder.removeEventListener?.('dequeue', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    encoder.addEventListener?.('dequeue', done);
+  });
+}
+
 /**
  * Wait for a WebCodecs encoder's queue to drain before handing it another
  * frame, the way both exporters guard against unbounded memory growth — but
@@ -994,9 +1012,16 @@ export interface ExportResult {
  * frame loop so both branches — the error arriving mid-wait, and the
  * timeout — are each a direct unit test instead of needing a real encoder
  * double to actually stall for 30 real seconds.
+ *
+ * Each wait ends on the encoder's own `dequeue` event, or after 5 ms,
+ * whichever comes first (ESCSUITE-723). A browser runs a hidden tab's timers
+ * about once a second, so on the timer alone every wait slept that long while
+ * the queue emptied behind it; the event is not held back that way. The timer
+ * stays for what fires no event: an encoder that stopped (the `error:`
+ * callback, the timeout) and a browser without `dequeue`.
  */
 export async function waitForEncoderBackpressure(params: {
-  encoder: { encodeQueueSize: number };
+  encoder: BackpressureEncoder;
   threshold: number;
   getError: () => Error | null;
   log: (phase: string, detail: string) => void;
@@ -1017,7 +1042,7 @@ export async function waitForEncoderBackpressure(params: {
     totalFrames,
     timeoutMs = 30000,
     now = Date.now,
-    sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    sleep = (ms: number) => dequeueOrTimer(encoder, ms),
   } = params;
 
   const start = now();

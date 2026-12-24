@@ -130,7 +130,9 @@ file and no fallback. WebM's shape now matches MP4's:
   both exporters call** — not copied inline a second time, and (review round 1, MINOR 1) not left
   as a third copy either: `exportMP4.ts`'s own inline loop was replaced with the same call,
   `threshold: 5` where WebM passes `threshold: 20`, everything else identical — same mid-wait
-  error check, same 30-second stuck-encoder timeout, same `ExportError` message. `now`/`sleep` are
+  error check, same 30-second stuck-encoder timeout, same `ExportError` message. Each wait ends on
+  the encoder's `dequeue` event, with the 5 ms timer only as a backstop (ESCSUITE-723, see "MP4
+  Export Reliability" above). `now`/`sleep` are
   injectable parameters so both the timeout and the error-during-wait paths are direct unit tests
   rather than needing a real encoder double to actually stall for 30 real seconds; MP4's own
   twelve codec tests and both export `*.perf.test.ts` files are unchanged by the refactor, since

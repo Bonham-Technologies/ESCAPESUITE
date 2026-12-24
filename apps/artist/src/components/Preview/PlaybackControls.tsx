@@ -1,5 +1,6 @@
 // The transport under the preview: play/pause, step, jump to either end — and
-// the keyboard shortcuts that do the same without the buttons.
+// the keyboard shortcuts that do the same without the buttons. A step is one
+// frame, or one second with Shift, from a key or a button alike (ESCSUITE-670).
 //
 // Owns no canvas and draws nothing; it only moves the playhead in the store,
 // which is why it sits beside PreviewPlayer rather than inside it.
@@ -9,6 +10,8 @@
 // that hook's `modalOpen` gate: a dialog is modal, and Space must not start
 // playback from behind one.
 import { useCallback, useEffect } from 'react';
+import { flushSync } from 'react-dom';
+import { stepFrame, stepSecond } from './frameStep';
 import { installFocusModalityTracker, wasFocusedByPointer } from './focusModality';
 import { useEditorStore } from '../../store/projectStore';
 import { isTextEntryTarget } from '../../app/useAppKeyboardShortcuts';
@@ -68,24 +71,25 @@ export function PlaybackControls({ modalOpen = false }: PlaybackControlsProps) {
     setIsPlaying(!isPlaying);
   }, [isPlaying, canPlay, setIsPlaying]);
 
-  const handleStepBackward = useCallback(() => {
-    setIsPlaying(false);
-    seekTo(Math.max(0, currentTime - 1));
-  }, [currentTime, seekTo, setIsPlaying]);
-
-  const handleStepForward = useCallback(() => {
-    setIsPlaying(false);
-    seekTo(Math.min(timelineDuration, currentTime + 1));
-  }, [currentTime, timelineDuration, seekTo, setIsPlaying]);
+  // Everything a step starts from is read from the store at the press, not from
+  // this render: a held key can repeat before React has rendered the last step.
+  const step = useCallback((direction: -1 | 1, second: boolean) => {
+    // Playing, the store is up to 200 ms behind the picture; the loop writes
+    // the frame on screen as it stops (ESCSUITE-281). Let it, then step from there.
+    if (useEditorStore.getState().isPlaying) flushSync(() => setIsPlaying(false));
+    const { currentTime: from, project } = useEditorStore.getState();
+    const target = second ? stepSecond(from, direction) : stepFrame(from, direction);
+    seekTo(Math.max(0, direction > 0 ? Math.min(project.timeline.duration, target) : target), { exact: true });
+  }, [seekTo, setIsPlaying]);
 
   const handleGoToStart = useCallback(() => {
     setIsPlaying(false);
-    seekTo(0);
+    seekTo(0, { exact: true });
   }, [seekTo, setIsPlaying]);
 
   const handleGoToEnd = useCallback(() => {
     setIsPlaying(false);
-    seekTo(timelineDuration);
+    seekTo(timelineDuration, { exact: true });
   }, [timelineDuration, seekTo, setIsPlaying]);
 
   useEffect(() => {
@@ -114,11 +118,11 @@ export function PlaybackControls({ modalOpen = false }: PlaybackControlsProps) {
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          handleStepBackward();
+          step(-1, e.shiftKey);
           break;
         case 'ArrowRight':
           e.preventDefault();
-          handleStepForward();
+          step(1, e.shiftKey);
           break;
         case 'Home':
           e.preventDefault();
@@ -133,7 +137,7 @@ export function PlaybackControls({ modalOpen = false }: PlaybackControlsProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalOpen, handlePlayPause, handleStepBackward, handleStepForward, handleGoToStart, handleGoToEnd]);
+  }, [modalOpen, handlePlayPause, step, handleGoToStart, handleGoToEnd]);
 
   return (
     <div className={styles.controls}>
@@ -149,8 +153,9 @@ export function PlaybackControls({ modalOpen = false }: PlaybackControlsProps) {
 
       <button
         className={styles.controlButton}
-        onClick={handleStepBackward}
-        title="Step backward (←)"
+        onClick={(e) => step(-1, e.shiftKey)}
+        aria-label="Previous frame"
+        title="Previous frame (←); with Shift, back one second"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
           <path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z" />
@@ -176,8 +181,9 @@ export function PlaybackControls({ modalOpen = false }: PlaybackControlsProps) {
 
       <button
         className={styles.controlButton}
-        onClick={handleStepForward}
-        title="Step forward (→)"
+        onClick={(e) => step(1, e.shiftKey)}
+        aria-label="Next frame"
+        title="Next frame (→); with Shift, forward one second"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
           <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
