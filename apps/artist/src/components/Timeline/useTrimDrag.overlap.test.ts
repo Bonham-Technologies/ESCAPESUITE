@@ -58,6 +58,7 @@ const deps = (): TrimDragDeps => {
     sourceVideos: state.sourceVideos,
     tracks: state.project.timeline.tracks,
     activeTool: state.activeTool,
+    gestureJustFinished: { current: false },
     ...actions,
   }
 }

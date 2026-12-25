@@ -27,7 +27,7 @@ let container: HTMLDivElement
 let ruler: HTMLDivElement
 let containerRef: { current: HTMLDivElement | null }
 let rulerRef: { current: HTMLDivElement | null }
-let marqueeJustFinishedRef: { current: boolean }
+let gestureJustFinishedRef: { current: boolean }
 let actions: {
   setIsPlaying: MockInstance
   seekTo: MockInstance
@@ -47,7 +47,7 @@ beforeEach(() => {
   document.body.append(container, ruler)
   containerRef = { current: container }
   rulerRef = { current: ruler }
-  marqueeJustFinishedRef = { current: false }
+  gestureJustFinishedRef = { current: false }
   overrides = {}
 
   const state = useEditorStore.getState()
@@ -76,7 +76,7 @@ const deps = (): TimelineSeekDeps => {
     isPlaying: state.isPlaying,
     isDraggingPlayhead: false,
     dragState: null,
-    marqueeJustFinishedRef,
+    gestureJustFinishedRef,
     ...(actions as unknown as Pick<
       TimelineSeekDeps,
       'setIsPlaying' | 'seekTo' | 'setSelectedClipId' | 'clearMultiSelection'
@@ -261,14 +261,14 @@ describe('useTimelineSeek on the track area', () => {
 
   it('does nothing for the click that ended a marquee, and forgets it happened', () => {
     addClip('clip1', 0, 4)
-    marqueeJustFinishedRef.current = true
+    gestureJustFinishedRef.current = true
     const { result } = mountSeek()
 
     act(() => result.current.handleTrackClick(clickAt(2.5, bare())))
 
     expect(actions.seekTo).not.toHaveBeenCalled()
     expect(actions.clearMultiSelection).not.toHaveBeenCalled()
-    expect(marqueeJustFinishedRef.current).toBe(false)
+    expect(gestureJustFinishedRef.current).toBe(false)
 
     // The next click is an ordinary one again.
     act(() => result.current.handleTrackClick(clickAt(2.5, bare())))

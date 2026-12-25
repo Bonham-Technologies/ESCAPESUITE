@@ -80,6 +80,7 @@ import { pixelsToTime, timeToPixels } from '../../utils/timeUtils';
 import { commitClipMove, moveFloor, movingClipIds } from './clipMoveCommit';
 import { getSplitOffset, pointerTime, snapDragPosition } from './timelineGeometry';
 import type { DragState } from './types';
+import { useGestureClickGuard } from './useGestureClickGuard';
 import { useTrackAreaCache } from './useTrackAreaCache';
 
 /** `moving` without `clipId`, or nothing when that leaves none. */
@@ -136,6 +137,8 @@ export interface ClipDragDeps {
   moveClipToTrack: (clipId: string, trackId: string) => boolean;
   /** `alone` is the Alt key: split this clip and none it is linked to (ESCSUITE-355). */
   splitClip: (clipId: string, splitTime: number, alone?: boolean) => void;
+  /** Marked by a drag that was more than a click, so its click is not acted on (ESCSUITE-667). */
+  gestureJustFinished: RefObject<boolean>;
 }
 
 /** The drag in progress, and the way to start one. */
@@ -162,6 +165,7 @@ export function useClipDrag({
   setClipTimelinePosition,
   moveClipToTrack,
   splitClip,
+  gestureJustFinished,
 }: ClipDragDeps): ClipDrag {
   const [dragState, setDragState] = useState<DragState | null>(null);
   /**
@@ -199,6 +203,7 @@ export function useClipDrag({
    */
   const aloneRef = useRef(false);
   const trackArea = useTrackAreaCache();
+  const clickGuard = useGestureClickGuard(gestureJustFinished);
 
   const handleMouseMove = (e: MouseEvent) => {
     if (!trackContainerRef.current) return;
@@ -211,6 +216,7 @@ export function useClipDrag({
     const drag = dragRef.current;
     if (!drag) return;
     aloneRef.current = e.altKey;
+    clickGuard.move(e);
 
     const area = trackArea.read(container);
 
@@ -277,7 +283,7 @@ export function useClipDrag({
     setDragState(next);
   };
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: MouseEvent) => {
     const drag = dragRef.current;
     if (drag) {
       // The rules a drop obeys are `clipMoveCommit.ts`'s, shared with the
@@ -303,6 +309,7 @@ export function useClipDrag({
           moveClipToTrack,
         }
       );
+      clickGuard.release(e, drag.clipId);
     }
     dragRef.current = null;
     trackArea.end();
@@ -338,6 +345,8 @@ export function useClipDrag({
   const handleClipMouseDown = useCallback(
     (e: React.MouseEvent, clip: Clip) => {
       e.stopPropagation();
+      // The track's own mousedown never sees this press.
+      clickGuard.press(e);
 
       // Handle razor tool
       if (activeTool === 'razor') {
@@ -399,6 +408,7 @@ export function useClipDrag({
       trackArea,
       trackContainerRef,
       pixelsPerSecond,
+      clickGuard,
     ]
   );
 

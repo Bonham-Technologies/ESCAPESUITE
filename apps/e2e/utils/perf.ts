@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, type CDPSession, type Download, type Page } from '@playwright/test'
-import { ARTIST_URL, openExportAdvancedOptions, openExportDialog, exportButtonName } from './artist'
+import { ARTIST_URL, openExportAdvancedOptions, openExportDialog, exportButtonName, closeFinishedExport } from './artist'
 import { NO_LOCAL_FILE_PICKERS } from './filePickers'
 
 /**
@@ -983,13 +983,9 @@ export async function measureExport(
   for await (const chunk of stream) bytes += (chunk as Buffer).byteLength
   await download.delete()
 
-  // The dialog closes itself two seconds after it reports `complete`; waiting
-  // that out (rather than clicking Close) leaves the next run starting from
-  // exactly the state a user's second export would start from.
-  await page.getByRole('heading', { name: 'Export Video' }).waitFor({
-    state: 'hidden',
-    timeout: 30_000,
-  })
+  // Close the finished dialog, so the next run starts from exactly the state a
+  // user's second export would start from.
+  await closeFinishedExport(page)
 
   return {
     wallMs,
