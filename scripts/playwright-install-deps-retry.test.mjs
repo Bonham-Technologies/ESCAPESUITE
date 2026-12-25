@@ -244,7 +244,7 @@ test('the script makes 4 attempts with growing waits, about 10 minutes of retryi
 test('the install-deps steps this guard is about are all found', () => {
   const count = (file) => found.filter((s) => s.file === file).length;
   assert.equal(count('ci.yml'), 4); // standalone, e2e, e2e-cross-browser and speech-model (ESCSUITE-607)
-  assert.equal(count('nightly.yml'), 2); // nightly and stig (ESCSUITE-654)
+  assert.equal(count('nightly.yml'), 3); // nightly, e2e (ESCSUITE-727) and stig (ESCSUITE-654)
   assert.equal(count('perf.yml'), 1);
 });
 

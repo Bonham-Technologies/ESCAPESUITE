@@ -1,0 +1,1 @@
+- Docs: the "What stays on your device" page covers transcribing with your own speech model folder: it runs on the device and works with no network, while translating still needs the browser's own model (ESCSUITE-724).
