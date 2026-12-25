@@ -102,6 +102,7 @@ import type { Clip, SourceVideo, ToolType, Track } from '../../store/types';
 import { pointerTime, type TrimOrigin } from './timelineGeometry';
 import { applyTrim, closeRippleTrim, trimPartners } from './trimCommit';
 import type { TrimState } from './types';
+import { useGestureClickGuard } from './useGestureClickGuard';
 import { useTrackAreaCache } from './useTrackAreaCache';
 
 /** What a trim gesture needs that it cannot reach on its own. */
@@ -145,6 +146,8 @@ export interface TrimDragDeps {
    * trailing `skipHistory`, for the same reason.
    */
   setClipTimelinePosition: (clipId: string, position: number, skipHistory?: boolean) => boolean;
+  /** Marked by a trim that was more than a click, so its click is not acted on (ESCSUITE-667). */
+  gestureJustFinished: RefObject<boolean>;
 }
 
 /** The trim in progress, and the way to start one. */
@@ -166,11 +169,13 @@ export function useTrimDrag({
   trimClip,
   shiftClipsAfter,
   setClipTimelinePosition,
+  gestureJustFinished,
 }: TrimDragDeps): TrimDrag {
   const [trimState, setTrimState] = useState<TrimState | null>(null);
   /** The same gesture, for handlers that must not wait on a render. */
   const trimRef = useRef<TrimState | null>(null);
   const trackArea = useTrackAreaCache();
+  const clickGuard = useGestureClickGuard(gestureJustFinished);
   /**
    * Whether the trim under way has already pushed its undo entry. Not state: it
    * is read and written by a document listener on every mousemove, and a
@@ -198,6 +203,7 @@ export function useTrimDrag({
 
     const trim = trimRef.current;
     if (!trim) return;
+    clickGuard.move(e);
 
     const clip = clips.find(c => c.id === trim.clipId);
     if (!clip) return;
@@ -221,7 +227,7 @@ export function useTrimDrag({
     );
   };
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: MouseEvent) => {
     const trim = trimRef.current;
     // If ripple tool is active, shift subsequent clips
     if (activeTool === 'ripple' && trim) {
@@ -236,6 +242,7 @@ export function useTrimDrag({
         gestureHistory
       );
     }
+    if (trim) clickGuard.release(e, trim.clipId);
     trimRef.current = null;
     partnersRef.current = null;
     aloneRef.current = false;
@@ -256,6 +263,7 @@ export function useTrimDrag({
     (e: React.MouseEvent, clip: Clip, edge: 'start' | 'end') => {
       e.stopPropagation();
       e.preventDefault();
+      clickGuard.press(e);
 
       const track = tracks.find(t => t.id === clip.trackId);
       if (!track || track.locked) return;
@@ -291,7 +299,7 @@ export function useTrimDrag({
       trimRef.current = initial;
       setTrimState(initial);
     },
-    [tracks, setSelectedClipId, trackArea, trackContainerRef, gestureHistory]
+    [tracks, setSelectedClipId, trackArea, trackContainerRef, gestureHistory, clickGuard]
   );
 
   return { trimState, handleTrimMouseDown };
