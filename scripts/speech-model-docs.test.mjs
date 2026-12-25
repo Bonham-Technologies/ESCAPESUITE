@@ -42,9 +42,9 @@ test("the offline guide's table lists every file with its size, SHA-256 and addr
 })
 
 test('the Known limitations page names every file with its SHA-256', () => {
-  const page = read('apps/plan/src/pages/Limitations/limitations.ts')
+  const page = read('apps/plan/src/pages/Limitations/limitationsData.ts')
   for (const file of manifest.files) {
-    assert.ok(page.includes(`${file.name} (SHA-256 ${file.sha256})`), `limitations.ts does not name ${file.name} with its SHA-256`)
+    assert.ok(page.includes(`${file.name} (SHA-256 ${file.sha256})`), `limitationsData.ts does not name ${file.name} with its SHA-256`)
   }
   assert.ok(page.includes(`onnxruntime-web ${manifest.source.runtimeVersion}`))
 })

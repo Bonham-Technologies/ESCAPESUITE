@@ -19,7 +19,7 @@
  *   own origin and local `data:`/`blob:` contents, and `docs/THREAT-MODEL.md`
  *   keeps the same row, with the same exception (ESCSUITE-641);
  * - "receives its page-view and event records": the Limitations page's
- *   `hosted-analytics` entry (`apps/plan/src/pages/Limitations/limitations.ts`);
+ *   `hosted-analytics` entry (`apps/plan/src/pages/Limitations/limitationsData.ts`);
  * - "the offline file makes no network requests": each offline build's policy
  *   (`scripts/offline-csp.mjs`) admits no network scheme or host, and the
  *   same entry says so;
@@ -123,7 +123,7 @@ export const ANALYTICS_PHRASES = Object.freeze([
  */
 export function readSources(root) {
   return {
-    limitations: readFileSync(join(root, 'apps/plan/src/pages/Limitations/limitations.ts'), 'utf8'),
+    limitations: readFileSync(join(root, 'apps/plan/src/pages/Limitations/limitationsData.ts'), 'utf8'),
     limitationsPage: readFileSync(join(root, 'apps/plan/src/pages/Limitations/Limitations.tsx'), 'utf8'),
     threatModel: readFileSync(join(root, 'docs/THREAT-MODEL.md'), 'utf8'),
     csp: HOSTED_CSP_DIRECTIVES,
@@ -141,7 +141,7 @@ export function offlinePolicies(extras) {
   )
 }
 
-/** The body text of the `hosted-analytics` entry in `limitations.ts`, or ''. */
+/** The body text of the `hosted-analytics` entry in `limitationsData.ts`, or ''. */
 export function analyticsEntry(limitations) {
   const start = limitations.indexOf("id: 'hosted-analytics'")
   if (start === -1) return ''
@@ -285,11 +285,11 @@ export function readmePrivacyProblems(readme, sources) {
 
   const entry = analyticsEntry(sources.limitations)
   if (entry === '') {
-    problems.push('limitations.ts has no hosted-analytics entry: recheck the records claim')
+    problems.push('limitationsData.ts has no hosted-analytics entry: recheck the records claim')
   } else {
     for (const phrase of ANALYTICS_PHRASES) {
       if (!entry.includes(phrase)) {
-        problems.push(`limitations.ts hosted-analytics no longer says "${phrase}": recheck the README's privacy line`)
+        problems.push(`limitationsData.ts hosted-analytics no longer says "${phrase}": recheck the README's privacy line`)
       }
     }
   }

@@ -138,7 +138,7 @@ test('the guide and the limitations page count the findings set as the policy fi
   const section = guide.slice(guide.indexOf('## On a STIG-configured browser'), guide.indexOf('## The shared `file://` origin'));
   assert.match(section, new RegExp(`^- ${set} of the ${findings.length} findings were set`, 'm'));
   assert.match(
-    read('apps/plan/src/pages/Limitations/limitations.ts'),
+    read('apps/plan/src/pages/Limitations/limitationsData.ts'),
     new RegExp(`with ${set} of the STIG’s ${findings.length} settings turned on`)
   );
   for (const [id] of section.matchAll(/V-\d{6}/g)) assert.ok(findings.some(({ finding }) => finding === id), `${id} is not in the policy file`);

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useRouteSeo } from '../../lib/seo'
 import legal from '../Legal/Legal.module.css'
 import styles from './Limitations.module.css'
-import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL, type LimitationSource } from './limitations'
+import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL, type LimitationSource } from './limitationsData'
 
 function SourceRef({ source }: { source: LimitationSource }) {
   if (source.href === undefined) return <span>{source.label}</span>
