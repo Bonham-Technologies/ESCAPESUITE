@@ -164,8 +164,8 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
     fails until they agree.
   - `e2e-report` gets each shard's flaky list as a job output, not as an artifact: downloading one
     needs `actions/download-artifact` in `nightly.yml`'s section of `actions.lock`. A shard with no
-    list (stopped at its time limit, or a list over 100 KB) makes the merged file say
-    `reportMissing: true`.
+    list (or one over 100 KB), or with no readable report (stopped at its time limit), makes the
+    merged file say `reportMissing: true`.
 - **The `stig` job** (ESCSUITE-654, `playwright.stig.config.ts`, `testing.md`) runs beside it: it
   builds the intranet flavour and the offline files, runs the suite as the control
   (`STIG_RUN=control`), installs the policy with `sudo` (`apps/e2e/scripts/stig-policy.mjs`) and runs
@@ -204,10 +204,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   30 days), and on failure `nightly-test-results` and `nightly-test-results-shard-<n>` (7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
-- **Actions minutes.** The `nightly` job took 87–113 min on the six scheduled runs of 2026-12-18 to
-  2026-12-23, nearly all of it the three-browser e2e step (102 of 107 min on 2026-12-23), so its
-  `timeout-minutes` of 120 leaves little room: put new suites in a job of their own. The `stig` job
-  should add about 8 min (an estimate until its first run).
+- **Time.** Measured on the first sharded run (2026-12-25, browser caches warm): `nightly` 5 min of
+  its 60; the `e2e` shards 38, 29, 23 and 16 min of their 75; `e2e-report` 10 s; `stig` 3 min of its
+  60. The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
+  took 87–113 min on the six scheduled runs of 2026-12-18 to 2026-12-23, and on 2026-12-24 its
+  120-minute limit cancelled it with no test failing.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
   failing run's summary, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/nightly.yml/dispatches
   -f ref=main -f 'inputs[seed]=<seed>'`. "Re-run jobs" on the failing run reuses its run id and so

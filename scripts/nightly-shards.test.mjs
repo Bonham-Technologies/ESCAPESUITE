@@ -87,9 +87,15 @@ test('every artifact a shard uploads has the shard in its name', () => {
 test('every shard hands its flaky list to e2e-report, whatever the tests did', () => {
   const handOver = step(e2e, 'Hand the flaky list to e2e-report');
   assert.match(handOver, /^ {8}id: flaky-output$/m);
-  assert.match(handOver, /^ {8}if: always\(\)$/m);
-  assert.match(step(e2e, 'Report flaky tests'), /^ {8}if: always\(\)$/m);
-  assert.match(step(e2e, 'Report flaky tests'), /E2E_SHARD: /);
+  const listFlaky = step(e2e, 'Report flaky tests');
+  assert.match(listFlaky, /^ {8}run: node scripts\/report-flaky\.mjs playwright-results\.json flaky\.json$/m);
+  assert.ok(e2e.indexOf(listFlaky) < e2e.indexOf(handOver), 'the list is handed over before it is written');
+  // Any of these missing would leave the Nightly green with every list lost.
+  for (const text of [listFlaky, handOver]) {
+    assert.match(text, /^ {8}if: always\(\)$/m);
+    assert.match(text, /^ {8}working-directory: apps\/e2e$/m);
+    assert.match(text, /^ {10}E2E_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
+  }
   const outputs = [...e2e.matchAll(/^ {6}flaky-(\d+): \$\{\{ steps\.flaky-output\.outputs\.flaky-(\d+) \}\}$/gm)];
   assert.deepEqual(outputs.map((m) => [Number(m[1]), Number(m[2])]), shards.map((n) => [n, n]));
   const merge = step(report, 'Merge flaky test lists');
@@ -101,6 +107,14 @@ test('every shard hands its flaky list to e2e-report, whatever the tests did', (
   // Outputs, because actions.lock does not list download-artifact for this workflow.
   const uses = [...report.matchAll(/^ +uses: ([^@]+)@/gm)].map((m) => m[1]);
   assert.deepEqual(uses, ['actions/checkout', 'actions/upload-artifact']);
+});
+
+test('a red shard still writes its summary and uploads its Playwright report', () => {
+  const summary = step(e2e, 'Nightly summary');
+  assert.match(summary, /^ {8}if: always\(\)$/m);
+  assert.match(summary, /^ {10}E2E_SHARD: \$\{\{ matrix\.shard \}\}/m);
+  assert.match(step(e2e, 'Upload Playwright Report'), /^ {8}if: always\(\)$/m);
+  assert.doesNotMatch(e2e, /continue-on-error/);
 });
 
 test('e2e-report runs whatever the shards concluded, and keeps the artifact the recipe reads', () => {
