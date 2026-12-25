@@ -9,7 +9,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { INSTALLED_NAME, chromePolicy, install, readFindings, remove } from './stig-policy.mjs'
+import {
+  allowlist,
+  INSTALLED_NAME,
+  REGISTRY_KEYS,
+  chromePolicy,
+  install,
+  readFindings,
+  registryAdds,
+  registryDeletes,
+  remove,
+} from './stig-policy.mjs'
 
 const e2e = fileURLToPath(new URL('..', import.meta.url))
 const findings = readFindings()
@@ -61,5 +71,50 @@ test('install writes one file and remove takes away only that one', () => {
     assert.deepEqual(readdirSync(dir), ['someone-elses.json'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ESCSUITE-729: the allowlist is not part of the STIG, so a plain install never sets it.
+test('the allowlist is only in a policy that asks for it', () => {
+  for (const name of ['CookiesAllowedForUrls', 'SaveCookiesOnExit']) {
+    assert.equal(name in chromePolicy(), false)
+    assert.equal(findings.some(({ policy }) => policy === name), false)
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'stig-'))
+  try {
+    install(dir, { ...chromePolicy(), ...allowlist('chromium') })
+    const installed = JSON.parse(readFileSync(join(dir, INSTALLED_NAME), 'utf8'))
+    assert.deepEqual(installed.CookiesAllowedForUrls, ['https://localhost:5191', 'file:///*'])
+    assert.equal(installed.DefaultCookiesSetting, 4)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ESCSUITE-729: on Windows an administrator sets the same policies in the registry.
+test('the registry gets numbers and switches as DWORD, text as SZ and a list as numbered values', () => {
+  const key = 'HKLM\\SOFTWARE\\Policies\\Test'
+  assert.deepEqual(registryAdds(key, { On: true, Off: false, Four: 4, Text: 'a b', List: ['x', 'y'] }), [
+    ['add', key, '/v', 'On', '/t', 'REG_DWORD', '/d', '1', '/f'],
+    ['add', key, '/v', 'Off', '/t', 'REG_DWORD', '/d', '0', '/f'],
+    ['add', key, '/v', 'Four', '/t', 'REG_DWORD', '/d', '4', '/f'],
+    ['add', key, '/v', 'Text', '/t', 'REG_SZ', '/d', 'a b', '/f'],
+    ['add', `${key}\\List`, '/v', '1', '/t', 'REG_SZ', '/d', 'x', '/f'],
+    ['add', `${key}\\List`, '/v', '2', '/t', 'REG_SZ', '/d', 'y', '/f'],
+  ])
+})
+
+test('the registry clean-up names each value it wrote and never the whole key', () => {
+  assert.deepEqual(Object.keys(allowlist('chrome')), ['CookiesAllowedForUrls'])
+  assert.deepEqual(Object.keys(allowlist('msedge')), ['SaveCookiesOnExit'])
+  for (const [browser, key] of Object.entries(REGISTRY_KEYS)) {
+    const policy = { ...chromePolicy(), ...allowlist(browser) }
+    const deletes = registryDeletes(key, policy)
+    assert.equal(deletes.length, Object.keys(policy).length)
+    for (const [verb, at, ...rest] of deletes) {
+      assert.equal(verb, 'delete')
+      if (at === key) assert.deepEqual([rest[0], rest[2]], ['/v', '/f'])
+      else assert.ok(Array.isArray(policy[at.slice(key.length + 1)]), at)
+    }
   }
 })

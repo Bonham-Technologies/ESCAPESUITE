@@ -103,5 +103,5 @@ test('the threat model scopes the shared file:// origin to Chromium, as the test
 test('README, SECURITY.md and the Known limitations page link to the threat model', () => {
   assert.match(read('README.md'), /\]\(docs\/THREAT-MODEL\.md\)/);
   assert.match(read('SECURITY.md'), /\]\(docs\/THREAT-MODEL\.md\)/);
-  assert.match(read('apps/plan/src/pages/Limitations/limitations.ts'), /docs\/THREAT-MODEL\.md/);
+  assert.match(read('apps/plan/src/pages/Limitations/limitationsData.ts'), /docs\/THREAT-MODEL\.md/);
 });

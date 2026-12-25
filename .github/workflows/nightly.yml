@@ -10,7 +10,8 @@ name: Nightly
 # - the air-gapped journey on the offline builds, and the production-layout suite on the
 #   intranet build (`pnpm build:intranet`, ESCSUITE-631; PR CI: the hosted build only);
 # - in a job of its own, record, edit, export and reopen in a browser set up to the DISA Chrome
-#   STIG, beside the same tests without it (ESCSUITE-654; not in PR CI).
+#   STIG, beside the same tests without it (ESCSUITE-654; not in PR CI);
+# - what that setup does to saved work in Chrome and Edge on Windows (ESCSUITE-729).
 #
 # Informational for PRs: `ci-status` (ci.yml) never depends on this workflow. A red
 # nightly counts as a red main for autopilot's "Main must stay green" (see
@@ -500,5 +501,92 @@ jobs:
         if: failure()
         with:
           name: nightly-stig-results
+          path: apps/e2e/test-results/
+          retention-days: 7
+
+  # ESCSUITE-729: the same check on real Windows, in the Google Chrome and Microsoft Edge the
+  # runner comes with, and with the policy in the registry, where an administrator puts it: is
+  # saved work deleted when the browser closes, and does an allowlist entry keep it? Three runs of
+  # the specs about saved work: control, policy, policy with the allowlist. Installs no browser.
+  # The image updates its browsers, so a changed answer on that turns this job red: that is news.
+  # What the page is told about its storage is only logged. Read both in the "STIG" lines.
+  stig-windows:
+    name: stig-windows (${{ matrix.browser }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge]
+    env:
+      CI: true
+      STIG_BROWSER: ${{ matrix.browser }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # This order, as in the job above.
+      - name: Build the intranet flavour (no analytics)
+        run: pnpm build:intranet
+
+      - name: Build the offline single-file builds
+        id: stig-build
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      - name: Run the saved-work specs without the policy (control)
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          STIG_RUN: control
+
+      # Even if the run before failed, as in the job above. The runner's user is an administrator.
+      - name: Install the STIG policy in the registry
+        id: stig-policy
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: node scripts/stig-policy.mjs install
+
+      - name: Run the saved-work specs under the policy
+        if: ${{ !cancelled() && steps.stig-policy.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          STIG_RUN: policy
+
+      - name: Add the suite's addresses to the allowlist
+        id: stig-allowlist
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: node scripts/stig-policy.mjs install --allowlist
+
+      - name: Run the saved-work specs under the policy with the allowlist
+        if: ${{ !cancelled() && steps.stig-allowlist.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.stig.config.ts
+        env:
+          STIG_RUN: allowlist
+
+      - name: Upload STIG test results
+        uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: nightly-stig-windows-results-${{ matrix.browser }}
           path: apps/e2e/test-results/
           retention-days: 7
