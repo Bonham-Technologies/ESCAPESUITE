@@ -303,7 +303,7 @@ start a new series below.
 |---|---|---|---|---|---|---|
 | 998e261 | 2026-12-19 | 139.2 kB | 211.8 kB | 391.7 kB | 51.3 kB | 29.9 kB |
 | a978d3e | 2026-12-25 | 143.7 kB | 214.3 kB | 396.8 kB | 51.1 kB | 29.8 kB |
-| ESCSUITE-673 | 2026-12-25 | 103.2 kB | 214.3 kB | 396.8 kB | 51.1 kB | 29.8 kB |
+| ESCSUITE-673 | 2026-12-25 | 103.3 kB | 214.3 kB | 396.8 kB | 51.1 kB | 29.8 kB |
 
 **The landing page's JavaScript has a ceiling: 95 kB** (ESCSUITE-673). `node
 scripts/bundle-size.mjs --check [dir]` (default `apps/plan/dist`, so `pnpm build:plan` is enough)

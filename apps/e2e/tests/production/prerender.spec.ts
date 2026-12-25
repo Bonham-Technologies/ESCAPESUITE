@@ -160,6 +160,11 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
       await expect(heading).toBeVisible()
       // Home's H1 breaks its line with a <br>, which textContent leaves out.
       await expect(heading).toHaveText(h1.replace('networks the', 'networksthe'))
+      // The markup can be there before its stylesheet is, and the box is measured below.
+      await page.waitForFunction(() => {
+        const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+        return styles.length > 0 && styles.every((link) => link.sheet !== null)
+      })
       await page.evaluate(async () => {
         await document.fonts.ready
         ;(window as unknown as { __servedH1: Element | null }).__servedH1 = document.querySelector('h1')
