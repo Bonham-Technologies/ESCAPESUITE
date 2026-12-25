@@ -31,11 +31,15 @@ const ALLOWED = new Map([])
 const isStylesheet = (path) => path.endsWith('.css')
 const isScript = (path) => /\.tsx?$/.test(path) && !/\.(test|spec)\.tsx?$/.test(path)
 
-/** Comments blanked, newlines kept so line numbers hold. A `//` counts at the start of a line or after a space. */
+/**
+ * Comments blanked, newlines kept so line numbers hold. In a script, a `//` counts
+ * at the start of a line or after a space, and a `/*` not after a word or a star:
+ * `accept="video/*"` opens no comment, and would blank the code down to the next one.
+ */
 function withoutComments(path, text) {
   const blank = (match) => match.replace(/[^\n]/g, ' ')
-  const css = text.replace(/\/\*[\s\S]*?\*\//g, blank)
-  return isStylesheet(path) ? css : css.replace(/(^|\s)\/\/.*$/gm, blank)
+  if (isStylesheet(path)) return text.replace(/\/\*[\s\S]*?\*\//g, blank)
+  return text.replace(/(?<![\w*])\/\*[\s\S]*?\*\//g, blank).replace(/(^|\s)\/\/.*$/gm, blank)
 }
 
 /** Custom property names a source defines. */
@@ -43,7 +47,10 @@ function definedIn(path, text) {
   const source = withoutComments(path, text)
   const declared = [...source.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:/g)].map((m) => m[1])
   const registered = [...source.matchAll(/@property\s+(--[\w-]+)/g)].map((m) => m[1])
-  const scripted = isScript(path) ? [...source.matchAll(/['"`](--[\w-]+)['"`]/g)].map((m) => m[1]) : []
+  // Reading or removing a property by name does not define it.
+  const scripted = isScript(path)
+    ? [...source.matchAll(/(?<!(?:getPropertyValue|removeProperty)\(\s*)['"`](--[\w-]+)['"`]/g)].map((m) => m[1])
+    : []
   return [...declared, ...registered, ...scripted]
 }
 
@@ -120,6 +127,13 @@ test('the check itself: what counts as a definition and what is reported', () =>
   assert.deepEqual(missing(read, ['b.css', '/* --ink: #000; */']), ['2 --ink'])
   assert.deepEqual(missing(read, ['b.ts', "// '--ink'"]), ['2 --ink'])
   assert.equal(isScript('b.test.tsx'), false)
+  // Nor does a script that only asks for the value.
+  assert.deepEqual(missing(read, ['b.ts', "getComputedStyle(el).getPropertyValue('--ink')"]), ['2 --ink'])
+
+  // A MIME wildcard in a script opens no comment: what follows it is still read.
+  const wildcard = '<input accept="video/*,audio/*" />\n'
+  assert.deepEqual(missing(['a.tsx', `${wildcard}<i style={{ color: 'var(--ink)' }} />\n{/* end */}`]), ['2 --ink'])
+  assert.deepEqual(missing(read, ['b.tsx', `${wildcard}<i style={{ '--ink': colour }} />\n{/* end */}`]), [])
 
   // Fallbacks and nested reads are held to it too.
   assert.deepEqual(missing(['a.css', '.a { color: var(--ink, red) }']), ['1 --ink'])
