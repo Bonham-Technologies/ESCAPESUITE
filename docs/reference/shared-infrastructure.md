@@ -60,11 +60,14 @@
 - **Shared accent and corners** (`packages/shared/src/theme/tokens.css`, ESCSUITE-544): the design
   system's teal (`--suite-accent`, `--suite-accent-hover`), the ink on it
   (`--suite-accent-on-fill`), the accent for parts that are dark in both themes
-  (`--suite-accent-on-dark`) and `--suite-radius` (0), with the light values under
-  `:root[data-theme="light"]`. Each app's stylesheet starts with
+  (`--suite-accent-on-dark`), the deep teal for what lies on neither theme's surface, such as a
+  frame over somebody's picture (`--suite-accent-deep`), and `--suite-radius` (0), with the light
+  values under `:root[data-theme="light"]`. Each app's stylesheet starts with
   `@import '@escapesuite/shared/theme/tokens.css'` and maps its own names onto them; every other
   colour is the app's own. Each app's `themeTokens.test.ts` pins the mapping, and the tools' pin
-  the contrast on their surfaces too.
+  the contrast on their surfaces too. `scripts/css-custom-properties.test.mjs` (`pnpm test:scripts`)
+  fails when a stylesheet reads a custom property that neither the app nor this package defines,
+  a `var()` with a fallback included (ESCSUITE-662)
 - **Shared error boundary**: `ErrorBoundary` (`packages/shared/src/components`), available as
   `@escapesuite/shared/components` for a host app, is the one React error boundary for all three
   apps. `bootstrapApp()` mounts it around `<App />` for CRAFT and ARTIST; ESCAPEPLAN, which

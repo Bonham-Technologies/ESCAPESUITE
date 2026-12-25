@@ -243,6 +243,17 @@ describe('ESCAPECRAFT theme tokens', () => {
     })
   }
 
+  // ESCSUITE-662: the browser paints a ticked checkbox and a slider in its own
+  // blue unless told. The property inherits, so the root says it once.
+  it('gives the native controls the accent, at the root and nowhere else', () => {
+    const said = cssFiles().flatMap((file) =>
+      [...rulesOf(file)].flatMap(([selector, body]) =>
+        [...body.matchAll(/accent-color:\s*([^;]+);/g)].map(([, value]) => `${file} ${selector}: ${value}`)
+      )
+    )
+    expect(said).toEqual([expect.stringMatching(/^src\/index\.css [^{}]*:root: var\(--accent\)$/)])
+  })
+
   it('keeps recording and deleting red, not the accent', () => {
     const app = rulesOf('src/App.module.css')
     expect(app.get('.recordButton')).toMatch(/background-color: var\(--record\)/)

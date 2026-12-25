@@ -15,11 +15,28 @@ own role and promise. Every rectangle's corner is a `--radius-*` token (0) and e
 `50%`; the test fails on any other `border-radius`. A radius drawn into the user's picture (a
 rounded mask, a webcam overlay) is project data, not one of these.
 
-Not the accent, though they look near the blue it was: the selected video clip's fill
-(`--timeline-clip-selected`, `#4a9eff`, a clip colour like the audio, image and text ones), the
-waveform on a video clip, the generated audio thumbnail (saved with the import), and the frames
-drawn over the picture: `#2196F3` for selection, crop, zoom region and inline text, and the
-marquee's `rgba(59, 130, 246)`.
+Two places take the deep teal `--suite-accent-deep` (`#0f6b70`) in both themes (ESCSUITE-662),
+because what is next to them does not follow the theme:
+
+- **The frame over the picture** (`--accent-on-picture`): the selection box and its handles, crop
+  mode's edge and handles, the zoom region's outline and the inline text box. A screen recording is
+  mostly white and a video can be mostly black, and the deep teal is 6.25:1 on white (so on the
+  white handles too) and 3.36:1 on black, where the dark theme's teal is 1.97:1 on white. The
+  canvas can't read a custom property, so `selectionOverlay.ts` and `cropOverlay.ts` take
+  `CHROME_COLOR` from `components/Preview/chromeColor.ts`; `chromeColor.test.ts` ties it to the
+  token and checks that only the preview imports the modules that draw it, so it can't reach an
+  export.
+- **A selected video clip's fill** (`--timeline-clip-selected`), under the white clip name:
+  6.25:1, where `#4a9eff` was 2.75:1. The other kinds of clip keep their own colours.
+
+Native checkboxes, radios and sliders take the accent from one `accent-color: var(--accent-ring)`
+on `:root`; it inherits, so no component sets it. The browser picks the tick's colour from the
+accent: in Chromium a dark grey tick on the dark theme's teal and a white one on the light theme's,
+5.7:1 and 6.25:1 (`apps/e2e/tests/regressions/ESCSUITE-662.spec.ts` measures it).
+
+Not the accent, though they look near the blue it was: the waveform on a video clip, the generated
+audio thumbnail (stored with the import and written into saved project files), and the marquee's
+`rgba(59, 130, 246)`.
 
 ## What each token promises
 
@@ -33,6 +50,7 @@ Every pair below is pinned numerically in `src/styles/themeTokens.test.ts`, in b
 | `--accent-on-fill` | Text or icons on an `--accent-primary` fill | `#0f1113` | `#ffffff` | 4.5:1 on the fill and on the hover fill |
 | `--accent-fill-hover` | An `--accent-primary` fill under the pointer | `#8fd6d8` | `#0b5357` | `--accent-on-fill` at 4.5:1 on it |
 | `--accent-on-dark` | The accent on a part that is dark in both themes | `#6cc7c9` | `#6cc7c9` | 3:1 on the keyframe panel's greys |
+| `--accent-on-picture` | The frame over the user's picture | `#0f6b70` | `#0f6b70` | 3:1 on white and on black |
 | `--accent-primary` | Fills, and borders that only decorate | `#6cc7c9` | `#0f6b70` | None as text or as a focus indicator |
 | `--warning-ink` | The warning colour as text or a state graphic: the storage-nearly-full text and fill, the Clear Unused hover | `#ff9800` | `#924600` | 4.5:1 as text on the orange-tinted warning panel, 3:1 on `--border-color` |
 | `--danger-ink` | The danger colour as text: the storage bar's Clear All / Remove hover, Remove silences' refused alert; and the edge of a field that does not read | `#ff8a80` | `#a81b1b` | 4.5:1 on the hover's red tint, over the plain bar and the warning tint; 4.5:1 on all four surfaces |
@@ -79,8 +97,7 @@ than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as tw
   the track and the surface: the media library's storage track (`--border-color`), the export
   dialog's track and the inspector sliders' (`--bg-tertiary`), and the light end of the track volume
   slider's gradient (`--bg-hover`). That covers the storage and
-  export fills, the global `.progress-bar-fill`, the track volume slider's thumb (and its
-  `accent-color`) and the thumb of every inspector slider inside a `.transformRow`. The upload
+  export fills, the global `.progress-bar-fill`, the track volume slider's thumb and the thumb of every inspector slider inside a `.transformRow`. The upload
   bar takes the ring too, for consistency, but it is not a measure: its fill is always 100% wide
   and pulses down to 50% opacity beside a "Processing..." status,
   which carries the state, as with the spinners below. The storage bar's warning state

@@ -7,9 +7,9 @@
 // per-frame path, so what it costs is pinned here instead of in a
 // `*.perf.test.ts` file (see the plan's constraint 6).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { CHROME_COLOR } from './chromeColor'
 import {
   CROP_DIM_ALPHA,
-  CROP_FRAME_COLOR,
   CROP_HANDLE_MODES,
   CROP_VEIL_FILL,
   cropFrameBox,
@@ -287,7 +287,7 @@ describe('drawCropOverlay', () => {
     drawCropOverlay(canvas, 1, scene(), element, canvas, 4)
 
     expect(ctx.argsFor('strokeRect')).toEqual([[-200, -100, 400, 200]])
-    expect(ctx.stateFor('strokeRect')[0].strokeStyle).toBe(CROP_FRAME_COLOR)
+    expect(ctx.stateFor('strokeRect')[0].strokeStyle).toBe(CHROME_COLOR)
     expect(ctx.stateFor('strokeRect')[0].lineWidth).toBe(4)
   })
 

@@ -13,6 +13,7 @@
 // ESCSUITE-90 asks of chrome and a DOM element gets for free.
 import { croppedSourceRect } from '../../core/clipCrop';
 import type { CropHandle } from '../../core/cropDrag';
+import { CHROME_COLOR } from './chromeColor';
 import {
   getOverlayBounds,
   type CanvasContentBox,
@@ -59,9 +60,6 @@ export interface CropFrameBox {
 
 /** How much of the cropped-away picture shows through the dim. */
 export const CROP_DIM_ALPHA = 0.45;
-
-/** The kept region's edge. */
-export const CROP_FRAME_COLOR = '#2196F3';
 
 /** What dims the ring when there is no media element to draw into it. */
 export const CROP_VEIL_FILL = 'rgba(0, 0, 0, 0.55)';
@@ -255,7 +253,7 @@ export function drawCropOverlay(
   }
   ctx.restore();
 
-  ctx.strokeStyle = CROP_FRAME_COLOR;
+  ctx.strokeStyle = CHROME_COLOR;
   ctx.lineWidth = 1 * screenScale;
   ctx.setLineDash([]);
   ctx.strokeRect(-halfW, -halfH, bounds.width, bounds.height);

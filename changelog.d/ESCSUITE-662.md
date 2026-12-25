@@ -1,0 +1,1 @@
+- CRAFT, ARTIST: ticked checkboxes, the frame round a selected or cropped clip in the preview and a selected video clip on the timeline are teal like the rest of the suite, not blue, and the README's pictures show the current look. A script test now fails when a stylesheet reads a custom property nothing defines (ESCSUITE-662).

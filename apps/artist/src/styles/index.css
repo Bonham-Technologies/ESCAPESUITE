@@ -35,6 +35,10 @@
   /* The accent on a part that is dark in both themes: the keyframe panel, the
      preview box, the loading scrim. */
   --accent-on-dark: var(--suite-accent-on-dark);
+  /* The accent drawn over the user's picture (the selection and crop frames,
+     the zoom region, the inline text box), which may be any colour in either
+     theme. Canvas code takes it from components/Preview/chromeColor.ts. */
+  --accent-on-picture: var(--suite-accent-deep);
   --accent-secondary: #7c4dff;
   --accent-success: #4caf50;
   --accent-warning: #ff9800;
@@ -58,8 +62,9 @@
   --timeline-bg: #0f0f1a;
   --timeline-track-bg: #1a1a2e;
   --timeline-clip-bg: #3a5a8a;
-  /* A video clip's own colour, brighter: a clip colour, not the accent. */
-  --timeline-clip-selected: #4a9eff;
+  /* A selected video clip, under its white label in both themes, so the light
+     block does not restate it. */
+  --timeline-clip-selected: var(--suite-accent-deep);
   --timeline-playhead: #ff4444;
   --timeline-ruler: #2a2a4a;
 
@@ -102,6 +107,9 @@
   --z-tooltip: 300;
   --z-playhead: 50;
 
+  /* Native checkboxes, radios and sliders, which are the browser's blue
+     otherwise. Inherited, so this is the only place that says it. */
+  accent-color: var(--accent-ring);
   color-scheme: dark;
 }
 
@@ -143,7 +151,6 @@
   --timeline-bg: #e8ecf1;
   --timeline-track-bg: #f5f7fa;
   --timeline-clip-bg: #93c5fd;
-  --timeline-clip-selected: #4a9eff;
   --timeline-playhead: #dc2626;
   --timeline-ruler: #d1d5db;
 

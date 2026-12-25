@@ -10,6 +10,7 @@ import {
   type MultiSelectOverlayContext,
   type SelectionOverlayContext,
 } from './selectionOverlay'
+import { CHROME_COLOR } from './chromeColor'
 import { HANDLE_SIZE, ROTATION_HANDLE_OFFSET } from './previewGeometry'
 import {
   makeAnimation,
@@ -141,11 +142,11 @@ describe('drawSelectionHandles', () => {
     expect(ctx.argsFor('restore')).toHaveLength(1)
   })
 
-  it('draws in blue on a 2px stroke', () => {
+  it('draws in the accent on a 2px stroke', () => {
     drawSelectionHandles(canvas, 1, selection())
 
     const box = ctx.stateFor('strokeRect')[0]
-    expect(box.strokeStyle).toBe('#2196F3')
+    expect(box.strokeStyle).toBe(CHROME_COLOR)
     expect(box.lineWidth).toBe(2)
     expect(ctx.stateFor('fillRect')[0].fillStyle).toBe('#ffffff')
   })
@@ -317,7 +318,7 @@ describe('drawMultiSelectHandles', () => {
       [-HALF_W, -HALF_H, HALF_W * 2, HALF_H * 2],
       [-HALF_W, -HALF_H, HALF_W * 2, HALF_H * 2],
     ])
-    expect(ctx.stateFor('strokeRect')[0].strokeStyle).toBe('#2196F3')
+    expect(ctx.stateFor('strokeRect')[0].strokeStyle).toBe(CHROME_COLOR)
     // No resize handles: a multi-selection is a box and nothing else.
     expect(ctx.argsFor('fillRect')).toHaveLength(0)
     expect(ctx.argsFor('arc')).toHaveLength(0)
