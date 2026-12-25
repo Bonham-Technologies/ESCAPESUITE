@@ -33,6 +33,7 @@ let container: HTMLDivElement
 let containerRef: { current: HTMLDivElement | null }
 let trackA: string
 let trackB: string
+let gestureJustFinished: { current: boolean }
 /** Mutable so a test can simulate a zoom step (+/-) mid-drag via `rerender()`. */
 let currentPPS = PPS
 let actions: Pick<
@@ -49,6 +50,7 @@ let actions: Pick<
 beforeEach(() => {
   resetStoreForTest()
   currentPPS = PPS
+  gestureJustFinished = { current: false }
   addListener = vi.spyOn(document, 'addEventListener')
   removeListener = vi.spyOn(document, 'removeEventListener')
 
@@ -99,6 +101,7 @@ const deps = (): ClipDragDeps => {
     snapThreshold: state.snapThreshold,
     selectedClipIds: state.selectedClipIds,
     activeTool: state.activeTool,
+    gestureJustFinished,
     ...actions,
   }
 }
@@ -1008,5 +1011,65 @@ describe('useClipDrag and linked clips (ESCSUITE-355)', () => {
     })
 
     expect(actions.splitClip).toHaveBeenCalledWith('clip1', 1, true)
+  })
+})
+
+// ESCSUITE-667: the click the browser dispatches after a drag is not a click on
+// the timeline.
+describe('useClipDrag and the click that ends a drag', () => {
+  const start = LEFT + 2 * PPS + GRAB
+
+  it('marks the gesture finished once the pointer has travelled', () => {
+    const { result } = mountDrag()
+    grabClip1(result)
+
+    move(start + 100)
+    release()
+
+    expect(gestureJustFinished.current).toBe(true)
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('still counts a drag that came back to where it started', () => {
+    const { result } = mountDrag()
+    grabClip1(result)
+
+    move(start + 100)
+    move(start)
+    release()
+
+    expect(gestureJustFinished.current).toBe(true)
+  })
+
+  it('leaves an ordinary press and release a click', () => {
+    const { result } = mountDrag()
+    grabClip1(result)
+
+    move(start + 3, 13)
+    release()
+
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('clears a leftover mark at the next press on a clip', () => {
+    const { result } = mountDrag()
+    gestureJustFinished.current = true
+
+    grabClip1(result)
+
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('gives the click listener back when the timeline unmounts before the click', () => {
+    const { result, unmount } = mountDrag()
+    grabClip1(result)
+    move(start + 100)
+    release()
+
+    unmount()
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(gestureJustFinished.current).toBe(true)
   })
 })

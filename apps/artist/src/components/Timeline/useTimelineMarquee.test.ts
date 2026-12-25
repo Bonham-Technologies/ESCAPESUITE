@@ -28,7 +28,7 @@ let addListener: MockInstance
 let removeListener: MockInstance
 let container: HTMLDivElement
 let containerRef: { current: HTMLDivElement | null }
-let marqueeJustFinished: { current: boolean }
+let gestureJustFinished: { current: boolean }
 let selectClipsInRange: Mock<(clipIds: string[]) => void>
 let trackA: string
 let trackB: string
@@ -58,7 +58,7 @@ beforeEach(() => {
   document.body.appendChild(container)
   containerRef = { current: container }
 
-  marqueeJustFinished = { current: false }
+  gestureJustFinished = { current: false }
   selectClipsInRange = vi.fn(useEditorStore.getState().selectClipsInRange)
   isDraggingPlayhead = false
   dragState = null
@@ -82,7 +82,7 @@ const deps = (): TimelineMarqueeDeps => {
     selectClipsInRange,
     isDraggingPlayhead,
     dragState,
-    marqueeJustFinished,
+    gestureJustFinished,
   }
 }
 
@@ -243,7 +243,7 @@ describe('useTimelineMarquee selecting', () => {
 
     expect(selectClipsInRange).toHaveBeenCalledWith(['clip1'])
     expect(useEditorStore.getState().selectedClipIds).toEqual(new Set(['clip1']))
-    expect(marqueeJustFinished.current).toBe(true)
+    expect(gestureJustFinished.current).toBe(true)
     expect(result.current.marquee).toEqual({ start: null, current: null, active: false })
     expect(bound()).toBe(0)
   })
@@ -288,7 +288,7 @@ describe('useTimelineMarquee selecting', () => {
     release()
 
     expect(selectClipsInRange).not.toHaveBeenCalled()
-    expect(marqueeJustFinished.current).toBe(false)
+    expect(gestureJustFinished.current).toBe(false)
     expect(result.current.marquee.start).toBeNull()
     expect(bound()).toBe(0)
   })
@@ -318,11 +318,11 @@ describe('useTimelineMarquee selecting', () => {
     move(300, 30)
 
     release()
-    expect(marqueeJustFinished.current).toBe(true)
+    expect(gestureJustFinished.current).toBe(true)
 
     document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
-    expect(marqueeJustFinished.current).toBe(false)
+    expect(gestureJustFinished.current).toBe(false)
   })
 
   // ESCSUITE-168 review, MINOR 3: the one-shot `click` listener armed above has
@@ -335,7 +335,7 @@ describe('useTimelineMarquee selecting', () => {
     startMarquee(result)
     move(300, 30)
     release()
-    expect(marqueeJustFinished.current).toBe(true)
+    expect(gestureJustFinished.current).toBe(true)
 
     unmount()
 
@@ -365,10 +365,10 @@ describe('useTimelineMarquee selecting', () => {
   it('clears a leftover flag at the start of the next gesture, in case the previous terminal click never fired', () => {
     const { result } = mountMarquee()
     // Simulates the residual: a flag left set with no click ever following it.
-    marqueeJustFinished.current = true
+    gestureJustFinished.current = true
 
     startMarquee(result)
 
-    expect(marqueeJustFinished.current).toBe(false)
+    expect(gestureJustFinished.current).toBe(false)
   })
 })

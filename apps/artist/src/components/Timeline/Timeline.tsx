@@ -191,6 +191,10 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     setContainerWidth,
   });
 
+  // Set by a marquee, a clip drag or a trim on its release, so that the click
+  // which follows does not seek or deselect
+  const gestureJustFinished = useRef(false);
+
   // Dragging a clip along the timeline (and the razor tool's split)
   const { dragState, handleClipMouseDown } = useClipDrag({
     trackContainerRef,
@@ -208,6 +212,7 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     setClipTimelinePosition,
     moveClipToTrack,
     splitClip,
+    gestureJustFinished,
   });
 
   // Dragging a clip's edge
@@ -222,6 +227,7 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     trimClip,
     shiftClipsAfter,
     setClipTimelinePosition,
+    gestureJustFinished,
   });
 
   // Calculate total tracks height
@@ -236,9 +242,6 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     removeTrack,
   });
 
-  // Track whether marquee was just completed so handleTrackClick can skip deselection
-  const marqueeJustFinished = useRef(false);
-
   // Rubber-band selection over the track area
   const { marquee, handleTrackMouseDown } = useTimelineMarquee({
     trackContainerRef,
@@ -248,7 +251,7 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     selectClipsInRange,
     isDraggingPlayhead,
     dragState,
-    marqueeJustFinished,
+    gestureJustFinished,
   });
 
   // Click-to-seek, on the ruler and on empty track space
@@ -265,7 +268,7 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
     clearMultiSelection,
     isDraggingPlayhead,
     dragState,
-    marqueeJustFinishedRef: marqueeJustFinished,
+    gestureJustFinishedRef: gestureJustFinished,
   });
 
   return (
