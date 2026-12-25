@@ -17,7 +17,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -475,6 +475,10 @@ test('writeAndCheckServerConfigs: writes dist-server/ and reads it back clean fo
     mkdirSync(dirname(join(dist, file)), { recursive: true });
     writeFileSync(join(dist, file), text);
   }
+  assert.deepEqual(writeAndCheckServerConfigs(dist, out, vercel), []);
+  // ESCSUITE-729: the same answer where file names ignore case (Windows, macOS). A link stands in
+  // for that here: /CRAFT/index.html opens, but is not one of the site's files.
+  if (process.platform === 'linux') symlinkSync(join(dist, 'craft'), join(dist, 'CRAFT'));
   assert.deepEqual(writeAndCheckServerConfigs(dist, out, vercel), []);
   for (const file of ['nginx.conf', 'Caddyfile', 'apache.conf']) assert.ok(isNonEmptyFile(join(out, file)), file);
   // A vercel.json the configs cannot express stops the build.
