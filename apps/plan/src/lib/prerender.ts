@@ -58,6 +58,9 @@ export function injectPrerendered(html: string, markup: string, route: Prerender
   return `${html.slice(0, at)}<div id="root" ${PRERENDERED_ATTRIBUTE}="${route}">${markup}</div>${html.slice(at + EMPTY_ROOT.length)}`
 }
 
+/** `pathname` as the router matches it: any case, trailing slashes ignored. */
+const matchedPath = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, '') || '/'
+
 const isHubPath = (path: string): path is HubPath => (ROUTE_PATHS as string[]).includes(path)
 
 /**
@@ -67,11 +70,19 @@ const isHubPath = (path: string): path is HubPath => (ROUTE_PATHS as string[]).i
  * (`/index.html`, `/privacy/index.html`), which the router redirects.
  */
 export function prerenderedRouteFor(pathname: string): PrerenderedRoute | null {
-  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  const path = matchedPath(pathname)
   if (isHubPath(path)) return path
-  const ownFile = /^(.*)\/index\.html$/.exec(path)
-  if (ownFile && isHubPath(ownFile[1] || '/')) return null
-  return NOT_FOUND_ROUTE
+  return hubPageAt(path) === null ? NOT_FOUND_ROUTE : null
+}
+
+/**
+ * The hub page a visitor to `pathname` ends up on, matched as the router
+ * matches, or null for any other address: the route itself, or the page whose
+ * own file it is (`/privacy/index.html`), which the router redirects there.
+ */
+export function hubPageAt(pathname: string): HubPath | null {
+  const path = matchedPath(pathname).replace(/\/index\.html$/, '') || '/'
+  return isHubPath(path) ? path : null
 }
 
 /** True when `root` holds the page the router renders at `pathname`, so the client may hydrate it. */

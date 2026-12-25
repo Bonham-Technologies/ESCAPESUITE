@@ -194,6 +194,11 @@ jobs:
             echo "| ESCAPEARTIST | ${ARTIST_KB} KB | - |" >> $GITHUB_STEP_SUMMARY
           fi
 
+      # ESCSUITE-673: fails when the landing page's JavaScript is over 95 kB (brotli), or
+      # when it holds another hub page's text, which has a chunk of its own.
+      - name: Check the landing page's JavaScript
+        run: node scripts/bundle-size.mjs --check apps/plan/dist
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7.0.2
         with:

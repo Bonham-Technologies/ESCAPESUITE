@@ -1,11 +1,15 @@
 /**
  * The Vite plugin that publishes `docs/user/*.md` on the hub (ESCSUITE-558).
  *
- * It serves the module `virtual:user-docs`: every user doc rendered to HTML
- * (`markdown.ts`) at build time, as `{ file, path, title, html }`, which
- * `pages/Docs/DocPage.tsx` shows. Both builds use it, the client bundle and
- * the pre-render bundle (`vite build --ssr`), so the pre-rendered page and the
- * page the client hydrates are the same HTML; `vitest.config.ts` uses it too.
+ * It serves the module `virtual:user-docs`, the list of the user docs as
+ * `{ path, load }`, and one module per doc, `virtual:user-docs/docs/<name>`,
+ * which holds that page's `{ title, html }`, rendered (`markdown.ts`) at build
+ * time, and which only its `load` imports. So each doc is a chunk of its own,
+ * fetched when its page is opened, and a visit to the landing page downloads
+ * none of them (ESCSUITE-673). `routes.ts` hands `pages/Docs/DocPage.tsx` what
+ * `load` gives. Both builds use it, the client bundle and the pre-render bundle
+ * (`vite build --ssr`), so the pre-rendered page and the page the client
+ * hydrates are the same HTML; `vitest.config.ts` uses it too.
  *
  * It reads the files through `UserDocsSource`, which `vite.user-docs.ts` gives
  * it from the file system, so this file has no Node imports and is tested
@@ -18,6 +22,9 @@ import { docsPathFor, renderUserDoc, type RenderOptions } from './markdown.ts'
 
 export const USER_DOCS_MODULE = 'virtual:user-docs'
 const RESOLVED_ID = `\0${USER_DOCS_MODULE}`
+
+/** The module that holds the doc published at `path` (`/docs/captions`), and nothing else. */
+export const userDocModule = (path: string): string => `${USER_DOCS_MODULE}${path}`
 
 export interface UserDocsSource {
   /** The user docs, relative to the repo root (`docs/user/offline.md`, ...). */
@@ -37,6 +44,15 @@ export interface UserDoc {
   html: string
   /** Repo files the page links to, each checked to exist. */
   repoLinks: string[]
+}
+
+/** What a doc's own module holds: all its page shows. */
+export type UserDocContent = Pick<UserDoc, 'title' | 'html'>
+
+/** One entry of `virtual:user-docs`. */
+export interface UserDocEntry {
+  path: string
+  load: () => Promise<{ default: UserDocContent }>
 }
 
 export interface LoadOptions extends RenderOptions {
@@ -77,14 +93,26 @@ export function userDocsPlugin(source: UserDocsSource, options: { videos?: Video
   return {
     name: 'escapeplan-user-docs',
     resolveId(id) {
-      return id === USER_DOCS_MODULE ? RESOLVED_ID : null
+      return id === USER_DOCS_MODULE || id.startsWith(`${USER_DOCS_MODULE}/`) ? `\0${id}` : null
     },
     load(id) {
-      if (id !== RESOLVED_ID) return null
+      if (id !== RESOLVED_ID && !id.startsWith(`${RESOLVED_ID}/`)) return null
       const docs = loadUserDocs(source, { videos: options.videos })
-      for (const { file } of docs) this.addWatchFile(source.absolute(file))
+      if (id === RESOLVED_ID) {
+        for (const { file } of docs) this.addWatchFile(source.absolute(file))
+        const entries = docs.map(({ path }) => {
+          const load = `() => import(${JSON.stringify(userDocModule(path))})`
+          return `{ path: ${JSON.stringify(path)}, load: ${load} }`
+        })
+        return `export default [${entries.join(', ')}]`
+      }
+      const path = id.slice(RESOLVED_ID.length)
+      const doc = docs.find((d) => d.path === path)
+      if (doc === undefined) throw new Error(`No file in docs/user/ is published at ${path}`)
+      this.addWatchFile(source.absolute(doc.file))
       if (source.exists(DOC_VIDEOS_MANIFEST)) this.addWatchFile(source.absolute(DOC_VIDEOS_MANIFEST))
-      return `export default ${JSON.stringify(docs)}`
+      const content: UserDocContent = { title: doc.title, html: doc.html }
+      return `export default ${JSON.stringify(content)}`
     },
   }
 }

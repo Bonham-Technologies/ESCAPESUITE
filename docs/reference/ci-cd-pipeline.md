@@ -9,7 +9,7 @@ Eleven jobs (`e2e` a matrix of four shards), with `ci-status` as the single requ
 |-----|---------|---------|
 | `lint-and-typecheck` | Security audit + ESLint (`--max-warnings 0`: a warning fails it, ESCSUITE-346) + TypeScript (shared, plan, craft, artist, headless-artist, e2e) | PRs and pushes |
 | `test` | Unit tests with coverage | PRs and pushes |
-| `build` | Production builds, bundle size report, packs + uploads the headless-artist kit | PRs and pushes |
+| `build` | Production builds, bundle size report, the landing page's JavaScript ceiling (`bundle-size.mjs --check`, ESCSUITE-673; see `performance-benchmarks.md`), packs + uploads the headless-artist kit | PRs and pushes |
 | `kit-docker` | Builds the reference headless-artist Docker image and smoke-tests it (a real `docker run` render + `--version`) | PRs and pushes |
 | `standalone` | Offline single-file builds + standalone E2E, then the combined `dist/` build + production-layout (single-origin) E2E | PRs and pushes |
 | `e2e` | Full Playwright suite (journey included), split over four `--shard` jobs `e2e (1/4)` … `e2e (4/4)`, + headless-artist Chromium tests (shard 1); each lists its pass-on-retry tests (see below, ESCSUITE-541) | PRs and pushes |

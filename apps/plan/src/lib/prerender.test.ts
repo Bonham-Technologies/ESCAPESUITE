@@ -3,6 +3,7 @@ import {
   NOT_FOUND_ROUTE,
   PRERENDERED_ATTRIBUTE,
   PRERENDER_TARGETS,
+  hubPageAt,
   injectPrerendered,
   prerenderedRouteFor,
   shouldHydrate,
@@ -90,6 +91,28 @@ describe('prerenderedRouteFor', () => {
     expect(prerenderedRouteFor('/index.html')).toBeNull()
     expect(prerenderedRouteFor('/privacy/index.html')).toBeNull()
     expect(prerenderedRouteFor('/Terms/index.html')).toBeNull()
+  })
+})
+
+// ESCSUITE-673: the page whose chunk a document opened there needs.
+describe('hubPageAt', () => {
+  it('names each hub route, and the page a page’s own file redirects to', () => {
+    for (const path of ROUTE_PATHS) {
+      expect(hubPageAt(path)).toBe(path)
+      expect(hubPageAt(`/${routeHtmlFile(path)}`)).toBe(path)
+    }
+  })
+
+  it('matches the way the router does: any case, trailing slashes ignored', () => {
+    expect(hubPageAt('/Docs/Offline/')).toBe('/docs/offline')
+    expect(hubPageAt('/Terms/index.html')).toBe('/terms')
+    expect(hubPageAt('//')).toBe('/')
+  })
+
+  it('gives nothing for any other address', () => {
+    expect(hubPageAt('/no-such-page')).toBeNull()
+    expect(hubPageAt('/nope/index.html')).toBeNull()
+    expect(hubPageAt('/404')).toBeNull()
   })
 })
 

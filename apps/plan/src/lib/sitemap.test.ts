@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Navigate, createRoutesFromChildren, type RouteObject } from 'react-router-dom'
-import userDocs from 'virtual:user-docs'
 import App from '../App'
+import { repoDocs as userDocs } from '../test/repoDocs'
 import { DOC_VIDEOS_MANIFEST } from './docVideos'
 import { ROUTE_PATHS, SITE_URL } from './routeMeta'
 import { toolUrl } from './launch'
@@ -99,7 +99,7 @@ describe('PAGE_LASTMOD (ESCSUITE-490)', () => {
   })
 
   // A docs page's own file is in the repo's docs/user/ (ESCSUITE-558), which
-  // `virtual:user-docs` lists, and so is the list of how-to videos (ESCSUITE-641);
+  // `repoDocs` lists, and so is the list of how-to videos (ESCSUITE-641);
   // anything else is a file under src/.
   const VIDEOS = `../../${DOC_VIDEOS_MANIFEST}`
   const userDocFiles = [...userDocs.map(({ file }) => `../../${file}`), VIDEOS]

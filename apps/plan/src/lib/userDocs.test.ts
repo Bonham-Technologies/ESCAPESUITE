@@ -1,14 +1,16 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Plugin } from 'vite'
-import docs from 'virtual:user-docs'
-import { USER_DOCS_MODULE, loadUserDocs, userDocsPlugin, type UserDocsSource } from './userDocs'
+import userDocs from 'virtual:user-docs'
+import { USER_DOCS_MODULE, loadUserDocs, userDocModule, userDocsPlugin, type UserDocsSource } from './userDocs'
 import { SUPPORTED_BROWSERS } from './routeMeta'
 import { DOC_VIDEOS_MANIFEST, renderDocVideo, type DocVideo } from './docVideos'
+import { repoDocs as docs, repoDocsSource } from '../test/repoDocs'
 import videosManifest from '../../../../docs/user/videos.json?raw'
 
 /**
  * ESCSUITE-558: the hub publishes `docs/user/*.md` at `/docs`, rendered at
- * build time by a Vite plugin into `virtual:user-docs`.
+ * build time by a Vite plugin into `virtual:user-docs` and, since ESCSUITE-673,
+ * one module per doc, which it imports when the doc is opened.
  */
 
 function memorySource(files: Record<string, string>, extra: string[] = []): UserDocsSource {
@@ -117,8 +119,10 @@ describe('loadUserDocs with a how-to video', () => {
 
   it('the plugin passes its mode on, and watches the manifest', () => {
     const addWatchFile = vi.fn()
-    const code = hook(userDocsPlugin(source, { videos: 'transcript' }), 'load').call({ addWatchFile }, '\0virtual:user-docs') as string
-    expect(code).toBe(`export default ${JSON.stringify(loadUserDocs(source, { videos: 'transcript' }))}`)
+    const code = hook(userDocsPlugin(source, { videos: 'transcript' }), 'load').call({ addWatchFile }, '\0virtual:user-docs/docs/a') as string
+    const { title, html } = loadUserDocs(source, { videos: 'transcript' })[1]
+    expect(html).toContain('<details>')
+    expect(code).toBe(`export default ${JSON.stringify({ title, html })}`)
     expect(addWatchFile).toHaveBeenCalledWith(`/repo/${DOC_VIDEOS_MANIFEST}`)
   })
 })
@@ -126,18 +130,40 @@ describe('loadUserDocs with a how-to video', () => {
 describe('userDocsPlugin', () => {
   const source = memorySource({ 'docs/user/a.md': '# A\n\nHi.' })
 
-  it('serves virtual:user-docs and nothing else', () => {
+  it('serves virtual:user-docs and the docs under it, and nothing else', () => {
     const plugin = userDocsPlugin(source)
     expect(hook(plugin, 'resolveId').call({}, USER_DOCS_MODULE)).toBe('\0virtual:user-docs')
+    expect(hook(plugin, 'resolveId').call({}, userDocModule('/docs/a'))).toBe('\0virtual:user-docs/docs/a')
     expect(hook(plugin, 'resolveId').call({}, './other')).toBeNull()
+    expect(hook(plugin, 'resolveId').call({}, 'virtual:user-docs-other')).toBeNull()
     expect(hook(plugin, 'load').call({}, '/src/other.ts')).toBeNull()
   })
 
-  it('exports the rendered docs, and watches each file', () => {
+  // ESCSUITE-673: the list is in the landing bundle, so it holds no doc's text,
+  // title or anything else a page shows: only how to fetch it.
+  it('exports each doc’s path and an import of its own module, and watches each file', () => {
     const addWatchFile = vi.fn()
-    const code = hook(userDocsPlugin(source), 'load').call({ addWatchFile }, '\0virtual:user-docs') as string
-    expect(code).toBe(`export default ${JSON.stringify(loadUserDocs(source))}`)
-    expect(addWatchFile).toHaveBeenCalledWith('/repo/docs/user/a.md')
+    const two = memorySource({ 'docs/user/README.md': '# Docs\n\nHello.', 'docs/user/a.md': '# A\n\nHi.' })
+    const code = hook(userDocsPlugin(two), 'load').call({ addWatchFile }, '\0virtual:user-docs') as string
+    expect(code).toBe(
+      'export default [' +
+        '{ path: "/docs", load: () => import("virtual:user-docs/docs") }, ' +
+        '{ path: "/docs/a", load: () => import("virtual:user-docs/docs/a") }]'
+    )
+    expect(addWatchFile.mock.calls).toEqual([['/repo/docs/user/README.md'], ['/repo/docs/user/a.md']])
+  })
+
+  it('exports a doc’s title and HTML alone from its own module, and watches its file', () => {
+    const addWatchFile = vi.fn()
+    const code = hook(userDocsPlugin(source), 'load').call({ addWatchFile }, '\0virtual:user-docs/docs/a') as string
+    expect(code).toBe('export default {"title":"A","html":"<p>Hi.</p>\\n"}')
+    expect(addWatchFile.mock.calls).toEqual([['/repo/docs/user/a.md']])
+  })
+
+  it('fails on a doc that no file is published at', () => {
+    expect(() => hook(userDocsPlugin(source), 'load').call({}, '\0virtual:user-docs/docs/b')).toThrow(
+      'No file in docs/user/ is published at /docs/b'
+    )
   })
 })
 
@@ -155,6 +181,14 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
       { file: 'docs/user/recording.md', path: '/docs/recording', title: 'Recording with ESCAPECRAFT' },
       { file: 'docs/user/remove-silences.md', path: '/docs/remove-silences', title: 'Remove silences' },
     ])
+  })
+
+  it('serves each page its own title and HTML', async () => {
+    expect(userDocs.map(({ path }) => path)).toEqual(docs.map(({ path }) => path))
+    for (const [index, { load }] of userDocs.entries()) {
+      const { title, html } = docs[index]
+      expect((await load()).default).toEqual({ title, html })
+    }
   })
 
   // The plugin fails the load when a link points at no file, so the module
@@ -188,15 +222,8 @@ describe('virtual:user-docs, from the repo’s docs/user/', () => {
   // it one. Every other page is exactly what it is with no manifest at all,
   // key for key, and a page with one has its player first and is otherwise the same.
   it('puts each declared video at the top of its own page and changes nothing else', () => {
-    const raw = import.meta.glob<string>('../../../../docs/user/*.md', { query: '?raw', import: 'default', eager: true })
-    const byFile = new Map(Object.entries(raw).map(([key, text]) => [key.replace('../../../../', ''), text]))
     // Every link already resolved when the plugin loaded the module; only the manifest is taken away.
-    const none: UserDocsSource = {
-      files: () => [...byFile.keys()].sort(),
-      read: (file) => byFile.get(file)!,
-      exists: (path) => path !== DOC_VIDEOS_MANIFEST,
-      absolute: (file) => file,
-    }
+    const none: UserDocsSource = { ...repoDocsSource, exists: (path) => path !== DOC_VIDEOS_MANIFEST }
     const plain = loadUserDocs(none)
     expect(none.files()).toEqual(docs.map((doc) => doc.file))
     for (const { html } of plain) expect(html).not.toMatch(/<video|<details/)

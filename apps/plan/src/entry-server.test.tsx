@@ -1,11 +1,12 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { beforeAll, describe, it, expect, vi, afterEach } from 'vitest'
 import { StrictMode } from 'react'
 import { act } from 'react'
 import { hydrateRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { ErrorBoundary } from '@escapesuite/shared/components'
 import App from './App'
-import { prerender, render } from './entry-server'
+import { loadAllPages, prerender, render } from './entry-server'
+import { PAGE_MODULES, type Manifest } from './lib/pageChunks'
 import { NOT_FOUND_ROUTE, PRERENDERED_ATTRIBUTE, PRERENDER_TARGETS } from './lib/prerender'
 import indexHtml from '../index.html?raw'
 
@@ -107,7 +108,15 @@ const PAGES = [
   },
 ] as const
 
+// ESCSUITE-673: a page is a chunk of its own, which the build loads before it renders any.
+it('render refuses a page that is not loaded yet, rather than give the layout with nothing in it', () => {
+  expect(() => render('/privacy')).toThrow('render: /privacy was not loaded before it was rendered')
+  expect(h1Text(render('/'))).toBe(PAGES[0].h1)
+})
+
 describe('render (ESCSUITE-555)', () => {
+  beforeAll(loadAllPages)
+
   for (const { url, h1, text } of PAGES) {
     it(`renders ${url} with its H1 and main text inside the layout`, () => {
       const markup = render(url)
@@ -135,12 +144,21 @@ describe('render (ESCSUITE-555)', () => {
   })
 })
 
+/** A client build's manifest: a script for the landing page, and one for each page. */
+const manifest: Manifest = {
+  'index.html': { file: 'assets/index-1.js' },
+  ...Object.fromEntries(
+    Object.values(PAGE_MODULES).map((module, index) => [module, { file: `assets/page-${index}.js`, imports: ['index.html'] }])
+  ),
+}
+
 describe('prerender', () => {
-  it('writes each page’s markup into #root of its own file, and returns the files', () => {
+  it('writes each page’s markup into #root of its own file, and returns the files', async () => {
     const files = new Map(PRERENDER_TARGETS.map(({ file }) => [file, indexHtml]))
     const written = new Map<string, string>()
 
-    const result = prerender({
+    const result = await prerender({
+      manifest,
       read: (file) => {
         const html = files.get(file)
         if (html === undefined) throw new Error(`no ${file}`)
@@ -156,13 +174,30 @@ describe('prerender', () => {
       const root = doc.getElementById('root')!
       expect(root.getAttribute(PRERENDERED_ATTRIBUTE)).toBe(route)
       expect(root.querySelectorAll('h1')).toHaveLength(1)
+      // ESCSUITE-673: a page's own script is preloaded by its own HTML; Home and the
+      // not-found page are in the landing script and preload nothing.
+      const module = (PAGE_MODULES as Record<string, string>)[route]
+      expect([...doc.head.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.getAttribute('href'))).toEqual(
+        module === undefined ? [] : [`/${manifest[module].file}`]
+      )
     }
     expect(h1Text(written.get('404.html')!)).toBe('Page not found')
     expect(PRERENDER_TARGETS.find(({ file }) => file === '404.html')?.route).toBe(NOT_FOUND_ROUTE)
   })
+
+  it('fails the build, writing nothing, when a page has no script of its own', async () => {
+    const write = vi.fn()
+    const without = Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== PAGE_MODULES['/terms']))
+    await expect(prerender({ read: () => indexHtml, write, manifest: without })).rejects.toThrow(
+      "the build's manifest has no chunk src/pages/Legal/Terms.tsx"
+    )
+    expect(write).not.toHaveBeenCalled()
+  })
 })
 
 describe('hydrating the pre-rendered markup', () => {
+  beforeAll(loadAllPages)
+
   let root: Root | undefined
 
   afterEach(() => {

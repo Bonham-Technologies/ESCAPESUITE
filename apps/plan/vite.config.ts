@@ -102,6 +102,14 @@ export default defineConfig({
       gzipSize: true,
     }),
   ].filter(Boolean),
+  build: {
+    // Every page but Home is a chunk of its own (ESCSUITE-673). One stylesheet
+    // all the same, linked in every page's head, so no page is ever shown, or
+    // hydrated, before its styles are there.
+    cssCodeSplit: false,
+    // `tools/prerender.mjs` reads each page's script from it, then deletes it.
+    manifest: true,
+  },
   // Pinned so the port never depends on start order (ESCSUITE-252): a taken port
   // fails loudly instead of sliding to the next one.
   server: { port: 5173, strictPort: true },

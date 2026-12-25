@@ -25,11 +25,24 @@ function Boom(): never {
 vi.mock('./App', () => ({ default: Boom }))
 vi.mock('./index.css', () => ({}))
 
+// ESCSUITE-673: the page's own chunk, which main.tsx waits for. The rest of
+// `lib/pages` is real.
+const firstPage = vi.hoisted(() => ({ load: null as Promise<void> | null, asked: [] as string[] }))
+vi.mock('./lib/pages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/pages')>()),
+  loadFirstPage: (pathname: string) => {
+    firstPage.asked.push(pathname)
+    return firstPage.load
+  },
+}))
+
 beforeEach(() => {
   vi.resetModules()
   renderSpy.mockClear()
   createRootSpy.mockClear()
   hydrateRootSpy.mockClear()
+  firstPage.load = null
+  firstPage.asked = []
   document.body.innerHTML = '<div id="root"></div>'
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -76,5 +89,21 @@ describe('main', () => {
     await import('./main')
     expect(createRootSpy).toHaveBeenCalledTimes(1)
     expect(hydrateRootSpy).not.toHaveBeenCalled()
+  })
+
+  // ESCSUITE-673: the page at this address may be a chunk of its own. Until it
+  // is here, the served markup is left alone.
+  it('waits for the page’s own chunk before it hydrates', async () => {
+    let arrive!: () => void
+    firstPage.load = new Promise((resolve) => (arrive = resolve))
+    document.body.innerHTML = '<div id="root" data-prerendered="/"><main id="main"></main></div>'
+    await import('./main')
+    expect(firstPage.asked).toEqual(['/'])
+    expect(hydrateRootSpy).not.toHaveBeenCalled()
+    expect(createRootSpy).not.toHaveBeenCalled()
+
+    arrive()
+    await vi.waitFor(() => expect(hydrateRootSpy).toHaveBeenCalledTimes(1))
+    expect(createRootSpy).not.toHaveBeenCalled()
   })
 })
