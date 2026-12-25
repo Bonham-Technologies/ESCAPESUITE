@@ -44,10 +44,10 @@ export interface TimelineSeekDeps {
   /** A clip drag in progress, which likewise suppresses the track click. */
   dragState: DragState | null;
   /**
-   * Set by `useTimelineMarquee` on the mouseup that completed a selection: the
-   * click that follows it only ended the marquee and must not seek or deselect.
+   * Set on the mouseup that ended a marquee, a clip drag or a trim: the click
+   * that follows it only ended the gesture and must not seek or deselect.
    */
-  marqueeJustFinishedRef: RefObject<boolean>;
+  gestureJustFinishedRef: RefObject<boolean>;
 }
 
 /** The two `onClick` handlers the timeline's surfaces bind to. */
@@ -73,7 +73,7 @@ export function useTimelineSeek({
   clearMultiSelection,
   isDraggingPlayhead,
   dragState,
-  marqueeJustFinishedRef,
+  gestureJustFinishedRef,
 }: TimelineSeekDeps): TimelineSeek {
   // Handle ruler click to seek (and pause if playing)
   const handleRulerClick = useCallback(
@@ -106,13 +106,13 @@ export function useTimelineSeek({
 
   // Handle click on track to seek, pause, and deselect.
   // Reads what the drag and marquee hooks own: a live `dragState` suppresses it,
-  // and `marqueeJustFinishedRef` tells it that the click it is about to handle only
-  // ended a rubber-band selection.
+  // and `gestureJustFinishedRef` tells it that the click it is about to handle only
+  // ended a gesture.
   const handleTrackClick = useCallback(
     (e: React.MouseEvent) => {
-      // If a marquee selection just completed, skip normal click behavior
-      if (marqueeJustFinishedRef.current) {
-        marqueeJustFinishedRef.current = false;
+      // A marquee, drag or trim just ended: this click is its release
+      if (gestureJustFinishedRef.current) {
+        gestureJustFinishedRef.current = false;
         return;
       }
 
@@ -141,7 +141,7 @@ export function useTimelineSeek({
         setSelectedClipId(null);
       }
     },
-    [pixelsPerSecond, timelineDuration, minTimelineDuration, seekTo, setSelectedClipId, clearMultiSelection, isDraggingPlayhead, dragState, isPlaying, setIsPlaying, trackContainerRef, marqueeJustFinishedRef]
+    [pixelsPerSecond, timelineDuration, minTimelineDuration, seekTo, setSelectedClipId, clearMultiSelection, isDraggingPlayhead, dragState, isPlaying, setIsPlaying, trackContainerRef, gestureJustFinishedRef]
   );
 
   return { handleRulerClick, handleSeekTo, handleTrackClick };
