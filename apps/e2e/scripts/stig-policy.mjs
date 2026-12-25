@@ -27,7 +27,10 @@
  *
  * On Windows it writes the same settings to the registry, where Group Policy
  * puts them, for both Google Chrome and Microsoft Edge (`REGISTRY_KEYS`), and
- * `remove` takes away only the values it writes. It needs an administrator.
+ * `remove` takes away only the settings it writes. It goes by their names: a list
+ * goes with everything in it, and a setting of the same name that was there
+ * before is replaced, then removed. So use a machine whose browsers have no
+ * policy of their own. It needs an administrator.
  */
 
 import { execFileSync } from 'node:child_process'

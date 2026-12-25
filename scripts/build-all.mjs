@@ -255,9 +255,11 @@ export function writeAndCheckServerConfigs(distDir, outDir, vercelConfig) {
   for (const file of files) {
     for (let at = file.indexOf('/', 1); at !== -1; at = file.indexOf('/', at + 1)) folders.add(file.slice(0, at + 1));
   }
+  // The file a path names, or no file at all if it leaves the site or is not valid percent-encoding.
   const plain = (path) => {
     try {
-      return posix.normalize(decodeURIComponent(path));
+      const at = posix.join('/site', decodeURIComponent(path)).replace(/^\/site$/, '/site/');
+      return at.startsWith('/site/') ? at.slice('/site'.length) : '\0';
     } catch {
       return '\0';
     }
