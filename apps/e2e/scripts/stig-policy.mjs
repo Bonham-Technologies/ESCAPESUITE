@@ -8,9 +8,9 @@
  *   node scripts/stig-policy.mjs install --allowlist
  *   node scripts/stig-policy.mjs remove
  *
- * `--allowlist` adds one setting that is not in the STIG: `CookiesAllowedForUrls`
- * for the suite's two addresses, which is what an administrator would add so
- * that saved work is kept (ESCSUITE-729).
+ * `--allowlist` adds one setting that is not in the STIG, for the suite's two
+ * addresses: what an administrator would add so that saved work is kept
+ * (ESCSUITE-729). Chrome and Edge each have their own name for it (`allowlist`).
  *
  * `fixtures/stig/chrome-stig-policy.json` lists all 46 findings of the STIG,
  * each with one state:
@@ -49,7 +49,15 @@ export function chromePolicy(findings = readFindings()) {
 }
 
 /** The combined build as the STIG suite serves it, and every page opened from disk. */
-export const ALLOWLIST = { CookiesAllowedForUrls: ['https://localhost:5191', 'file:///*'] }
+const ADDRESSES = ['https://localhost:5191', 'file:///*']
+
+/**
+ * The setting that keeps the data of the sites it lists. Edge has Chrome's
+ * `CookiesAllowedForUrls` too, but there it only lets a site set cookies: Edge
+ * deleted the work all the same (Edge 159). Its documentation names this one.
+ */
+export const allowlist = (browser) =>
+  browser === 'msedge' ? { SaveCookiesOnExit: ADDRESSES } : { CookiesAllowedForUrls: ADDRESSES }
 
 export function install(dir = MANAGED_DIR, policy = chromePolicy()) {
   mkdirSync(dir, { recursive: true })
@@ -64,7 +72,10 @@ export function remove(dir = MANAGED_DIR) {
   return file
 }
 
-export const REGISTRY_KEYS = ['HKLM\\SOFTWARE\\Policies\\Google\\Chrome', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge']
+export const REGISTRY_KEYS = {
+  chrome: 'HKLM\\SOFTWARE\\Policies\\Google\\Chrome',
+  msedge: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge',
+}
 
 /** `reg.exe` arguments that write a policy under one browser's key: a list is a subkey of values 1, 2, ... */
 export function registryAdds(key, policy) {
@@ -85,15 +96,18 @@ export function registryDeletes(key, policy) {
 
 const reg = (args, options = {}) => execFileSync('reg.exe', args, { stdio: ['ignore', 'ignore', 'pipe'], ...options })
 
-function installInRegistry(policy) {
+function installInRegistry(withAllowlist) {
   removeFromRegistry()
-  for (const key of REGISTRY_KEYS) for (const args of registryAdds(key, policy)) reg(args)
-  return REGISTRY_KEYS.join(', ')
+  for (const [browser, key] of Object.entries(REGISTRY_KEYS)) {
+    const policy = { ...chromePolicy(), ...(withAllowlist ? allowlist(browser) : {}) }
+    for (const args of registryAdds(key, policy)) reg(args)
+  }
+  return Object.values(REGISTRY_KEYS).join(', ')
 }
 
 function removeFromRegistry() {
-  for (const key of REGISTRY_KEYS) {
-    for (const args of registryDeletes(key, { ...chromePolicy(), ...ALLOWLIST })) {
+  for (const [browser, key] of Object.entries(REGISTRY_KEYS)) {
+    for (const args of registryDeletes(key, { ...chromePolicy(), ...allowlist(browser) })) {
       // Only what is there: `reg query` fails for a value or subkey that is not.
       try {
         reg(['query', ...args.slice(1, -1)])
@@ -103,7 +117,7 @@ function removeFromRegistry() {
       reg(args)
     }
   }
-  return REGISTRY_KEYS.join(', ')
+  return Object.values(REGISTRY_KEYS).join(', ')
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -114,10 +128,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(2)
   }
   const windows = process.platform === 'win32'
-  const policy = option ? { ...chromePolicy(), ...ALLOWLIST } : chromePolicy()
   const where =
     action === 'install'
-      ? windows ? installInRegistry(policy) : install(MANAGED_DIR, policy)
-      : windows ? removeFromRegistry() : remove()
+      ? windows
+        ? installInRegistry(option !== undefined)
+        : install(MANAGED_DIR, { ...chromePolicy(), ...(option ? allowlist('chromium') : {}) })
+      : windows
+        ? removeFromRegistry()
+        : remove()
   console.log(`${process.argv.slice(2).join(' ')}: ${where}`)
 }

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { waitForAppReady } from '../../utils/ready'
-import { ALLOWLISTED, PLACES, STIG_FINDINGS, UNDER_POLICY, browserVersion, openBrowser, policiesInForce, report } from '../../utils/stig'
+import { ALLOWLISTED, BROWSER, PLACES, STIG_FINDINGS, UNDER_POLICY, browserVersion, openBrowser, policiesInForce, report } from '../../utils/stig'
 
 /**
  * ESCSUITE-729: can a page tell that the browser will delete its data on
@@ -19,6 +19,23 @@ test('the policy page shows the site data settings of this run', async ({ browse
   const context = await openBrowser(testInfo.outputPath('profile'))
   const page = await context.newPage()
   const version = await browserVersion(page)
+  if (BROWSER === 'msedge') {
+    await page.goto('edge://policy')
+    await page.waitForTimeout(4000)
+    console.log('PROBE ' + JSON.stringify(await page.evaluate(() => {
+      const out: string[] = []
+      const walk = (root: Document | ShadowRoot | Element, depth: number) => {
+        for (const el of root.children) {
+          const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join('')
+          if (!['STYLE', 'SCRIPT', 'svg'].includes(el.tagName)) out.push(`${depth}${el.tagName}.${el.className}#${el.id}:${own.slice(0, 60)}`)
+          if (el.shadowRoot) walk(el.shadowRoot, depth + 1)
+          walk(el, depth + 1)
+        }
+      }
+      walk(document.body, 0)
+      return [location.href, ...out.slice(0, 260)]
+    })))
+  }
   const inForce = await policiesInForce(page)
   await context.close()
 
