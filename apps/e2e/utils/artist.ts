@@ -91,6 +91,16 @@ export async function openExportDialog(page: ArtistScope): Promise<void> {
 }
 
 /**
+ * Close a finished export with its Done button (ESCSUITE-674): the dialog stays
+ * until it is closed. Waits for the export to finish.
+ */
+export async function closeFinishedExport(page: ArtistScope, timeout = 30_000): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Export Video' })
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click({ timeout })
+  await expect(dialog).toBeHidden()
+}
+
+/**
  * Reveal the export dialog's format / quality / resolution controls, which sit
  * behind an "Advanced options" disclosure.
  *

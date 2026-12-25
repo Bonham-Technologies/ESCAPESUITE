@@ -353,6 +353,18 @@ every export button asks for the destination file first and the export is writte
 it (MP4 and WebM stream, GIF is written once encoded); everywhere else it downloads as before.
 See [`saving-to-a-picked-file.md`](saving-to-a-picked-file.md).
 
+## The finished screen (ESCSUITE-674)
+
+A finished export stays on screen until it is closed; there is no timer (WCAG 2.2.1). Under the
+completion sentence a list gives **File** (`sink.name` for a picked file, so a rename in the picker
+shows; else the download's name) and **Size** (the bytes written, `blob.size`; MB of 1,000,000
+bytes as the File size list counts, KB below 100 KB), "of the N MB limit" when the run had a File
+size target. The footer's only button, **Done**, takes focus once and closes by the same path as ×,
+Escape and the backdrop. The live region says the completion once, with the name (unless a "Saved"
+sentence already has it) and the size; the exporter's own `complete` report is shown but not
+announced. `EXPORT_COMPLETE` is posted when it always was. Pinned by
+`apps/e2e/tests/regressions/ESCSUITE-674.spec.ts` and the dialog's unit tests.
+
 ## Keeping the screen on (ESCSUITE-474)
 
 `handleExport` holds a screen wake lock (`holdScreenAwake`, `packages/shared`) from the start of
