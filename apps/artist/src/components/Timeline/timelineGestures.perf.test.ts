@@ -287,6 +287,7 @@ describe('useClipDrag per-move work', () => {
       snapThreshold: state.snapThreshold,
       selectedClipIds: state.selectedClipIds,
       activeTool: state.activeTool,
+      gestureJustFinished: { current: false },
       setSelectedClipId: state.setSelectedClipId,
       toggleClipSelection: state.toggleClipSelection,
       moveSelectedClips: state.moveSelectedClips,
@@ -408,6 +409,7 @@ describe('useTrimDrag per-move work', () => {
       sourceVideos: state.sourceVideos,
       tracks: state.project.timeline.tracks,
       activeTool: state.activeTool,
+      gestureJustFinished: { current: false },
       setSelectedClipId: state.setSelectedClipId,
       trimClip: state.trimClip,
       shiftClipsAfter: state.shiftClipsAfter,
@@ -475,7 +477,7 @@ describe('useTimelineMarquee per-move work', () => {
       selectClipsInRange: state.selectClipsInRange,
       isDraggingPlayhead: false,
       dragState: null,
-      marqueeJustFinished: { current: false },
+      gestureJustFinished: { current: false },
     }
   }
 

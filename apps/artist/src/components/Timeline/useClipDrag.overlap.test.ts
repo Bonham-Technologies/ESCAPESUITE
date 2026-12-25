@@ -89,6 +89,7 @@ const deps = (): ClipDragDeps => {
     snapThreshold: state.snapThreshold,
     selectedClipIds: state.selectedClipIds,
     activeTool: state.activeTool,
+    gestureJustFinished: { current: false },
     ...actions,
   }
 }

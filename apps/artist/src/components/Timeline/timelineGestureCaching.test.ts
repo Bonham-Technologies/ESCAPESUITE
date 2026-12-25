@@ -155,6 +155,7 @@ describe('a clip drag that is scrolled out from under', () => {
       snapThreshold: state.snapThreshold,
       selectedClipIds: state.selectedClipIds,
       activeTool: state.activeTool,
+      gestureJustFinished: { current: false },
       setSelectedClipId: state.setSelectedClipId,
       toggleClipSelection: state.toggleClipSelection,
       moveSelectedClips: state.moveSelectedClips,
@@ -251,6 +252,7 @@ describe('a trim whose last move lands after the release', () => {
       sourceVideos: state.sourceVideos,
       tracks: state.project.timeline.tracks,
       activeTool: state.activeTool,
+      gestureJustFinished: { current: false },
       setSelectedClipId: state.setSelectedClipId,
       trimClip: state.trimClip,
       shiftClipsAfter: state.shiftClipsAfter,
@@ -307,7 +309,7 @@ describe('a marquee whose last move lands after the release', () => {
       selectClipsInRange: state.selectClipsInRange,
       isDraggingPlayhead: false,
       dragState: null,
-      marqueeJustFinished: { current: false },
+      gestureJustFinished: { current: false },
     }
   }
 

@@ -548,6 +548,47 @@ describe('Timeline marquee selection', () => {
   })
 })
 
+// ESCSUITE-667: a browser clicks the common ancestor of the press and the
+// release, which for a trim or a move let go over empty timeline is the track.
+describe('Timeline: the click that ends a trim or a move', () => {
+  let resizeObserver: ResizeObserverDouble
+
+  beforeEach(() => {
+    resetStoreForTest()
+    resizeObserver = installResizeObserverDouble()
+    addClip('clip1', 0, 2)
+  })
+
+  afterEach(() => {
+    resizeObserver.uninstall()
+  })
+
+  const gestures = {
+    trim: (view: Rendered) => fireEvent.mouseDown(view.trimHandles('clip1')[1], { clientX: 100, clientY: 10 }),
+    move: (view: Rendered) => fireEvent.mouseDown(view.clip('clip1'), { clientX: 50, clientY: 10 }),
+  }
+
+  it.each(Object.entries(gestures))(
+    'keeps the playhead and the selection after a %s, and the next click seeks',
+    (_name, grab) => {
+      const view = renderTimeline()
+      grab(view)
+      fireEvent.mouseMove(document, { clientX: 80, clientY: 10 })
+      fireEvent.mouseUp(document)
+
+      fireEvent.click(view.trackContainer, { clientX: 50, clientY: 100 })
+
+      expect(store().currentTime).toBe(0)
+      expect(store().selectedClipId).toBe('clip1')
+
+      fireEvent.click(view.trackContainer, { clientX: 50, clientY: 100 })
+
+      expect(store().currentTime).toBe(1)
+      expect(store().selectedClipId).toBeNull()
+    }
+  )
+})
+
 describe('Timeline tool cursors', () => {
   let resizeObserver: ResizeObserverDouble
 
