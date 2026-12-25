@@ -100,10 +100,8 @@ export function userDocsPlugin(source: UserDocsSource, options: { videos?: Video
       const docs = loadUserDocs(source, { videos: options.videos })
       if (id === RESOLVED_ID) {
         for (const { file } of docs) this.addWatchFile(source.absolute(file))
-        const entries = docs.map(({ path }) => {
-          const load = `() => import(${JSON.stringify(userDocModule(path))})`
-          return `{ path: ${JSON.stringify(path)}, load: ${load} }`
-        })
+        // Safe between quotes: `docsPathFor` publishes only lower case, digits and hyphens.
+        const entries = docs.map(({ path }) => `{ path: "${path}", load: () => import("${userDocModule(path)}") }`)
         return `export default [${entries.join(', ')}]`
       }
       const path = id.slice(RESOLVED_ID.length)
