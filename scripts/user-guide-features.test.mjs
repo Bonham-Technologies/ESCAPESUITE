@@ -98,3 +98,15 @@ test('faq.md says you can bring your own speech model, and that translating need
   assert.equal(faq.split('](captions.md#with-your-own-speech-model)').length - 1, 2)
   assert.match(faq, /Translating uses your browser's own on-device translation, so it appears only in browsers that have it/)
 })
+
+// ESCSUITE-724: the same folder, on the page that says what leaves the device.
+test('privacy.md covers transcribing with a speech model folder, and keeps the condition on translating', () => {
+  const text = flat(read('docs/user/privacy.md'))
+  const link = 'offline.md#transcribe-with-your-own-speech-model-folder'
+  assert.ok(text.includes(`or a speech model that you bring as a [folder of files](${link}), which also runs on this device`))
+  assert.match(text, /Translate captions uses your browser's own on-device translation/)
+  assert.match(text, /ESCAPEARTIST sends no audio or captions anywhere for them/)
+  assert.match(text, /in a language without a speech model folder, or translate between two languages/)
+  assert.match(text, /With no network, transcribing without a folder and translating work only if the model is already installed in that browser/)
+  assert.match(text, /With a speech model folder, Transcribe to captions works with no network and no download/)
+})

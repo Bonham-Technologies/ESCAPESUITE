@@ -14,9 +14,11 @@ checks it, see the [threat model](../THREAT-MODEL.md).
   device and is not sent anywhere.
 - **Your exports.** ESCAPEARTIST makes the exported file in your browser, and it goes to your
   computer.
-- **Captions and translation.** Transcribe to captions and Translate captions use your browser's
-  own on-device speech recognition and translation. ESCAPEARTIST sends no audio or captions
-  anywhere for them.
+- **Captions and translation.** Transcribe to captions uses your browser's own on-device speech
+  recognition, or a speech model that you bring as a
+  [folder of files](offline.md#transcribe-with-your-own-speech-model-folder), which also runs on
+  this device. Translate captions uses your browser's own on-device translation. ESCAPEARTIST sends
+  no audio or captions anywhere for them.
 
 There is no account and no sign-in.
 
@@ -28,10 +30,12 @@ There is no account and no sign-in.
   **Upload to host** button that sends it a recording. escapesuite.tech itself cannot be shown
   inside another site's page.
 - **Your browser may download a speech or translation model.** The first time you transcribe in a
-  language, or translate between two languages, your browser may download its on-device model from
-  its maker (Chrome gets it from Google). ESCAPEARTIST asks first, and the download is the browser's
-  own request. With no network, these features work only if the model is already installed in that
-  browser.
+  language without a speech model folder, or translate between two languages, your browser may
+  download its on-device model from its maker (Chrome gets it from Google). ESCAPEARTIST asks first,
+  and the download is the browser's own request. With no network, transcribing without a
+  folder and translating work only if the model is already installed in that browser. With a speech
+  model folder, Transcribe to captions works with no network and no download: you fetch the files
+  yourself, and ESCAPEARTIST never downloads them.
 - **The hosted site counts page views.** escapesuite.tech uses Vercel Web Analytics, with no
   cookies: page views and feature events such as "recording started", with the details the
   [Privacy Policy, section 2.1](https://escapesuite.tech/privacy) lists. The offline files

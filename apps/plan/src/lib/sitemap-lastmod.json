@@ -95,13 +95,13 @@
     "sha256": "8a5d159a0ac044f1af2f243100eca5748f07879fd564693bbfe9078e28bb0978"
   },
   "/docs/privacy": {
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-25",
     "sources": [
       "../../docs/user/privacy.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "af8339edb7545772599a3b1855e756f2bc19e6173595ced89058320a8695eeba"
+    "sha256": "63f41407811c5119f995a26ad81eef2865df7c9ce38aef3eb81e2a3446c87d04"
   },
   "/docs/recording": {
     "lastmod": "2026-12-24",
