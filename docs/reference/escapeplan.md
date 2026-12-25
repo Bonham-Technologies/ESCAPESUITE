@@ -4,7 +4,7 @@
 - Landing page & legal pages only — no accounts, no backend
 - In production: serves CRAFT at `/craft/` and ARTIST at `/artist/`
 - `/limitations` (ESCSUITE-402): "Known limitations, and how to check your recordings stay on your device". The list is
-  data in `src/pages/Limitations/limitations.ts`, each entry with its source doc, file, ticket or
+  data in `src/pages/Limitations/limitationsData.ts`, each entry with its source doc, file, ticket or
   ruling (a unit test fails on an entry with none); the page reuses `Legal.module.css` and links
   to `apps/e2e/tests/production/network-silence.spec.ts`. Linked from the footer and the README.
   Served in the combined deploy by its own `vercel.json` rewrite, like `/privacy`. Change an

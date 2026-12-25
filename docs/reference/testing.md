@@ -115,7 +115,7 @@
   combined build over HTTPS (`scripts/serve-dist.mjs --https`, a throwaway certificate). It runs
   twice with the same tests: `STIG_RUN=control`, then `STIG_RUN=policy` after
   `sudo node scripts/stig-policy.mjs install` (`playwright.stig.config.ts` has the commands). Only
-  the Nightly's `stig` job runs it. `fixtures/stig/chrome-stig-policy.json` lists all 46 findings, each
+  the Nightly's `stig` and `stig-windows` jobs run it. `fixtures/stig/chrome-stig-policy.json` lists all 46 findings, each
   `measured` (names its test), `applied`, `automation-overrides` or `not-applied` with the reason;
   `scripts/stig-policy.test.mjs` holds the list to that.
   - Chrome for Testing on Linux reads managed policy from
@@ -125,6 +125,20 @@
     contexts are private windows, which keep nothing with or without the STIG.
   - `DeveloperToolsAvailability: 2` (V-221599) stops Playwright from starting the browser, so it
     is `not-applied`. Playwright takes over downloads, so V-221587 and V-221588 have no effect.
+  - **Windows** (ESCSUITE-729): `STIG_BROWSER=chrome` or `msedge` runs the installed browser instead
+    of Playwright's, and only `persistence.spec.ts` and `storage.spec.ts`. There `stig-policy.mjs`
+    writes the registry (`HKLM\SOFTWARE\Policies`), for both browsers.
+  - **The allowlist run**: `STIG_RUN=allowlist` after `install --allowlist` adds the setting that
+    keeps the data of the sites it lists, for the suite's two addresses (`https://localhost:5191`
+    and `file:///*`). It is `CookiesAllowedForUrls` in Chrome and `SaveCookiesOnExit` in
+    Edge, the one Microsoft's documentation names for this. In one run with Edge 159,
+    `CookiesAllowedForUrls` alone did not keep the data; the job does not repeat that check.
+  - Measured on 2026-12-25 with Chrome 159.0.8154.59 and Edge 159.0.4402.55 on Windows: the policy
+    deletes takes, projects and settings on close, and the allowlist keeps them, on `file://` too.
+    `navigator.storage` gives a page the same answers in all three runs (`persisted()` and
+    `persist()` false, a quota of 10 GiB), so a page cannot tell from it that its data will go.
+    Not tested: a computer joined to a domain, desktop Windows 11, or a browser that no test tool
+    drives.
   - A new STIG release: update the JSON and the ID list in `stig-policy.test.mjs`, run both runs,
     then update `docs/user/offline.md`, "On a STIG-configured browser".
 - **Property-based tests**: ESCAPEARTIST's timeline edit logic has a model-based fast-check suite
