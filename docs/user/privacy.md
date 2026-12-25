@@ -29,13 +29,13 @@ There is no account and no sign-in.
   ESCAPEARTIST sends that page each export when it finishes, and embedded ESCAPECRAFT offers an
   **Upload to host** button that sends it a recording. escapesuite.tech itself cannot be shown
   inside another site's page.
-- **Your browser may download a speech or translation model.** The first time you transcribe in a
-  language without a speech model folder, or translate between two languages, your browser may
+- **Your browser may download a speech or translation model.** The first time you translate between
+  two languages, or transcribe in a language with your browser's own recognition, your browser may
   download its on-device model from its maker (Chrome gets it from Google). ESCAPEARTIST asks first,
-  and the download is the browser's own request. With no network, transcribing without a
-  folder and translating work only if the model is already installed in that browser. With a speech
-  model folder, Transcribe to captions works with no network and no download: you fetch the files
-  yourself, and ESCAPEARTIST never downloads them.
+  and the download is the browser's own request. With no network, these work only if the model is
+  already installed in that browser. With a speech model folder, Transcribe to captions works with
+  no network and no browser download: you fetch the files once yourself, and ESCAPEARTIST never
+  downloads them.
 - **The hosted site counts page views.** escapesuite.tech uses Vercel Web Analytics, with no
   cookies: page views and feature events such as "recording started", with the details the
   [Privacy Policy, section 2.1](https://escapesuite.tech/privacy) lists. The offline files
