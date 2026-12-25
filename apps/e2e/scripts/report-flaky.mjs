@@ -22,6 +22,7 @@
  * `shard: "<n>/<total>"` from `E2E_SHARD`, and the `e2e-report` job's `--merge` joins them
  * into the one `flaky.json` of the same shape that `e2e-flaky` has always carried, plus a
  * `shards` field, and `reportMissing: true` when a shard's list is missing or its report could not be read.
+ * nightly.yml's `e2e` and `e2e-report` jobs do the same for `nightly-e2e-flaky` (ESCSUITE-727).
  *
  * It also lists every test, whatever its status, that carries an annotation of a
  * type in `REPORTED_ANNOTATION_TYPES` (ESCSUITE-450): a `::notice` per entry, an
@@ -221,7 +222,7 @@ export function shardOf(data, source = '') {
  * Merge the per-shard `flaky.json` lists of one sharded e2e run (ESCSUITE-541) into one list
  * of the same shape, so a reader of the `e2e-flaky` artifact sees one file for the whole run.
  *
- * `reportMissing` is true when any shard's list is absent (its job never uploaded one) or says
+ * `reportMissing` is true when any shard's list is absent (its job never delivered one) or says
  * `reportMissing` itself, because the merged list is then incomplete; `shards` says which.
  *
  * @param {{ source: string, data: object | null }[]} parts one per `flaky.json` found; `data`
@@ -256,12 +257,12 @@ export function mergeFlakyLists(parts, { total, sha = null, ref = null, runId = 
 export function toShardNote(merged) {
   const { total, missing, reportMissing } = merged.shards
   const notes = []
-  if (missing.length) notes.push(`no list from shard(s) ${missing.join(', ')} of ${total} (the shard's job did not upload one)`)
+  if (missing.length) notes.push(`no list from shard(s) ${missing.join(', ')} of ${total} (its job did not deliver one)`)
   if (reportMissing.length) notes.push(`shard(s) ${reportMissing.join(', ')} of ${total} had no readable Playwright report`)
   return notes.length ? `Incomplete: ${notes.join('; ')}. Flaky tests in those shards are not listed.` : ''
 }
 
-/** Every `flaky.json` under `dir`, at any depth (download-artifact puts each in its own folder). */
+/** Every `flaky.json` under `dir`, at any depth (each shard's is in its own folder). */
 function findFlakyFiles(dir) {
   if (!existsSync(dir)) return []
   const found = []

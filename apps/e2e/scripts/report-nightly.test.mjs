@@ -6,13 +6,13 @@
  *   pnpm --filter @escapesuite/e2e run test:scripts
  */
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { findFailedTests, toSummary } from './report-nightly.mjs'
+import { findFailedTests, toE2eSummary, toPropertySummary } from './report-nightly.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const script = path.join(here, 'report-nightly.mjs')
@@ -78,41 +78,56 @@ test('finds only tests that failed on every attempt, with project and last resul
   assert.deepEqual(findFailedTests({}), [])
 })
 
-test('the summary names the seed with its replay command and lists the failures', () => {
-  const md = toSummary({ failed: findFailedTests(report), seed: '1234', runs: '5000', propertyOutcome: 'failure' })
+test('the property summary names the seed with its replay command', () => {
+  const md = toPropertySummary({ seed: '1234', runs: '5000', outcome: 'failure' })
   assert.match(md, /Seed \*\*1234\*\*, 5000 runs: failure\./)
   assert.match(md, /ARTIST_FUZZ_SEED=1234 ARTIST_FUZZ_RUNS=5000 pnpm --filter=@escapesuite\/artist exec vitest run/)
-  assert.match(md, /2 failing test\(s\)/)
-  assert.match(md, /\| `escapeplan\/home.spec.ts:12` \| Hero › plays \\\| the reel \| chromium-strict \| failed \|/)
-  assert.match(toSummary({ failed: [], seed: '1' }), /No failing tests\./)
-  assert.match(toSummary({ failed: null, reportNote: 'gone' }), /gone/)
 })
 
 test('an empty seed or outcome (a step that never ran) reads as unknown, not blank', () => {
-  const md = toSummary({ failed: [], seed: '', runs: '', propertyOutcome: '' })
+  const md = toPropertySummary({ seed: '', runs: '', outcome: '' })
   assert.match(md, /Seed \*\*unknown\*\*, unknown runs: unknown\./)
   assert.match(md, /ARTIST_FUZZ_SEED=<seed> ARTIST_FUZZ_RUNS=5000 pnpm/)
 })
 
-test('the CLI appends to the step summary, and notes a missing report without failing', () => {
+test('the e2e summary lists the failures and names its shard', () => {
+  const md = toE2eSummary({ failed: findFailedTests(report), shard: '2/4' })
+  assert.match(md, /^### Nightly: e2e \(Chromium, Firefox, WebKit\), shard 2\/4$/m)
+  assert.match(md, /2 failing test\(s\)/)
+  assert.match(md, /\| `escapeplan\/home.spec.ts:12` \| Hero › plays \\\| the reel \| chromium-strict \| failed \|/)
+  assert.match(toE2eSummary({ failed: [] }), /No failing tests\./)
+  assert.match(toE2eSummary({ failed: null, reportNote: 'gone' }), /gone/)
+})
+
+test('the CLI appends one part to the step summary, and notes a missing or broken report without failing', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'report-nightly-'))
   const reportPath = path.join(dir, 'results.json')
+  const brokenPath = path.join(dir, 'broken.json')
   const summaryPath = path.join(dir, 'summary.md')
   writeFileSync(reportPath, JSON.stringify(report))
+  writeFileSync(brokenPath, '{')
   writeFileSync(summaryPath, '')
-  const env = { ...process.env, GITHUB_STEP_SUMMARY: summaryPath, ARTIST_FUZZ_SEED: '42', ARTIST_FUZZ_RUNS: '5000', PROPERTY_OUTCOME: 'success' }
-  execFileSync(process.execPath, [script, reportPath], { env, encoding: 'utf8' })
-  const md = readFileSync(summaryPath, 'utf8')
-  assert.match(md, /Seed \*\*42\*\*, 5000 runs: success\./)
-  assert.match(md, /2 failing test\(s\)/)
-
+  const env = { ...process.env, GITHUB_STEP_SUMMARY: summaryPath, ARTIST_FUZZ_SEED: '42', ARTIST_FUZZ_RUNS: '5000', PROPERTY_OUTCOME: 'success', E2E_SHARD: '3/4' }
   // execFileSync throws on a non-zero exit, so returning at all proves exit 0.
-  const stdout = execFileSync(process.execPath, [script, path.join(dir, 'nope.json')], {
-    env: { ...env, GITHUB_STEP_SUMMARY: '' },
-    encoding: 'utf8',
-  })
-  assert.match(stdout, /No Playwright JSON report at .*nope\.json/)
-  assert.match(stdout, /Seed \*\*42\*\*/)
+  const run = (args, extra = {}) => execFileSync(process.execPath, [script, ...args], { env: { ...env, ...extra }, encoding: 'utf8' })
+  run(['--property'])
+  const property = readFileSync(summaryPath, 'utf8')
+  assert.match(property, /Seed \*\*42\*\*, 5000 runs: success\./)
+  assert.doesNotMatch(property, /Nightly: e2e/)
+  run(['--e2e', reportPath])
+  const both = readFileSync(summaryPath, 'utf8')
+  assert.ok(both.startsWith(property), 'the second call appends')
+  assert.match(both, /shard 3\/4\n\n2 failing test\(s\)/)
+
+  const stdout = { GITHUB_STEP_SUMMARY: '' }
+  assert.match(run(['--e2e', path.join(dir, 'nope.json')], stdout), /No Playwright JSON report at .*nope\.json/)
+  assert.match(run(['--e2e', brokenPath], stdout), /broken\.json could not be parsed/)
+})
+
+test('the CLI refuses to guess which part to write', () => {
+  const { status, stderr } = spawnSync(process.execPath, [script, 'playwright-results.json'], { encoding: 'utf8' })
+  assert.equal(status, 2)
+  assert.match(stderr, /Usage: .*--property/)
 })
 
 const nightlyYml = readFileSync(path.join(repoRoot, '.github/workflows/nightly.yml'), 'utf8')
@@ -127,7 +142,8 @@ test('nightly.yml runs at 11:00 UTC and on dispatch, with every nightly knob set
   }
   assert.match(nightlyYml, /GITHUB_RUN_ID % 2147483647/)
   assert.match(nightlyYml, /playwright install chromium firefox webkit/)
-  assert.match(nightlyYml, /node scripts\/report-nightly\.mjs/)
+  assert.match(nightlyYml, /node scripts\/report-nightly\.mjs --property$/m)
+  assert.match(nightlyYml, /node scripts\/report-nightly\.mjs --e2e playwright-results\.json$/m)
   assert.match(nightlyYml, /path: apps\/e2e\/playwright-report\//)
 })
 
@@ -167,8 +183,8 @@ test('nightly.yml runs the air-gapped journey on freshly built offline files', (
   assert.match(nightlyYml.slice(build, run), /run: pnpm build:standalone/)
   const step = nightlyYml.slice(run, nightlyYml.indexOf('\n      - name:', run + 1))
   assert.match(step, /--config=playwright\.standalone\.config\.ts tests\/standalone\/air-gapped\.spec\.ts/)
-  // Its own output folder: Playwright empties its output folder first, and the e2e step's
-  // failure artifacts live in test-results/.
+  // Its own output folder: Playwright empties its output folder first, and the intranet suite
+  // runs after this one.
   assert.match(step, /--output=test-results\/air-gapped/)
   assert.match(step, /PULSE_SERVER: /)
 })
