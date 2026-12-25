@@ -1,1 +1,1 @@
-- Internal: a development dependency, axios, moves to 1.22.0, which closes GHSA-6746-99mh-37fc and GHSA-26pv-57r2-4g6r; nothing in the shipped apps contains it (ESCSUITE-721).
+- Security: a development dependency, axios, moves to 1.22.0, which closes GHSA-6746-99mh-37fc and GHSA-26pv-57r2-4g6r; nothing in the shipped apps contains it (ESCSUITE-721).
