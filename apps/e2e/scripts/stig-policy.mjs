@@ -56,8 +56,8 @@ const ADDRESSES = ['https://localhost:5191', 'file:///*']
 
 /**
  * The setting that keeps the data of the sites it lists. Edge has Chrome's
- * `CookiesAllowedForUrls` too, but there it only lets a site set cookies: Edge
- * deleted the work all the same (Edge 159). Its documentation names this one.
+ * `CookiesAllowedForUrls` too, but its documentation names `SaveCookiesOnExit`
+ * for this, and the one run with only the other name (Edge 159) lost the work.
  */
 export const allowlist = (browser) =>
   browser === 'msedge' ? { SaveCookiesOnExit: ADDRESSES } : { CookiesAllowedForUrls: ADDRESSES }

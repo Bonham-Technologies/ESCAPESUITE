@@ -508,8 +508,8 @@ jobs:
   # runner comes with, and with the policy in the registry, where an administrator puts it: is
   # saved work deleted when the browser closes, and does an allowlist entry keep it? Three runs of
   # the specs about saved work: control, policy, policy with the allowlist. Installs no browser.
-  # The image updates its browsers, so a changed answer turns this job red: that is news, read it
-  # in the lines that start with "STIG".
+  # The image updates its browsers, so a changed answer on that turns this job red: that is news.
+  # What the page is told about its storage is only logged. Read both in the "STIG" lines.
   stig-windows:
     name: stig-windows (${{ matrix.browser }})
     runs-on: windows-latest

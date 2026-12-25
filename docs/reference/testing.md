@@ -130,8 +130,9 @@
     writes the registry (`HKLM\SOFTWARE\Policies`), for both browsers.
   - **The allowlist run**: `STIG_RUN=allowlist` after `install --allowlist` adds the setting that
     keeps the data of the sites it lists, for the suite's two addresses (`https://localhost:5191`
-    and `file:///*`). It is `CookiesAllowedForUrls` in Chrome. Edge has that name too, but there it
-    does not keep the data; `SaveCookiesOnExit` does.
+    and `file:///*`). It is `CookiesAllowedForUrls` in Chrome and `SaveCookiesOnExit` in
+    Edge, the one Microsoft's documentation names for this. In one run with Edge 159,
+    `CookiesAllowedForUrls` alone did not keep the data; the job does not repeat that check.
   - Measured on 2026-12-25 with Chrome 159.0.8154.59 and Edge 159.0.4402.55 on Windows: the policy
     deletes takes, projects and settings on close, and the allowlist keeps them, on `file://` too.
     `navigator.storage` gives a page the same answers in all three runs (`persisted()` and
