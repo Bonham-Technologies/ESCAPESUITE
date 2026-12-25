@@ -104,10 +104,30 @@ describe('ExportDialog: saving to a picked file (ESCSUITE-470)', () => {
     await waitFor(() => expect(screen.getAllByText(/Export complete! Saved to Test Project\.webm\./).length).toBeGreaterThan(0))
     expect(file.bytes()).toEqual([1, 2, 3])
     expect(clickedLinks).toHaveLength(0)
+    // ESCSUITE-674: the size is the file's own, and the name is said once.
+    expect(screen.getByText('File').nextElementSibling?.textContent).toBe('Test Project.webm')
+    expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('1 KB')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Export complete! Saved to Test Project.webm. Size 1 KB. (100%)'
+    )
     // A host still gets the finished file: the one on disk.
     const payload = mockSendMessage.mock.calls[0][0].payload
     expect(payload.name).toBe('Test Project.webm')
     expect([...new Uint8Array(await payload.blob.arrayBuffer())]).toEqual([1, 2, 3])
+  })
+
+  it('names the finished file as the user renamed it in the picker (ESCSUITE-674)', async () => {
+    file = fakeFileHandle('My cut.webm')
+    uninstall()
+    uninstall = installSavePicker(async () => file.handle)
+    mockExportToWebM.mockImplementation(writesThroughSink([1, 2, 3]))
+    render(<ExportDialog isOpen={true} onClose={vi.fn()} />)
+
+    fireEvent.click(primaryExport())
+
+    await screen.findByRole('button', { name: 'Done' })
+    expect(screen.getByText('File').nextElementSibling?.textContent).toBe('My cut.webm')
+    expect(mockSendMessage.mock.calls[0][0].payload.name).toBe('My cut.webm')
   })
 
   it('starts nothing when the picker is cancelled', async () => {

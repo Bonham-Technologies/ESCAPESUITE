@@ -1206,25 +1206,72 @@ describe('ExportDialog', () => {
       }
     })
 
-    it('closes itself a couple of seconds after finishing', async () => {
+    // ESCSUITE-674: the finished screen stays until it is closed.
+    it('stays open after finishing, with Done focused, until Done is pressed', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
       fireEvent.click(primaryExport())
       await settle()
-      expect(screen.getByText('Export complete!')).toBeInTheDocument()
-      expect(onClose).not.toHaveBeenCalled()
+      const done = screen.getByRole('button', { name: 'Done' })
+      expect(done).toHaveFocus()
 
       act(() => {
-        vi.advanceTimersByTime(2000)
+        vi.advanceTimersByTime(60_000)
       })
 
+      expect(screen.getByText('Export complete!')).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.click(done)
       expect(onClose).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument()
     })
 
-    // ESCSUITE-502: the auto-close timer used to outlive the dialog. Fired
-    // after unmount, it called onClose for a dialog that was gone and, once
-    // the test environment was torn down, threw from setProgress.
+    it('shows the file name and size, with no limit line when none was set', async () => {
+      const bytes = new Blob([new Uint8Array(1_234_000)], { type: 'video/webm' })
+      mockExportToWebM.mockResolvedValue(exported(bytes))
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      fireEvent.click(primaryExport())
+
+      await screen.findByRole('button', { name: 'Done' })
+      expect(screen.getByText('File').nextElementSibling).toHaveTextContent('Test Project.webm')
+      expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('1.2 MB')
+      expect(screen.queryByText(/limit/)).not.toBeInTheDocument()
+    })
+
+    it('shows the size beside the File size limit, and announces both once', async () => {
+      const bytes = new Blob([new Uint8Array(900_000)], { type: 'video/webm' })
+      mockExportToWebM.mockImplementation(async (...args: unknown[]) => {
+        const onProgress = args[3] as (p: unknown) => void
+        // The real exporters report 'complete' themselves first.
+        onProgress({ phase: 'complete', progress: 100, message: 'Export complete!' })
+        return exported(bytes)
+      })
+      mockGetSetting.mockResolvedValue({ format: 'webm', quality: 'medium', resolution: 'project', fitUnderBytes: 10_000_000 })
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+      await screen.findByDisplayValue('Under 10 MB')
+
+      fireEvent.click(advancedExport())
+
+      await screen.findByRole('button', { name: 'Done' })
+      expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('0.9 MB of a 10 MB limit')
+      expect(liveRegion()?.textContent).toBe(
+        'Export complete! File Test Project.webm. Size 0.9 MB of a 10 MB limit. (100%)'
+      )
+    })
+
+    it('gives a file under 100 KB its size in KB', async () => {
+      mockExportToWebM.mockResolvedValue(exported(new Blob([new Uint8Array(3_200)], { type: 'video/webm' })))
+      render(<ExportDialog isOpen={true} onClose={onClose} />)
+
+      fireEvent.click(primaryExport())
+
+      await screen.findByRole('button', { name: 'Done' })
+      expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('3 KB')
+    })
+
+    // ESCSUITE-502 / ESCSUITE-674: no timer is left to close a dialog that is gone.
     it('does not auto-close after it has been unmounted', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const { unmount } = render(<ExportDialog isOpen={true} onClose={onClose} />)
@@ -1234,10 +1281,7 @@ describe('ExportDialog', () => {
       expect(screen.getByText('Export complete!')).toBeInTheDocument()
 
       unmount()
-      // Not vi.getTimerCount(): since jsdom 31.2 the document's own rendering
-      // scheduler can leave a frame timer pending after the unmount. What this
-      // guards is the dialog's auto-close timer: running past its 2 s must
-      // neither throw nor call onClose.
+      // Running well past the old 2 s must neither throw nor call onClose.
       expect(() => vi.advanceTimersByTime(2000)).not.toThrow()
 
       expect(onClose).not.toHaveBeenCalled()
@@ -1541,23 +1585,22 @@ describe('ExportDialog', () => {
       }
     })
 
-    it("does not let export A's delayed self-close fire once export B is already running (ESCSUITE-98)", async () => {
-      // The × renders unconditionally, even while a finished export is
-      // sitting in its 2 s "complete" window — so a user can close out of A,
-      // start B, and only then have A's pending self-close timer fire.
+    it("leaves export B alone after export A's finished screen is closed (ESCSUITE-98)", async () => {
+      // Close A's finished screen, start B, and let time pass: nothing left
+      // over from A may close or reset B.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       render(<ExportDialog isOpen={true} onClose={onClose} />)
 
-      // A finishes normally and schedules its own close two seconds out.
+      // A finishes normally.
       fireEvent.click(primaryExport())
       await settle()
       expect(screen.getByText('Export complete!')).toBeInTheDocument()
 
-      // The user closes via × before that timer fires...
+      // The user closes it via ×...
       fireEvent.click(screen.getByTitle('Close'))
       expect(onClose).toHaveBeenCalledTimes(1)
 
-      // ...and starts a second export before A's pending timeout does.
+      // ...and starts a second export.
       // (waitFor's own polling relies on real timers, so with fake ones
       // active the mock's synchronous call — it pushes onto `calls` the
       // instant `exportToWebM` runs, before its promise ever resolves — is
@@ -1568,8 +1611,7 @@ describe('ExportDialog', () => {
       await act(async () => calls[0].report({ phase: 'encoding', progress: 65, message: 'Encoding frames' }))
       expect(screen.getByText('65%')).toBeInTheDocument()
 
-      // A's 2 s timeout now fires. It must be inert: no second onClose call,
-      // and B's progress must be untouched.
+      // No second onClose call, and B's progress is untouched.
       act(() => {
         vi.advanceTimersByTime(2000)
       })
@@ -1781,7 +1823,7 @@ describe('ExportDialog', () => {
       await scripted.finish()
 
       expect(screen.getByText('Export complete!')).toBeInTheDocument()
-      expect(liveRegion()?.textContent).toBe('Export complete! (100%)')
+      expect(liveRegion()?.textContent).toBe('Export complete! File Test Project.webm. Size 1 KB. (100%)')
     })
 
     // A second export must not open with the first one's last words still in
@@ -3134,7 +3176,7 @@ describe('ExportDialog', () => {
       const line =
         'Export complete! Measured \u221218.3 LUFS \u00b7 gain +4.3 dB \u00b7 the limiter held the peaks, so the mix lands below the target'
       await waitFor(() => expect(screen.getByText(line)).toBeInTheDocument())
-      expect(liveRegion()?.textContent).toBe(`${line} (100%)`)
+      expect(liveRegion()?.textContent).toBe(`${line}. File Test Project.webm. Size 1 KB. (100%)`)
       expect(document.querySelectorAll('[role="status"]')).toHaveLength(1)
     })
 

@@ -17,6 +17,9 @@ asks the browser to keep the screen on. Keep the editor's tab in front until it 
 or GIF export needs the tab visible, and an MP4 export can slow down while it is hidden
 ([Known limitations](https://escapesuite.tech/limitations#safari-export-decoding)).
 
+When the export finishes, the dialog shows the file's name and size (with your size limit, if you
+set one) and stays open until you press **Done**.
+
 ## Formats
 
 | Format | What it is | Needs |

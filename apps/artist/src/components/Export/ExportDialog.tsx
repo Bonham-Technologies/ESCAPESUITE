@@ -240,6 +240,21 @@ function exportButtonLabel(format: 'WebM' | 'MP4' | 'GIF', pickerMayOpen: boolea
   return pickerMayOpen ? `Export ${format}…` : `Download ${format}`;
 }
 
+/** What the finished screen says about the file that was written (ESCSUITE-674). */
+interface CompletedExport {
+  name: string;
+  /** The size in words, with the File size limit beside it when one was set. */
+  size: string;
+}
+
+/**
+ * A finished file's size in the File size limit's own unit (1 MB = 1,000,000
+ * bytes), in KB below 100 KB, where that unit would round to "0 MB".
+ */
+function fileSizeText(bytes: number): string {
+  return bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : formatMegabytes(bytes);
+}
+
 interface ExportDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -379,17 +394,14 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
   // one the user is looking at, so its own completion or cancellation never
   // makes it look current to itself again later.
   const latestExportRef = useRef<AbortController | null>(null);
-  // The "close a couple of seconds after finishing" timer (ESCSUITE-502).
-  // Kept so it can be cleared when the dialog unmounts or another run starts:
-  // left running, it would call onClose for a dialog that is already gone.
-  const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearAutoClose = useCallback(() => {
-    if (autoCloseTimerRef.current !== null) {
-      clearTimeout(autoCloseTimerRef.current);
-      autoCloseTimerRef.current = null;
-    }
-  }, []);
-  useEffect(() => clearAutoClose, [clearAutoClose]);
+  // The finished file's name and size, or null until the export is done
+  // (ESCSUITE-674). The dialog then stays until it is closed, and Done takes
+  // focus: once, since each run sets this once.
+  const [completed, setCompleted] = useState<CompletedExport | null>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (completed) doneRef.current?.focus();
+  }, [completed]);
 
   // What the live region is saying, and what the throttle has already said
   // (ESCSUITE-215). Refs rather than state on purpose: every progress report
@@ -900,6 +912,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     setOfferMp4Fallback(false);
     setMp4FailedError(null);
     setExportedWithoutSound(null);
+    setCompleted(null);
     // A new run announces from scratch: both the words on screen and the
     // bookkeeping behind them belong to the run that wrote them, so the first
     // report of this one is announced however close it lands to the last
@@ -919,7 +932,6 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
     latestExportRef.current = abortController;
-    clearAutoClose();
     // ESCSUITE-220: also the run a crash elsewhere in the editor must stop.
     // The ErrorBoundary unmounts this dialog without reaching handleCancel,
     // and `main.tsx`'s onError aborts whatever is registered here.
@@ -958,11 +970,13 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     // always speaks — it is the end of the run, and a throttle that swallowed
     // it would leave the last thing a screen-reader user heard being a frame
     // count part-way through.
-    const report = (p: ExportProgress) => {
+    // `spoken` is what the live region says where that differs from the line
+    // on screen: the completion adds the file's name and size.
+    const report = (p: ExportProgress, spoken = p.message) => {
       const now = Date.now();
       if (p.phase === 'complete' || shouldAnnounceProgress(announcedRef.current, p.progress, now)) {
         announcedRef.current = { progress: p.progress, atMs: now };
-        announcementRef.current = `${p.message} (${Math.round(p.progress)}%)`;
+        announcementRef.current = `${spoken} (${Math.round(p.progress)}%)`;
       }
       setProgress(p);
     };
@@ -995,7 +1009,11 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
 
       const onProgress = (p: ExportProgress) => {
         lastProgress = p.progress;
-        if (isCurrentRun()) report(p);
+        if (!isCurrentRun()) return;
+        // The exporter's own 'complete' comes before the file is handed over,
+        // so it is shown but not announced: the completion is said once, below.
+        if (p.phase === 'complete') setProgress(p);
+        else report(p);
       };
 
       let result: ExportResult;
@@ -1081,22 +1099,21 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
         // the completion sentence itself (ESCSUITE-292), so the one live
         // region announces them with it rather than a second region competing.
         const saved = folder ? ` Saved ${fileName} and ${pageName}.` : sink ? ` Saved to ${sink.name}.` : '';
-        report({
-          phase: 'complete',
-          progress: 100,
-          message: result.loudness
-            ? `Export complete!${saved} ${formatLoudnessSummary(result.loudness)}`
-            : `Export complete!${saved}`,
-        });
-
-        // Close dialog after a delay
-        autoCloseTimerRef.current = setTimeout(() => {
-          autoCloseTimerRef.current = null;
-          if (isCurrentRun()) {
-            onClose();
-            setProgress(null);
-          }
-        }, 2000);
+        const message = result.loudness
+          ? `Export complete!${saved} ${formatLoudnessSummary(result.loudness)}`
+          : `Export complete!${saved}`;
+        // The name the picker gave, which the user may have changed, and the
+        // bytes that were written.
+        const name = sink?.name ?? fileName;
+        const limit = exportOptions.fitUnderBytes;
+        const size = limit === undefined
+          ? fileSizeText(blob.size)
+          : `${fileSizeText(blob.size)} of a ${formatMegabytes(limit)} limit`;
+        setCompleted({ name, size });
+        // A "Saved" sentence has already said the name.
+        const spokenName = saved ? '' : ` File ${name}.`;
+        const stop = /[.!]$/.test(message) ? '' : '.';
+        report({ phase: 'complete', progress: 100, message }, `${message}${stop}${spokenName} Size ${size}.`);
       }
     } catch (caught) {
       // A write the picked file refused ended the run through its abort
@@ -1171,7 +1188,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
       // inside, for the same reason as the line above.
       clearLiveExport(abortController);
     }
-  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, fitCustom, onClose, timeRange, sectionPastEnd, clearAutoClose, playerPage, playerPageHtml, timelineSeconds]);
+  }, [clips, tracks, sourceVideos, advancedOptions, projectName, projectResolution, mp4Supported, projectHasAudio, fitCustom, timeRange, sectionPastEnd, playerPage, playerPageHtml, timelineSeconds]);
 
   const handleCancel = useCallback(() => {
     // Abort any in-progress export
@@ -1186,7 +1203,6 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     // pass isCurrentRun() and could resurrect its progress if the dialog is
     // reopened before its promise actually settles.
     latestExportRef.current = null;
-    clearAutoClose();
     setProgress(null);
     setMp4FailedError(null);
     // The dialog stays mounted, so a stale alert would be re-announced the next
@@ -1194,8 +1210,9 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
     setError(null);
     setOfferMp4Fallback(false);
     setExportedWithoutSound(null);
+    setCompleted(null);
     onClose();
-  }, [onClose, clearAutoClose]);
+  }, [onClose]);
 
   const handleWebMFallback = useCallback(() => {
     // Start a WebM export with the same quality/resolution settings
@@ -1304,6 +1321,15 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
               {/* ESCSUITE-474: shown only while the lock is really held. */}
               {awakeRun && progress.phase !== 'complete' && (
                 <span className={styles.summary}>Keeping the screen on until the export finishes.</span>
+              )}
+              {/* ESCSUITE-674: which file was written and how big it is. */}
+              {progress.phase === 'complete' && completed && (
+                <dl className={styles.completeDetails}>
+                  <dt>File</dt>
+                  <dd>{completed.name}</dd>
+                  <dt>Size</dt>
+                  <dd>{completed.size}</dd>
+                </dl>
               )}
               {/* The after-the-fact half of `noAudioNote` (ESCSUITE-175): the
                   file is already downloaded by the time this renders, so it
@@ -2003,10 +2029,16 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
               </button>
             </>
           ) : progress ? (
-            progress.phase !== 'complete' && (
+            progress.phase !== 'complete' ? (
               <button className={styles.cancelButton} onClick={handleCancel}>
                 Cancel
               </button>
+            ) : (
+              completed && (
+                <button ref={doneRef} className={styles.exportButton} onClick={handleCancel}>
+                  Done
+                </button>
+              )
             )
           ) : (
             <button className={styles.cancelButton} onClick={handleCancel}>

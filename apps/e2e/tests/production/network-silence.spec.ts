@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { mockSyntheticMedia, grantMediaPermissions } from '../../utils/media-mocks'
-import { openExportAdvancedOptions, openExportDialog, exportButtonName } from '../../utils/artist'
+import { openExportAdvancedOptions, openExportDialog, exportButtonName, closeFinishedExport } from '../../utils/artist'
 import { canConvertToMp4 } from '../../utils/webcodecs'
 import { waitForAppReady } from '../../utils/ready'
 import { importMediaAndAddToTimeline } from '../../utils/artist'
@@ -132,10 +132,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
     await test.step('export WebM', async () => {
       await openExportDialog(artist)
       expect(await downloadExport(artist, exportButtonName('webm'))).toMatch(/\.webm$/)
-      // The dialog closes itself two seconds after "Export complete!".
-      await expect(artist.getByRole('heading', { name: 'Export Video' })).toBeHidden({
-        timeout: 10_000,
-      })
+      await closeFinishedExport(artist)
     })
 
     await test.step('export MP4 (starts the hosted decode worker, a same-origin chunk)', async () => {

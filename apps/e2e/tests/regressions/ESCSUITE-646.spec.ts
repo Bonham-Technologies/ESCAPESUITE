@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import {
   ARTIST_URL,
+  closeFinishedExport,
   exportButtonName,
   importMediaAndAddToTimeline,
   openExportAdvancedOptions,
@@ -30,7 +31,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export Video' }
 const fileSize = (page: Page) => dialog(page).getByLabel('File size', { exact: true })
 const exportButtons = (page: Page) => dialog(page).getByRole('button', { name: exportButtonName() })
 
-/** Run the enabled export button named by `which` and wait for the dialog to close itself. */
+/** Run the enabled export button named by `which` then close the finished dialog. */
 async function exportWith(page: Page, which: 'first' | 'last'): Promise<void> {
   const buttons = exportButtons(page)
   const button = which === 'first' ? buttons.first() : buttons.last()
@@ -39,7 +40,7 @@ async function exportWith(page: Page, which: 'first' | 'last'): Promise<void> {
   await button.click()
   await download
   await expect(dialog(page).getByText('Export complete!').first()).toBeVisible({ timeout: 30_000 })
-  await expect(dialog(page)).toBeHidden({ timeout: 30_000 })
+  await closeFinishedExport(page)
 }
 
 test('a quick export with No limit clears the saved File size limit', async ({ page }) => {

@@ -59,9 +59,7 @@ test.describe('ARIA Live Regions', () => {
 
     // One polite region for the whole progress view, throttled — so what is
     // asserted is the end of the run, which is announced whatever the
-    // throttle would otherwise have said. Waited for in one assertion rather
-    // than after a separate "Export complete!" check: the dialog closes
-    // itself two seconds later.
+    // throttle would otherwise have said.
     const status = dialog.getByRole('status')
     await expect(status).toHaveAttribute('aria-live', 'polite')
     await expect(status).toHaveAttribute('aria-atomic', 'true')
