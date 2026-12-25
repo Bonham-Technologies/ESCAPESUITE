@@ -146,7 +146,7 @@ export interface TrimDragDeps {
    * trailing `skipHistory`, for the same reason.
    */
   setClipTimelinePosition: (clipId: string, position: number, skipHistory?: boolean) => boolean;
-  /** Marked by a trim that travelled, so its click is not acted on (ESCSUITE-667). */
+  /** Marked by a trim that was more than a click, so its click is not acted on (ESCSUITE-667). */
   gestureJustFinished: RefObject<boolean>;
 }
 
@@ -227,7 +227,7 @@ export function useTrimDrag({
     );
   };
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: MouseEvent) => {
     const trim = trimRef.current;
     // If ripple tool is active, shift subsequent clips
     if (activeTool === 'ripple' && trim) {
@@ -242,7 +242,7 @@ export function useTrimDrag({
         gestureHistory
       );
     }
-    if (trim) clickGuard.release();
+    if (trim) clickGuard.release(e, trim.clipId);
     trimRef.current = null;
     partnersRef.current = null;
     aloneRef.current = false;

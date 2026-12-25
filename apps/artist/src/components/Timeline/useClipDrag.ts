@@ -137,7 +137,7 @@ export interface ClipDragDeps {
   moveClipToTrack: (clipId: string, trackId: string) => boolean;
   /** `alone` is the Alt key: split this clip and none it is linked to (ESCSUITE-355). */
   splitClip: (clipId: string, splitTime: number, alone?: boolean) => void;
-  /** Marked by a drag that travelled, so its click is not acted on (ESCSUITE-667). */
+  /** Marked by a drag that was more than a click, so its click is not acted on (ESCSUITE-667). */
   gestureJustFinished: RefObject<boolean>;
 }
 
@@ -283,7 +283,7 @@ export function useClipDrag({
     setDragState(next);
   };
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: MouseEvent) => {
     const drag = dragRef.current;
     if (drag) {
       // The rules a drop obeys are `clipMoveCommit.ts`'s, shared with the
@@ -309,7 +309,7 @@ export function useClipDrag({
           moveClipToTrack,
         }
       );
-      clickGuard.release();
+      clickGuard.release(e, drag.clipId);
     }
     dragRef.current = null;
     trackArea.end();

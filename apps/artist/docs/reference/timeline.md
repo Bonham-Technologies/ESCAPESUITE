@@ -24,8 +24,8 @@ reaches a handler whose gesture is over; each one checks its ref and does nothin
 bubble-phase `document` listener — no capture, no `once` — because `gestureJustFinished` has to
 be set before the click that follows it. Three gestures set it, all through
 `useGestureClickGuard`: a marquee that selected, and a clip drag or a trim whose pointer
-travelled past the marquee's own threshold, so a plain press and release on a clip is still a
-click (ESCSUITE-667: a trim or move let go over empty timeline moved the playhead there and
+travelled past the marquee's own threshold or was let go off the clip it grabbed (a trim of a few
+pixels can end there), so a plain press and release on a clip is still a click (ESCSUITE-667: a trim or move let go over empty timeline moved the playhead there and
 cleared the selection). That click does not always arrive, though: a browser
 fires `click` at the nearest common ancestor of the mousedown and mouseup targets, and a release
 that lands outside the track container (over the header column, the ruler, anywhere) is one the
@@ -49,7 +49,8 @@ load, an undo back past "no clips") — the only other place it could otherwise 
 flag left set by a gesture whose terminal click never fires **at all** (its mousedown target
 removed from the tree before the mouseup — a real browser then dispatches no click for it) is
 cleared a second way: every new press clears it, `handleTrackMouseDown` on the track and the
-clip and trim-handle mousedowns (which stop propagation) for themselves, since by then the previous one's click has either already landed or never will.
+clip and trim-handle mousedowns (which stop propagation) for
+themselves, since by then the previous one's click has either already landed or never will.
 `timelineGestures.perf.test.ts`'s `isGestureEvent` filters to `'mousemove' | 'mouseup'`, so the
 one-shot `click` listener is invisible to both halves of the count it asserts — `2 listeners, 1
 getSnapPoints, one pass over the track rows, per gesture` counts the mousemove/mouseup pair
@@ -72,7 +73,7 @@ component.
 | Module | Owns |
 |--------|------|
 | `Timeline.tsx` | The composition: the store selectors, the container/ruler/headers/track refs, the hook calls in their fixed order, the in/out region and snap-line overlays, and the info bar. Also `clipsByTrack`, the memo that gives each row an identity-stable `clips` array — see the memo-boundary note below |
-| `useGestureClickGuard.ts` | The `gestureJustFinished` mark that keeps a marquee's, clip drag's or trim's release click from seeking and deselecting: the press that clears it, the travel past `MARQUEE_DRAG_THRESHOLD` that lets a drag set it, the one-shot `click` listener and its removal on unmount |
+| `useGestureClickGuard.ts` | The `gestureJustFinished` mark that keeps a marquee's, clip drag's or trim's release click from seeking and deselecting: the press that clears it, the travel past `MARQUEE_DRAG_THRESHOLD`, or the release off the clip, that lets a drag set it, the one-shot `click` listener and its removal on unmount |
 | `timelineGeometry.ts` | All of the timeline's maths as pure functions — ruler tick spacing (`rulerIntervals`: the zoom picks the label step first, the smallest 0.1–60 s ladder step >= 80 px (so labels never get coarser as zoom grows), then the minor tick as the smallest ladder step >= 50 px that divides the label step (the scale is first held at `MIN_PIXELS_PER_SECOND`, 5, the zoom control's floor, so both always exist; at the maximum zoom labels bottom out at 0.25 s); 50 px/s keeps 61 ticks for the 60 s scene but labels every 2 s; `RulerTick` carries its `label`, and `RULER_MAJOR/MINOR_INTERVAL` are gone; and `formatRulerTime` gives the label tenths or hundredths when that step is under a second), pointer-to-time, clamping, snap resolution for a drag, the trim's re-derivation from its origin, and the marquee's time/Y ranges and hit tests. No ref, no store, no render |
 | `types.ts` | `DragState` and `TrimState` — the two gesture shapes the hooks own and `TimelineTrack` draws from, so neither has to import the other. **Types only** — it is excluded from coverage, so a single runtime value in it would go unmeasured |
 | `TimelineRuler.tsx` | The ruler: ticks and labels, the marker flags (each a `<button>` named `Marker <label> at <time> — Delete to remove`: Delete or Backspace removes it (propagation stopped, so the window's delete-selected-clips shortcut does not also fire), double-click still does, focusing a flag copies the ruler's `scrollLeft` into the track container so a Tab to an off-screen flag does not leave the ruler out of line with the tracks, and a click or Enter/Space seeks to the marker's own time through `onSeek` (`useTimelineSeek.handleSeekTo`, which pauses and clamps) with propagation stopped, so the ruler's pixel maths is never consulted for a marker — ESCSUITE-251), the in/out handles and the region they bracket. `React.memo`'d — nothing on it can change during a gesture. Also exports `TimelineMarkerLines`, the marker verticals drawn down over the tracks (not memo'd: it re-renders with `Timeline` and is two divs) |

@@ -32,8 +32,12 @@ export interface GestureClickGuard {
   press: (e: PointerPoint) => void;
   /** Note whether the pointer has travelled far enough to be a drag. */
   move: (e: PointerPoint) => void;
-  /** `arm`, but only for a press that travelled: a plain click stays one. */
-  release: () => void;
+  /**
+   * `arm`, but only for a press that travelled or was let go off the clip it
+   * grabbed: a trim of a pixel or two can end beside the clip. A plain click
+   * on the clip stays one.
+   */
+  release: (e: MouseEvent, clipId: string) => void;
 }
 
 export function useGestureClickGuard(justFinishedRef: RefObject<boolean>): GestureClickGuard {
@@ -76,8 +80,11 @@ export function useGestureClickGuard(justFinishedRef: RefObject<boolean>): Gestu
           travelledRef.current = true;
         }
       },
-      release: () => {
-        if (travelledRef.current) arm();
+      release: ({ target }, clipId) => {
+        const offClip =
+          target instanceof Element &&
+          target.closest('[data-clip-id]')?.getAttribute('data-clip-id') !== clipId;
+        if (travelledRef.current || offClip) arm();
         originRef.current = null;
         travelledRef.current = false;
       },

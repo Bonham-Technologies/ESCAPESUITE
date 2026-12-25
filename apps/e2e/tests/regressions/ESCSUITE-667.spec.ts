@@ -173,3 +173,20 @@ test('letting go of a trim or a move over empty timeline leaves the playhead and
   expect(await playheadSeconds(page)).not.toBe(before)
   await expect(clip).toHaveAttribute('aria-selected', 'false')
 })
+
+test('a trim of a few pixels let go just off the clip leaves the playhead and selection alone', async ({ page }) => {
+  await openOverlays(page)
+  const clip = byId(page, 'T1')
+  const b = await box(clip)
+  const before = await playheadSeconds(page)
+
+  // Too short to count as a drag by its length, but the release is on empty track.
+  await page.mouse.move(b.x + b.width - 3, b.y + b.height - 1)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width - 5, b.y + b.height + 2, { steps: 3 })
+  await page.mouse.up()
+
+  expect((await box(clip)).width).toBeLessThan(b.width)
+  expect(await playheadSeconds(page)).toBe(before)
+  await expect(clip).toHaveAttribute('aria-selected', 'true')
+})

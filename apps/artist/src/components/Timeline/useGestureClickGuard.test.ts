@@ -7,6 +7,15 @@ import { useGestureClickGuard } from './useGestureClickGuard'
 const at = (clientX: number, clientY = 0) => ({ clientX, clientY })
 const click = () => document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
+/** A mouseup whose target is that clip, or empty timeline for null. */
+const releaseOn = (clipId: string | null) => {
+  const target = document.createElement('div')
+  if (clipId) target.setAttribute('data-clip-id', clipId)
+  const event = new MouseEvent('mouseup')
+  target.dispatchEvent(event)
+  return event
+}
+
 const mountGuard = () => {
   const justFinished = { current: false }
   const view = renderHook(() => useGestureClickGuard(justFinished))
@@ -41,13 +50,13 @@ describe('useGestureClickGuard', () => {
     result.current.move(at(100))
     result.current.press(at(100))
     result.current.move(at(102, 2))
-    result.current.release()
+    result.current.release(releaseOn('clip1'), 'clip1')
 
     expect(justFinished.current).toBe(false)
 
     result.current.press(at(10))
     result.current.move(at(13, 4))
-    result.current.release()
+    result.current.release(releaseOn('clip1'), 'clip1')
 
     expect(justFinished.current).toBe(true)
   })
@@ -56,8 +65,21 @@ describe('useGestureClickGuard', () => {
     const { justFinished, result } = mountGuard()
 
     result.current.move(at(100))
-    result.current.release()
+    result.current.release(releaseOn('clip1'), 'clip1')
 
     expect(justFinished.current).toBe(false)
+  })
+
+  it.each([
+    ['empty timeline', null],
+    ['another clip', 'clip2'],
+  ])('arms on a release over %s, however short the travel', (_where, target) => {
+    const { justFinished, result } = mountGuard()
+
+    result.current.press(at(10))
+    result.current.move(at(12))
+    result.current.release(releaseOn(target), 'clip1')
+
+    expect(justFinished.current).toBe(true)
   })
 })
