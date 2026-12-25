@@ -1108,7 +1108,7 @@ export function ExportDialog({ isOpen, onClose, timeRange: timeRangeProp, onChec
         const limit = exportOptions.fitUnderBytes;
         const size = limit === undefined
           ? fileSizeText(blob.size)
-          : `${fileSizeText(blob.size)} of a ${formatMegabytes(limit)} limit`;
+          : `${fileSizeText(blob.size)} of the ${formatMegabytes(limit)} limit`;
         setCompleted({ name, size });
         // A "Saved" sentence has already said the name.
         const spokenName = saved ? '' : ` File ${name}.`;

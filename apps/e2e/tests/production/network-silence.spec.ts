@@ -145,6 +145,8 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
       await openExportAdvancedOptions(artist)
       await artist.getByRole('radio', { name: /MP4/ }).check()
       expect(await downloadExport(artist, exportButtonName('mp4'))).toMatch(/\.mp4$/)
+      // The readout below is opened from the toolbar, behind this dialog.
+      await closeFinishedExport(artist)
       // The hosted build keeps the worker as its own chunk beside index.html.
       expect(tracker.requests().some((url) => url.startsWith(`${ORIGIN}/artist/decodeWorker-`))).toBe(true)
     })

@@ -1255,9 +1255,9 @@ describe('ExportDialog', () => {
       fireEvent.click(advancedExport())
 
       await screen.findByRole('button', { name: 'Done' })
-      expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('0.9 MB of a 10 MB limit')
+      expect(screen.getByText('Size').nextElementSibling?.textContent).toBe('0.9 MB of the 10 MB limit')
       expect(liveRegion()?.textContent).toBe(
-        'Export complete! File Test Project.webm. Size 0.9 MB of a 10 MB limit. (100%)'
+        'Export complete! File Test Project.webm. Size 0.9 MB of the 10 MB limit. (100%)'
       )
     })
 

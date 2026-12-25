@@ -345,7 +345,10 @@
 }
 
 .progressInfo {
+  max-width: 100%;
   text-align: center;
+  /* "Saved to <name>": a long file name wraps. */
+  overflow-wrap: anywhere;
 }
 
 .progressPhase {
