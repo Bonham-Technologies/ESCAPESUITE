@@ -3,7 +3,7 @@ name: Nightly
 # ESCSUITE-353: what is too slow or too broad for every PR, once a day on main.
 #
 # - the full e2e suite in Chromium, Firefox and WebKit (`pnpm test:e2e:browsers`;
-#   PR CI runs Chromium only), with @nightly-tagged specs included;
+#   PR CI runs Chromium only), with @nightly-tagged specs included, in parallel shards;
 # - the ESCSUITE-350 resource soak at 200 cycles and 30 reloads (PR CI: 25 and 10);
 # - the ESCSUITE-349 timeline property tests at 5,000 runs (PR CI: 200 on a fixed
 #   seed) on a seed drawn from the run id, printed in the log and the job summary;
@@ -35,13 +35,14 @@ permissions:
 
 env:
   NODE_VERSION: '24'
+  # The e2e job's shards; its matrix lists 1 to this number.
+  E2E_SHARD_TOTAL: '4'
 
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    # Expected 45-65 min (ESCSUITE-631 added the intranet build and suite, ~5 min); double that
-    # before calling it hung.
-    timeout-minutes: 120
+    # Expected ~8 min. The two Playwright installs alone may take 37 at their full timeouts.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout code
@@ -87,6 +88,137 @@ jobs:
         env:
           ARTIST_FUZZ_SEED: ${{ steps.seed.outputs.seed }}
           ARTIST_FUZZ_RUNS: '5000'
+
+      # Chromium alone, so ci.yml's cache and key.
+      - name: Cache Playwright browsers
+        if: ${{ !cancelled() }}
+        uses: actions/cache@v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/e2e/package.json', 'services/headless-artist/package.json') }}
+
+      # Same split, cap and retry as ci.yml's browser installs.
+      - name: Install Playwright browser (cache miss)
+        id: install-browsers
+        if: ${{ !cancelled() && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            if pnpm --filter=@escapesuite/e2e exec playwright install chromium; then
+              exit 0
+            fi
+            echo "::warning::playwright install chromium failed (attempt ${attempt}/2)"
+            [ "$attempt" = "2" ] || sleep 20
+          done
+          echo "::error::playwright install chromium failed after 2 attempts"
+          exit 1
+
+      - name: Install Playwright system dependencies
+        id: install-deps
+        if: ${{ !cancelled() }}
+        # 4 attempts, each running `apt-get update` first and bounded on its own, 60/120/240 s
+        # apart; if all fail, the job summary says CI infrastructure, not a test (ESCSUITE-552,
+        # ESCSUITE-583). Worst case 28 min (see the script); playwright-install-deps-retry.test.mjs
+        # checks this step and its job leave room for it.
+        timeout-minutes: 29
+        run: bash scripts/playwright-install-deps.sh chromium
+
+      # ESCSUITE-531: the air-gapped journey (docs/AIR-GAPPED.md): record, hand off, edit and
+      # export in the offline single-file builds with the browser context offline. The e2e job
+      # below never runs tests/standalone/, which needs these builds and its own config; ci.yml's
+      # standalone job also runs the spec on every PR. Its own output folder inside
+      # test-results/, so the intranet suite's run does not wipe its failure artifacts.
+      # PULSE_SERVER keeps Chromium off any PulseAudio server, as playwright.config.ts does.
+      - name: Build the offline single-file builds
+        id: standalone-build
+        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
+        run: pnpm build:standalone
+        env:
+          VITE_BUILD_MODE: standalone
+
+      - name: Run the air-gapped journey (offline files, network off)
+        if: ${{ !cancelled() && steps.standalone-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.standalone.config.ts tests/standalone/air-gapped.spec.ts --output=test-results/air-gapped --reporter=list
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+
+      # ESCSUITE-631: the intranet build (docs/user/offline.md): `pnpm build:intranet`, no
+      # analytics, then the production-layout suite on it, where network-silence.spec.ts fails on
+      # any request that is not a same-origin static file. ci.yml runs that suite on the hosted
+      # build only. After the air-gapped step, because build:intranet rebuilds apps/*/dist over
+      # the offline builds. Chromium only; PULSE_SERVER as above.
+      - name: Build the intranet flavour (no analytics)
+        id: intranet-build
+        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
+        run: pnpm build:intranet
+
+      - name: Run the production-layout suite on the intranet build
+        if: ${{ !cancelled() && steps.intranet-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --config=playwright.production.config.ts --project=chromium --output=test-results/intranet --reporter=list
+        env:
+          CI: true
+          PULSE_SERVER: unix:/nonexistent/pulse-native
+
+      # The seed with its replay command.
+      - name: Nightly summary
+        if: always()
+        working-directory: apps/e2e
+        run: node scripts/report-nightly.mjs --property
+        env:
+          ARTIST_FUZZ_SEED: ${{ steps.seed.outputs.seed }}
+          ARTIST_FUZZ_RUNS: '5000'
+          PROPERTY_OUTCOME: ${{ steps.property.outcome }}
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: nightly-test-results
+          path: apps/e2e/test-results/
+          retention-days: 7
+
+  # ESCSUITE-727: the three-browser suite, in Playwright shards that run side by side. In one job
+  # it had grown to 116 min and hit the 120-minute limit with no test failing. The shards split
+  # the suite by number of tests, not time, so they differ in length. When one takes more than two
+  # thirds of its limit, add a shard: E2E_SHARD_TOTAL, the matrix, and the flaky-<n> outputs here
+  # and in e2e-report (scripts/nightly-shards.test.mjs checks that they agree).
+  e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    # Expected 20-35 min. The two Playwright installs alone may take 37 at their full timeouts.
+    timeout-minutes: 75
+    strategy:
+      # A red shard must not cancel the others: their failures and flaky tests count too.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # Each shard sets only its own. How e2e-report gets the lists: outputs need no action to
+    # download them (one would have to be added to actions.lock) and no extra token permission.
+    outputs:
+      flaky-1: ${{ steps.flaky-output.outputs.flaky-1 }}
+      flaky-2: ${{ steps.flaky-output.outputs.flaky-2 }}
+      flaky-3: ${{ steps.flaky-output.outputs.flaky-3 }}
+      flaky-4: ${{ steps.flaky-output.outputs.flaky-4 }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       # Its own key: this cache holds Chromium, Firefox and WebKit, while ci.yml's
       # holds Chromium alone, and a hit on that one would leave the other two missing.
@@ -172,105 +304,114 @@ jobs:
             exit 1
           fi
 
-      # Runs even when the property tests failed: the two are independent. The
-      # projects are chromium, chromium-strict (journeys, soaks, regressions), firefox
+      # This shard's share of every project. The projects are chromium, chromium-strict (journeys, soaks, regressions), firefox
       # and webkit; per-browser gaps are each spec's own `test.skip(browserName …)`.
       - name: Run E2E tests (Chromium, Firefox, WebKit)
         id: e2e
         if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' && steps.audio-sink.outcome == 'success' }}
-        run: pnpm test:e2e:browsers
+        run: pnpm test:e2e:browsers --shard="$E2E_SHARD"
         env:
           CI: true
+          E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           E2E_CROSS_BROWSER: '1'
           E2E_NIGHTLY: '1'
           E2E_PULSE_NULL_SINK: '1'
           SOAK_CYCLES: '200'
           SOAK_RELOADS: '30'
 
-      # ESCSUITE-531: the air-gapped journey (docs/AIR-GAPPED.md): record, hand off, edit and
-      # export in the offline single-file builds with the browser context offline. The suite
-      # above never runs tests/standalone/, which needs these builds and its own config; ci.yml's
-      # standalone job also runs the spec on every PR. Its own output folder inside
-      # test-results/, so the run does not wipe the e2e step's failure artifacts. PULSE_SERVER
-      # keeps Chromium off the PulseAudio sink, as playwright.config.ts does for the step above.
-      - name: Build the offline single-file builds
-        id: standalone-build
-        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
-        run: pnpm build:standalone
-        env:
-          VITE_BUILD_MODE: standalone
-
-      - name: Run the air-gapped journey (offline files, network off)
-        if: ${{ !cancelled() && steps.standalone-build.outcome == 'success' }}
-        working-directory: apps/e2e
-        run: pnpm exec playwright test --config=playwright.standalone.config.ts tests/standalone/air-gapped.spec.ts --output=test-results/air-gapped --reporter=list
-        env:
-          CI: true
-          PULSE_SERVER: unix:/nonexistent/pulse-native
-
-      # ESCSUITE-631: the intranet build (docs/user/offline.md): `pnpm build:intranet`, no
-      # analytics, then the production-layout suite on it, where network-silence.spec.ts fails on
-      # any request that is not a same-origin static file. ci.yml runs that suite on the hosted
-      # build only. After the air-gapped step, because build:intranet rebuilds apps/*/dist over
-      # the offline builds. Chromium only; PULSE_SERVER keeps it off the sink, as above.
-      - name: Build the intranet flavour (no analytics)
-        id: intranet-build
-        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' && steps.install-browsers.outcome != 'failure' }}
-        run: pnpm build:intranet
-
-      - name: Run the production-layout suite on the intranet build
-        if: ${{ !cancelled() && steps.intranet-build.outcome == 'success' }}
-        working-directory: apps/e2e
-        run: pnpm exec playwright test --config=playwright.production.config.ts --project=chromium --output=test-results/intranet --reporter=list
-        env:
-          CI: true
-          PULSE_SERVER: unix:/nonexistent/pulse-native
-
       - name: Report flaky tests
         if: always()
         working-directory: apps/e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: node scripts/report-flaky.mjs playwright-results.json flaky.json
 
-      # The seed with its replay command, and every test that failed on all attempts.
+      # One line of JSON, through a file: `node -p` cuts a long line short when piped. Linux allows
+      # one environment variable 128 KB, so a longer list (hundreds of flaky tests) is not handed
+      # over and e2e-report says this shard's is missing; this shard's own summary still has it.
+      - name: Hand the flaky list to e2e-report
+        id: flaky-output
+        if: always()
+        working-directory: apps/e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          [ -f flaky.json ] || exit 0
+          jq -c . flaky.json > flaky-line.json
+          if [ "$(wc -c < flaky-line.json)" -gt 100000 ]; then
+            echo "::warning::The flaky list is too long to hand to e2e-report; see this job's summary."
+            exit 0
+          fi
+          { printf 'flaky-%s=' "${E2E_SHARD%/*}"; cat flaky-line.json; } >> "$GITHUB_OUTPUT"
+
+      # Every test of this shard that failed on all attempts.
       - name: Nightly summary
         if: always()
         working-directory: apps/e2e
-        run: node scripts/report-nightly.mjs playwright-results.json
+        run: node scripts/report-nightly.mjs --e2e playwright-results.json
         env:
-          ARTIST_FUZZ_SEED: ${{ steps.seed.outputs.seed }}
-          ARTIST_FUZZ_RUNS: '5000'
-          PROPERTY_OUTCOME: ${{ steps.property.outcome }}
+          E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload Playwright Report
         uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: nightly-playwright-report
+          name: nightly-playwright-report-shard-${{ matrix.shard }}
           path: apps/e2e/playwright-report/
-          retention-days: 30
-
-      - name: Upload flaky test list
-        uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: nightly-e2e-flaky
-          path: apps/e2e/flaky.json
-          if-no-files-found: ignore
           retention-days: 30
 
       - name: Upload Test Results
         uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: nightly-test-results
+          name: nightly-test-results-shard-${{ matrix.shard }}
           path: apps/e2e/test-results/
           retention-days: 7
 
+  # Joins the shards' flaky lists into the one `nightly-e2e-flaky` artifact, same name and same
+  # `flaky.json` shape as before the split, so the recipe in docs/reference/ci-cd-pipeline.md
+  # reads it unchanged. A shard with no list (stopped at its time limit, say) makes the merged
+  # file say `reportMissing: true`; always() so that this job still runs then.
+  e2e-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: e2e
+    if: ${{ always() && needs.e2e.result != 'skipped' }}
+    steps:
+      # Only the merge script is needed, and it uses Node built-ins: the runner's own node.
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Through `env`, never expanded into the script: the lists hold test titles.
+      - name: Merge flaky test lists
+        env:
+          FLAKY_1: ${{ needs.e2e.outputs.flaky-1 }}
+          FLAKY_2: ${{ needs.e2e.outputs.flaky-2 }}
+          FLAKY_3: ${{ needs.e2e.outputs.flaky-3 }}
+          FLAKY_4: ${{ needs.e2e.outputs.flaky-4 }}
+        run: |
+          for n in $(seq "$E2E_SHARD_TOTAL"); do
+            list="FLAKY_$n"
+            [ -n "${!list}" ] || continue
+            mkdir -p "flaky-shards/shard-$n"
+            printf '%s' "${!list}" > "flaky-shards/shard-$n/flaky.json"
+          done
+          node apps/e2e/scripts/report-flaky.mjs --merge flaky-shards apps/e2e/flaky.json --total "$E2E_SHARD_TOTAL"
+
+      - name: Upload flaky test list
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nightly-e2e-flaky
+          path: apps/e2e/flaky.json
+          if-no-files-found: error
+          retention-days: 30
+
   # ESCSUITE-654: the suite in a browser set up to the DISA Chrome STIG (apps/e2e/fixtures/stig/,
   # docs/user/offline.md): the combined build over HTTPS (dist/, as `pnpm build:intranet` makes
-  # it) and the offline files from disk. A job of its own, for two reasons: the job above already
-  # takes most of its 120 minutes, and the policy folder is machine-wide, so here it can touch no
-  # other suite. The same tests run twice: first as the control, then with the policy installed.
+  # it) and the offline files from disk. A job of its own because the policy
+  # folder is machine-wide: here it can touch no other suite. The same tests run twice: first as the control, then with the policy installed.
   stig:
     runs-on: ubuntu-latest
     # Expected ~8 min. The two Playwright installs alone may take 37 at their full timeouts.

@@ -73,7 +73,9 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 
 | Workflow / job | Purpose | Runs On |
 |-----|---------|---------|
-| `nightly.yml` / `nightly` | Full e2e in Chromium, Firefox and WebKit + the soak at 200 cycles / 30 reloads + the timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `nightly` | The timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
+| `nightly.yml` / `e2e (n/4)` | Full e2e in Chromium, Firefox and WebKit, in four shards, with the soak at 200 cycles / 30 reloads | As `nightly` |
+| `nightly.yml` / `e2e-report` | Joins the shards' flaky lists into `nightly-e2e-flaky` | After `e2e`, whatever its shards concluded |
 | `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy | As `nightly` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
@@ -133,39 +135,46 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
      (`apps/artist/src/store/__tests__/timelineInvariants.property.test.ts`) with
      `ARTIST_FUZZ_RUNS=5000` and `ARTIST_FUZZ_SEED` = the run id mod 2³¹−1 (or the dispatch's
      `seed` input). The seed is printed by the "Pick property-test seed" step and by the test itself.
-  2. Even if those fail: `pnpm test:e2e:browsers` (projects `chromium`, `chromium-strict`, `firefox`,
-     `webkit`) with `CI=true`, `E2E_CROSS_BROWSER=1` (otherwise `playwright.config.ts` drops the
-     Firefox/WebKit projects under `CI`), `E2E_NIGHTLY=1` (includes specs tagged `@nightly`, which
-     every other run skips through `grepInvert`), and `SOAK_CYCLES=200` / `SOAK_RELOADS=30` for
-     `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
-     `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
-  3. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
+  2. Even if those fail: `pnpm build:standalone`, then the ESCSUITE-531 air-gapped journey
      (`apps/e2e/tests/standalone/air-gapped.spec.ts`, `docs/user/offline.md`) under
-     `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped` so it
-     does not empty the e2e step's `test-results/`, and `PULSE_SERVER` pointed nowhere so Chromium
-     stays off the audio sink. `playwright.config.ts` ignores `tests/standalone/`, hence the
-     separate step; `ci.yml`'s `standalone` job runs the same spec on every PR. A failure here
-     fails the job but is not in the "Nightly summary" list, which reads the e2e step's report:
-     read this step's log.
-  4. Even if those fail: `pnpm build:intranet` (ESCSUITE-631), then the production-layout suite
+     `playwright.standalone.config.ts` in Chromium, with `--output=test-results/air-gapped`, so
+     step 3 does not empty it, and `PULSE_SERVER` pointed nowhere so Chromium stays off any audio
+     server. `playwright.config.ts` ignores `tests/standalone/`, hence the separate step;
+     `ci.yml`'s `standalone` job runs the same spec on every PR. Read a failure in this step's log.
+  3. Even if those fail: `pnpm build:intranet` (ESCSUITE-631), then the production-layout suite
      (`playwright.production.config.ts`, Chromium) on that build, with
-     `--output=test-results/intranet` and `PULSE_SERVER` pointed nowhere, as in step 3. On it,
+     `--output=test-results/intranet` and `PULSE_SERVER` pointed nowhere, as in step 2. On it,
      `network-silence.spec.ts` fails on any request that is not a finished same-origin GET
      answered 200 or 304, the intranet build's proof that its pages talk only to your server
      (`docs/user/offline.md`); the other specs take their intranet branches
      (`apps/e2e/utils/distFlavour.ts`). `ci.yml` runs the suite on the hosted build only. It comes
-     after step 3 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. As in
-     step 3, a failure fails the job and is read in this step's log. Wiring test:
-     `scripts/intranet-nightly.test.mjs`.
+     after step 2 because `build:intranet` rebuilds `apps/*/dist` over the offline builds. Read a
+     failure in this step's log. Wiring test: `scripts/intranet-nightly.test.mjs`.
+- **The `e2e` job** (ESCSUITE-727) runs beside it, as four shards on four runners, each
+  `pnpm test:e2e:browsers --shard=<n>/4` (projects `chromium`, `chromium-strict`, `firefox`,
+  `webkit`) with `CI=true`, `E2E_CROSS_BROWSER=1` (otherwise `playwright.config.ts` drops the
+  Firefox/WebKit projects under `CI`), `E2E_NIGHTLY=1` (includes specs tagged `@nightly`, which
+  every other run skips through `grepInvert`), and `SOAK_CYCLES=200` / `SOAK_RELOADS=30` for
+  `tests/escapeartist/soak.spec.ts` (PR defaults 25 / 10). Per-browser gaps stay each spec's own
+  `test.skip(browserName …, reason)`; the soaks are Chromium-only that way.
+  - Playwright cuts the shards by number of tests, project by project, so a shard holds parts of
+    one or two browsers and they differ in length. A red shard does not stop the others.
+  - **Adding a shard:** when one takes more than two thirds of its limit, raise `E2E_SHARD_TOTAL`,
+    the matrix and the `flaky-<n>` lines in `e2e` and `e2e-report`; `scripts/nightly-shards.test.mjs`
+    fails until they agree.
+  - `e2e-report` gets each shard's flaky list as a job output, not as an artifact: downloading one
+    needs `actions/download-artifact` in `nightly.yml`'s section of `actions.lock`. A shard with no
+    list (stopped at its time limit, or a list over 100 KB) makes the merged file say
+    `reportMissing: true`.
 - **The `stig` job** (ESCSUITE-654, `playwright.stig.config.ts`, `testing.md`) runs beside it: it
   builds the intranet flavour and the offline files, runs the suite as the control
   (`STIG_RUN=control`), installs the policy with `sudo` (`apps/e2e/scripts/stig-policy.mjs`) and runs
   the same suite again (`STIG_RUN=policy`), even when the control was red. A job of its own because
-  the policy is machine-wide and the `nightly` job has little time to spare. No secret, and the
+  the policy is machine-wide. No secret, and the
   workflow's read-only permissions. A failure fails the workflow and is read in the step's log,
   with `nightly-stig-results` (7 days); a red control run means the app or the test broke, not the
   policy. Wiring test: `scripts/stig-nightly.test.mjs`.
-- **Audio sink** (ESCSUITE-389): before the e2e step, "Start a PulseAudio sink" installs
+- **Audio sink** (ESCSUITE-389): in each `e2e` shard, before the tests, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
   and every Firefox recording test times out at Start. The sink is `module-pipe-sink` with
@@ -184,13 +193,15 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
 - **Not in the nightly:** the responsive projects (`mobile-*`, `tablet-*`; the Chromium ones still
   run in every PR's `e2e` job) and the headless-artist Chromium tests (also in `ci.yml`'s `e2e`).
 - **Setup** mirrors `ci.yml`'s `e2e` job (pnpm action pin, Node 24, pnpm cache, the capped and retried
-  browser and apt installs), but installs Chromium, Firefox and WebKit under its own browser cache key
-  (`playwright-all-…`), so it never fills `ci.yml`'s Chromium-only cache.
-- **Output.** The job summary always gets the property-test seed with its replay command, and every
-  e2e test that failed on all attempts (`apps/e2e/scripts/report-nightly.mjs`; tests:
-  `report-nightly.test.mjs`, which also guards the workflow's key tokens), plus the usual flaky list
-  (`report-flaky.mjs`). Artifacts: `nightly-playwright-report` (HTML report, 30 days),
-  `nightly-e2e-flaky` (30 days), `nightly-test-results` (on failure, 7 days).
+  browser and apt installs). The `e2e` shards install Chromium, Firefox and WebKit under their own
+  browser cache key (`playwright-all-…`), so they never fill the Chromium-only cache that `ci.yml` and
+  the other nightly jobs share.
+- **Output.** The run's summary page has one part per job (`apps/e2e/scripts/report-nightly.mjs`;
+  tests: `report-nightly.test.mjs`, which also guards the workflow's key tokens): `nightly` the
+  property-test seed with its replay command, each `e2e` shard its tests that failed on all attempts
+  and its flaky list, and `e2e-report` the whole run's flaky list (`report-flaky.mjs`). Artifacts:
+  `nightly-playwright-report-shard-<n>` (HTML report, 30 days), `nightly-e2e-flaky` (the merged list,
+  30 days), and on failure `nightly-test-results` and `nightly-test-results-shard-<n>` (7 days).
 - **Gating.** Not part of `ci-status`; it never blocks a PR. Autopilot treats a red nightly on `main`
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
 - **Actions minutes.** The `nightly` job took 87–113 min on the six scheduled runs of 2026-12-18 to
@@ -305,7 +316,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   28 min, so the step's 29-minute cap never cuts off the last attempt. The job
   timeouts were raised to fit both install steps at their caps: `standalone`,
   `e2e` (each shard) and `perf` 45 min (from 30), `e2e-cross-browser` 55 (from
-  40); the nightly keeps 120. History: before ESCSUITE-552 one attempt that hung
+  40); the nightly's jobs have 60 and 75. History: before ESCSUITE-552 one attempt that hung
   on a slow mirror used up the whole 8-minute step and the retry never ran (two
   red `main` runs on 2026-12-03); before ESCSUITE-583 three attempts 20 s apart
   all failed during a mirror outage and turned PR e2e shards red.
