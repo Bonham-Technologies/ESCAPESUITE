@@ -22,12 +22,18 @@ export const STIG_FINDINGS = (
 ).findings
 
 /**
- * Which run this is. The suite runs twice, with the same tests and the same
- * launch options: once as the control, on the machine as it is, and once after
- * `scripts/stig-policy.mjs install`. `tests/stig/browser.spec.ts` checks the
- * browser agrees.
+ * Which run this is. The suite runs with the same tests and the same launch
+ * options as the control, on the machine as it is; after
+ * `scripts/stig-policy.mjs install`; and after `install --allowlist`, which
+ * adds the suite's addresses to `CookiesAllowedForUrls` (ESCSUITE-729).
+ * `tests/stig/browser.spec.ts` and `storage.spec.ts` check the browser agrees.
  */
-export const UNDER_POLICY = process.env.STIG_RUN === 'policy'
+export const RUN = process.env.STIG_RUN as 'control' | 'policy' | 'allowlist'
+export const UNDER_POLICY = RUN === 'policy' || RUN === 'allowlist'
+export const ALLOWLISTED = RUN === 'allowlist'
+
+/** Playwright's Chromium, or the Chrome or Edge installed on the machine. */
+export const BROWSER = (process.env.STIG_BROWSER ?? 'chromium') as 'chromium' | 'chrome' | 'msedge'
 
 /** Where each build is opened from: the offline files from disk, the combined build over HTTPS. */
 export const PLACES = {
@@ -44,13 +50,13 @@ export const PLACES = {
 /**
  * Open a browser on a profile folder. Always a profile of its own on disk:
  * Playwright's usual contexts are private windows, which the STIG turns off and
- * which keep nothing anyway. The full browser (`channel: 'chromium'`), because
+ * which keep nothing anyway. The full browser (a `channel`), because
  * the headless shell reads no managed policy. Without Playwright's
  * `--disable-popup-blocking`, so that pop-ups are blocked as in a real Chrome.
  */
 export async function openBrowser(profile: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(profile, {
-    channel: 'chromium',
+    channel: BROWSER,
     args: [NO_LOCAL_FILE_PICKERS],
     ignoreDefaultArgs: ['--disable-popup-blocking'],
     // The combined build's certificate is made for the run (`scripts/serve-dist.mjs --https`).
@@ -61,6 +67,32 @@ export async function openBrowser(profile: string): Promise<BrowserContext> {
   // A click on something that is not there fails here, not at the end of the test.
   context.setDefaultTimeout(30_000)
   return context
+}
+
+/**
+ * Close the browser and check it shut down by itself. Playwright kills one that
+ * does not, and a killed browser never gets to delete session-only site data,
+ * which would read as "the work survived".
+ */
+export async function closeBrowser(context: BrowserContext, profile: string): Promise<void> {
+  await context.close()
+  const { profile: saved } = JSON.parse(readFileSync(path.join(profile, 'Default/Preferences'), 'utf8')) as {
+    profile: { exit_type?: string }
+  }
+  expect(saved.exit_type, 'how the browser says it closed').toBe('Normal')
+}
+
+/** The browser and its version, such as `Chrome/140.0.7339.80`. */
+export async function browserVersion(page: Page): Promise<string> {
+  const session = await page.context().newCDPSession(page)
+  const { product } = await session.send('Browser.getVersion')
+  await session.detach()
+  return product
+}
+
+/** One line of what a run saw, for the job's log. */
+export function report(what: string, seen: Record<string, unknown>): void {
+  console.log(`STIG ${what}: ${JSON.stringify({ browser: BROWSER, run: RUN, ...seen })}`)
 }
 
 /** Every policy `chrome://policy` lists, as `{ name: { value, status } }`. */

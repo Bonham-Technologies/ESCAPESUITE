@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 
 /**
- * ESCSUITE-654: put the Chrome STIG's settings where Playwright's Chromium
+ * ESCSUITE-654: put the Chrome STIG's settings where the browser under test
  * reads them, and take them away again.
  *
  *   node scripts/stig-policy.mjs install
+ *   node scripts/stig-policy.mjs install --allowlist
  *   node scripts/stig-policy.mjs remove
+ *
+ * `--allowlist` adds one setting that is not in the STIG: `CookiesAllowedForUrls`
+ * for the suite's two addresses, which is what an administrator would add so
+ * that saved work is kept (ESCSUITE-729).
  *
  * `fixtures/stig/chrome-stig-policy.json` lists all 46 findings of the STIG,
  * each with one state:
@@ -19,8 +24,13 @@
  * machine-wide: every Chrome for Testing on the machine obeys it until
  * `remove`. This script only ever touches its own file there. It needs write
  * access to the folder (`sudo` on a CI runner).
+ *
+ * On Windows it writes the same settings to the registry, where Group Policy
+ * puts them, for both Google Chrome and Microsoft Edge (`REGISTRY_KEYS`), and
+ * `remove` takes away only the values it writes. It needs an administrator.
  */
 
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,10 +48,13 @@ export function chromePolicy(findings = readFindings()) {
   )
 }
 
-export function install(dir = MANAGED_DIR) {
+/** The combined build as the STIG suite serves it, and every page opened from disk. */
+export const ALLOWLIST = { CookiesAllowedForUrls: ['https://localhost:5191', 'file:///*'] }
+
+export function install(dir = MANAGED_DIR, policy = chromePolicy()) {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, INSTALLED_NAME)
-  writeFileSync(file, JSON.stringify(chromePolicy(), null, 2) + '\n', { mode: 0o644 })
+  writeFileSync(file, JSON.stringify(policy, null, 2) + '\n', { mode: 0o644 })
   return file
 }
 
@@ -51,11 +64,60 @@ export function remove(dir = MANAGED_DIR) {
   return file
 }
 
+export const REGISTRY_KEYS = ['HKLM\\SOFTWARE\\Policies\\Google\\Chrome', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge']
+
+/** `reg.exe` arguments that write a policy under one browser's key: a list is a subkey of values 1, 2, ... */
+export function registryAdds(key, policy) {
+  const add = (at, name, type, data) => ['add', at, '/v', name, '/t', type, '/d', String(data), '/f']
+  return Object.entries(policy).flatMap(([name, value]) => {
+    if (Array.isArray(value)) return value.map((item, i) => add(`${key}\\${name}`, String(i + 1), 'REG_SZ', item))
+    if (typeof value === 'string') return [add(key, name, 'REG_SZ', value)]
+    return [add(key, name, 'REG_DWORD', Number(value))]
+  })
+}
+
+/** `reg.exe` arguments that take away what `registryAdds` writes, and nothing else under the key. */
+export function registryDeletes(key, policy) {
+  return Object.entries(policy).map(([name, value]) =>
+    Array.isArray(value) ? ['delete', `${key}\\${name}`, '/f'] : ['delete', key, '/v', name, '/f']
+  )
+}
+
+const reg = (args, options = {}) => execFileSync('reg.exe', args, { stdio: ['ignore', 'ignore', 'pipe'], ...options })
+
+function installInRegistry(policy) {
+  removeFromRegistry()
+  for (const key of REGISTRY_KEYS) for (const args of registryAdds(key, policy)) reg(args)
+  return REGISTRY_KEYS.join(', ')
+}
+
+function removeFromRegistry() {
+  for (const key of REGISTRY_KEYS) {
+    for (const args of registryDeletes(key, { ...chromePolicy(), ...ALLOWLIST })) {
+      // Only what is there: `reg query` fails for a value or subkey that is not.
+      try {
+        reg(['query', ...args.slice(1, -1)])
+      } catch {
+        continue
+      }
+      reg(args)
+    }
+  }
+  return REGISTRY_KEYS.join(', ')
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const action = { install, remove }[process.argv[2]]
-  if (!action) {
-    console.error('Usage: node scripts/stig-policy.mjs install|remove')
+  const [action, option, ...rest] = process.argv.slice(2)
+  const known = action === 'install' || (action === 'remove' && option === undefined)
+  if (!known || ![undefined, '--allowlist'].includes(option) || rest.length > 0) {
+    console.error('Usage: node scripts/stig-policy.mjs install [--allowlist] | remove')
     process.exit(2)
   }
-  console.log(`${process.argv[2]}: ${action()}`)
+  const windows = process.platform === 'win32'
+  const policy = option ? { ...chromePolicy(), ...ALLOWLIST } : chromePolicy()
+  const where =
+    action === 'install'
+      ? windows ? installInRegistry(policy) : install(MANAGED_DIR, policy)
+      : windows ? removeFromRegistry() : remove()
+  console.log(`${process.argv.slice(2).join(' ')}: ${where}`)
 }
