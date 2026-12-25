@@ -251,6 +251,25 @@ test.describe('production: each hub page has its own script (ESCSUITE-673)', () 
     await expect(heading(page, TERMS.h1)).toHaveCount(0)
   })
 
+  test('an address in another case, served the not-found page, shows the page, or that one while its script is refused', async ({
+    page,
+    request,
+  }) => {
+    await page.goto(`${BASE}/Terms`)
+    await expect(heading(page, TERMS.h1)).toBeVisible()
+
+    const chunk = await chunkOf(request, '/terms')
+    await page.route(`**${chunk}`, (route) => route.abort())
+    const refused = page.waitForEvent('requestfailed', (r) => r.url().endsWith(chunk))
+    await page.goto(`${BASE}/Terms`)
+    await refused
+    await page.waitForTimeout(500)
+    // As served, never a header and footer with nothing between them.
+    await expect(heading(page, 'Page not found')).toBeVisible()
+    await footerLink(page, 'Privacy Policy').click()
+    await expect(heading(page, 'Privacy Policy')).toBeVisible()
+  })
+
   test('a page’s own file redirects to the page', async ({ page }) => {
     await page.goto(`${BASE}/terms/index.html`)
     await expect(page).toHaveURL(`${BASE}/terms`)

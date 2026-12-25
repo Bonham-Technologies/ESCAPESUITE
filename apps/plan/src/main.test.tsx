@@ -27,13 +27,14 @@ vi.mock('./index.css', () => ({}))
 
 // ESCSUITE-673: the page's own chunk, which main.tsx waits for. The rest of
 // `lib/pages` is real.
-const firstPage = vi.hoisted(() => ({ load: null as Promise<void> | null, asked: [] as string[] }))
+const firstPage = vi.hoisted(() => ({ load: null as Promise<void> | null, asked: [] as string[], stalled: false }))
 vi.mock('./lib/pages', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/pages')>()),
   loadFirstPage: (pathname: string) => {
     firstPage.asked.push(pathname)
     return firstPage.load
   },
+  isStalled: () => firstPage.stalled,
 }))
 
 beforeEach(() => {
@@ -43,6 +44,7 @@ beforeEach(() => {
   hydrateRootSpy.mockClear()
   firstPage.load = null
   firstPage.asked = []
+  firstPage.stalled = false
   document.body.innerHTML = '<div id="root"></div>'
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -103,6 +105,25 @@ describe('main', () => {
     expect(createRootSpy).not.toHaveBeenCalled()
 
     arrive()
+    await vi.waitFor(() => expect(hydrateRootSpy).toHaveBeenCalledTimes(1))
+    expect(createRootSpy).not.toHaveBeenCalled()
+  })
+
+  it('leaves what was served when the page’s chunk is gone and another page was served there', async () => {
+    firstPage.load = Promise.resolve()
+    firstPage.stalled = true
+    document.body.innerHTML = '<div id="root" data-prerendered="not-found"><main id="main"></main></div>'
+    await import('./main')
+    await firstPage.load
+    expect(createRootSpy).not.toHaveBeenCalled()
+    expect(hydrateRootSpy).not.toHaveBeenCalled()
+  })
+
+  it('still hydrates the page’s own markup when its chunk is gone', async () => {
+    firstPage.load = Promise.resolve()
+    firstPage.stalled = true
+    document.body.innerHTML = '<div id="root" data-prerendered="/"><main id="main"></main></div>'
+    await import('./main')
     await vi.waitFor(() => expect(hydrateRootSpy).toHaveBeenCalledTimes(1))
     expect(createRootSpy).not.toHaveBeenCalled()
   })

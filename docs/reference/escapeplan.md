@@ -73,7 +73,8 @@
     rejected one would replace the page with the error panel. React cannot move on from markup it
     never hydrated, so when the visitor leaves such a page the layout changes the key of its
     `<Suspense>`, and waits above it (`leavingStalled`) so that no empty page shows meanwhile. A
-    later visit to that page asks for the chunk again.
+    later visit to that page asks for the chunk again. At an address served another page's HTML
+    (`/Privacy` gets the not-found page) there is nothing to hydrate, so what was served stays.
   - *The build's checks.* `build.manifest` is on for `tools/prerender.mjs`, which reads and then
     deletes it; `pageChunks` (`src/lib/pageChunks.ts`) follows its static imports and fails the build
     when a page has no script of its own, shares it with another page or has it loaded by the landing
