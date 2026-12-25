@@ -39,10 +39,15 @@ test('the finished export shows the file and its size, and stays until Done', as
   test.skip(!supported, 'this browser cannot export WebM')
 
   await seedTextClip(page)
+  // One word: WebKit's download hands Playwright the name with spaces turned into underscores.
+  const name = page.getByRole('textbox', { name: 'Project name' })
+  await name.fill('Briefing')
+  await name.press('Enter')
   await openExportDialog(page)
   const downloading = page.waitForEvent('download', { timeout: 150_000 })
   await dialog(page).getByRole('button', { name: exportButtonName('webm') }).first().click()
   const download = await downloading
+  expect(download.suggestedFilename()).toBe('Briefing.webm')
 
   const done = dialog(page).getByRole('button', { name: 'Done' })
   await expect(done).toBeFocused()
