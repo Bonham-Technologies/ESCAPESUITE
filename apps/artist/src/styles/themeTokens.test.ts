@@ -254,11 +254,12 @@ describe('the shared accent and corners', () => {
     expect(contrastRatio(token(DARK, '--accent-on-dark'), '#ffffff')).toBeLessThan(2)
   })
 
-  it('draws the parts of that frame the page draws in --accent-on-picture', () => {
+  // Whole values: mixed with transparent, the token no longer holds its 3:1.
+  it('draws the parts of that frame the page draws in solid --accent-on-picture', () => {
     const PREVIEW = 'src/components/Preview'
-    expect(declaration(moduleCss(`${PREVIEW}/CropHandles.module.css`), '.handle', 'border')).toContain('var(--accent-on-picture)')
-    expect(declaration(moduleCss(`${PREVIEW}/ZoomRegion.module.css`), '.region', 'outline')).toContain('var(--accent-on-picture)')
-    expect(declaration(moduleCss(`${PREVIEW}/InlineTextEditor.module.css`), '.inlineTextEditor', 'border')).toContain('var(--accent-on-picture)')
+    expect(declaration(moduleCss(`${PREVIEW}/CropHandles.module.css`), '.handle', 'border')).toBe('2px solid var(--accent-on-picture)')
+    expect(declaration(moduleCss(`${PREVIEW}/ZoomRegion.module.css`), '.region', 'outline')).toBe('1px solid var(--accent-on-picture)')
+    expect(declaration(moduleCss(`${PREVIEW}/InlineTextEditor.module.css`), '.inlineTextEditor', 'border')).toBe('1px solid var(--accent-on-picture)')
   })
 
   it("keeps a selected video clip's white name at 4.5:1 on its fill, in both themes", () => {

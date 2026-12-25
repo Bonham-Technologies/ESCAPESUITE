@@ -2,7 +2,7 @@
   position: absolute;
   box-sizing: border-box;
   background: rgba(0, 0, 0, 0.15);
-  border: 1px solid color-mix(in srgb, var(--accent-on-picture) 60%, transparent);
+  border: 1px solid var(--accent-on-picture);
   border-radius: var(--radius-sm);
   padding: 0;
   margin: 0;
