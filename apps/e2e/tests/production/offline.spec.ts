@@ -252,13 +252,18 @@ test.describe('A new deploy replaces the old offline copy (ESCSUITE-469)', () =>
       // The second deploy: the hub's script under a new hashed name that also
       // marks the window, then the same offline step build:deploy runs.
       const assets = join(copy, 'assets')
-      const oldScript = readdirSync(assets).find((name) => name.endsWith('.js'))!
+      const oldScript = /<script type="module"[^>]*src="\/assets\/([^"]+\.js)"/.exec(readFileSync(join(copy, 'index.html'), 'utf8'))![1]
       const newScript = 'index-escsuite469second.js'
       writeFileSync(
         join(assets, newScript),
         readFileSync(join(assets, oldScript), 'utf8') + '\n;window.__escsuite469Build = "second";\n'
       )
       rmSync(join(assets, oldScript))
+      // The other pages' own scripts import the hub's by name (ESCSUITE-673).
+      for (const name of readdirSync(assets).filter((file) => file.endsWith('.js'))) {
+        const file = join(assets, name)
+        writeFileSync(file, readFileSync(file, 'utf8').replaceAll(oldScript, newScript))
+      }
       for (const html of [
         'index.html',
         '404.html',

@@ -283,7 +283,7 @@ model, `onnxruntime-web` or the decoder changes.
 
 ## Bundle sizes (ESCSUITE-640)
 
-Not a benchmark and nothing asserts it: `pnpm size` (`scripts/bundle-size.mjs`, tests in
+Not a benchmark: `pnpm size` (`scripts/bundle-size.mjs`, tests in
 `scripts/bundle-size.test.mjs`) prints what a browser downloads first for each app, from a built
 `dist/` (run `pnpm build:deploy` first). The method is fixed so figures compare week to week:
 
@@ -291,7 +291,8 @@ Not a benchmark and nothing asserts it: `pnpm size` (`scripts/bundle-size.mjs`, 
   files it references. CRAFT is `dist/craft/index.html` and ARTIST is `dist/artist/index.html`
   (both single-file builds). Each worker ARTIST loads lazily (`decodeWorker-<hash>.js`,
   `speechWorker-<hash>.js`) gets its own line and is not added to the ARTIST figure. Fonts,
-  icons, images and lazily loaded hub chunks are left out.
+  icons, images and lazily loaded hub chunks (each other page's own script, ESCSUITE-673) are left
+  out.
 - **How.** Each file is compressed alone with Node's brotli at **quality 4** (default window),
   and the sizes are summed per row. **1 kB = 1000 bytes.** `--json` prints the same rows as JSON.
 
@@ -301,6 +302,17 @@ start a new series below.
 | Commit | Date | Hub | CRAFT | ARTIST | ARTIST decodeWorker | ARTIST speechWorker |
 |---|---|---|---|---|---|---|
 | 998e261 | 2026-12-19 | 139.2 kB | 211.8 kB | 391.7 kB | 51.3 kB | 29.9 kB |
+| a978d3e | 2026-12-25 | 143.7 kB | 214.3 kB | 396.8 kB | 51.1 kB | 29.8 kB |
+| ESCSUITE-673 | 2026-12-25 | 103.3 kB | 214.3 kB | 396.8 kB | 51.1 kB | 29.8 kB |
+
+**The landing page's JavaScript has a ceiling: 95 kB** (ESCSUITE-673). `node
+scripts/bundle-size.mjs --check [dir]` (default `apps/plan/dist`, so `pnpm build:plan` is enough)
+runs in CI's `build` job, on the scripts alone, not the HTML and CSS the hub row adds. It prints
+each file, the total and the ceiling, and fails when the total is over, or when a landing script
+holds another page's text (sentences are taken from each built page's `<main>`), which names the
+page that lost its own chunk. React (about 67.5 kB) and the router (about 14 kB) set the floor, so
+80 kB is out of reach without replacing one of them. Never raise the ceiling to make CI pass: move
+what grew out of the landing bundle.
 
 The steward's sweep of 2026-12-15 (d3d230c) found CRAFT at about 212 kB and ARTIST at about
 387 kB by the same quality, before this script existed.

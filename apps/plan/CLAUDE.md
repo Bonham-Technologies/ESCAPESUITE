@@ -49,11 +49,14 @@ src/
 ├── App.tsx                # Routes (/, /privacy, /terms, /limitations)
 ├── index.css              # Global styles and CSS variables
 ├── components/
+│   ├── HubPage.tsx        # Shows a page whose script is a chunk of its own, once it is loaded
 │   └── Layout/            # Header and Layout components
 ├── utils/
 │   └── themeStorage.ts    # Theme persistence utilities
 ├── lib/
 │   ├── launch.ts          # Tool URLs + "launch tool"/"offline build downloaded" analytics events
+│   ├── pages.ts           # Loads each page's own script (ESCSUITE-673; docs/reference/escapeplan.md)
+│   ├── pageChunks.ts      # Build check: every page has a script of its own; preloads
 │   ├── sitemap.ts         # sitemap.xml the build writes from the route list (ESCSUITE-457)
 │   ├── sitemap-lastmod.json # each hub page's <lastmod>; `pnpm sitemap:stamp` (ESCSUITE-490)
 │   └── analytics.ts       # Vercel Analytics tracking

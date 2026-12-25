@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { render } from './entry-server'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { loadAllPages, render } from './entry-server'
 import { injectPrerendered } from './lib/prerender'
 import { ROUTE_META, ROUTE_PATHS, SITE_URL, applyRouteHead, type HubPath } from './lib/routeMeta'
 import { sitemapEntries } from './lib/sitemap'
@@ -11,6 +11,9 @@ import indexHtml from '../index.html?raw'
  * each page must carry its own title, description and canonical. These read the
  * same strings the build writes into each page's file.
  */
+
+// As the build does before it renders any page (ESCSUITE-673).
+beforeAll(loadAllPages)
 
 const DOCS_PATHS = ROUTE_PATHS.filter((path) => path === '/docs' || path.startsWith('/docs/'))
 

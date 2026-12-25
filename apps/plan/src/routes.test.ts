@@ -1,6 +1,6 @@
 import vercelConfig from '../../../vercel.json'
 import userDocs from 'virtual:user-docs'
-import { HUB_PATHS } from './routes'
+import { HUB_PATHS, PAGES } from './routes'
 import { ROUTE_PATHS, routeHtmlFile, type HubPath } from './lib/routeMeta'
 
 /**
@@ -81,5 +81,27 @@ describe('the user docs and the hub routes (ESCSUITE-558)', () => {
       expect(vercelConfig.redirects).toContainEqual({ source: `${path}/`, destination: path, permanent: true })
     }
     expect(rewrites).toHaveLength(16)
+  })
+})
+
+// ESCSUITE-673: each page is fetched on its own; `lib/pages.ts` keeps what comes.
+describe('the pages’ loaders (ESCSUITE-673)', () => {
+  afterEach(() => {
+    vi.doUnmock('virtual:user-docs')
+    vi.resetModules()
+  })
+
+  it('gives every page a component of its own', async () => {
+    const components = await Promise.all(PAGES.map(({ load }) => load()))
+    for (const Page of components) expect(Page).toBeTypeOf('function')
+    expect(new Set(components).size).toBe(PAGES.length)
+  })
+
+  it('fails loudly for a docs route no file in docs/user/ is published at', async () => {
+    vi.resetModules()
+    vi.doMock('virtual:user-docs', () => ({ default: [] }))
+    const { PAGES: pages } = await import('./routes')
+    const faq = pages.find(({ path }) => path === 'docs/faq')!
+    await expect(faq.load()).rejects.toThrow('No file in docs/user/ is published at /docs/faq')
   })
 })

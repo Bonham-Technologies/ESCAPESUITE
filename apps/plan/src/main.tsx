@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { ErrorBoundary } from '@escapesuite/shared/components'
 import App from './App'
 import { GatedAnalytics } from './components/GatedAnalytics'
+import { isStalled, loadFirstPage } from './lib/pages'
 import { shouldHydrate } from './lib/prerender'
 import './index.css'
 
@@ -36,9 +37,24 @@ const app = (
 
 // ESCSUITE-555: the build pre-renders each page into #root. Hydrate it where it is the page
 // the router renders here; otherwise (the dev server's empty #root, a page's own
-// `/privacy/index.html` file) render afresh.
-if (shouldHydrate(container, window.location.pathname)) {
-  hydrateRoot(container, app)
+// `/privacy/index.html` file) render afresh. That needs the page: when its chunk could not be
+// fetched (ESCSUITE-673), what was served stays (the not-found page, at `/Privacy`), as it did
+// when the one script failed, rather than a layout with nothing in it.
+function mount() {
+  const { pathname } = window.location
+  if (shouldHydrate(container, pathname)) {
+    hydrateRoot(container, app)
+  } else if (!isStalled(pathname)) {
+    createRoot(container).render(app)
+  }
+}
+
+// ESCSUITE-673: every page but Home and the not-found page is a chunk of its own (its HTML
+// preloads it). Wait for this page's, so it hydrates in one go. Not a top-level `await`: the
+// chunk imports this module, which would never finish.
+const firstPage = loadFirstPage(window.location.pathname)
+if (firstPage === null) {
+  mount()
 } else {
-  createRoot(container).render(app)
+  void firstPage.then(mount)
 }

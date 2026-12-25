@@ -56,6 +56,34 @@
   `/privacy`, `/terms` and the `/docs` pages has its H1 and a body sentence in a `#root` that names that page; in the browser, with the app's script held
   back and then released, each hydrates with no console error or warning, keeps the served `<h1>`
   node and does not move it).
+- One script per page (ESCSUITE-673): the landing bundle holds Home, the not-found page, the layout
+  and the docs page's frame (`DocPage`); Privacy, Terms, Limitations and every user doc are each a
+  chunk of their own, so a visit to `/` downloads none of their text. `src/routes.ts` gives each page
+  a `load`, and `src/lib/pages.ts` keeps what has loaded.
+  - *First page of a visit.* The page's HTML carries a `<link rel="modulepreload">` for its script
+    (`/` and `404.html` have none). `main.tsx` waits for it before it hydrates, so nothing is blanked.
+    It waits with `.then`, never a top-level `await`: the chunks import the entry script, so that
+    would deadlock.
+  - *A page opened from a link.* `HubPage` waits on the chunk under the layout's `<Suspense>`, which
+    the server render has too. The router's navigations are transitions, so the old page stays until
+    the new one is ready, and the head changes with the page.
+  - *A chunk that cannot be fetched* (a tab left open over a deploy). From a link: the browser loads
+    that page in full. On the first load: the page stays as the build rendered it, and the header,
+    theme button and links work. `HubPage` then waits on a promise that never settles, because a
+    rejected one would replace the page with the error panel. React cannot move on from markup it
+    never hydrated, so when the visitor leaves such a page the layout changes the key of its
+    `<Suspense>`, and waits above it (`leavingStalled`) so that no empty page shows meanwhile. A
+    later visit to that page asks for the chunk again. At an address served another page's HTML
+    (`/Privacy` gets the not-found page) there is nothing to hydrate, so what was served stays.
+  - *The build's checks.* `build.manifest` is on for `tools/prerender.mjs`, which reads and then
+    deletes it; `pageChunks` (`src/lib/pageChunks.ts`) follows its static imports and fails the build
+    when a page has no script of its own, shares it with another page or has it loaded by the landing
+    page. `node scripts/bundle-size.mjs --check` then holds the landing page's JavaScript under its
+    ceiling (`performance-benchmarks.md`, "Bundle sizes"). `cssCodeSplit` is off: one stylesheet,
+    linked in every page's head, so no page shows before its styles.
+  - Tests: `src/lib/pages.test.tsx`, `src/lib/pageChunks.test.ts`, `src/main.test.tsx`, and in a
+    browser `apps/e2e/tests/production/page-chunks.spec.ts` (preloads, what the landing page
+    requests, slow and refused chunks, offline).
 - Structured data (ESCSUITE-465): `index.html`'s JSON-LD block ships on every route. Its
   `operatingSystem` comes from `SUPPORTED_BROWSERS` in `src/lib/routeMeta.ts`, which
   `applyRouteHead` writes into each route's HTML (the build fails if the block or the field is
@@ -93,7 +121,8 @@
   the same files are what GitHub shows. The Vite plugin in `src/lib/userDocs.ts` (wired up for both
   `vite.config.ts` and `vitest.config.ts` by `vite.user-docs.ts`, which reads the files from disk)
   renders each one at build time with `renderUserDoc` (`src/lib/markdown.ts`, on `marked`) and
-  serves the result as the module `virtual:user-docs` (`{ file, path, title, html, repoLinks }`).
+  serves the list as the module `virtual:user-docs` (`{ path, load }`) and each doc as a module of
+  its own, `virtual:user-docs/docs/<name>` (`{ title, html }`), which only that `load` imports.
   It runs in the client build and in the pre-render build, so the pre-rendered page and the
   hydrated one are the same HTML. `markdown.ts` is imported only by the plugin and by tests, so
   `marked` never ships to the browser (`apps/e2e/tests/production/docs.spec.ts` checks every chunk
@@ -113,9 +142,10 @@
   GitHub (`REPO_BLOB_URL`, `main`), and the plugin fails the build, naming the file, when a
   relative link points at no file. `pages/Docs/DocPage.tsx` shows a doc in the Legal pages' layout
   (`Legal.module.css`, plus `DocPage.module.css`) with `dangerouslySetInnerHTML`. Adding a page
-  takes a file in `docs/user/`, its `PAGES` entry in `src/routes.ts`, its `ROUTE_META` entry, its
-  `sitemap-lastmod.json` entry (sources: the `.md` file, `markdown.ts` and `DocPage.tsx`) and its
-  `vercel.json` rewrite and trailing-slash redirect; `src/routes.test.ts` fails while a doc and
+  takes a file in `docs/user/`, its `PAGES` entry in `src/routes.ts` (`load: doc('/docs/<name>')`),
+  its `ROUTE_META` entry, its `PAGE_MODULES` entry in `src/lib/pageChunks.ts` (a missing one does
+  not compile), its `sitemap-lastmod.json` entry (sources: the `.md` file, `markdown.ts` and
+  `DocPage.tsx`) and its `vercel.json` rewrite and trailing-slash redirect; `src/routes.test.ts` fails while a doc and
   the routes disagree. `turbo.json` lists `../../docs/user/**` as an input of the hub's `build`,
   `test:run` and `test:coverage`, which would otherwise hit the cache after a docs-only edit. The
   header links to `/docs` before GitHub. `docs/AIR-GAPPED.md` is now a pointer to

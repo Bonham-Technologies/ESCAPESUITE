@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import HubPage from './components/HubPage'
 import Layout from './components/Layout/Layout'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound/NotFound'
@@ -9,8 +10,8 @@ function App() {
     <Routes>
       <Route path="/" element={<Layout />}>
         <Route index element={<Home />} />
-        {PAGES.map(({ path, Page }) => (
-          <Route key={path} path={path} element={<Page />} />
+        {PAGES.map(({ path }) => (
+          <Route key={path} path={path} element={<HubPage path={`/${path}`} />} />
         ))}
         {/* The hub's own document is a real file at /index.html (200 on the hosted
             site), so it goes home rather than showing a not-found page there. */}

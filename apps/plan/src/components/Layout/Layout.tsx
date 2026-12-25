@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useRef, type MouseEvent } from 'react'
-import { Outlet, Link } from 'react-router-dom'
+import { Fragment, Suspense, use, useEffect, useRef, type MouseEvent } from 'react'
+import { Outlet, Link, useLocation } from 'react-router-dom'
 import Header from './Header'
 import { CopyrightYear } from './CopyrightYear'
 import { GITHUB_URL } from '../../lib/launch'
+import { isStalled, leavingStalled, pageShown } from '../../lib/pages'
 import { initTheme, cleanupTheme } from '@escapesuite/shared/theme'
 import { themeStorage } from '../../utils/themeStorage'
 import styles from './Layout.module.css'
@@ -26,6 +27,13 @@ export default function Layout() {
     return () => cleanupTheme()
   }, [])
 
+  // ESCSUITE-673, `lib/pages.ts`: null unless this document's own page could not be loaded.
+  const { pathname } = useLocation()
+  const leaving = leavingStalled(pathname)
+  if (leaving !== null) use(leaving)
+  // Runs once a page is on screen, not while one is still loading.
+  useEffect(() => pageShown(pathname), [pathname])
+
   // The skip link moves focus itself rather than leaving it to the browser's
   // own fragment navigation (ESCSUITE-214). Both reach `<main tabindex="-1">`,
   // but doing it here is the same in every browser and in jsdom, and it leaves
@@ -48,7 +56,13 @@ export default function Layout() {
       </a>
       <Header />
       <main id="main" ref={mainRef} tabIndex={-1} className={styles.main}>
-        <Outlet />
+        {/* A page's chunk may still be on its way (ESCSUITE-673). Navigations are transitions,
+            so the page before stays on screen meanwhile and the empty fallback is not seen.
+            The build renders this boundary too, so the hydrated markup matches. The key drops
+            the markup React never hydrated when the visitor leaves a page it could not load. */}
+        <Suspense key={isStalled(pathname) ? 'stalled' : 'page'} fallback={null}>
+          <Outlet />
+        </Suspense>
       </main>
       <footer className={styles.footer}>
         <div className={styles.footerLinks}>
