@@ -25,7 +25,8 @@
  *   docs/media/escapeartist.png
  *
  * Requirements: ffmpeg on PATH, Playwright's chromium (`pnpm --filter
- * @escapesuite/e2e exec playwright install chromium`).
+ * @escapesuite/e2e exec playwright install chromium`, which brings the ffmpeg
+ * Playwright records with).
  *
  * Env overrides: BASE_URL (default http://localhost:4173),
  *                KEEP_RAW=1 to keep the intermediate .webm captures,
@@ -52,6 +53,7 @@ const playwrightEntry = require.resolve('@playwright/test', {
   paths: [join(repoRoot, 'apps', 'e2e')],
 })
 const playwrightNs = await import(pathToFileURL(playwrightEntry).href)
+const sharp = require('sharp') // a root devDependency
 const { chromium } = playwrightNs.chromium ? playwrightNs : playwrightNs.default
 
 const VIEWPORT = { width: 1440, height: 810 }
@@ -157,6 +159,16 @@ async function waitForPreviewFrame(page, timeout = 8000) {
   }
 }
 
+/**
+ * The page as a README picture: a 256-colour PNG, about a third of the size of
+ * a full-colour one, whose recorded gradient compresses badly.
+ */
+async function screenshot(page, name) {
+  await sharp(await page.screenshot())
+    .png({ palette: true, compressionLevel: 9, effort: 10 })
+    .toFile(join(mediaDir, name))
+}
+
 async function main() {
   const rawDir = mkdtempSync(join(tmpdir(), 'escape-demo-'))
   mkdirSync(mediaDir, { recursive: true })
@@ -202,7 +214,7 @@ async function main() {
   await beat(1500) // live preview + running timer
 
   // Mid-capture is the shot worth keeping: live preview, running timer, mic meter.
-  await craft.screenshot({ path: join(mediaDir, 'escapecraft.png') })
+  await screenshot(craft, 'escapecraft.png')
   phase('craft screenshot')
 
   await beat(700)
@@ -237,7 +249,8 @@ async function main() {
   await artist.bringToFront()
   await beat(900) // "Loaded recording: ..." toast
 
-  await artist.locator('button[title="Add to timeline"]').first().click()
+  // The handoff puts the recording on the timeline itself.
+  await artist.waitForSelector('[data-clip-id]')
   await beat(500)
 
   // Play a moment of the clip. Besides showing off playback, this is what pumps
@@ -264,9 +277,13 @@ async function main() {
   await textArea.waitFor()
   await textArea.fill('')
   await textArea.pressSequentially('100% local. No uploads.', { delay: 45 })
+  // Big enough to read beside its own selection handles at README scale
+  const fontSize = artist.getByRole('spinbutton', { name: 'Font size' })
+  await fontSize.fill('96')
+  await textArea.click()
   await beat(900)
 
-  await artist.screenshot({ path: join(mediaDir, 'escapeartist.png') })
+  await screenshot(artist, 'escapeartist.png')
   phase('artist screenshot')
 
   await artist.click('button[aria-label="Export video"]')
@@ -314,8 +331,11 @@ async function main() {
   const filter =
     `${chains.join(';')};` +
     `${segments.map((_, n) => `[s${n}]`).join('')}concat=n=${segments.length}:v=1:a=0[c];` +
-    `[c]split[p0][p1];[p0]palettegen=max_colors=192:stats_mode=diff[p];` +
-    `[p1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`
+    // Colours counted over whole frames, so the still interface keeps its own
+    // (the teal went grey when only the moving picture was counted). Dithering
+    // the moving gradient would add megabytes.
+    `[c]split[p0][p1];[p0]palettegen=max_colors=128:stats_mode=full[p];` +
+    `[p1][p]paletteuse=dither=none:diff_mode=rectangle`
 
   console.log(
     `stitching ${segments.length} segments${elideSave ? " (CRAFT's save gap elided)" : ''}: ` +

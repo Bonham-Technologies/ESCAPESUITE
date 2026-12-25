@@ -1,4 +1,4 @@
-// The blue chrome drawn over the composited frame: the selected clip's
+// The teal chrome drawn over the composited frame: the selected clip's
 // bounding box with its resize and rotation handles, and a dashed box for
 // everything else in a multi-selection.
 //
@@ -11,6 +11,7 @@ import {
   ROTATION_HANDLE_OFFSET,
 } from './previewGeometry';
 import { isTrackVisible } from '../../store/trackVisibility';
+import { CHROME_COLOR } from './chromeColor';
 import type { PreviewSceneContext, ProjectSize } from './types';
 
 /** The slice of the scene the full selection handles read. */
@@ -96,14 +97,14 @@ export function drawSelectionHandles(
   ctx.rotate((rotation * Math.PI) / 180);
 
   // Draw bounding box
-  ctx.strokeStyle = '#2196F3';
+  ctx.strokeStyle = CHROME_COLOR;
   ctx.lineWidth = 2 * screenScale;
   ctx.setLineDash([]);
   ctx.strokeRect(-halfW, -halfH, width, height);
 
   // Draw corner handles
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#2196F3';
+  ctx.strokeStyle = CHROME_COLOR;
   ctx.lineWidth = 2 * screenScale;
   const handleSize = HANDLE_SIZE * screenScale;
   const halfHandle = handleSize / 2;
@@ -204,7 +205,7 @@ export function drawMultiSelectHandles(
     ctx.rotate((rotation * Math.PI) / 180);
 
     // Draw dashed bounding box for multi-selected clips
-    ctx.strokeStyle = '#2196F3';
+    ctx.strokeStyle = CHROME_COLOR;
     ctx.lineWidth = 2 * screenScale;
     ctx.setLineDash([6 * screenScale, 4 * screenScale]);
     ctx.strokeRect(-halfW, -halfH, width, height);
