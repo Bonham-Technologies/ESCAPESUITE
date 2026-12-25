@@ -277,7 +277,7 @@ seam.**
 
 Waveform visualization adapts to clip selection state:
 - **Default colors**: Purple (`rgba(138, 43, 226, 0.6)`) for audio, blue tint for video with audio
-- **Selected state**: White (`rgba(255, 255, 255, 0.85)`) for high contrast against blue selection background
+- **Selected state**: White (`rgba(255, 255, 255, 0.85)`) for high contrast against the selected clip's teal, indigo or other fill
 - **Custom color**: `color` prop overrides default/selected colors when provided
 - **Height is the exception to that, and must fit exactly** (ESCSUITE-76): the component writes
   one number to both the backing store and `style.height`, so nothing is rescaled vertically —

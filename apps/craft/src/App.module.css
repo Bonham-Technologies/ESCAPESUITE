@@ -502,7 +502,7 @@
   padding: 0.5rem 0.75rem;
   text-align: left;
   font-size: 0.75rem;
-  color: var(--text);
+  color: var(--text-primary);
   background: transparent;
   border: none;
   cursor: pointer;
@@ -586,7 +586,7 @@
 
 .conversionCancelButton:hover {
   background: var(--bg-primary);
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* MP4 download — a text button beside the icon row, because two download

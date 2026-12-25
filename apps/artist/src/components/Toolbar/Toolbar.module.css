@@ -106,7 +106,7 @@
 }
 
 .deleteButton:hover:not(:disabled) {
-  background: var(--danger, #ef4444) !important;
+  background: var(--accent-danger) !important;
   color: white !important;
 }
 

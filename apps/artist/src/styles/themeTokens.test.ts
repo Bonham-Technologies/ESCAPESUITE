@@ -166,6 +166,8 @@ describe('the shared accent and corners', () => {
     ['--accent-fill-hover', '--suite-accent-hover'],
     ['--accent-on-fill', '--suite-accent-on-fill'],
     ['--accent-on-dark', '--suite-accent-on-dark'],
+    ['--accent-on-picture', '--suite-accent-deep'],
+    ['--timeline-clip-selected', '--suite-accent-deep'],
     ['--radius-sm', '--suite-radius'],
     ['--radius-md', '--suite-radius'],
     ['--radius-lg', '--suite-radius'],
@@ -229,15 +231,52 @@ describe('the shared accent and corners', () => {
     }
   })
 
-  it('spells the old blue nowhere but the selected clip, a clip colour', () => {
-    const OLD = /#(?:4a9eff|3a8eef|3a7bc8|155fb8|2378d8)|rgba\(\s*74\s*,\s*158\s*,\s*255/gi
+  // ESCSUITE-662: the browser paints a ticked checkbox, a radio and a slider in
+  // its own blue unless told. The property inherits, so the root says it once.
+  it('gives the native controls the accent, at the root and nowhere else', () => {
+    const said = cssFiles(join(process.cwd(), 'src')).flatMap((file) =>
+      [...moduleCss(file).matchAll(/([^{};]+)\{[^{}]*accent-color:\s*([^;]+);/g)].map(
+        ([, selector, value]) => `${relative(process.cwd(), file)} ${selector.trim()}: ${value}`
+      )
+    )
+    expect(said).toEqual(['src/styles/index.css :root: var(--accent-ring)'])
+  })
+
+  // ESCSUITE-662: the selection and crop frames lie over the user's picture,
+  // which has no theme and can be any colour.
+  it('keeps the frame over the picture at 3:1 on white, on black and on its own white handles', () => {
+    for (const palette of [DARK, LIGHT]) {
+      for (const under of ['#ffffff', '#000000', '#111111']) {
+        expect(contrastRatio(token(palette, '--accent-on-picture'), under), `${palette} on ${under}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+    // Why it is not --accent-on-dark.
+    expect(contrastRatio(token(DARK, '--accent-on-dark'), '#ffffff')).toBeLessThan(2)
+  })
+
+  // Whole values: mixed with transparent, the token no longer holds its 3:1.
+  it('draws the parts of that frame the page draws in solid --accent-on-picture', () => {
+    const PREVIEW = 'src/components/Preview'
+    expect(declaration(moduleCss(`${PREVIEW}/CropHandles.module.css`), '.handle', 'border')).toBe('2px solid var(--accent-on-picture)')
+    expect(declaration(moduleCss(`${PREVIEW}/ZoomRegion.module.css`), '.region', 'outline')).toBe('1px solid var(--accent-on-picture)')
+    expect(declaration(moduleCss(`${PREVIEW}/InlineTextEditor.module.css`), '.inlineTextEditor', 'border')).toBe('1px solid var(--accent-on-picture)')
+  })
+
+  it("keeps a selected video clip's white name at 4.5:1 on its fill, in both themes", () => {
+    for (const palette of [DARK, LIGHT]) {
+      expect(contrastRatio('#ffffff', token(palette, '--timeline-clip-selected')), palette).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('spells the old blues in no stylesheet', () => {
+    const OLD = /#(?:4a9eff|3a8eef|3a7bc8|155fb8|2378d8|2196f3)|rgba\(\s*(?:74\s*,\s*158\s*,\s*255|33\s*,\s*150\s*,\s*243)/gi
     const found = cssFiles(join(process.cwd(), 'src')).flatMap((file) =>
       moduleCss(file)
         .split('\n')
         .filter((line) => line.match(OLD))
         .map((line) => line.trim())
     )
-    expect(found).toEqual(['--timeline-clip-selected: #4a9eff;', '--timeline-clip-selected: #4a9eff;'])
+    expect(found).toEqual([])
   })
 
   it('draws every corner from a radius token, or as a circle', () => {

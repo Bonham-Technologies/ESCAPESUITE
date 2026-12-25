@@ -15,6 +15,10 @@
   /* The accent on a part that is painted dark in both themes: the Night value, so the light
      block leaves it alone. */
   --suite-accent-on-dark: #6cc7c9;
+  /* The accent where what is next to it can be light or dark in either theme: a mark over
+     somebody's picture (3:1 on white and on black), or a fill under white text (4.5:1). The
+     Daylight value, so the light block leaves it alone too. */
+  --suite-accent-deep: #0f6b70;
 
   /* Square corners. Real circles are 50% in the rule that draws them, not a token. */
   --suite-radius: 0;

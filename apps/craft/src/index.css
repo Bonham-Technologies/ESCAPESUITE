@@ -81,6 +81,9 @@
   line-height: 1.5;
   font-weight: 400;
 
+  /* Native checkboxes and sliders, which are the browser's blue otherwise.
+     Inherited, so this is the only place that says it. */
+  accent-color: var(--accent);
   color-scheme: dark;
   color: var(--text-primary);
   background-color: var(--bg-primary);

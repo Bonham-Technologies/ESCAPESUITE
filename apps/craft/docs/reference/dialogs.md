@@ -105,6 +105,7 @@ Anything written on an accent fill, and the knob of a switch that is on, takes `
 accent-filled button restates its fill and ink under `:hover`, because `index.css`'s
 `button:hover` out-ranks a plain class. Red stays red: the idle record button is `--record`
 (`#e94560`) and a deleting button is `--danger-fill` under white text; neither is the accent.
+Native checkboxes and sliders take the accent from one `accent-color` on `:root` (ESCSUITE-662).
 Every rectangle's corner is a `--radius-*` token and every real circle is `50%`. The webcam
 overlay's own radius is drawn into the recording (`core/overlayGeometry.ts`) and is not a token.
 `src/themeTokens.test.ts` pins all of it.

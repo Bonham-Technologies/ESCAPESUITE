@@ -403,7 +403,7 @@
 .fitToCanvasButton:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
-  border-color: var(--accent-color);
+  border-color: var(--accent-primary);
 }
 
 /* Transform controls */

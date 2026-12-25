@@ -22,7 +22,7 @@
   padding: 0;
   transform: translate(-50%, -50%);
   background: #ffffff;
-  border: 2px solid #2196f3;
+  border: 2px solid var(--accent-on-picture);
   border-radius: var(--radius-sm);
   pointer-events: auto;
 }
