@@ -349,7 +349,9 @@ HTTPS (`apps/e2e/tests/stig/`).
 **What was not tested.**
 
 - The STIG is written for Chrome on Windows. The tests use its values in Chrome for Testing on
-  Linux, not in Google Chrome or Edge on a managed Windows computer.
+  Linux. On Windows, only V-245539 was tested, in Google Chrome and Microsoft Edge, with the same
+  result (`persistence.spec.ts`). That was a hosted test computer with Windows Server, not one that
+  an organisation manages.
 - 38 of the 46 findings were set in the test browser. Two of those, V-221587 and V-221588, had no
   effect, because the test tool takes over downloads. The other eight, each with its reason, are in
   [`chrome-stig-policy.json`](../../apps/e2e/fixtures/stig/chrome-stig-policy.json), which lists

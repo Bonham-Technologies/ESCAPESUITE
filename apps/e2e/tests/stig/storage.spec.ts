@@ -19,40 +19,25 @@ test('the policy page shows the site data settings of this run', async ({ browse
   const context = await openBrowser(testInfo.outputPath('profile'))
   const page = await context.newPage()
   const version = await browserVersion(page)
-  if (BROWSER === 'msedge') {
-    await page.goto('edge://policy')
-    await page.waitForTimeout(4000)
-    console.log('PROBE ' + JSON.stringify(await page.evaluate(() => {
-      const out: string[] = []
-      const walk = (root: Document | ShadowRoot | Element, depth: number) => {
-        for (const el of root.children) {
-          const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join('')
-          if (!['STYLE', 'SCRIPT', 'svg'].includes(el.tagName)) out.push(`${depth}${el.tagName}.${el.className}#${el.id}:${own.slice(0, 60)}`)
-          if (el.shadowRoot) walk(el.shadowRoot, depth + 1)
-          walk(el, depth + 1)
-        }
-      }
-      walk(document.body, 0)
-      return [location.href, ...out.slice(0, 260)]
-    })))
-  }
   const inForce = await policiesInForce(page)
   await context.close()
 
   const applied = STIG_FINDINGS.filter(({ state }) => state !== 'not-applied').map(({ policy }) => policy!)
   const ignored = UNDER_POLICY ? applied.filter((name) => !['OK', 'Deprecated'].includes(inForce[name]?.status)) : []
+  // Chrome and Edge each have their own name for the setting that keeps the sites it lists.
+  const allowlist = BROWSER === 'msedge' ? 'SaveCookiesOnExit' : 'CookiesAllowedForUrls'
   report('policy page', {
     version,
     DefaultCookiesSetting: inForce.DefaultCookiesSetting ?? null,
-    CookiesAllowedForUrls: inForce.CookiesAllowedForUrls ?? null,
+    [allowlist]: inForce[allowlist] ?? null,
     ignored: ignored.map((name) => `${name}: ${inForce[name]?.status ?? 'not listed'}`),
   })
 
   if (UNDER_POLICY) expect(inForce.DefaultCookiesSetting).toEqual({ value: '4', status: 'OK' })
   else expect(inForce).not.toHaveProperty('DefaultCookiesSetting')
   if (ALLOWLISTED) {
-    expect(inForce.CookiesAllowedForUrls).toEqual({ value: '["https://localhost:5191","file:///*"]', status: 'OK' })
-  } else expect(inForce).not.toHaveProperty('CookiesAllowedForUrls')
+    expect(inForce[allowlist]).toEqual({ value: '["https://localhost:5191","file:///*"]', status: 'OK' })
+  } else expect(inForce).not.toHaveProperty(allowlist)
 })
 
 for (const [place, urls] of Object.entries(PLACES)) {

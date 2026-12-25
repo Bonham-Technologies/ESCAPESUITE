@@ -25,7 +25,7 @@ export const STIG_FINDINGS = (
  * Which run this is. The suite runs with the same tests and the same launch
  * options as the control, on the machine as it is; after
  * `scripts/stig-policy.mjs install`; and after `install --allowlist`, which
- * adds the suite's addresses to `CookiesAllowedForUrls` (ESCSUITE-729).
+ * lists the suite's addresses as ones whose data is kept (ESCSUITE-729).
  * `tests/stig/browser.spec.ts` and `storage.spec.ts` check the browser agrees.
  */
 export const RUN = process.env.STIG_RUN as 'control' | 'policy' | 'allowlist'
@@ -97,6 +97,7 @@ export function report(what: string, seen: Record<string, unknown>): void {
 
 /** Every policy `chrome://policy` lists, as `{ name: { value, status } }`. */
 export async function policiesInForce(page: Page): Promise<Record<string, { value: string; status: string }>> {
+  if (BROWSER === 'msedge') return edgePoliciesInForce(page)
   await page.goto('chrome://policy')
   await expect(page.getByText('DefaultCookiesSetting', { exact: true }).first()).toBeAttached()
   return page.evaluate(() => {
@@ -114,4 +115,17 @@ export async function policiesInForce(page: Page): Promise<Record<string, { valu
     walk(document)
     return found
   })
+}
+
+/** The same from Edge's own page, a plain table that lists only the policies that are set. */
+async function edgePoliciesInForce(page: Page): Promise<Record<string, { value: string; status: string }>> {
+  await page.goto('edge://policy')
+  await expect(page.locator('#main-section h2').first()).toBeAttached()
+  const rows = page.locator('#chrome-table .entry').filter({ has: page.locator('a') })
+  if (UNDER_POLICY) await expect(rows.first()).toBeAttached()
+  // Its columns: name, value, source, applies to, level, status, a button.
+  const cells = await rows.evaluateAll((entries) =>
+    entries.map((entry) => [...entry.children].map((cell) => cell.textContent?.trim() ?? ''))
+  )
+  return Object.fromEntries(cells.map(([name, value, , , , status]) => [name, { value, status }]))
 }
