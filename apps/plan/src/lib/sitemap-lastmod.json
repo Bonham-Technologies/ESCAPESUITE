@@ -21,12 +21,12 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-24",
+    "lastmod": "2026-12-25",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
-      "src/pages/Limitations/limitations.ts"
+      "src/pages/Limitations/limitationsData.ts"
     ],
-    "sha256": "514723741efaee888ac5c7c24b3e683275f3b3e4855cfccd95498823316b2828"
+    "sha256": "ccf34c6d1d61334862462d17908dc6dce6fb33802e384fae1dbc89de362c5751"
   },
   "/docs": {
     "lastmod": "2026-12-18",
@@ -57,14 +57,14 @@
     "sha256": "58a6790fd3b32a65f71759835e4c205acefc8f8975639123163329d049f48da9"
   },
   "/docs/export": {
-    "lastmod": "2026-12-24",
+    "lastmod": "2026-12-25",
     "sources": [
       "../../docs/user/export.md",
       "../../docs/user/videos.json",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "513ca692f1776951e8b626ae5da1075576627a44cbfe466f2abaf2e79a67b944"
+    "sha256": "08c9505a1f77fb69efb265f72f42996df44f6034d3a720b8cec99d1942c1afe4"
   },
   "/docs/faq": {
     "lastmod": "2026-12-24",

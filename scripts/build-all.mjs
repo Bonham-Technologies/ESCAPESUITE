@@ -55,7 +55,7 @@ import {
   readFileSync,
   readdirSync,
 } from 'fs';
-import { join, dirname, resolve } from 'path';
+import { join, dirname, posix, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { writeOfflineSupport } from './offline.mjs';
 import { buildOutputProblems, htmlFiles, removeBuildOutput, writeBuildOutput } from './hosted-csp.mjs';
@@ -247,19 +247,28 @@ function servedFiles(dir) {
  */
 export function writeAndCheckServerConfigs(distDir, outDir, vercelConfig) {
   const { plans, configs } = writeServerConfigs(distDir, outDir, vercelConfig);
-  const stat = (path) => {
+  // From the listing, not a stat of each path: the configs are for servers that tell
+  // /craft/ from /CRAFT/, and a stat on Windows or macOS does not (ESCSUITE-729).
+  const files = servedFiles(distDir);
+  const fileSet = new Set(files);
+  const folders = new Set(['/']);
+  for (const file of files) {
+    for (let at = file.indexOf('/', 1); at !== -1; at = file.indexOf('/', at + 1)) folders.add(file.slice(0, at + 1));
+  }
+  // The file a path names, or no file at all if it leaves the site or is not valid percent-encoding.
+  const plain = (path) => {
     try {
-      return statSync(join(distDir, decodeURIComponent(path)));
+      const at = posix.join('/site', decodeURIComponent(path)).replace(/^\/site$/, '/site/');
+      return at.startsWith('/site/') ? at.slice('/site'.length) : '\0';
     } catch {
-      return null;
+      return '\0';
     }
   };
-  const problems = serverConfigProblems(plans, configs, {
-    isFile: (path) => Boolean(stat(path)?.isFile()),
-    isDirectory: (path) => Boolean(stat(path)?.isDirectory()),
-    paths: conformancePaths(servedFiles(distDir)),
+  return serverConfigProblems(plans, configs, {
+    isFile: (path) => fileSet.has(plain(path)),
+    isDirectory: (path) => folders.has(plain(path).replace(/\/?$/, '/')),
+    paths: conformancePaths(files),
   });
-  return problems;
 }
 
 /** The apps the combined build asks turbo for, by folder under `apps/`. */

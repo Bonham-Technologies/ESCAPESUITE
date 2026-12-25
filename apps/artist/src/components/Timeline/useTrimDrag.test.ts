@@ -35,6 +35,7 @@ let addListener: MockInstance
 let removeListener: MockInstance
 let containerRef: { current: HTMLDivElement | null }
 let trackA: string
+let gestureJustFinished: { current: boolean }
 let actions: Pick<TrimDragDeps, 'setSelectedClipId' | 'trimClip' | 'shiftClipsAfter' | 'setClipTimelinePosition'>
 
 /** clip1's trim origin at the start of every test below: no animation, so `trimClip` never rebases one. */
@@ -42,6 +43,7 @@ const ORIGIN = { startTime: 0, endTime: 2, timelinePosition: 2, animation: undef
 
 beforeEach(() => {
   resetStoreForTest()
+  gestureJustFinished = { current: false }
   addListener = vi.spyOn(document, 'addEventListener')
   removeListener = vi.spyOn(document, 'removeEventListener')
 
@@ -80,6 +82,7 @@ const deps = (): TrimDragDeps => {
     sourceVideos: state.sourceVideos,
     tracks: state.project.timeline.tracks,
     activeTool: state.activeTool,
+    gestureJustFinished,
     ...actions,
   }
 }
@@ -818,5 +821,68 @@ describe('useTrimDrag on the second half of a split overlay (ESCSUITE-304)', () 
     release()
 
     expect(theClip('clip1')).toMatchObject({ timelinePosition: 2, startTime: 0, endTime: 1.5, duration: 1.5 })
+  })
+})
+
+// ESCSUITE-667: the click the browser dispatches after a trim is not a click on
+// the timeline.
+describe('useTrimDrag and the click that ends a trim', () => {
+  /** Grab clip1's end at a client position, so travel can be measured. */
+  const grabEnd = (result: { current: ReturnType<typeof useTrimDrag> }) => {
+    const { event } = press()
+    act(() => {
+      result.current.handleTrimMouseDown(
+        { ...event, clientX: LEFT + 4 * PPS, clientY: 10 },
+        theClip('clip1'),
+        'end'
+      )
+    })
+  }
+  const moveBy = (dx: number) =>
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: LEFT + 4 * PPS + dx, clientY: 10 }))
+    })
+
+  it('marks the gesture finished once the pointer has travelled', () => {
+    const { result } = mountTrim()
+    grabEnd(result)
+
+    moveBy(-50)
+    release()
+
+    expect(gestureJustFinished.current).toBe(true)
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('leaves an ordinary press and release a click', () => {
+    const { result } = mountTrim()
+    grabEnd(result)
+
+    moveBy(2)
+    release()
+
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('clears a leftover mark at the next press on a handle', () => {
+    const { result } = mountTrim()
+    gestureJustFinished.current = true
+
+    grabEnd(result)
+
+    expect(gestureJustFinished.current).toBe(false)
+  })
+
+  it('gives the click listener back when the timeline unmounts before the click', () => {
+    const { result, unmount } = mountTrim()
+    grabEnd(result)
+    moveBy(-50)
+    release()
+
+    unmount()
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(gestureJustFinished.current).toBe(true)
   })
 })

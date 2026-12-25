@@ -4,7 +4,7 @@ import { seedTextClip } from '../../utils/artist'
 import { recordATake } from '../../utils/craft'
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { waitForAppReady } from '../../utils/ready'
-import { PLACES, UNDER_POLICY, openBrowser } from '../../utils/stig'
+import { ALLOWLISTED, PLACES, UNDER_POLICY, closeBrowser, openBrowser, report } from '../../utils/stig'
 import { saveProject } from '../../utils/timeline'
 
 /**
@@ -14,6 +14,9 @@ import { saveProject } from '../../utils/timeline'
  * Under it, the takes, the unsaved project and the settings are gone; in the
  * control run, on the same steps, they are all still there, so the loss is the
  * policy's doing. The files saved out of the browser first open again in both.
+ *
+ * With the suite's addresses in `CookiesAllowedForUrls` as well, everything is
+ * there again, on the combined build and on the offline files (ESCSUITE-729).
  *
  * "Save recordings to a folder" is measured only as far as this: does
  * ESCAPECRAFT still remember the choice? Headless Chromium has no folder
@@ -26,7 +29,7 @@ import { saveProject } from '../../utils/timeline'
 const FOLDER_SETTING = 'Save recordings to a folder'
 const KEYS_SETTING = 'Single-key shortcuts'
 const RESUME = 'Resume Previous Session?'
-const survives = !UNDER_POLICY
+const survives = !UNDER_POLICY || ALLOWLISTED
 
 async function installFolderPicker(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -116,28 +119,36 @@ for (const [place, urls] of Object.entries(PLACES)) {
     await artist.goto(urls.artist)
     await waitForAppReady(artist, 'artist')
     await stillThere()
-    await context.close()
+    await closeBrowser(context, profile)
 
+    // Look at everything before judging any of it, so that a surprise is reported whole.
     context = await openBrowser(profile)
     craft = await context.newPage()
     await openCraft(craft, urls.craft)
-    if (survives) await expect(craft.getByRole('button', { name: /^Play / })).toHaveCount(1, { timeout: 15_000 })
-    else await expect(craft.getByText('No recordings yet')).toBeVisible({ timeout: 15_000 })
-    await expect(craft.getByRole('switch', { name: KEYS_SETTING })).toBeChecked({ checked: !survives })
-    if (folderMeasured) await expect(craft.getByRole('checkbox', { name: FOLDER_SETTING })).toBeChecked({ checked: survives })
+    // The list can say "No recordings yet" for a moment while it loads, so give a take time to show.
+    const play = craft.getByRole('button', { name: /^Play / })
+    const kept: Record<string, boolean> = {
+      take: await play.waitFor({ timeout: 10_000 }).then(() => true, () => false),
+      setting: !(await craft.getByRole('switch', { name: KEYS_SETTING }).isChecked()),
+    }
+    if (folderMeasured) kept.folder = await craft.getByRole('checkbox', { name: FOLDER_SETTING }).isChecked()
 
     artist = await context.newPage()
     await artist.goto(urls.artist)
     await waitForAppReady(artist, 'artist')
-    if (survives) {
-      await expect(artist.getByRole('dialog', { name: RESUME })).toBeVisible({ timeout: 15_000 })
-      await artist.getByRole('button', { name: 'Start Fresh' }).click()
-    } else {
-      // The sample offer waits until the editor knows there is no session to resume (ESCSUITE-618).
-      await expect(artist.getByRole('button', { name: 'Try a sample project' })).toBeEnabled({ timeout: 15_000 })
-      expect(await savedSessions(artist)).toBe(0)
-    }
-    await expect(artist.getByRole('dialog', { name: RESUME })).toHaveCount(0)
+    // The sample offer waits until the editor knows there is no session to resume (ESCSUITE-618).
+    const resume = artist.getByRole('dialog', { name: RESUME })
+    const sample = artist.getByRole('button', { name: 'Try a sample project' })
+    const offered = () => sample.isEnabled({ timeout: 500 }).catch(() => false) // not found while the dialog is open
+    await expect.poll(async () => (await resume.isVisible()) || (await offered()), { timeout: 15_000 }).toBe(true)
+    kept.project = await resume.isVisible()
+    if (!kept.take) await expect(craft.getByText('No recordings yet')).toBeVisible()
+    report('after closing the browser', { place, kept })
+    expect(kept).toEqual(Object.fromEntries(Object.keys(kept).map((what) => [what, survives])))
+
+    if (survives) await artist.getByRole('button', { name: 'Start Fresh' }).click()
+    else expect(await savedSessions(artist)).toBe(0)
+    await expect(resume).toHaveCount(0)
 
     // The way round it: what was saved as a file opens again.
     await artist.locator('input[type="file"]').setInputFiles({ name: 'saved.veditor', mimeType: 'application/octet-stream', buffer: project })

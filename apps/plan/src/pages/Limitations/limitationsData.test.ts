@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { LIMITATIONS, MDN_URL, NETWORK_SILENCE_SPEC_URL, REPO_FILE_URL } from './limitations'
+import { LIMITATIONS, MDN_URL, NETWORK_SILENCE_SPEC_URL, REPO_FILE_URL } from './limitationsData'
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

@@ -77,6 +77,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 | `nightly.yml` / `e2e (n/4)` | Full e2e in Chromium, Firefox and WebKit, in four shards, with the soak at 200 cycles / 30 reloads | As `nightly` |
 | `nightly.yml` / `e2e-report` | Joins the shards' flaky lists into `nightly-e2e-flaky` | After `e2e`, whatever its shards concluded |
 | `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy | As `nightly` |
+| `nightly.yml` / `stig-windows (chrome\|msedge)` | The same browser setup in the Chrome and Edge installed on Windows: is saved work deleted on close, and does an allowlist keep it | As `nightly` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
 
@@ -174,6 +175,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   workflow's read-only permissions. A failure fails the workflow and is read in the step's log,
   with `nightly-stig-results` (7 days); a red control run means the app or the test broke, not the
   policy. Wiring test: `scripts/stig-nightly.test.mjs`.
+- **The `stig-windows` jobs** (ESCSUITE-729) do the same on `windows-latest`, one in the Chrome and one
+  in the Edge the image comes with, for the two specs about saved work: control, policy, then
+  policy with the allowlist (`testing.md`, "STIG tests"). The policy goes in the registry. It is
+  also the only job that builds the apps on Windows. The image updates its browsers by itself, so
+  a red run can mean that a browser changed: read the lines that start with `STIG` in the log.
 - **Audio sink** (ESCSUITE-389): in each `e2e` shard, before the tests, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -206,7 +212,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
 - **Time.** Measured on the first sharded run (2026-12-25, browser caches warm): `nightly` 5 min of
   its 60; the `e2e` shards 38, 29, 23 and 16 min of their 75; `e2e-report` 10 s; `stig` 3 min of its
-  60. The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
+  60; `stig-windows` about 5 min of its 45 (ESCSUITE-729). The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
   took 87–113 min on the six scheduled runs of 2026-12-18 to 2026-12-23, and on 2026-12-24 its
   120-minute limit cancelled it with no test failing.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Limitations from './Limitations'
-import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL } from './limitations'
+import { LIMITATIONS, NETWORK_SILENCE_SPEC_URL, THREAT_MODEL_URL } from './limitationsData'
 
 function renderPage() {
   return render(
