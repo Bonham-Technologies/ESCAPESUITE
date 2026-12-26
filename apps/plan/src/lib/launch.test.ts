@@ -9,7 +9,7 @@ vi.mock('./analytics', () => ({
 import { analytics } from './analytics'
 import {
   toolUrl,
-  launchTool,
+  trackToolLaunch,
   trackOfflineDownload,
   GITHUB_URL,
   RELEASES_URL,
@@ -76,47 +76,15 @@ describe('toolUrl', () => {
   })
 })
 
-describe('launchTool', () => {
-  let openSpy: ReturnType<typeof vi.fn>
-  let assignSpy: ReturnType<typeof vi.fn>
-
+describe('trackToolLaunch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    openSpy = vi.fn()
-    assignSpy = vi.fn()
-    vi.stubGlobal('open', openSpy)
-    // vi.stubGlobal replaces globals, not properties of one, so location.assign is
-    // redefined in place — jsdom's own would only log "Not implemented: navigation".
-    Object.defineProperty(window.location, 'assign', {
-      value: assignSpy,
-      writable: true,
-      configurable: true,
-    })
   })
 
-  afterEach(() => {
-    vi.unstubAllEnvs()
-    vi.unstubAllGlobals()
-  })
-
-  it('tracks a Tool Launched analytics event', () => {
-    vi.stubEnv('DEV', false)
-    launchTool('craft')
-    expect(analytics.toolLaunched).toHaveBeenCalledWith('craft')
-  })
-
-  it('opens the dev server URL in a new tab in DEV mode', () => {
-    vi.stubEnv('DEV', true)
-    launchTool('artist')
-    expect(openSpy).toHaveBeenCalledWith('http://localhost:5175', '_blank')
-    expect(assignSpy).not.toHaveBeenCalled()
-  })
-
-  it('navigates via location.assign to the production path outside DEV', () => {
-    vi.stubEnv('DEV', false)
-    launchTool('craft')
-    expect(assignSpy).toHaveBeenCalledWith('/craft/')
-    expect(openSpy).not.toHaveBeenCalled()
+  it.each(['craft', 'artist'] as const)('tracks a Tool Launched analytics event for %s', (tool) => {
+    trackToolLaunch(tool)
+    expect(analytics.toolLaunched).toHaveBeenCalledTimes(1)
+    expect(analytics.toolLaunched).toHaveBeenCalledWith(tool)
   })
 })
 

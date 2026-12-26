@@ -195,18 +195,6 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* The primary button: safety orange, dark text. One per view. */
-button.primary {
-  background-color: var(--signal-fill);
-  border-color: var(--signal-fill);
-  color: var(--signal-on);
-}
-
-button.primary:hover {
-  background-color: var(--signal-fill-hover);
-  border-color: var(--signal-fill-hover);
-}
-
 h1, h2, h3, h4, h5, h6 {
   color: var(--text-primary);
   line-height: 1.15;

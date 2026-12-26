@@ -48,7 +48,6 @@
   gap: 0.75rem;
 }
 
-.heroCta button,
 .heroCta .btnLink {
   font-size: 1rem;
   padding: 0.75rem 1.5rem;
@@ -58,7 +57,8 @@
 /* An anchor that looks like a button. Used where the control navigates instead
    of acting on the page — a <button> nested inside an <a> is invalid HTML and
    gives assistive tech two conflicting roles for one control. Mirrors the
-   global `button` rule in index.css. */
+   global `button` rule in index.css, whose text is centred on a line of
+   `normal` height. */
 .btnLink {
   display: inline-flex;
   align-items: center;
@@ -72,6 +72,8 @@
   font-family: inherit;
   background-color: var(--bg-secondary);
   color: var(--text-primary);
+  line-height: normal;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
@@ -79,6 +81,19 @@
 .btnLink:hover {
   border-color: var(--text-primary);
   color: var(--text-primary);
+}
+
+/* The primary button: safety orange, dark text. One per view. */
+.btnLinkPrimary {
+  background-color: var(--signal-fill);
+  border-color: var(--signal-fill);
+  color: var(--signal-on);
+}
+
+.btnLinkPrimary:hover {
+  background-color: var(--signal-fill-hover);
+  border-color: var(--signal-fill-hover);
+  color: var(--signal-on);
 }
 
 .btnLink:focus,
