@@ -402,7 +402,7 @@ describe('PreviewPlayer transport running', () => {
     expect(doubles.media.videos[0].volume).toBeGreaterThan(0.9)
   })
 
-  it('plays a silenced In–Out range at volume 0, and the sound after it at full (ESCSUITE-612)', async () => {
+  it('plays a silenced section at volume 0, and the sound after it at full (ESCSUITE-612)', async () => {
     store().addSourceVideo(audioSource)
     store().addClipToTimeline(
       { id: 'mic', sourceVideoId: audioSource.id, name: 'mic', startTime: 0, endTime: 10, duration: 10 },

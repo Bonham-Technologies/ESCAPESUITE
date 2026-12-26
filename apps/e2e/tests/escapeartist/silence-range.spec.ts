@@ -6,7 +6,7 @@ import { ARTIST_URL, exportButtonName, makeToneWav, openExportDialog } from '../
 import { waitForAppReady } from '../../utils/ready'
 
 /**
- * Silence In–Out range (ESCSUITE-612): someone read a password aloud. With
+ * Silence section (ESCSUITE-612): someone read a password aloud. With
  * the in and out points around it, one click silences every track there and
  * takes the captions said there out, as one undo step.
  *
@@ -177,7 +177,7 @@ async function readSound(page: Page, bytes: Buffer) {
   )
 }
 
-test.describe('ESCSUITE-612: Silence In–Out range', () => {
+test.describe('ESCSUITE-612: Silence section', () => {
   test.beforeEach(async ({ page }) => {
     // Vercel Analytics' dev script is a third-party host: never reached from a test.
     await page.route('https://va.vercel-scripts.com/**', (route) =>
@@ -193,9 +193,9 @@ test.describe('ESCSUITE-612: Silence In–Out range', () => {
     await expect(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('Talk', { timeout: 30_000 })
     await expect(clipCount(page, 5)).toBeVisible({ timeout: 30_000 })
 
-    await page.getByRole('button', { name: 'Silence In–Out range' }).click()
+    await page.getByRole('button', { name: 'Silence section' }).click()
     await expect(page.getByRole('status')).toContainText(
-      "Silenced 00:01.000–00:02.000. Removed 1 caption. 1 caption crosses the range's edge and still holds its words"
+      "Silenced 00:01.000–00:02.000. Removed 1 caption. 1 caption crosses the section's edge and still holds its words"
     )
     // The tone is now three clips, the middle one silent; one caption less.
     await expect(clipCount(page, 6)).toBeVisible()
@@ -208,8 +208,7 @@ test.describe('ESCSUITE-612: Silence In–Out range', () => {
     await page.getByRole('button', { name: /^Redo/ }).click()
     await expect(clipCount(page, 6)).toBeVisible()
 
-    // Export the whole timeline, not the section.
-    await page.getByTitle('Clear in/out points').click()
+    // Silencing cleared the points (ESCSUITE-675), so the main button exports the whole timeline.
     const { webm, html } = await exportWithPlayerPage(page)
 
     const sound = await readSound(page, webm)

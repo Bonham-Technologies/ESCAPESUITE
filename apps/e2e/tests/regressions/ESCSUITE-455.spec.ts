@@ -24,7 +24,7 @@ test.describe('ESCSUITE-455: unknown hub paths show a not-found page', () => {
 
     await expect(page).toHaveURL(`${HUB}/no-such-page-xyz`)
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Start recording' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Start recording' })).toHaveCount(0)
     await expect(page).toHaveTitle(/page not found/i)
 
     const main = page.getByRole('main')
@@ -47,7 +47,7 @@ test.describe('ESCSUITE-455: unknown hub paths show a not-found page', () => {
     await page.keyboard.press('Enter')
 
     await expect(page).toHaveURL(`${HUB}/`)
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
   })
 
   // The page is links inside running text, which is where a palette tuned for

@@ -342,7 +342,7 @@ export function cutTimeRanges(
  * survives); otherwise the piece is a deep copy with a new one. Only the
  * `last` piece keeps the clip's transition, which plays at the clip's end;
  * the others get none, so no join plays one (ESCSUITE-482). Used by
- * `cutTimeRanges` and by "Silence In–Out range" (`silenceRange.ts`).
+ * `cutTimeRanges` and by "Silence section" (`silenceRange.ts`).
  */
 export function clipPiece(
   clip: Clip,

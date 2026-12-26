@@ -90,7 +90,7 @@ test.describe('Hosted build network silence (ESCSUITE-402)', () => {
       await page.goto(`${ORIGIN}/`)
       await waitForAppReady(page, 'plan')
       // The hero CTA fires the hub's "Tool Launched" event before navigating.
-      await page.getByRole('button', { name: /start recording/i }).first().click()
+      await page.getByRole('link', { name: 'Start recording' }).click()
       await page.waitForURL(`${ORIGIN}/craft/`)
       await waitForAppReady(page, 'craft')
     })

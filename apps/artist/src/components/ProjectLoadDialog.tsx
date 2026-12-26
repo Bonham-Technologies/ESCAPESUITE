@@ -5,6 +5,8 @@ import styles from './ProjectLoadDialog.module.css';
 interface ProjectLoadDialogProps {
   isOpen: boolean;
   isSaving?: boolean;
+  /** Why Save & Load did not save, while the question is still open. */
+  saveError?: string | null;
   onCancel: () => void;
   onSaveAndLoad: () => void;
   onDiscardAndLoad: () => void;
@@ -26,6 +28,7 @@ interface ProjectLoadDialogProps {
 export function ProjectLoadDialog({
   isOpen,
   isSaving,
+  saveError,
   onCancel,
   onSaveAndLoad,
   onDiscardAndLoad,
@@ -57,6 +60,11 @@ export function ProjectLoadDialog({
           <p className={styles.message}>
             Loading a project will replace your current work.
           </p>
+          {saveError && (
+            <p className={styles.error} role="alert">
+              {saveError}
+            </p>
+          )}
           <div className={styles.actions}>
             <button
               ref={cancelRef}

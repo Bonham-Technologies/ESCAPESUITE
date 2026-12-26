@@ -816,6 +816,8 @@ describe('one slot per tab (ESCSUITE-274)', () => {
       expect(saveSessionState).not.toHaveBeenCalled()
       expect(clearSessionState).not.toHaveBeenCalled()
       expect(deps.showNotification).toHaveBeenCalledWith(SESSION_NEWER_NOTICE, 'info')
+      // The notice is under the prompt, so the prompt says it too (ESCSUITE-675).
+      expect(result.current.sessionReoffered).toBe(true)
       expect(deps.showNotification).not.toHaveBeenCalledWith('Session restored', 'success')
       // The prompt stays up, rebuilt from the newer save, and the offer is
       // still this tab's: the slot is the same tab's, and that tab is gone.

@@ -565,7 +565,13 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           },
         },
         ...selection,
-        history: pushToHistory(state),
+        // The section was marked to silence it, not to export it: with the
+        // points left set, Export would offer that second or two as its main
+        // button (ESCSUITE-675). The undo entry carries them, so undo puts
+        // them back with the sound.
+        inPoint: null,
+        outPoint: null,
+        history: pushToHistory(state, state.inPoint !== null || state.outPoint !== null),
       };
     });
     return summary;

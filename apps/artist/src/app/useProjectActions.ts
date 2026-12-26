@@ -64,6 +64,11 @@ export interface ProjectActions {
   isLoading: boolean;
   /** The "you have unsaved work" dialog is up. */
   showProjectLoadDialog: boolean;
+  /**
+   * Why the last Save & Load failed, for that dialog, which stays open: the
+   * notice saying so paints under it (ESCSUITE-675). Null otherwise.
+   */
+  projectLoadSaveError: string | null;
   handleSaveProject: () => Promise<void>;
   /**
    * Save to a file picked now, which later saves then write over
@@ -173,6 +178,8 @@ export function useProjectActions({
   type Request = { file: File };
   const [pendingProjectFile, setPendingProjectFile] = useState<Request | null>(null);
   const decision = useRef<Request | null>(null);
+  // Kept with the question it belongs to, so another question never shows it.
+  const [saveFailure, setSaveFailure] = useState<{ question: Request; reason: string } | null>(null);
 
   // Cancelling a question revokes only the replacement, never the write.
   // Keep all save entry points locked, including same-tick shortcuts, until
@@ -312,6 +319,7 @@ export function useProjectActions({
         const reason = error instanceof ProjectFileError || error instanceof FileWriteError
           ? error.message : 'Failed to save project';
         showNotification(prefix + reason, 'error');
+        return reason;
       },
       finish() {
         owner.saving = false;
@@ -502,6 +510,7 @@ export function useProjectActions({
     }
     const attempt = beginSave();
     if (!attempt) return;
+    setSaveFailure(null);
     // The dialog and its file stay put until the save settles: a save that
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
@@ -513,7 +522,8 @@ export function useProjectActions({
       const leftOut = await writeProject(false);
       if (!leftOut || !attempt.accept(leftOut)) return;
     } catch (error) {
-      attempt.reportFailure(error, 'Failed to save current project:');
+      const reason = attempt.reportFailure(error, 'Failed to save current project:');
+      setSaveFailure({ question: pendingProjectFile, reason });
       return;
     } finally {
       attempt.finish();
@@ -568,6 +578,7 @@ export function useProjectActions({
     isSaving,
     isLoading,
     showProjectLoadDialog,
+    projectLoadSaveError: saveFailure && saveFailure.question === pendingProjectFile ? saveFailure.reason : null,
     handleSaveProject,
     handleSaveProjectAs,
     forgetProjectFile: forgetHostProjectFile,

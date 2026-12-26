@@ -107,6 +107,6 @@ test.describe('ESCSUITE-385: a timeline over three hours says why export is off,
 
     await expect(page.getByText(TOO_LONG)).toBeVisible()
     await expectVisibleReason(page, page.getByRole('button', { name: 'Export Full Video' }))
-    await expect(page.getByRole('button', { name: /^Export Section/ })).not.toHaveAttribute('aria-describedby', /.+/)
+    await expect(page.getByRole('button', { name: /^Export Section \(/ })).not.toHaveAttribute('aria-describedby', /.+/)
   })
 })

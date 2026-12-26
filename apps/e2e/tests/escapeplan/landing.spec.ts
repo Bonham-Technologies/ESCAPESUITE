@@ -22,13 +22,13 @@ test.describe('ESCAPEPLAN Landing Page', () => {
   })
 
   test('hero offers both tools', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Open the editor' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open the editor' })).toBeVisible()
   })
 
   test('tool cards launch ESCAPECRAFT and ESCAPEARTIST', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Use ESCAPECRAFT' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Use ESCAPEARTIST' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Use ESCAPECRAFT' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Use ESCAPEARTIST' })).toBeVisible()
   })
 
   test('links to the public GitHub repository', async ({ page }) => {
