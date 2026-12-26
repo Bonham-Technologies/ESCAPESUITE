@@ -121,6 +121,46 @@ const WALK_STYLE = `
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 `
 
+/** The focused control's box and the length of the way round it; its active option's, where it has one. */
+const focusedBox = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement
+    const shown = document.getElementById(el.getAttribute('aria-activedescendant') ?? '') ?? el
+    const { x, y, width, height } = shown.getBoundingClientRect()
+    // The way round the control, less what its rounded corners save (a circle's is pi times its width).
+    const style = getComputedStyle(shown).borderTopLeftRadius
+    const radius = Math.min(style.endsWith('%') ? Infinity : parseFloat(style) || 0, width / 2, height / 2)
+    return { x, y, width, height, edge: 2 * (width + height) - (8 - 2 * Math.PI) * radius }
+  })
+
+/**
+ * The coverage of the focused control's indicator. A control that moved while its
+ * two pictures were taken is measured again: they would show the wrong place, or
+ * two places, and find no ring where there is one, or one where there is none.
+ */
+async function measureFocused(page: Page, name: string): Promise<number> {
+  const view = page.viewportSize()!
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const box = await focusedBox(page)
+    const x = Math.max(0, Math.floor(box.x) - MARGIN)
+    const y = Math.max(0, Math.floor(box.y) - MARGIN)
+    const width = Math.min(view.width, Math.ceil(box.x + box.width) + MARGIN) - x
+    const height = Math.min(view.height, Math.ceil(box.y + box.height) + MARGIN) - y
+    if (width <= 0 || height <= 0) return 0
+    const shot = () => page.screenshot({ clip: { x, y, width, height }, scale: 'css', caret: 'hide' })
+    const focused = await shot()
+    const control = await page.evaluateHandle(() => document.activeElement as HTMLElement)
+    await control.evaluate((el) => el.blur())
+    const unfocused = await shot()
+    // Back, so a dialog that keeps Tab inside it still has the focus.
+    await control.evaluate((el) => el.focus({ preventScroll: true }))
+    if (JSON.stringify(await focusedBox(page)) === JSON.stringify(box)) {
+      return indicatorArea(focused, unfocused) / (MIN_THICKNESS * box.edge)
+    }
+  }
+  throw new Error(`${name} never kept still long enough to measure`)
+}
+
 /**
  * Presses Tab from the top of the page, or of `within`, until the focus leaves
  * it or comes back to a stop already seen, and measures the focus indicator of
@@ -163,33 +203,10 @@ export async function measureTabStops(page: Page, within: Locator = page.locator
         .map((candidate) => candidate?.replace(/\s+/g, ' ').trim())
         .find(Boolean)
       const kind = el.getAttribute('role') ?? (el instanceof HTMLInputElement ? `${el.type} input` : el.tagName.toLowerCase())
-      const option = document.getElementById(el.getAttribute('aria-activedescendant') ?? '')
-      const shown = option ?? el
-      const { x, y, width, height } = shown.getBoundingClientRect()
-      // The way round the control, less what its rounded corners save (a circle's is pi times its width).
-      const style = getComputedStyle(shown).borderTopLeftRadius
-      const radius = Math.min(style.endsWith('%') ? Infinity : parseFloat(style) || 0, width / 2, height / 2)
-      const edge = 2 * (width + height) - (8 - 2 * Math.PI) * radius
-      return { name: `${kind} "${(name ?? '').slice(0, 60)}"`, x, y, width, height, edge }
+      return `${kind} "${(name ?? '').slice(0, 60)}"`
     })
     if (!stop) break
-
-    const view = page.viewportSize()!
-    const x = Math.max(0, Math.floor(stop.x) - MARGIN)
-    const y = Math.max(0, Math.floor(stop.y) - MARGIN)
-    const width = Math.min(view.width, Math.ceil(stop.x + stop.width) + MARGIN) - x
-    const height = Math.min(view.height, Math.ceil(stop.y + stop.height) + MARGIN) - y
-    let area = 0
-    if (width > 0 && height > 0) {
-      const shot = () => page.screenshot({ clip: { x, y, width, height }, scale: 'css', caret: 'hide' })
-      const focused = await shot()
-      const control = await page.evaluateHandle(() => document.activeElement as HTMLElement)
-      await control.evaluate((el) => el.blur())
-      area = indicatorArea(focused, await shot())
-      // Back, so a dialog that keeps Tab inside it still has the focus.
-      await control.evaluate((el) => el.focus({ preventScroll: true }))
-    }
-    stops.push({ name: stop.name, coverage: area / (MIN_THICKNESS * stop.edge) })
+    stops.push({ name: stop, coverage: await measureFocused(page, stop) })
   }
   await walkStyle.evaluate((sheet) => {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet)
