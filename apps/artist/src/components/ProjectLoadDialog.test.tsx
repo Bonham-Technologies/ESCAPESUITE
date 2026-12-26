@@ -35,6 +35,13 @@ describe('ProjectLoadDialog', () => {
     expect(screen.getByTestId('project-load-cancel')).toBeEnabled()
   })
 
+  it('says why Save & Load did not save (ESCSUITE-675)', () => {
+    const { rerender } = render(<ProjectLoadDialog isOpen {...handlers()} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    rerender(<ProjectLoadDialog isOpen saveError="The disk is full." {...handlers()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('The disk is full.')
+  })
+
   it('reports a cancel and nothing else', async () => {
     const user = userEvent.setup()
     const spies = handlers()

@@ -87,7 +87,7 @@ test.describe('ESCSUITE-526: Export Section refuses less than a frame before a f
     await page.keyboard.press('i')
 
     await openExportDialog(page)
-    const section = page.getByRole('button', { name: /^Export Section/ })
+    const section = page.getByRole('button', { name: /^Export Section \(/ })
     // Before the fix: "Export Section (0:03 - 0:03)", enabled.
     await expect(section).toBeDisabled()
     await expect(section).toHaveText('Export Section (0:03 - 0:05)')

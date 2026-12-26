@@ -71,6 +71,11 @@ export interface SessionRestore {
   showSessionPrompt: boolean;
   /** The session the prompt is offering, or `null`. */
   pendingSession: SessionState | null;
+  /**
+   * The prompt was re-offered from a newer save. It says so itself, since the
+   * notice paints under it (ESCSUITE-675).
+   */
+  sessionReoffered: boolean;
   /** This tab's id: the key of its own session slot (ESCSUITE-274). */
   tabId: string;
   handleRestoreSession: (session: SessionState) => Promise<void>;
@@ -120,6 +125,7 @@ export function useSessionRestore({
   const [sessionRestored, setSessionRestored] = useState(false);
   const [showSessionPrompt, setShowSessionPrompt] = useState(false);
   const [pendingSession, setPendingSession] = useState<SessionState | null>(null);
+  const [sessionReoffered, setSessionReoffered] = useState(false);
   // This tab's id, read once per mount (a reload keeps it: `tabId.ts`), and
   // replaced only when the startup check finds it held by a live tab. A frame's
   // comes from the host's `?tabKey=` or lasts this page load (ESCSUITE-332).
@@ -283,6 +289,7 @@ export function useSessionRestore({
         // newer still, is not considered.)
         offeredSlotRef.current = { ...offered, slot: atAnswer };
         setPendingSession(atAnswer.session);
+        setSessionReoffered(true);
         showNotification(SESSION_NEWER_NOTICE, 'info');
       }
       return;
@@ -427,6 +434,7 @@ export function useSessionRestore({
     sessionRestored,
     showSessionPrompt,
     pendingSession,
+    sessionReoffered,
     tabId,
     handleRestoreSession,
     handleDeclineSession,

@@ -1,4 +1,4 @@
-// "Silence In–Out range" (ESCSUITE-612), at the export's mix: the sound every
+// "Silence section" (ESCSUITE-612), at the export's mix: the sound every
 // exporter encodes (and the headless kit renders through the same exporters)
 // is digital silence — every sample exactly 0 — across the silenced range,
 // and the sound either side of it is untouched. The timeline is the store's

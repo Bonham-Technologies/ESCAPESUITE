@@ -1,4 +1,4 @@
-// "Silence In–Out range" (ESCSUITE-612): take what was said in a marked
+// "Silence section" (ESCSUITE-612): take what was said in a marked
 // stretch of the timeline out of the sound and out of the captions, as one
 // undo step.
 //

@@ -1,0 +1,1 @@
+- Fixed: after silencing a section in ESCAPEARTIST, Export offers the full video first, not the silenced section; undo brings the in and out points back, and a status message no longer covers an open dialog (ESCSUITE-675).
