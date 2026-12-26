@@ -6,6 +6,8 @@ import styles from '../App.module.css';
 interface SessionRestorePromptProps {
   /** The session found in storage, summarised in the prompt. */
   session: SessionState;
+  /** Why the prompt is asking again, when it is: shown above the question's details. */
+  notice?: string;
   /** Restore the session. Handed the same session back. */
   onRestore: (session: SessionState) => void;
   /**
@@ -48,7 +50,7 @@ function swallowEscape(): void {
  * `session` is always present here — and so "closed" is "unmounted", which is
  * why `useDialogBehaviour` is left on its default `isOpen`.
  */
-export function SessionRestorePrompt({ session, onRestore, onDecline }: SessionRestorePromptProps) {
+export function SessionRestorePrompt({ session, notice, onRestore, onDecline }: SessionRestorePromptProps) {
   const dialogRef = useDialogBehaviour(swallowEscape);
   // Both buttons answer the same question, so once either is clicked neither
   // should fire again: a restore's own reads take a moment (ESCSUITE-96), and
@@ -80,6 +82,7 @@ export function SessionRestorePrompt({ session, onRestore, onDecline }: SessionR
         aria-labelledby="session-prompt-title"
       >
         <h2 id="session-prompt-title">Resume Previous Session?</h2>
+        {notice && <p role="alert">{notice}</p>}
         <p>
           You have an unsaved session from{' '}
           {new Date(session.timestamp).toLocaleString()}

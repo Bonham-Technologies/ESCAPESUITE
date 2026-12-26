@@ -49,6 +49,14 @@ function sessionWith(videoCount: number, clipCount: number, timestamp = 1_700_00
 }
 
 describe('SessionRestorePrompt', () => {
+  it('says why it is asking again, and only then (ESCSUITE-675)', () => {
+    const props = { session: sessionWith(1, 1), onRestore: vi.fn(), onDecline: vi.fn() };
+    const { rerender } = render(<SessionRestorePrompt {...props} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(<SessionRestorePrompt {...props} notice="Here is the newer one." />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Here is the newer one.');
+  });
+
   it('is a modal dialog labelled by its own heading', () => {
     render(<SessionRestorePrompt session={sessionWith(1, 1)} onRestore={vi.fn()} onDecline={vi.fn()} />);
 

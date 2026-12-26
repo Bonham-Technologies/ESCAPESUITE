@@ -1,4 +1,4 @@
-// What "Silence In–Out range" (ESCSUITE-612) tells the user once it has run.
+// What "Silence section" (ESCSUITE-612) tells the user once it has run.
 import { formatTimecode } from '../../utils/timeUtils';
 import type { NotificationType } from '../../app/useNotification';
 import type { SilenceRangeSummary } from '../../store/silenceRange';
@@ -22,8 +22,8 @@ export function silenceRangeMessage(summary: SilenceRangeSummary): { message: st
   if (flagged > 0) {
     parts.push(
       flagged === 1
-        ? "1 caption crosses the range's edge and still holds its words: it is selected, so edit or delete it."
-        : `${flagged} captions cross the range's edge and still hold their words: they are selected, so edit or delete them.`
+        ? "1 caption crosses the section's edge and still holds its words: it is selected, so edit or delete it."
+        : `${flagged} captions cross the section's edge and still hold their words: they are selected, so edit or delete them.`
     );
   }
   // A range with only captions in it silenced no sound: say so rather than imply it.

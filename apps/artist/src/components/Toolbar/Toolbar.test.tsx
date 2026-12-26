@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toolbar } from './Toolbar'
 import { useEditorStore } from '../../store/projectStore'
@@ -225,8 +225,8 @@ describe('Toolbar', () => {
     })
   })
 
-  describe('Silence In–Out range (ESCSUITE-612)', () => {
-    const silenceButton = () => screen.queryByRole('button', { name: 'Silence In–Out range' })
+  describe('Silence section (ESCSUITE-612)', () => {
+    const silenceButton = () => screen.queryByRole('button', { name: 'Silence section' })
 
     it('is offered only while both points are set', () => {
       addClip('clip1', 0, 5)
@@ -254,6 +254,24 @@ describe('Toolbar', () => {
       expect(onNotify).toHaveBeenCalledWith('Silenced 00:01.000–00:02.000.', 'success')
     })
 
+    it('clears the points it silenced between, and keeps the focus in the group (ESCSUITE-675)', async () => {
+      const user = userEvent.setup()
+      addClip('clip1', 0, 5)
+      store().setInPoint(1)
+      store().setOutPoint(2)
+      renderToolbar()
+
+      await user.click(silenceButton()!)
+
+      expect(store().inPoint).toBeNull()
+      expect(store().outPoint).toBeNull()
+      expect(silenceButton()).not.toBeInTheDocument()
+      expect(button(/Set in point/)).toHaveFocus()
+
+      act(() => store().undo())
+      expect(silenceButton()).toBeInTheDocument()
+    })
+
     it('says why when a locked track holds it back', async () => {
       const user = userEvent.setup()
       addClip('clip1', 0, 5)
@@ -266,6 +284,8 @@ describe('Toolbar', () => {
       await user.click(silenceButton()!)
 
       expect(onNotify).toHaveBeenCalledWith('Nothing was silenced: unlock Track 1 first.', 'error')
+      // Nothing was done, so the section stays marked for the next try.
+      expect(silenceButton()).toHaveFocus()
       expect(store().project.timeline.clips).toHaveLength(1)
     })
   })

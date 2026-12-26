@@ -431,7 +431,10 @@
   border-radius: var(--radius-md);
   font-size: 14px;
   font-weight: 500;
-  z-index: var(--z-tooltip);
+  /* Over the editor and its floating panel, under every dialog and its
+     backdrop: a toast never covers an open dialog (ESCSUITE-675). One raised
+     while a dialog is open is held until it closes (`useNotification.ts`). */
+  z-index: calc(var(--z-modal) - 1);
   animation: slideUp 0.3s ease;
 }
 

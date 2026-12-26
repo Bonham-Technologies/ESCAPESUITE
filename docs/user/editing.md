@@ -84,12 +84,13 @@ details, use **Redact**, which draws a solid box; see
 ## Silence what was said
 
 If someone read a password, a key or a customer's name aloud, set the in and out points around
-it (**I** and **O**) and press **Silence** in the toolbar's Section group (**Silence In–Out
-range**). Every track goes silent between the two points, in the preview and in every export, and
-the captions inside that stretch are removed, so the [offline player page](export.md)'s transcript
-and the caption files leave them out too. A caption that runs past either point still holds the
-words said inside the range: it is kept and selected, so you can edit or delete it. The silenced
-part of each clip is named "(silenced)" on the timeline, and one undo puts everything back.
+it (**I** and **O**) and press **Silence** in the toolbar's Section group (**Silence section**).
+Every track goes silent between the two points, in the preview and in every export, and the
+captions inside the section are removed, so the [offline player page](export.md)'s transcript and
+the caption files leave them out too. A caption that runs past either point still holds the words
+said inside the section: it is kept and selected, so you can edit or delete it. The silenced part
+of each clip is named "(silenced)" on the timeline. The in and out points are cleared, so
+**Export** offers the full video, and one undo puts everything back, the points included.
 
 This takes the words out of what you export. Your saved project (`.veditor`) still holds the
 original, unsilenced sound, as it still holds the picture under a Redact box; share the export,

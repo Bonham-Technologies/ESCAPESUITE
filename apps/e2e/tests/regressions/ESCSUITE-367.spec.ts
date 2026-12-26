@@ -89,7 +89,7 @@ test('a section of a two-hour timeline exports with its sound', async ({ page, b
   await expect(page.getByText('Project loaded successfully')).toBeVisible({ timeout: 30_000 })
 
   await page.getByRole('button', { name: 'Export video' }).click()
-  const section = page.getByRole('button', { name: /^Export Section/ })
+  const section = page.getByRole('button', { name: /^Export Section \(/ })
   await expect(section).toBeEnabled({ timeout: 15_000 })
   const downloadPromise = page.waitForEvent('download', { timeout: 90_000 })
   await section.click()

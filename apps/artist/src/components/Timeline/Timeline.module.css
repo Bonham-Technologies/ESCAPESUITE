@@ -835,8 +835,8 @@
   font-weight: 500;
 }
 
-/* Export Selection button in info bar */
-.exportSelectionBtn {
+/* Export Section button in info bar */
+.exportSectionBtn {
   padding: 2px 8px;
   border: 1px solid #4ade80;
   border-radius: var(--radius-sm);
@@ -848,7 +848,7 @@
   transition: all var(--transition-fast);
 }
 
-.exportSelectionBtn:hover {
+.exportSectionBtn:hover {
   background: rgba(74, 222, 128, 0.3);
   color: white;
 }

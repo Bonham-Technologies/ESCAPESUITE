@@ -25,7 +25,7 @@ function renderPane(overrides: Partial<ComponentProps<typeof TimelinePane>> = {}
     onAddTrack: vi.fn(),
     onZoomIn: vi.fn(),
     onZoomOut: vi.fn(),
-    onExportSelection: vi.fn(),
+    onExportSection: vi.fn(),
     showNotification: vi.fn(),
     onTranscribeDialogOpenChange: vi.fn(),
     onCheckCaptions: vi.fn(),
