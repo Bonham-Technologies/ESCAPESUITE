@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkForWipedStorage, dismissStorageWiped } from '../storage/wipedStorage'
 import { StorageWipedNotice } from './StorageWipedNotice'
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  delete window.escapesuiteStorageNote
+})
 afterEach(() => {
   vi.useRealTimers()
   act(() => dismissStorageWiped())
@@ -12,7 +15,7 @@ afterEach(() => {
 
 /** As the page before this one left it: a wipe seen and not dismissed. */
 function wipedStorage(): void {
-  localStorage.setItem('escapesuite-storage-note', 'wiped')
+  window.escapesuiteStorageNote = 'wiped'
   checkForWipedStorage()
 }
 
@@ -51,6 +54,7 @@ describe('StorageWipedNotice', () => {
     await userEvent.keyboard('{Enter}')
     expect(screen.queryByRole('region', { name: 'Saved work warning' })).not.toBeInTheDocument()
 
+    window.escapesuiteStorageNote = localStorage.getItem('escapesuite-storage-note')
     checkForWipedStorage()
     render(<StorageWipedNotice />)
     expect(screen.queryByRole('region', { name: 'Saved work warning' })).not.toBeInTheDocument()

@@ -35,8 +35,9 @@
   the last visit, as the DISA Chrome STIG's `DefaultCookiesSetting: 4` does on every close. No API
   says so: `persist()`, `persisted()`, the quota, the `persistent-storage` permission, storage
   buckets and `cookieStore` answer the same with and without that setting (measured in Chromium
-  159). But the HTTP cache survives it. `bootstrapApp()` calls `checkForWipedStorage()`, which
-  leaves a note in localStorage (`escapesuite-storage-note`: `kept` or `wiped`). A page the browser
+  159). But the HTTP cache survives it. A script at the top of each app's `index.html` leaves a
+  note in localStorage (`escapesuite-storage-note`: `kept` or `wiped`), before a second tab or a
+  reload can find the page in the cache, and `bootstrapApp()` calls `checkForWipedStorage()`. A page the browser
   already had (its navigation entry's `transferSize` is under its `encodedBodySize`: a cached copy
   or a 304) with no note and no offline worker in charge means the note was deleted. The note stays
   `wiped`, and both apps warn, until **Dismiss**.
@@ -45,6 +46,7 @@
     `no-store` or no validator; a browser that clears its cache too. All of these stay quiet.
   - **What else sets it off**: anyone who clears the site's data but not the cached files, and
     Safari's seven-day clean-up. The data did go, so the wording allows for both.
+    Someone who came with the site's storage blocked, then allowed it, is warned once for nothing.
   - Inside a frame it leaves the note and never warns: that is the host page's business.
   - `tests/production/storage-wiped-warning.spec.ts` checks it on every PR, and
     `tests/stig/storage.spec.ts` under the real policy in the Nightly.

@@ -574,7 +574,6 @@ test('HTTP: each scope gets its own hashed Content-Security-Policy, recomputed w
   }
 })
 
-// ESCSUITE-654: `--https`, for the STIG runs, with a certificate made on the spot.
 test('HTTP: with revalidate, a page the browser already has is answered 304 (ESCSUITE-730)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'serve-dist-test-'))
   writeFileSync(join(dir, 'index.html'), '<html><body>HUB</body></html>')
@@ -598,6 +597,7 @@ test('HTTP: with revalidate, a page the browser already has is answered 304 (ESC
   }
 })
 
+// ESCSUITE-654: `--https`, for the STIG runs, with a certificate made on the spot.
 test('HTTPS: the same pages and headers, with a throwaway certificate for localhost', async () => {
   const { get } = await import('node:https')
   const dir = mkdtempSync(join(tmpdir(), 'serve-dist-654-'))

@@ -7,7 +7,10 @@
 // the same with and without the setting.
 //
 // What gives it away is the browser's own HTTP cache, which that clean-up
-// leaves alone. This page always leaves a note in localStorage. So a page the
+// leaves alone. This page always leaves a note in localStorage, from a script at
+// the top of each app's `index.html`: left by the app itself, it came too late,
+// and a second tab opened with the first one, or a visit cut short, found a page
+// in the cache with no note and looked like a wipe. So a page the
 // browser already had a copy of, with no note, means the note was there and is
 // gone. On a first visit the whole page comes from the network. A new
 // deployment is a new page, so the sign is only there between visits to the
@@ -25,6 +28,16 @@ const KEPT = 'kept'
 /** The note once a wipe was seen, until the person dismisses the warning. */
 const WIPED = 'wiped'
 
+declare global {
+  interface Window {
+    /**
+     * The note as the script in `index.html` found it, before leaving one: null
+     * if there was none, and not set where storage is blocked or full.
+     */
+    escapesuiteStorageNote?: string | null
+  }
+}
+
 let wiped = false
 const listeners = new Set<() => void>()
 
@@ -39,28 +52,20 @@ function browserHadThisPage(): boolean {
 }
 
 /**
- * Read the note, decide, and leave a new one. Call it once, before the app
- * renders. Inside a frame it leaves the note, because a page of the same site
- * can put this page in the browser's cache that way, but never warns: there
- * the host page looks after what is kept.
+ * Decide from the note the page found. Call it once, before the app renders.
+ * Inside a frame it never warns: there the host page looks after what is kept.
  */
 export function checkForWipedStorage(): void {
+  if (isEmbedded()) return
+  const note = window.escapesuiteStorageNote
+  // An offline worker is wiped with the rest, so one in charge of this page
+  // means nothing was.
+  wiped = note === WIPED || (note === null && browserHadThisPage() && !navigator.serviceWorker?.controller)
+  if (!wiped) return
   try {
-    const note = localStorage.getItem(NOTE_KEY)
-    if (isEmbedded()) {
-      if (note === null) localStorage.setItem(NOTE_KEY, KEPT)
-      return
-    }
-    // An offline worker is wiped with the rest, so one in charge of this page
-    // means nothing was. It also answers from its own copy, and can fetch a new
-    // build's page before that page has ever run.
-    const seen = note === WIPED || (note === null && browserHadThisPage() && !navigator.serviceWorker?.controller)
-    // Written before it is believed: where nothing can be written, no note is
-    // ever found, and every visit would look like a wipe.
-    localStorage.setItem(NOTE_KEY, seen ? WIPED : KEPT)
-    wiped = seen
+    localStorage.setItem(NOTE_KEY, WIPED)
   } catch {
-    // Storage is blocked or full: nothing can be told.
+    // Warned on this page at least.
   }
 }
 

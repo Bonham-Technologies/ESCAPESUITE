@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import artistPage from '../../../../apps/artist/index.html?raw'
+import craftPage from '../../../../apps/craft/index.html?raw'
 
 const NOTE_KEY = 'escapesuite-storage-note'
 
@@ -27,8 +29,20 @@ function storageThatRefuses(): void {
   })
 }
 
+/** The script at the top of an app's page, which leaves the note. */
+function headScript(page: string): string {
+  return /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? 'throw new Error("no script")'
+}
+
+/** The page starts to arrive, and gets no further. */
+function pageStarts(): void {
+  delete window.escapesuiteStorageNote
+  new Function(headScript(craftPage))()
+}
+
 /** A fresh page: the module starts over, the browser's storage does not. */
 async function loadPage() {
+  pageStarts()
   vi.resetModules()
   const page = await import('./wipedStorage')
   page.checkForWipedStorage()
@@ -41,6 +55,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(performance, 'getEntriesByType')
   Reflect.deleteProperty(navigator, 'serviceWorker')
+})
+
+describe('the script that leaves the note', () => {
+  it('is the same in both apps, and comes before anything that can hold the page up', () => {
+    expect(headScript(craftPage)).toContain(NOTE_KEY)
+    expect(headScript(artistPage)).toBe(headScript(craftPage))
+    for (const page of [craftPage, artistPage]) {
+      expect(page.slice(0, page.indexOf('<script>'))).not.toMatch(/<(script|link|style)\b/)
+    }
+  })
 })
 
 describe('checkForWipedStorage', () => {
@@ -62,6 +86,32 @@ describe('checkForWipedStorage', () => {
     pageLoad(NOT_CHANGED)
     localStorage.setItem(NOTE_KEY, 'kept')
     expect((await loadPage()).getStorageWiped()).toBe(false)
+  })
+
+  it('does not take a first visit that was cut short, or a second tab opened with it, for a wipe', async () => {
+    pageStarts()
+    pageLoad(NOT_CHANGED)
+    expect((await loadPage()).getStorageWiped()).toBe(false)
+  })
+
+  it('does not guess when the script that leaves the note did not run', async () => {
+    pageLoad(NOT_CHANGED)
+    delete window.escapesuiteStorageNote
+    vi.resetModules()
+    const page = await import('./wipedStorage')
+    page.checkForWipedStorage()
+    expect(page.getStorageWiped()).toBe(false)
+    expect(localStorage.getItem(NOTE_KEY)).toBeNull()
+  })
+
+  it('still warns on this page when the note cannot be kept', async () => {
+    pageLoad(NOT_CHANGED)
+    pageStarts()
+    storageThatRefuses()
+    vi.resetModules()
+    const page = await import('./wipedStorage')
+    page.checkForWipedStorage()
+    expect(page.getStorageWiped()).toBe(true)
   })
 
   it.each([

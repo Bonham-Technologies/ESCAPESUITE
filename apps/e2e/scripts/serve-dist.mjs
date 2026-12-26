@@ -64,7 +64,7 @@
  * `no-store` (ESCSUITE-730). Not over `--https`: Chromium caches nothing from
  * a certificate it does not trust.
  *
- * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>] [--https]
+ * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>] [--https | --revalidate]
  */
 
 import { execFileSync } from 'node:child_process'
