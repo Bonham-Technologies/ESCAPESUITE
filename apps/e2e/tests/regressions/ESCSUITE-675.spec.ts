@@ -6,6 +6,7 @@ import {
   importMediaAndAddToTimeline,
   makeToneWav,
   openExportDialog,
+  seedTextClip,
 } from '../../utils/artist'
 import { waitForAppReady } from '../../utils/ready'
 
@@ -68,4 +69,30 @@ test('after a Silence, Export offers the full video first, and undo brings the s
   await openExportDialog(page)
   await expect(quickExports(page)).toHaveCount(2)
   await expect(quickExports(page).first()).toHaveAccessibleName(/^Export Section \(0:01 - 0:02\)/)
+})
+
+test('a failed Save & Load says why in the dialog that stays open, not only in the toast under it', async ({ page }) => {
+  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+  await seedTextClip(page)
+  // Every browser saves to this stand-in file, whose disk is full.
+  await page.evaluate(() => {
+    Object.assign(window, {
+      showSaveFilePicker: async () => ({
+        name: 'full.veditor',
+        createWritable: async () => {
+          throw new DOMException('No space left.', 'QuotaExceededError')
+        },
+      }),
+    })
+  })
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'incoming.veditor',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('{}'),
+  })
+  await page.getByTestId('project-load-save').click()
+  const question = page.getByRole('dialog', { name: 'Load Project' })
+  await expect(question.getByRole('alert')).toContainText('the disk is full')
+  await expect(page.getByTestId('project-load-save')).toBeEnabled()
 })

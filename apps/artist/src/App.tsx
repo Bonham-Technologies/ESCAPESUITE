@@ -25,7 +25,7 @@ import { SessionRestorePrompt } from './app/SessionRestorePrompt';
 import { useThemeLifecycle } from './app/useThemeLifecycle';
 import { useNotification } from './app/useNotification';
 import { useProjectActions } from './app/useProjectActions';
-import { useSessionRestore } from './app/useSessionRestore';
+import { SESSION_NEWER_NOTICE, useSessionRestore } from './app/useSessionRestore';
 import { useSessionAutosave } from './app/useSessionAutosave';
 import { useTimelineZoom } from './app/useTimelineZoom';
 import { useAppKeyboardShortcuts } from './app/useAppKeyboardShortcuts';
@@ -125,6 +125,7 @@ function App() {
     sessionRestored,
     showSessionPrompt,
     pendingSession,
+    sessionReoffered,
     tabId,
     handleRestoreSession,
     handleDeclineSession,
@@ -155,6 +156,7 @@ function App() {
     isSaving,
     isLoading,
     showProjectLoadDialog,
+    projectLoadSaveError,
     handleSaveProject,
     handleSaveProjectAs,
     forgetProjectFile,
@@ -391,6 +393,7 @@ function App() {
         <SessionRestorePrompt
           key={pendingSession.timestamp}
           session={pendingSession}
+          notice={sessionReoffered ? SESSION_NEWER_NOTICE : undefined}
           onRestore={handleRestoreSession}
           onDecline={handleDeclineSession}
         />
@@ -403,6 +406,7 @@ function App() {
       <ProjectLoadDialog
         isOpen={showProjectLoadDialog}
         isSaving={isSaving}
+        saveError={projectLoadSaveError}
         onCancel={handleProjectLoadCancel}
         onSaveAndLoad={handleProjectLoadSaveAndLoad}
         onDiscardAndLoad={handleProjectLoadDiscardAndLoad}
