@@ -211,6 +211,7 @@ describe('the shared accent and corners', () => {
   // themes, where the light theme's accent would be 2.8:1.
   it('paints the parts that are dark in both themes with --accent-on-dark', () => {
     const PARTS: [string, string, string][] = [
+      ['src/components/KeyframePanel/KeyframePanel.module.css', '.panel :focus-visible', 'outline-color'],
       ['src/components/KeyframePanel/KeyframeGraph.module.css', '.graph:focus-visible', 'outline'],
       ['src/components/KeyframePanel/KeyframeGraph.module.css', '.curve', 'stroke'],
       ['src/components/KeyframePanel/KeyframeGraph.module.css', '.keyframePoint.active', 'stroke'],

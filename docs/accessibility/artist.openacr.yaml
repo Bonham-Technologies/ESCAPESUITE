@@ -408,10 +408,12 @@ chapters:
         components:
           - name: web
             adherence:
-              level: not-evaluated
+              level: partially-supports
               notes: |-
-                No test checks the focus indicator on every control.
-                Related: apps/artist/src/styles/index.css
+                In the dark and the light theme, a test tabs through the editor with a video clip and with a text clip, the keyframe editor, the export dialog and the shortcuts list, and finds a focus indicator at least 2 CSS pixels thick, at a contrast of 3:1 or more, along at least half the edge of every control it reaches. It runs in Chromium only, and does not open the other dialogs or the caption, transcript and shape panels.
+                Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST with a video clip
+                Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST with a text clip, and its keyframe editor
+                Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST's export dialog and shortcuts sheet
       - num: 2.4.11
         components:
           - name: web

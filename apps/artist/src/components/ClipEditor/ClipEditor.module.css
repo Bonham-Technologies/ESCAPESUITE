@@ -241,7 +241,6 @@
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -483,7 +482,6 @@
 }
 
 .select:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -614,7 +612,6 @@
 }
 
 .textarea:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -660,7 +657,6 @@
 }
 
 .numberInput:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -867,7 +863,6 @@
 }
 
 .selectSmall:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 

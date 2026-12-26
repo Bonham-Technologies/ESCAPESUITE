@@ -69,6 +69,11 @@
   color: var(--text-primary);
 }
 
+/* Inside its edge: the sheet would cut the ring off (ESCSUITE-676). */
+.content:focus-visible {
+  outline-offset: -2px;
+}
+
 .content {
   flex: 1;
   overflow-y: auto;
