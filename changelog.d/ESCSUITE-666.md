@@ -1,1 +1,0 @@
-- Fixed: The Media Library's Add to timeline and remove buttons stayed invisible on keyboard focus and on touch screens (ESCSUITE-666).

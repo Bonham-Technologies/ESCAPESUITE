@@ -1,1 +1,0 @@
-- Fixed: overlapping Open requests in ESCAPEARTIST could replace a newer project and its edits (ESCSUITE-688).

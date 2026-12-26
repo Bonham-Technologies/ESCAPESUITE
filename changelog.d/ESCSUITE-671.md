@@ -1,1 +1,0 @@
-- Fixed: the Known limitations page was wider than a phone screen because of the long file hashes on it; they now wrap (ESCSUITE-671).

@@ -1,1 +1,0 @@
-- Added: the Getting started page has its first how-to video, "Open the tools from the home page", with a poster, captions and a transcript. `pnpm howto` now also writes each video's caption file and poster, and keeps it within the docs page's size limit (ESCSUITE-642).

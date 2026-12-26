@@ -1,5 +1,16 @@
 # @escapesuite/shared
 
+## 1.8.0
+
+### Minor Changes
+
+- 3fa8fbb: You can now turn off shortcuts made of a single letter, number or punctuation key, which dictation or a stray key press can set off by accident. ESCAPEARTIST has the "Single-key shortcuts" switch at the top of its shortcuts list, and ESCAPECRAFT has it beside the keys under the Record button and in Help. Combinations such as Ctrl+Z, and Escape, Space and the arrows, keep working, and your browser remembers the choice. The Recording and Editing guides in the Docs section explain it.
+
+### Patch Changes
+
+- 325a908: ESCAPECRAFT and ESCAPEARTIST now match the ESCAPE Suite home page: buttons, switches, focus outlines and other highlights are teal instead of pink or blue, and panels, buttons and dialogs have square corners. The record button, delete buttons and clip colours keep the colours they had. Layouts are the same, and nothing in your recordings, projects or exports changes.
+- 2c32a54: The last blue highlights in ESCAPECRAFT and ESCAPEARTIST are now teal: ticked checkboxes and chosen options, the frame and handles around a selected or cropped clip in the preview, the zoom region, the text box you type in, and a selected video clip on the timeline, whose name is easier to read. The preview frame is one teal in both themes, so it shows on light and dark footage. Your recordings, projects and exports don't change.
+
 ## 1.7.0
 
 ### Minor Changes

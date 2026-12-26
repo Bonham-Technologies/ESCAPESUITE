@@ -1,1 +1,0 @@
-- Fixed: switching projects during a save in ESCAPEARTIST could cause the next save to overwrite the previous project's file (ESCSUITE-684).

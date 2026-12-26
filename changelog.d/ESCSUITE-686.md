@@ -1,1 +1,0 @@
-- Fixed ESCAPECRAFT overwriting recordings in a chosen folder when two takes shared a timestamp. Each take keeps its tracks and marks together under an available name (ESCSUITE-686).

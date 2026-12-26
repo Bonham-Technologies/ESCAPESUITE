@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.25.0
+
+### Minor Changes
+
+- 3fa8fbb: You can now turn off shortcuts made of a single letter, number or punctuation key, which dictation or a stray key press can set off by accident. ESCAPEARTIST has the "Single-key shortcuts" switch at the top of its shortcuts list, and ESCAPECRAFT has it beside the keys under the Record button and in Help. Combinations such as Ctrl+Z, and Escape, Space and the arrows, keep working, and your browser remembers the choice. The Recording and Editing guides in the Docs section explain it.
+
+### Patch Changes
+
+- 325a908: ESCAPECRAFT and ESCAPEARTIST now match the ESCAPE Suite home page: buttons, switches, focus outlines and other highlights are teal instead of pink or blue, and panels, buttons and dialogs have square corners. The record button, delete buttons and clip colours keep the colours they had. Layouts are the same, and nothing in your recordings, projects or exports changes.
+- 9491886: In Firefox, starting a recording in ESCAPECRAFT could freeze the page at "Recording starts in 1" on some Linux audio setups (it was seen with PulseAudio on a heavily loaded machine). ESCAPECRAFT no longer makes the audio-clock request that could hang there, so the countdown ends and the take starts. Recordings in other browsers are unchanged.
+- 28f185c: When System Audio is on, ESCAPECRAFT now tells the browser that you'd like sound with your screen. Browsers that support this may use it to point you to the audio option in the share window; others work as before.
+- 2c32a54: The last blue highlights in ESCAPECRAFT and ESCAPEARTIST are now teal: ticked checkboxes and chosen options, the frame and handles around a selected or cropped clip in the preview, the zoom region, the text box you type in, and a selected video clip on the timeline, whose name is easier to read. The preview frame is one teal in both themes, so it shows on light and dark footage. Your recordings, projects and exports don't change.
+- 7699a12: In the light theme, "Click record to start capturing" is now easy to read on the black preview. It was dark grey on black. The screen icon above it is a little brighter in both themes.
+- 273af71: The progress bar in ESCAPECRAFT's player now works from the keyboard and with a screen reader: Tab reaches it, it says where you are in the recording, and the arrow keys, Home and End move it. With a mouse, the video now jumps when you let go of the button rather than when you press it, dragging still previews as you go, and Escape before you let go puts it back. Letting go outside the player no longer closes it.
+- 2c77136: When you stop a recording, the list now scrolls to the new recording and marks it "New" for a few seconds, so you can see it was saved on a small window too. Screen readers announce that it was saved, with its name.
+- a4fbd8d: If a separate webcam, microphone or system audio track fails to save, ESCAPECRAFT now keeps the temporary recording when crash protection is available. Free up space and choose Recover to save missing tracks without duplicating the ones already in your library. If recovery fails, reload the page to try again.
+- 4155e76: ESCAPECRAFT now adds a number to a recording’s folder copy when its name is taken. The screen, webcam, audio and marks share that number, so even recordings saved in two tabs at once stay together and earlier files stay intact.
+- dd4c1d1: In ESCAPECRAFT, the browser's Stop sharing button now ends and saves a picture-in-picture or cropped recording, even when paused. Stopping sharing before recording begins cancels the take.
+- 9ec72f1: Cancelling a recording in ESCAPECRAFT now releases your screen, camera and microphone immediately, even while another device prompt is open. A late permission response no longer keeps a device active.
+- 1cd2e35: Cancelling a recording while its thumbnail is being captured and starting another take no longer lets the old Stop button end the new take or replace its preview.
+- Updated dependencies [325a908]
+- Updated dependencies [2c32a54]
+- Updated dependencies [3fa8fbb]
+  - @escapesuite/shared@1.8.0
+
 ## 2.23.0
 
 ### Minor Changes

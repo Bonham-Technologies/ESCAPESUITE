@@ -1,1 +1,0 @@
-- Fixed: A delayed Stop from a cancelled recording could end the next take and save the wrong thumbnail (ESCSUITE-692).
