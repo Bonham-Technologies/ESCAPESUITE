@@ -94,7 +94,7 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
 
   // ESCSUITE-213: same shape as the paragraph loop — `getByRole('button')`
   // over an empty page is an empty list and five `if (isVisible)` no-ops.
-  // The hub's four CTA buttons are named instead.
+  // The hub's four CTAs, links that look like buttons, are named instead.
   test('buttons are touch-friendly size', async ({ page }) => {
     for (const name of [
       'Start recording',
