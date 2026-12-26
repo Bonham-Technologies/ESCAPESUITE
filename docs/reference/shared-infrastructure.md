@@ -30,6 +30,24 @@
   Recordings list once it holds a take (CRAFT shows no storage figure), ARTIST beside the storage
   figure in the media library's storage bar. A granted request exempts the origin from storage-pressure eviction; MDN
   does not say it exempts it from Safari's seven-day rule, and the Limitations page says so.
+- **Wiped-storage warning** (`packages/shared/src/storage/wipedStorage.ts`, ESCSUITE-730): a strip
+  under both apps' headers (`StorageWipedNotice`) when the browser deleted the site's storage since
+  the last visit, as the DISA Chrome STIG's `DefaultCookiesSetting: 4` does on every close. No API
+  says so: `persist()`, `persisted()`, the quota, the `persistent-storage` permission, storage
+  buckets and `cookieStore` answer the same with and without that setting (measured in Chromium
+  159). But the HTTP cache survives it. `bootstrapApp()` calls `checkForWipedStorage()`, which
+  leaves a note in localStorage (`escapesuite-storage-note`: `kept` or `wiped`). A page the browser
+  already had (its navigation entry's `transferSize` is under its `encodedBodySize`: a cached copy
+  or a 304) with no note and no offline worker in charge means the note was deleted. The note stays
+  `wiped`, and both apps warn, until **Dismiss**.
+  - **What it cannot see**: the first visit; the first one after a deployment (a new page is not in
+    the cache); a file opened from disk (`file://` has no HTTP cache); a server that sends
+    `no-store` or no validator; a browser that clears its cache too. All of these stay quiet.
+  - **What else sets it off**: anyone who clears the site's data but not the cached files, and
+    Safari's seven-day clean-up. The data did go, so the wording allows for both.
+  - Inside a frame it leaves the note and never warns: that is the host page's business.
+  - `tests/production/storage-wiped-warning.spec.ts` checks it on every PR, and
+    `tests/stig/storage.spec.ts` under the real policy in the Nightly.
 - **Single-file Builds**: `vite-plugin-singlefile` inlines all assets into one HTML file,
   but not a Web Worker — ESCAPEARTIST's `decodeWorker` needs a second mechanism
   (`isSingleFileBuild`, `apps/artist/singleFileBuild.js`, read by `apps/artist/vite.config.ts`)

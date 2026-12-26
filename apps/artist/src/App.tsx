@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { StorageWipedNotice } from '@escapesuite/shared/components';
 import { useEditorStore } from './store/projectStore';
 import { PreviewPlayer } from './components/Preview/PreviewPlayer';
 import { PlaybackControls } from './components/Preview/PlaybackControls';
@@ -299,6 +300,8 @@ function App() {
         isSaving={isSaving}
         canExport={clips.length > 0}
       />
+
+      <StorageWipedNotice />
 
       {/* Toolbar */}
       <Toolbar onShowShortcuts={() => setShowShortcuts(true)} onNotify={showNotification} />

@@ -59,10 +59,16 @@
  * for this run with `openssl` and kept only in memory (ESCSUITE-654). No
  * browser trusts it, so a test opens it with `ignoreHTTPSErrors`.
  *
+ * `--revalidate` lets the browser keep a copy of a page and ask whether it is
+ * still current, as Vercel and the intranet configurations do, instead of
+ * `no-store` (ESCSUITE-730). Not over `--https`: Chromium caches nothing from
+ * a certificate it does not trust.
+ *
  * Usage: node scripts/serve-dist.mjs [--dir <path>] [--port <port>] [--https]
  */
 
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { createReadStream, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -275,7 +281,12 @@ export function resolveFile(requestPath, base = root) {
   return resolvedPath ? fileFor(resolvedPath, base) : null
 }
 
-function createRequestHandler(base) {
+/** What Vercel sends for a file no `headers` entry gives a Cache-Control. */
+const REVALIDATE = 'public, max-age=0, must-revalidate'
+
+const etagOf = (file) => `"${createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 32)}"`
+
+function createRequestHandler(base, revalidate) {
   return (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { Allow: 'GET, HEAD' })
@@ -339,6 +350,17 @@ function createRequestHandler(base) {
       return
     }
 
+    if (revalidate) {
+      const etag = etagOf(file)
+      res.setHeader('ETag', etag)
+      if (!res.hasHeader('Cache-Control')) res.setHeader('Cache-Control', REVALIDATE)
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304)
+        res.end()
+        return
+      }
+    }
+
     res.writeHead(200, {
       'Content-Type': CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
       'Content-Length': statSync(file).size,
@@ -368,8 +390,8 @@ function createRequestHandler(base) {
  * temporary `dist/` for a real HTTP-level assertion, without binding the
  * default port or touching the real build output.
  */
-export function createServer(base = root, tls = null) {
-  const handler = createRequestHandler(base)
+export function createServer(base = root, tls = null, { revalidate = false } = {}) {
+  const handler = createRequestHandler(base, revalidate)
   return tls ? createHttpsServer(tls, handler) : createHttpServer(handler)
 }
 
@@ -396,7 +418,7 @@ export function throwawayCertificate() {
 // the default port — the same entry-point pattern `profile-top.mjs` uses.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const https = args.includes('--https')
-  const server = createServer(root, https ? throwawayCertificate() : null)
+  const server = createServer(root, https ? throwawayCertificate() : null, { revalidate: args.includes('--revalidate') })
   server.listen(port, '127.0.0.1', () => {
     console.log(`Serving ${root} at ${https ? 'https' : 'http'}://localhost:${port} (vercel.json redirects + rewrites)`)
   })

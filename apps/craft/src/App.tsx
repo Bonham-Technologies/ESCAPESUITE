@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { StorageWipedNotice } from '@escapesuite/shared/components';
 import styles from './App.module.css';
 import { useRecorderStore } from './store/recorderStore';
 import { useThemeLifecycle } from './hooks/useThemeLifecycle';
@@ -277,6 +278,8 @@ function App() {
     <div className={styles.app}>
       {/* Header */}
       <AppHeader state={state} notice={notice} onOpenHelp={() => setShowHelpModal(true)} />
+
+      <StorageWipedNotice />
 
       {/* Main content */}
       <main className={styles.main}>

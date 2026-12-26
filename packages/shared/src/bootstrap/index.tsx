@@ -7,6 +7,7 @@ import { ANALYTICS_ENABLED } from '../config'
 import { analyticsBeforeSend } from '../analytics/beforeSend'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { startNetworkWatch } from '../network/networkWatch'
+import { checkForWipedStorage } from '../storage/wipedStorage'
 
 export interface BootstrapConfig {
   /** The root element ID (default: 'root') */
@@ -60,6 +61,10 @@ export function bootstrapApp(config: BootstrapConfig): void {
   // while the page was still loading, is missed (the Known limitations page's
   // `network-readout` entry says so).
   startNetworkWatch()
+
+  // Whether the browser deleted this site's storage since the last visit
+  // (ESCSUITE-730). Before the first render: the app stores things of its own.
+  checkForWipedStorage()
 
   createRoot(rootElement).render(
     <StrictMode>

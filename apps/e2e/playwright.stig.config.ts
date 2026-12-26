@@ -43,11 +43,21 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   projects: [{ name: 'chromium' }],
-  webServer: {
-    command: 'node scripts/serve-dist.mjs --port 5191 --https',
-    url: 'https://localhost:5191/craft/',
-    ignoreHTTPSErrors: true,
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: 'node scripts/serve-dist.mjs --port 5191 --https',
+      url: 'https://localhost:5191/craft/',
+      ignoreHTTPSErrors: true,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    // Without a certificate, because Chromium keeps no copy of a page whose
+    // certificate it does not trust (ESCSUITE-730, `storage.spec.ts`).
+    {
+      command: 'node scripts/serve-dist.mjs --port 5192 --revalidate',
+      port: 5192,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+  ],
 })
