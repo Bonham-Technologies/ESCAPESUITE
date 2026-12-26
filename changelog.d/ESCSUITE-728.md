@@ -1,1 +1,0 @@
-- CI: the Nightly's how-to video test checks the intranet build for what it shows, the transcript without the player (ESCSUITE-728).

@@ -1,7 +1,7 @@
 {
   "name": "@escapesuite/artist",
   "private": true,
-  "version": "2.24.0",
+  "version": "2.25.0",
   "description": "Client-side web video editor",
   "type": "module",
   "scripts": {

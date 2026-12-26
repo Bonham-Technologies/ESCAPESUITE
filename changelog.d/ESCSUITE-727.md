@@ -1,1 +1,0 @@
-- Internal: the Nightly runs the three-browser end-to-end suite as four parallel jobs, because one job had reached its two-hour limit (ESCSUITE-727).

@@ -6,6 +6,56 @@ Notable changes to ESCAPE Suite, newest first. The format follows
 
 ## Unreleased
 
+## 2.25.0 - 2026-12-26
+
+- Fixed: the export dialog's Format radio buttons sit beside their labels, and the group is named "Format" for screen readers (ESCSUITE-635).
+- Changed: on portrait projects, export sizes such as 720p now set the width, so 720p of a 1080×1920 project is 720×1280 instead of 406×720; landscape and square exports are unchanged (ESCSUITE-637).
+- Docs: the user guide now covers voice-over, the portrait, square and 4:5 project presets, Test microphone and Check captions (ESCSUITE-638).
+- Fixed: "Try a sample project" says storage is full when the browser has run out of room for the site, instead of only saying the sample could not be made (ESCSUITE-639).
+- Added: `pnpm size` prints the brotli (quality 4) size of each app from a built `dist/`, so bundle-size figures always use one method (ESCSUITE-640).
+- Added: a docs page can show a how-to video with captions and a transcript; it loads from the project's GitHub releases only when you press play (ESCSUITE-641).
+- Added: the Getting started page has its first how-to video, "Open the tools from the home page", with a poster, captions and a transcript. `pnpm howto` now also writes each video's caption file and poster, and keeps it within the docs page's size limit (ESCSUITE-642).
+- Added: the Recording page has a how-to video, "Record your screen", with a poster, captions and a transcript: a second ESCAPECRAFT tab, really recording the home page, recorded by the first. `pnpm howto` now hands the tab-picking title from one tab to another, refuses to start a capture unless exactly one tab holds it, and picks the take that was not in the library when Stop was pressed (ESCSUITE-643).
+- Added: the Editing and Export pages each have a how-to video, "Edit a video: add it, trim it and put text on it" and "Export your video as a WebM file", with posters, captions and transcripts. `pnpm howto` can now make the clip a video edits, a real ESCAPECRAFT take cut to length by the headless ARTIST kit, and point at a control by CSS selector (ESCSUITE-644).
+- Fixed: the Editing page said media could be dragged from the Media Library onto the timeline; it now says to press + (**Add to timeline**) (ESCSUITE-644).
+- Fixed: choosing No limit for File size and exporting with a quick export button now clears the remembered limit, so the quick buttons are no longer turned off on every later open (ESCSUITE-646).
+- Fixed: in Firefox, starting an ESCAPECRAFT recording could freeze at "Recording starts in 1" on some Linux audio setups (seen with PulseAudio under load); the recorder no longer asks Firefox for the audio output timestamp, the call that could hang (ESCSUITE-648).
+- Docs: the Air-gapped guide and Known limitations say what works in a browser set up to the DISA Chrome STIG, and that closing it deletes recordings and projects; the Nightly tests it (ESCSUITE-654).
+- Internal: listed which render kit files ship to customers, for the review rules (ESCSUITE-660).
+- Added: clips on ESCAPEARTIST's timeline can be selected, moved and trimmed from the keyboard, and screen readers announce them (ESCSUITE-661).
+- CRAFT, ARTIST: ticked checkboxes, the frame round a selected or cropped clip in the preview and a selected video clip on the timeline are teal like the rest of the suite, not blue, and the README's pictures show the current look. A script test now fails when a stylesheet reads a custom property nothing defines (ESCSUITE-662).
+- Added: a "Single-key shortcuts" switch in ESCAPECRAFT and ESCAPEARTIST that turns off shortcuts made of one letter, number or punctuation key (ESCSUITE-663).
+- Fixed: In the light theme, ESCAPECRAFT's "Click record to start capturing" was dark grey on the black preview and hard to read (ESCSUITE-664).
+- Changed: The progress bar in ESCAPECRAFT's player is a slider that the keyboard and screen readers can use, and a mouse press on it can be cancelled with Escape (ESCSUITE-665).
+- Fixed: The Media Library's Add to timeline and remove buttons stayed invisible on keyboard focus and on touch screens (ESCSUITE-666).
+- Fixed: ARTIST's timeline clips no longer flicker while trimmed or moved, and letting go over empty timeline no longer moves the playhead or clears the selection (ESCSUITE-667).
+- Security: Updated `semver` 6.x, a development dependency, to 6.3.2, which fixes GHSA-rfgr-cjwv-66j6 (ESCSUITE-668).
+- Fixed: After you stopped a recording in ESCAPECRAFT, the new recording could land below the visible part of the sidebar, so nothing seemed to happen. The list now scrolls to it, marks it "New" for a few seconds, and screen readers hear that it was saved (ESCSUITE-669).
+- Changed: in ESCAPEARTIST, ← and → (and the step buttons) move the playhead one frame instead of one second, and Shift+← and Shift+→ move it a second; the preview shows the exact frame of each step (ESCSUITE-670).
+- Fixed: the Known limitations page was wider than a phone screen because of the long file hashes on it; they now wrap (ESCSUITE-671).
+- Docs: the Captions and FAQ pages say you can transcribe with your own speech model folder, also in Firefox and Safari, and which steps apply only to the browser's own recognition (ESCSUITE-672).
+- Changed: the landing page downloads nearly a third less code; each other hub page loads its own script when it is opened (ESCSUITE-673).
+- Changed: a finished export in ESCAPEARTIST no longer closes by itself after two seconds; it shows the file's name and size and stays until you press Done (ESCSUITE-674).
+- Fixed: ARTIST can reopen projects saved with In and Out at the same time and prevents new empty ranges (ESCSUITE-683).
+- Fixed: switching projects during a save in ESCAPEARTIST could cause the next save to overwrite the previous project's file (ESCSUITE-684).
+- Fixed how ESCAPECRAFT recovers a recording after a separate track fails to save. The temporary copy stays available for another attempt, and Recover skips tracks already in the library (ESCSUITE-685).
+- Fixed ESCAPECRAFT overwriting recordings in a chosen folder when two takes shared a timestamp. Each take keeps its tracks and marks together under an available name (ESCSUITE-686).
+- Fixed: cancelling Save & Load in ESCAPEARTIST could still replace your project when the save finished (ESCSUITE-687).
+- Fixed: overlapping Open requests in ESCAPEARTIST could replace a newer project and its edits (ESCSUITE-688).
+- Fixed: ESCAPEARTIST offers to resume projects with only text, shapes or captions after a reload or after the editing tab closes (ESCSUITE-689).
+- Fixed: Stop sharing now ends picture-in-picture and cropped recordings in ESCAPECRAFT, including paused takes, and cancels a pending start (ESCSUITE-690).
+- Fixed: ESCAPECRAFT releases acquired inputs immediately when a pending recording is cancelled or the recorder closes, and releases late inputs as they arrive (ESCSUITE-691).
+- Fixed: A delayed Stop from a cancelled recording could end the next take and save the wrong thumbnail (ESCSUITE-692).
+- Fixed: ESCAPEARTIST keeps linked tracks in sync after a ripple delete, even when the recording parts have different lengths (ESCSUITE-693).
+- Fixed: ESCAPEARTIST keeps a playing clip at the right point during cross-track transitions in video, GIF and still-frame exports (ESCSUITE-694).
+- Fixed: WebM, GIF and still-frame exports stop and name unreadable media instead of leaving out a picture (ESCSUITE-695).
+- Security: a development dependency, axios, moves to 1.22.0, which closes GHSA-6746-99mh-37fc and GHSA-26pv-57r2-4g6r; nothing in the shipped apps contains it (ESCSUITE-721).
+- Fixed: an MP4 export of MP4 clips could slow to a crawl in a hidden tab whenever the video encoder fell behind; it now waits on the encoder itself instead of a timer the browser slows down (ESCSUITE-723).
+- Docs: the "What stays on your device" page covers transcribing with your own speech model folder: it runs on the device and works with no network, while translating still needs the browser's own model (ESCSUITE-724).
+- Internal: the Nightly runs the three-browser end-to-end suite as four parallel jobs, because one job had reached its two-hour limit (ESCSUITE-727).
+- CI: the Nightly's how-to video test checks the intranet build for what it shows, the transcript without the player (ESCSUITE-728).
+Internal: the Nightly checks in Chrome and Edge on Windows that a browser set up to the DISA Chrome STIG deletes saved work on close, and that an administrator can allowlist the suite to keep it; the hub and the intranet build now also build on Windows (ESCSUITE-729).
+
 ## 2.24.0 - 2026-12-18
 
 - Security: the release workflow now hands the list of published packages to its script through an environment variable instead of pasting it into the script's source, so a quote in a package name or version can't break or change the step; a test now checks every workflow, not just two, for that pattern (ESCSUITE-589).

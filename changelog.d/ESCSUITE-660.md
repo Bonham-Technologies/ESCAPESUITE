@@ -1,1 +1,0 @@
-- Internal: listed which render kit files ship to customers, for the review rules (ESCSUITE-660).

@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.25.0
+
+### Minor Changes
+
+- 757b9f4: You can now select, move and trim clips on the timeline from the keyboard. Press Tab until a clip has a ring around it, choose a clip with the arrow keys, and move it with Alt and an arrow: a frame at a time, or a second with Shift too. Shift+Enter switches to trimming the clip's start or end. Screen readers announce each clip's name, kind, start and length, and whether it is selected. The shortcuts list and the Editing guide in the Docs section have all the keys.
+- 3fa8fbb: You can now turn off shortcuts made of a single letter, number or punctuation key, which dictation or a stray key press can set off by accident. ESCAPEARTIST has the "Single-key shortcuts" switch at the top of its shortcuts list, and ESCAPECRAFT has it beside the keys under the Record button and in Help. Combinations such as Ctrl+Z, and Escape, Space and the arrows, keep working, and your browser remembers the choice. The Recording and Editing guides in the Docs section explain it.
+- c9fcbd9: The left and right arrow keys now move the playhead one frame instead of a whole second, so you can find an exact frame from the keyboard. Hold the key to keep stepping, or add Shift to move a second. The two step buttons under the preview do the same, and the preview shows the exact frame you land on. The shortcuts list and the Editing guide in the Docs section have the new keys.
+
+### Patch Changes
+
+- 325a908: ESCAPECRAFT and ESCAPEARTIST now match the ESCAPE Suite home page: buttons, switches, focus outlines and other highlights are teal instead of pink or blue, and panels, buttons and dialogs have square corners. The record button, delete buttons and clip colours keep the colours they had. Layouts are the same, and nothing in your recordings, projects or exports changes.
+- 195847b: In the export dialog's Advanced options, each Format choice (WebM, MP4, GIF) now shows its radio button beside its name instead of above it, and screen readers announce the three as one group called "Format".
+- 4b32211: On portrait projects (taller than wide), export sizes such as 720p now mean 720 pixels wide, so 720p of a 1080×1920 project is 720×1280, the usual smaller size for Shorts and Reels. They used to mean the height, which made 720p a narrow 406×720. The Resolution list no longer shows 1080p beside Project when they are the same size, and the File size suggestion offers the new sizes too. A portrait GIF at the default 480p is now 480×854 instead of 270×480, so it is a bigger file. Headless render jobs follow the same rule for `options.resolution`. Landscape and square projects export exactly as before.
+- 31cadcb: When "Try a sample project" fails because the browser's storage for the site is full, ESCAPEARTIST now says "Storage quota exceeded. Remove some media to free up space." instead of only "Couldn't make the sample project.", so you know freeing space will fix it.
+- aaad67a: In the export dialog, choosing No limit for File size and exporting with the quick button (Export WebM…, Export Section or Export Full Video) now remembers that choice. Before, the dialog kept bringing back the File size limit from your last Advanced export every time it opened, which turned the quick buttons off again. Closing the dialog without exporting changes nothing that was saved.
+- 2c32a54: The last blue highlights in ESCAPECRAFT and ESCAPEARTIST are now teal: ticked checkboxes and chosen options, the frame and handles around a selected or cropped clip in the preview, the zoom region, the text box you type in, and a selected video clip on the timeline, whose name is easier to read. The preview frame is one teal in both themes, so it shows on light and dark footage. Your recordings, projects and exports don't change.
+- 35b7749: In the Media Library, a file's Add to timeline (+) and remove (×) buttons now show when you reach them with the Tab key, with a clear outline around the one in focus. On a touch screen they always show. Before, they appeared only under the mouse pointer. With a mouse nothing changes.
+- 6f34b19: A clip on the timeline now keeps one colour while you trim or move it, instead of flickering as the pointer crosses its edge. Letting go of a trim or a move over empty timeline no longer jumps the playhead there or clears your selection. A plain click there still does both. The playhead also stays put when you let go over the clip itself.
+- 764ea9b: A finished export now stays on screen until you press Done, and shows the file's name and size, with your File size limit when you set one.
+- 340f035: Setting In and Out at the same time keeps the last point. Projects saved with an empty range open again with their markers and media intact.
+- 2593ab4: If you switch projects while ESCAPEARTIST is saving, the new project keeps its own save destination. Saving a new project asks you to pick a file even if the previous save just finished.
+- 683f435: In ESCAPEARTIST, Cancel or Escape during Save & Load keeps your project open. A save already in progress can finish without replacing your later edits.
+- bb6b30b: ESCAPEARTIST ignores late file selections and cancelled loads. Once a project starts loading, wait for it to finish before opening another file.
+- 0bc420c: ESCAPEARTIST now offers to restore your text, shapes and captions even if you haven't imported any media.
+- e1b998b: Ripple Delete in ESCAPEARTIST now keeps picture and sound in sync when a linked microphone starts late or stops early. The clips move together until one reaches the start of the timeline or another clip. A locked track still blocks the whole edit.
+- 364afc6: When one clip fades into a clip already playing on another track, ESCAPEARTIST now keeps the second clip moving from the right moment. Video exports, GIFs and still frames follow its trim and speed, including in headless renders.
+- 59441ea: WebM, GIF and still-frame exports now stop and name the file when the browser cannot read a required picture. An incomplete export no longer looks successful.
+- e98a062: An MP4 export of MP4 clips no longer slows to a crawl when you switch to another tab in Chrome, Edge or Firefox while your computer's video encoder is busy.
+- Updated dependencies [325a908]
+- Updated dependencies [2c32a54]
+- Updated dependencies [3fa8fbb]
+  - @escapesuite/shared@1.8.0
+
 ## 2.24.0
 
 ### Minor Changes

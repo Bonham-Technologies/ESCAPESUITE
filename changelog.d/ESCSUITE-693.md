@@ -1,1 +1,0 @@
-- Fixed: ESCAPEARTIST keeps linked tracks in sync after a ripple delete, even when the recording parts have different lengths (ESCSUITE-693).

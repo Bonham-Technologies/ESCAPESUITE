@@ -1,1 +1,0 @@
-- Changed: the landing page downloads nearly a third less code; each other hub page loads its own script when it is opened (ESCSUITE-673).

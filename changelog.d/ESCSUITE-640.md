@@ -1,1 +1,0 @@
-- Added: `pnpm size` prints the brotli (quality 4) size of each app from a built `dist/`, so bundle-size figures always use one method (ESCSUITE-640).

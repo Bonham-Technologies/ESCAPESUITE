@@ -1,5 +1,32 @@
 # @escapesuite/plan
 
+## 2.25.0
+
+### Minor Changes
+
+- 728033e: A help page can now show a short how-to video above its written steps, with captions and a written transcript you can open beneath it. The video comes from the project's GitHub releases and starts loading only when you press play, so the page is no heavier until then; the offline help file and intranet copies show the transcript alone.
+
+### Patch Changes
+
+- 3a36853: The user guide now explains four recent features: recording a voice-over in ESCAPEARTIST (and that pausing or moving the playhead stops it), the portrait 9:16, square 1:1 and portrait 4:5 project sizes, Test microphone in ESCAPECRAFT, and Check captions.
+- dd86f29: The Getting started help page now opens with a 20-second video that shows how to open ESCAPECRAFT and ESCAPEARTIST from the home page, with captions and a written transcript. It loads only when you press play; the offline help file and intranet copies show the transcript alone.
+- b61c511: The Recording help page now opens with a short video of ESCAPECRAFT recording a screen: choosing the screen, starting, marking a moment, stopping, and where to download the recording or open it in ESCAPEARTIST. It has captions and a written transcript, and loads only when you press play; the offline help file and intranet copies show the transcript alone.
+- a05b67b: The Editing and Export help pages now open with short videos: one brings in a video, trims it and adds text, the other shows the export settings. Both have captions and a written transcript, and load only when you press play; the offline help file and intranet copies show the transcripts alone. The Editing page also says correctly how to put a file on the timeline: point at it in the Media Library and press its + (Add to timeline).
+- cc5cc96: The Privacy Policy now says that pressing play on a how-to video in our documentation loads that video from GitHub, what GitHub receives when you do, and that nothing loads from GitHub before you press play.
+- ab4b2ff: Known limitations and the Air-gapped deployment guide now say what happens in a browser set up to the DISA Chrome STIG: recording, editing and exporting work, but closing the browser deletes your recordings and projects, so download them and save each project to a file first.
+- 5075e1b: On the Limitations page, the note about MP4 exports without sound in Firefox no longer calls its ticket "parked"; that ticket is closed.
+- 757b9f4: You can now select, move and trim clips on the timeline from the keyboard. Press Tab until a clip has a ring around it, choose a clip with the arrow keys, and move it with Alt and an arrow: a frame at a time, or a second with Shift too. Shift+Enter switches to trimming the clip's start or end. Screen readers announce each clip's name, kind, start and length, and whether it is selected. The shortcuts list and the Editing guide in the Docs section have all the keys.
+- 3fa8fbb: You can now turn off shortcuts made of a single letter, number or punctuation key, which dictation or a stray key press can set off by accident. ESCAPEARTIST has the "Single-key shortcuts" switch at the top of its shortcuts list, and ESCAPECRAFT has it beside the keys under the Record button and in Help. Combinations such as Ctrl+Z, and Escape, Space and the arrows, keep working, and your browser remembers the choice. The Recording and Editing guides in the Docs section explain it.
+- c9fcbd9: The left and right arrow keys now move the playhead one frame instead of a whole second, so you can find an exact frame from the keyboard. Hold the key to keep stepping, or add Shift to move a second. The two step buttons under the preview do the same, and the preview shows the exact frame you land on. The shortcuts list and the Editing guide in the Docs section have the new keys.
+- 6960eee: The Limitations page now fits a phone screen, so you no longer have to scroll sideways to read it.
+- 83afbc0: The Captions and FAQ help pages now say that you can also transcribe with your own speech model folder, including in Firefox and Safari.
+- 62a47ea: The landing page loads faster: it downloads nearly a third less code. The help, privacy, terms and known limitations pages now load when you open them.
+- a978d3e: The "What stays on your device" help page now also covers transcribing with your own speech model folder.
+- Updated dependencies [325a908]
+- Updated dependencies [2c32a54]
+- Updated dependencies [3fa8fbb]
+  - @escapesuite/shared@1.8.0
+
 ## 2.24.0
 
 ### Patch Changes
