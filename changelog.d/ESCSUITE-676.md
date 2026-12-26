@@ -1,1 +1,1 @@
-- Fixed: in ESCAPEARTIST, every control you reach with the keyboard shows the same clear focus ring, text fields, drop-down lists and teal buttons included; ESCAPECRAFT's webcam size slider shows one too (ESCSUITE-676).
+- Fixed: in ESCAPEARTIST, every control you reach with the keyboard shows a clear focus ring, text fields, drop-down lists and teal buttons included; ESCAPECRAFT's webcam size slider shows one too (ESCSUITE-676).

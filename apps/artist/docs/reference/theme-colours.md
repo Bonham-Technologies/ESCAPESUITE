@@ -91,9 +91,11 @@ than `--text-secondary` (`#4a5568`, 7.53:1 on white) so the two still read as tw
   `:focus-visible`, 2px of `--accent-ring` with a 2px gap. The gap is what makes it show around a
   teal-filled button. Don't write `outline: none` unless something as clear shows the focus, as the
   clip list's active clip does: a 1px change of border colour is not enough. Where a container cuts
-  the ring off (the ruler, the media library, the shortcuts sheet), set `outline-offset: -2px`; in
-  the keyframe panel, dark in both themes, it takes `--accent-on-dark`.
-  `apps/e2e/tests/accessibility/focus-indicator.spec.ts` measures it in pixels at every Tab stop.
+  the ring off (the ruler, the media library, the shortcuts sheet), set `outline-offset: -2px`; give
+  a panel that scrolls `scroll-padding`, so Tab leaves room for the ring. In the keyframe panel, dark
+  in both themes, the ring takes `--accent-on-dark`.
+  `apps/e2e/tests/accessibility/focus-indicator.spec.ts` measures it in pixels at the Tab stops it
+  reaches.
 - **Left on `--accent-primary`, judged decorative or out of scope.** Hover borders that are never
   the only sign of anything (the resolution select, the keyframe editor button, the media
   library's storage buttons, Add overlay and Set, whose label and fill change too) and the export

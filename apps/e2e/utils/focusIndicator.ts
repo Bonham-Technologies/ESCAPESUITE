@@ -15,7 +15,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 const MIN_CONTRAST = 3
 /** How thick it must be, in CSS pixels. */
 const MIN_THICKNESS = 2
-/** How much of the way round the control it must go. */
+/** Its least area, over that of a line this thick all the way round the control. */
 const MIN_COVERAGE = 0.5
 /** How far outside a control its ring is looked for, in CSS pixels. */
 const MARGIN = 8
@@ -111,10 +111,14 @@ export interface FocusStop {
   coverage: number
 }
 
-/** Text a field selects when Tab reaches it is not an indicator, and neither is a blinking caret. */
-const SHOT_STYLE = `
+/**
+ * Text a field selects when Tab reaches it is not an indicator. Motion is off for
+ * the whole walk, not for each picture: turning it back on restarts a dialog's
+ * opening slide, and the next control would be measured while it moves.
+ */
+const WALK_STYLE = `
   ::selection { background: transparent !important; color: inherit !important; }
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 `
 
 /**
@@ -126,6 +130,13 @@ const SHOT_STYLE = `
 export async function measureTabStops(page: Page, within: Locator = page.locator('body')): Promise<FocusStop[]> {
   const root = await within.elementHandle()
   if (!root) throw new Error('nothing to tab through')
+  // An adopted sheet, which a page's content security policy does not block.
+  const walkStyle = await page.evaluateHandle((css) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    document.adoptedStyleSheets.push(sheet)
+    return sheet
+  }, WALK_STYLE)
   // Tab goes on from where the focus last was, even once that element is gone.
   await root.evaluate((el) => {
     const top = document.createElement('span')
@@ -153,8 +164,13 @@ export async function measureTabStops(page: Page, within: Locator = page.locator
         .find(Boolean)
       const kind = el.getAttribute('role') ?? (el instanceof HTMLInputElement ? `${el.type} input` : el.tagName.toLowerCase())
       const option = document.getElementById(el.getAttribute('aria-activedescendant') ?? '')
-      const { x, y, width, height } = (option ?? el).getBoundingClientRect()
-      return { name: `${kind} "${(name ?? '').slice(0, 60)}"`, x, y, width, height }
+      const shown = option ?? el
+      const { x, y, width, height } = shown.getBoundingClientRect()
+      // The way round the control, less what its rounded corners save (a circle's is pi times its width).
+      const style = getComputedStyle(shown).borderTopLeftRadius
+      const radius = Math.min(style.endsWith('%') ? Infinity : parseFloat(style) || 0, width / 2, height / 2)
+      const edge = 2 * (width + height) - (8 - 2 * Math.PI) * radius
+      return { name: `${kind} "${(name ?? '').slice(0, 60)}"`, x, y, width, height, edge }
     })
     if (!stop) break
 
@@ -165,7 +181,7 @@ export async function measureTabStops(page: Page, within: Locator = page.locator
     const height = Math.min(view.height, Math.ceil(stop.y + stop.height) + MARGIN) - y
     let area = 0
     if (width > 0 && height > 0) {
-      const shot = () => page.screenshot({ clip: { x, y, width, height }, scale: 'css', caret: 'hide', style: SHOT_STYLE })
+      const shot = () => page.screenshot({ clip: { x, y, width, height }, scale: 'css', caret: 'hide' })
       const focused = await shot()
       const control = await page.evaluateHandle(() => document.activeElement as HTMLElement)
       await control.evaluate((el) => el.blur())
@@ -173,9 +189,10 @@ export async function measureTabStops(page: Page, within: Locator = page.locator
       // Back, so a dialog that keeps Tab inside it still has the focus.
       await control.evaluate((el) => el.focus({ preventScroll: true }))
     }
-    stops.push({ name: stop.name, coverage: area / (2 * MIN_THICKNESS * (stop.width + stop.height)) })
+    stops.push({ name: stop.name, coverage: area / (MIN_THICKNESS * stop.edge) })
   }
-  await page.evaluate(() => {
+  await walkStyle.evaluate((sheet) => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet)
     for (const el of document.querySelectorAll('[data-focus-stop]')) el.removeAttribute('data-focus-stop')
   })
   return stops
@@ -183,8 +200,8 @@ export async function measureTabStops(page: Page, within: Locator = page.locator
 
 /**
  * Fails, naming the control, when a stop shows no indicator. Half a ring is
- * enough: a round button's ring is shorter than the box around it, and a
- * control scrolled to the edge of its panel has one side of its ring cut off.
+ * enough: the smoothed edge of a round button's ring is not counted, and a
+ * control at the edge of its panel can have one side of its ring cut off.
  */
 export function expectFocusVisible(stops: FocusStop[], where: string): void {
   const hidden = stops

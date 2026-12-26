@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { ARTIST_URL, importMediaAndAddToTimeline, makeToneWav } from '../../utils/artist'
 import { waitForAppReady } from '../../utils/ready'
 import { runAxeCheck } from '../../utils/accessibility'
+import { expectFocusVisible, measureTabStops } from '../../utils/focusIndicator'
 import { assertNetworkSilence, trackNetworkSilence } from '../../utils/networkSilence'
 import { clipSpans, pixelsPerSecond, playheadSeconds, timelineClips } from '../../utils/timeline'
 import { NO_LOCAL_FILE_PICKERS } from '../../utils/filePickers'
@@ -235,6 +236,17 @@ test.describe('Record voice-over (ESCSUITE-515)', () => {
       })
     }
   }
+
+  // ESCSUITE-676: the button's red outline replaced the focus ring.
+  test('the Stop button shows the keyboard focus while it records', async ({ page }) => {
+    await page.goto(ARTIST_URL)
+    await waitForAppReady(page, 'artist')
+    await voiceOver(page).getByRole('button', { name: 'Record voice-over' }).click()
+    await expect(voiceOver(page).getByRole('status')).toHaveText(/^Recording voice-over /, { timeout: 10_000 })
+    const stops = await measureTabStops(page, voiceOver(page))
+    expect(stops.map(({ name }) => name)).toContain('button "Stop voice-over"')
+    expectFocusVisible(stops, 'a voice-over being recorded')
+  })
 
   test('an editor embedded by a page that does not allow the microphone says so and does not ask', async ({ page }) => {
     // A host page that frames the editor and withholds the microphone from it

@@ -1334,6 +1334,11 @@
   flex: 1;
 }
 
+/* Inside its edge: the dialog would cut the ring off (ESCSUITE-676). */
+.helpBody:focus-visible {
+  outline-offset: -2px;
+}
+
 .helpNetwork {
   padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--border);

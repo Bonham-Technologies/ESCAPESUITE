@@ -49,6 +49,11 @@
   outline: 1px solid var(--accent-danger);
 }
 
+/* Its red outline would otherwise win over the global focus ring (ESCSUITE-676). */
+.stopButton:focus-visible {
+  outline: 2px solid var(--accent-ring);
+}
+
 .deviceSelect {
   max-width: 180px;
   box-sizing: border-box;

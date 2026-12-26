@@ -37,11 +37,13 @@ async function open(page: Page, url: string, app: 'plan' | 'craft' | 'artist', t
   await page.evaluate(() => document.fonts.ready)
 }
 
-/** Walks the page, or `within`, and checks it went through `through` and saw the focus everywhere. */
+/** Walks the page, or `within`, and checks it went through `through` (how each name starts) and saw the focus everywhere. */
 async function checkStops(page: Page, where: string, through: string[], within?: Parameters<typeof measureTabStops>[1]) {
   const stops = await measureTabStops(page, within)
   const names = stops.map(({ name }) => name)
-  for (const name of through) expect(names, `${where}: Tab reaches ${name}`).toContain(name)
+  for (const name of through) {
+    expect(names.some((reached) => reached.startsWith(name)), `${where}: Tab reaches ${name}, among ${names.join(', ')}`).toBe(true)
+  }
   expectFocusVisible(stops, where)
 }
 
@@ -58,13 +60,17 @@ for (const theme of ['dark', 'light'] as const) {
       await grantMediaPermissions(page)
       await open(page, 'http://localhost:5174', 'craft', theme)
       await expect(page.getByRole('button', { name: 'Start recording' })).toBeEnabled()
-      await checkStops(page, 'ESCAPECRAFT', ['textarea "Speaker notes"', 'button "Start recording"'])
+      await checkStops(page, 'ESCAPECRAFT', ['textarea "Speaker notes"', 'button "Start recording"', 'switch "Single-key shortcuts"'])
+      await page.getByRole('button', { name: 'Help - Recording Tips' }).click()
+      const help = page.getByRole('dialog', { name: 'Recording Tips' })
+      await checkStops(page, "ESCAPECRAFT's help", ['button "Close help"', 'div "Choosing What to Record'], help)
+      await help.getByRole('button', { name: 'Close help' }).click()
       const webcam = page.getByRole('button', { name: 'Webcam', exact: true })
       await webcam.click()
       await checkStops(page, 'ESCAPECRAFT with the webcam on', ['range input "Webcam overlay size"'])
       await webcam.click()
       await recordATake(page)
-      await checkStops(page, 'ESCAPECRAFT with a recording', ['button "Start recording"'])
+      await checkStops(page, 'ESCAPECRAFT with a recording', ['button "Play Recording', 'button "Delete Recording', 'button "Start recording"'])
     })
 
     test('ESCAPEARTIST with a video clip', async ({ page }) => {
@@ -88,7 +94,7 @@ for (const theme of ['dark', 'light'] as const) {
       await seedTextClip(page)
       await checkStops(page, 'ESCAPEARTIST with a text clip', ['select "Text alignment"', 'listbox "Clips on the timeline"'])
       await page.getByRole('button', { name: 'Open Keyframe Editor' }).click()
-      await checkStops(page, 'the keyframe editor', ['button "Close keyframe panel"', 'button "Play clip preview"'], keyframePanel(page))
+      await checkStops(page, 'the keyframe editor', ['button "Close keyframe panel"', 'button "Play clip preview"', 'button "Position X"'], keyframePanel(page))
     })
 
     test("ESCAPEARTIST's export dialog and shortcuts sheet", async ({ page }) => {
@@ -101,7 +107,7 @@ for (const theme of ['dark', 'light'] as const) {
       await checkStops(page, 'the export dialog', ['select "Quality"', 'select "File size"', 'button "Cancel"'], dialog)
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await page.getByRole('button', { name: 'Shortcuts' }).click()
-      await checkStops(page, 'the shortcuts sheet', ['button "Close (Escape)"', 'switch "Single-key shortcuts"'], page.getByRole('dialog'))
+      await checkStops(page, 'the shortcuts sheet', ['button "Close (Escape)"', 'switch "Single-key shortcuts"', 'a "Check for yourself"'], page.getByRole('dialog'))
     })
   })
 }
