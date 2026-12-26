@@ -48,7 +48,10 @@
   `vite.config.ts`) as the server snapshot, so the pre-rendered year matches the hydration render
   and React moves it on to the current year at once when they differ. `index.html`'s `<noscript>`
   is a one-line note with no heading, so no page ships two H1s; it keeps its links to `/craft/`
-  and `/artist/`, because the pre-rendered hero opens the tools with buttons, which need JavaScript.
+  and `/artist/`, beside the words that say the tools need JavaScript. The home page's calls to
+  action (the hero's two and the tool cards') are links to the same two paths (`toolUrl()`), so the
+  served HTML carries their addresses and they work before the script runs (ESCSUITE-678);
+  `trackToolLaunch()` reports the click from their `onClick`.
   Tests: `src/lib/prerender.test.ts`, `src/entry-server.test.tsx` (every page renders its H1 and
   text, and hydrating each one logs nothing and keeps the same nodes),
   `src/components/Layout/CopyrightYear.test.tsx`, `src/main.test.tsx` (both paths), and
@@ -202,7 +205,7 @@ The hub is built on the Bonham Technologies design system (the parent brand at b
 paper and ink, Archivo for text, IBM Plex Mono for technical content only (code), square corners,
 hairlines, open columns under a rule instead of boxed cards, no shadows or gradients. Safety
 orange (`--signal-fill`, text on it `--signal-on`) is the action colour: one primary button per
-view (the hero's "Start recording"); every other button is outlined. Focus rings are blue
+view (the hero's "Start recording", `.btnLinkPrimary` in `Home.module.css`); every other button is outlined. Focus rings are blue
 (`--focus-ring`).
 
 ESCAPE Suite's own identity inside that system (owner, 2026-11-17):

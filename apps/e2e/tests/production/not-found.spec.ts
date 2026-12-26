@@ -37,7 +37,7 @@ test.describe('production: unknown paths are real 404s (ESCSUITE-455)', () => {
 
     await main.getByRole('link', { name: /home page/i }).click()
     await expect(page).toHaveURL(`${BASE}/`)
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
   })
 
   // Each route's HTML is the hub's page with that route's own head
@@ -68,7 +68,7 @@ test.describe('production: unknown paths are real 404s (ESCSUITE-455)', () => {
     const response = await page.goto(`${BASE}/index.html`)
     expect(response?.status()).toBe(200)
     await expect(page).toHaveURL(`${BASE}/`)
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0)
   })
 

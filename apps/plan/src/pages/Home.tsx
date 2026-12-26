@@ -1,5 +1,6 @@
 import {
-  launchTool,
+  toolUrl,
+  trackToolLaunch,
   trackOfflineDownload,
   GITHUB_URL,
   RELEASES_URL,
@@ -30,10 +31,16 @@ export default function Home() {
               leaving the building.
             </p>
             <div className={styles.heroCta}>
-              <button className="primary" onClick={() => launchTool('craft')}>
+              <a
+                href={toolUrl('craft')}
+                className={`${styles.btnLink} ${styles.btnLinkPrimary}`}
+                onClick={() => trackToolLaunch('craft')}
+              >
                 Start recording
-              </button>
-              <button onClick={() => launchTool('artist')}>Open the editor</button>
+              </a>
+              <a href={toolUrl('artist')} className={styles.btnLink} onClick={() => trackToolLaunch('artist')}>
+                Open the editor
+              </a>
             </div>
             <p className={styles.heroLinks}>
               <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">View on GitHub</a>
@@ -92,9 +99,9 @@ export default function Home() {
               <li>Picture-in-Picture mode</li>
               <li>Saves locally, instantly</li>
             </ul>
-            <button onClick={() => launchTool('craft')}>
+            <a href={toolUrl('craft')} className={styles.btnLink} onClick={() => trackToolLaunch('craft')}>
               Use ESCAPECRAFT
-            </button>
+            </a>
           </div>
 
           <div className={styles.toolCard}>
@@ -115,9 +122,9 @@ export default function Home() {
               <li>Remove silences, add captions</li>
               <li>MP4 &amp; WebM export</li>
             </ul>
-            <button onClick={() => launchTool('artist')}>
+            <a href={toolUrl('artist')} className={styles.btnLink} onClick={() => trackToolLaunch('artist')}>
               Use ESCAPEARTIST
-            </button>
+            </a>
           </div>
         </div>
       </section>

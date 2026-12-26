@@ -3,18 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import Home from './Home'
 
-// launchTool and trackOfflineDownload are collaborators (real navigation/analytics
-// work) — mock them here, never the Home module under test.
+// trackToolLaunch and trackOfflineDownload are collaborators (real analytics work) — mock them here, never the Home module under test.
 vi.mock('../lib/launch', async () => {
   const actual = await vi.importActual<typeof import('../lib/launch')>('../lib/launch')
   return {
     ...actual,
-    launchTool: vi.fn(),
+    trackToolLaunch: vi.fn(),
     trackOfflineDownload: vi.fn(),
   }
 })
 
-import { launchTool, trackOfflineDownload } from '../lib/launch'
+import { trackToolLaunch, trackOfflineDownload } from '../lib/launch'
 
 // Home renders no router-aware components (every link is a plain external <a>),
 // so it needs no router wrapper.
@@ -29,8 +28,8 @@ describe('Home (open-source landing)', () => {
 
   it('renders the hero with Use-now CTAs for both tools', () => {
     renderHome()
-    expect(screen.getByRole('button', { name: /start recording/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /open the editor/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start recording' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the editor' })).toBeInTheDocument()
   })
 
   it('links to GitHub and the "all downloads" releases page from the hero', () => {
@@ -108,25 +107,30 @@ describe('Home (open-source landing)', () => {
     expect(note).toHaveTextContent(/changes with every release/i)
   })
 
-  it('launches ESCAPECRAFT from the hero "Start recording" CTA', async () => {
+  // ESCSUITE-678: they were buttons, which do nothing until the page's script
+  // has run and offer no "open in new tab".
+  it.each([
+    ['Start recording', 'craft', '/craft/'],
+    ['Open the editor', 'artist', '/artist/'],
+    ['Use ESCAPECRAFT', 'craft', '/craft/'],
+    ['Use ESCAPEARTIST', 'artist', '/artist/'],
+  ])('"%s" is a link to the tool that reports the launch', async (name, tool, path) => {
+    vi.stubEnv('DEV', false)
     const user = userEvent.setup()
     renderHome()
-    await user.click(screen.getByRole('button', { name: /start recording/i }))
-    expect(launchTool).toHaveBeenCalledWith('craft')
-  })
-
-  it('launches ESCAPEARTIST from the hero "Open the editor" CTA', async () => {
-    const user = userEvent.setup()
-    renderHome()
-    await user.click(screen.getByRole('button', { name: /open the editor/i }))
-    expect(launchTool).toHaveBeenCalledWith('artist')
-  })
-
-  it('launches ESCAPECRAFT from the tools-section "Use ESCAPECRAFT" CTA', async () => {
-    const user = userEvent.setup()
-    renderHome()
-    await user.click(screen.getByRole('button', { name: /use escapecraft/i }))
-    expect(launchTool).toHaveBeenCalledWith('craft')
+    const link = screen.getByRole('link', { name })
+    expect(link).toHaveAttribute('href', path)
+    expect(link).not.toHaveAttribute('target')
+    // jsdom can't follow the link and says so; only the report is checked here.
+    const navError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await user.click(link)
+    } finally {
+      navError.mockRestore()
+      vi.unstubAllEnvs()
+    }
+    expect(trackToolLaunch).toHaveBeenCalledTimes(1)
+    expect(trackToolLaunch).toHaveBeenCalledWith(tool)
   })
 
   it('lists the editor features on the ESCAPEARTIST card, with silence removal and captions (ESCSUITE-446)', () => {
@@ -139,13 +143,6 @@ describe('Home (open-source landing)', () => {
       'Remove silences, add captions',
       'MP4 & WebM export',
     ])
-  })
-
-  it('launches ESCAPEARTIST from the tools-section "Use ESCAPEARTIST" CTA', async () => {
-    const user = userEvent.setup()
-    renderHome()
-    await user.click(screen.getByRole('button', { name: /use escapeartist/i }))
-    expect(launchTool).toHaveBeenCalledWith('artist')
   })
 
   it('tracks the offline build download with no tool from the hero "all downloads" link', async () => {

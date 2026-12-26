@@ -40,13 +40,13 @@ export function toolUrl(tool: ToolId): string {
   return import.meta.env.DEV ? DEV_URLS[tool] : PROD_URLS[tool]
 }
 
-export function launchTool(tool: ToolId): void {
+/**
+ * Reports a click on one of the hub's links to a tool, before the browser
+ * follows it. The link itself does the opening (`href={toolUrl(tool)}`), so it
+ * works before the page's script has run, or without it (ESCSUITE-678).
+ */
+export function trackToolLaunch(tool: ToolId): void {
   analytics.toolLaunched(tool)
-  if (import.meta.env.DEV) {
-    window.open(toolUrl(tool), '_blank')
-  } else {
-    window.location.assign(toolUrl(tool))
-  }
 }
 
 /**
@@ -54,9 +54,8 @@ export function launchTool(tool: ToolId): void {
  * it: the hero's "all downloads" link (no `tool` — it names no single app)
  * and the open-source section's per-app "Download ESCAPECRAFT" /
  * "Download ESCAPEARTIST" links. Every one of these anchors navigates in a
- * new tab (`target="_blank"`), so — unlike `launchTool`'s same-tab
- * `location.assign` — there is no race between this call and the navigation
- * it precedes.
+ * new tab (`target="_blank"`), so there is no race between this call and the
+ * navigation it precedes.
  */
 export function trackOfflineDownload(tool?: ToolId): void {
   analytics.offlineBuildDownloaded(tool)

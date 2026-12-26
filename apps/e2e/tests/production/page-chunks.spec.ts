@@ -147,7 +147,7 @@ test.describe('production: each hub page has its own script (ESCSUITE-673)', () 
     await expect(page).toHaveURL(`${BASE}/terms`)
     // Held back: the landing page is still what the visitor sees.
     await page.waitForTimeout(300)
-    await expect(page.getByRole('button', { name: /start recording/i }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
     await expect(heading(page, TERMS.h1)).toHaveCount(0)
 
     release()
@@ -158,7 +158,7 @@ test.describe('production: each hub page has its own script (ESCSUITE-673)', () 
 
     // Back, and forward again: the page is already here.
     await page.goBack()
-    await expect(page.getByRole('button', { name: /start recording/i }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
     await page.goForward()
     await expect(heading(page, TERMS.h1)).toBeVisible()
     expect(await marked(page)).toBe(true)
