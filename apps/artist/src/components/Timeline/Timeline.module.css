@@ -39,6 +39,11 @@
   display: none;
 }
 
+/* Inside its edge: the row it fills would cut the ring off (ESCSUITE-676). */
+.ruler:focus-visible {
+  outline-offset: -2px;
+}
+
 .rulerContent {
   position: relative;
   height: 100%;
@@ -224,6 +229,8 @@
   direction: rtl;
   background: transparent;
   border-radius: var(--radius-sm);
+  /* Its ring close in: the header list cuts off what reaches past the first track. */
+  outline-offset: -1px;
 }
 
 .trackVolumeSlider::-webkit-slider-thumb {
@@ -300,7 +307,6 @@
   color: var(--text-primary);
   font-size: 11px;
   font-weight: 500;
-  outline: none;
 }
 
 /* Track container (scrollable area) */
