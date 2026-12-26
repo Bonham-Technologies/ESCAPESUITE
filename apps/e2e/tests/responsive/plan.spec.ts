@@ -54,8 +54,8 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
   // asserted, with the original's "narrower than the viewport" claim kept
   // unconditionally beside it.
   test('hero section stacks vertically', async ({ page }) => {
-    const record = page.getByRole('button', { name: 'Start recording' })
-    const edit = page.getByRole('button', { name: 'Open the editor' })
+    const record = page.getByRole('link', { name: 'Start recording' })
+    const edit = page.getByRole('link', { name: 'Open the editor' })
     await expect(record).toBeVisible()
     await expect(edit).toBeVisible()
 
@@ -102,11 +102,11 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
       'Use ESCAPECRAFT',
       'Use ESCAPEARTIST',
     ]) {
-      const button = page.getByRole('button', { name })
+      const button = page.getByRole('link', { name })
       await expect(button).toBeVisible()
       const box = (await button.boundingBox())!
-      // `index.css`'s global `button` rule sets `min-height: 44px` for WCAG
-      // 2.5.8 — these are the controls that rule exists for.
+      // `Home.module.css`'s `.btnLink` sets `min-height: 44px` for WCAG 2.5.8,
+      // as `index.css` does for every button.
       expect(box.height).toBeGreaterThanOrEqual(44)
     }
   })
@@ -141,8 +141,8 @@ test.describe('ESCAPEPLAN Mobile Layout', () => {
   }
 
   test('tool cards stack on mobile', async ({ page }) => {
-    const craftButton = page.getByRole('button', { name: 'Use ESCAPECRAFT' })
-    const artistButton = page.getByRole('button', { name: 'Use ESCAPEARTIST' })
+    const craftButton = page.getByRole('link', { name: 'Use ESCAPECRAFT' })
+    const artistButton = page.getByRole('link', { name: 'Use ESCAPEARTIST' })
 
     const craftBox = await craftButton.boundingBox()
     const artistBox = await artistButton.boundingBox()
@@ -207,10 +207,10 @@ test.describe('ESCAPEPLAN Desktop Layout', () => {
     await waitForAppReady(page, 'plan')
 
     const craftBox = await page
-      .getByRole('button', { name: 'Use ESCAPECRAFT' })
+      .getByRole('link', { name: 'Use ESCAPECRAFT' })
       .boundingBox()
     const artistBox = await page
-      .getByRole('button', { name: 'Use ESCAPEARTIST' })
+      .getByRole('link', { name: 'Use ESCAPEARTIST' })
       .boundingBox()
 
     expect(craftBox).not.toBeNull()

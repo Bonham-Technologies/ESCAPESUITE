@@ -41,7 +41,7 @@ async function renderApp(initialPath: string) {
 describe('App routes', () => {
   it('renders Home at "/"', async () => {
     await renderApp('/')
-    expect(screen.getByRole('button', { name: /start recording/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start recording' })).toBeInTheDocument()
   })
 
   it('renders Privacy at "/privacy"', async () => {
@@ -67,7 +67,7 @@ describe('App routes', () => {
   it('renders the not-found page for an unmatched path, not the home page', async () => {
     await renderApp('/does-not-exist')
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /start recording/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Start recording' })).not.toBeInTheDocument()
     expect(screen.getByText('ESCAPE')).toBeInTheDocument()
   })
 
@@ -76,7 +76,7 @@ describe('App routes', () => {
   // as every unmatched path did before ESCSUITE-455.
   it('sends /index.html to the home page, not the not-found page', async () => {
     await renderApp('/index.html')
-    expect(screen.getByRole('button', { name: /start recording/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start recording' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument()
   })
 

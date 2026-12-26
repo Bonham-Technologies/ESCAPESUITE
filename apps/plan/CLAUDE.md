@@ -103,8 +103,9 @@ event before navigating.
   `CLAUDE.md`'s "Vercel Analytics" for the `BUILD_MODE === 'saas'` gate and why the standalone
   build ships no analytics runtime at all.
 - Custom events in `src/lib/analytics.ts`:
-  - `Tool Launched` (with tool: craft/artist) — `launchTool()` in `lib/launch.ts`, called from
-    the hero and tools-section CTA buttons on `Home.tsx`
+  - `Tool Launched` (with tool: craft/artist) — `trackToolLaunch()` in `lib/launch.ts`, the
+    `onClick` of the hero and tools-section links to `/craft/` and `/artist/` on `Home.tsx`
+    (plain links, so they work before the script runs or without it: ESCSUITE-678)
   - `Offline Build Downloaded` (with an optional `tool: craft/artist`) — `trackOfflineDownload()`
     in `lib/launch.ts`, wired to the `onClick` of three anchors on `Home.tsx`: the hero's
     secondary "All downloads" link (no `tool` — it names no single app, and points at GitHub's
@@ -117,8 +118,7 @@ event before navigating.
     build attached at all; see the root `CLAUDE.md`'s "Release" / "Standalone Release" for how
     `release.yml` and `standalone-release.yml` keep `/releases/latest` itself pointed at the
     umbrella release (ESCSUITE-195). All three anchors are `target="_blank"`, so there is no race
-    between firing the event and the browser following the link, unlike `launchTool`'s same-tab
-    `location.assign`
+    between firing the event and the browser following the link
 
 ## Design and themes
 
