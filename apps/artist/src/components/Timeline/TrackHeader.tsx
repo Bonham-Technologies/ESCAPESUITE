@@ -180,54 +180,50 @@ export const TrackHeader = React.memo(function TrackHeader({
 
       {/* Right side: Track info and controls */}
       <div className={styles.trackInfoSection}>
-        <div className={styles.trackHeaderTop}>
-          {isEditingName ? (
-            <input
-              type="text"
-              className={styles.trackNameInput}
-              value={editingName}
-              onChange={handleTrackNameChange}
-              onBlur={handleTrackNameBlur}
-              onKeyDown={handleTrackNameKeyDown}
-              aria-label="Track name"
-              autoFocus
-            />
-          ) : (
-            <button
-              type="button"
-              ref={renameButtonRef}
-              className={styles.trackName}
-              onClick={handleTrackNameStart}
-              onDoubleClick={handleTrackNameStart}
-              aria-label={`Rename track ${track.name}`}
-            >
-              {track.name}
-            </button>
-          )}
-          <div className={styles.trackReorderBtns}>
-            <button
-              className={styles.trackMoveBtn}
-              onClick={() => onMoveTrackUp(track.id)}
-              disabled={index === 0}
-              title="Move track up"
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 4L4 14h16L12 4z" />
-              </svg>
-            </button>
-            <button
-              className={styles.trackMoveBtn}
-              onClick={() => onMoveTrackDown(track.id)}
-              disabled={index === trackCount - 1}
-              title="Move track down"
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 20l8-10H4l8 10z" />
-              </svg>
-            </button>
-          </div>
-        </div>
+        {isEditingName ? (
+          <input
+            type="text"
+            className={styles.trackNameInput}
+            value={editingName}
+            onChange={handleTrackNameChange}
+            onBlur={handleTrackNameBlur}
+            onKeyDown={handleTrackNameKeyDown}
+            aria-label="Track name"
+            autoFocus
+          />
+        ) : (
+          <button
+            type="button"
+            ref={renameButtonRef}
+            className={styles.trackName}
+            onClick={handleTrackNameStart}
+            onDoubleClick={handleTrackNameStart}
+            aria-label={`Rename track ${track.name}`}
+          >
+            {track.name}
+          </button>
+        )}
         <div className={styles.trackControls}>
+          <button
+            className={styles.trackControlBtn}
+            onClick={() => onMoveTrackUp(track.id)}
+            disabled={index === 0}
+            title="Move track up"
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 4L4 14h16L12 4z" />
+            </svg>
+          </button>
+          <button
+            className={styles.trackControlBtn}
+            onClick={() => onMoveTrackDown(track.id)}
+            disabled={index === trackCount - 1}
+            title="Move track down"
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 20l8-10H4l8 10z" />
+            </svg>
+          </button>
           <button
             className={`${styles.trackControlBtn} ${!track.visible ? styles.active : ''}`}
             onClick={() => onUpdateTrack(track.id, { visible: !track.visible })}

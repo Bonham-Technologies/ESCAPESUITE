@@ -121,29 +121,24 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 4px 6px;
-  gap: 4px;
+  padding: 1px 4px 1px 3px;
+  gap: 2px;
   background: var(--bg-tertiary);
   border-right: 1px solid var(--border-color);
   min-width: 32px;
 }
 
-/* Track info section on the right - contains name and controls */
+/* Track info section on the right - contains name and controls. The five buttons
+   under the name fill it exactly: 24px each, the smallest a target may be
+   (WCAG 2.5.8, ESCSUITE-677), in a header of 160px by the track's 60px. */
 .trackInfoSection {
   display: flex;
   flex-direction: column;
   justify-content: center;
   flex: 1;
-  padding: var(--spacing-xs) var(--spacing-sm);
+  padding: 0 3px 0 4px;
   gap: 4px;
   min-width: 0;
-}
-
-.trackHeaderTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
 }
 
 .trackName {
@@ -153,8 +148,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
-  min-width: 0;
+  height: 24px;
   cursor: text;
   padding: 2px 4px;
   border-radius: var(--radius-sm);
@@ -170,50 +164,18 @@
   background: var(--bg-tertiary);
 }
 
-.trackReorderBtns {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.trackMoveBtn {
-  width: 18px;
-  height: 14px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
-  color: var(--text-muted);
-  font-size: 8px;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-}
-
-.trackMoveBtn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  transform: scale(1.1);
-}
-
-.trackMoveBtn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
 .trackControls {
   display: flex;
-  gap: 4px;
 }
 
 .trackControlBtn {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: none;
+  /* The gap between two buttons, inside them so it takes a press too. */
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   background: var(--bg-tertiary);
   color: var(--text-muted);
@@ -250,7 +212,7 @@
 
 /* Vertical volume slider */
 .trackVolumeSlider {
-  width: 20px;
+  width: 24px;
   height: 100%;
   min-height: 30px;
   max-height: 50px;
@@ -300,8 +262,8 @@
 
 /* Mute button below volume slider */
 .trackMuteBtn {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -327,7 +289,7 @@
 
 /* Track name input for inline editing */
 .trackNameInput {
-  flex: 1;
+  height: 24px;
   min-width: 0;
   padding: 2px 4px;
   border: 1px solid var(--accent-ring);
@@ -729,6 +691,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
+  /* Twice the flag drawn in it, for the pointer (WCAG 2.5.8, ESCSUITE-677). */
+  width: 24px;
   transform: translateX(-50%);
   cursor: pointer;
   z-index: 10;
@@ -740,6 +704,7 @@
 
 .markerFlagHead {
   display: block;
+  margin: 0 auto;
   width: 0;
   height: 0;
   border-left: 6px solid transparent;

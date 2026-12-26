@@ -434,8 +434,9 @@ chapters:
             adherence:
               level: does-not-support
               notes: |-
-                The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. The keyboard trims a clip too, but no larger control does. Tests check the height of six other buttons only.
+                The handles that trim a clip are 8 CSS pixels wide, against the minimum of 24, and lie on the clip itself. The keyboard trims a clip too, but no larger control does. The handles of the in and out points (16 wide) and of the playhead (14 wide) are too small as well, but the toolbar sets the points and a press on the ruler moves the playhead. A clip that is short, or on a timeline zoomed out, can be drawn narrower than 24. Every other target of the editor with a video clip selected is at least 24 by 24 or far enough from the next one, as a test in Chromium measures. The dialogs, the panels for text, shapes and captions, and narrow windows are not fully measured.
                 Evidence: apps/artist/src/components/Timeline/Timeline.module.css
+                Evidence: apps/e2e/tests/accessibility/target-size.spec.ts :: ESCAPEARTIST's editor with a clip selected: only the timeline's handles are too small
       - num: 3.1.2
         components:
           - name: web
