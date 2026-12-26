@@ -162,6 +162,20 @@ test.describe('Air-gapped: the offline files with the network off', () => {
     expect(offDisk, 'a request left disk while offline').toEqual([])
   })
 
+  // From disk there is no HTTP cache, which is what the warning goes by (ESCSUITE-730).
+  test('never warns that the browser deleted saved work', async ({ page }) => {
+    for (const [app, file] of [['craft', CRAFT_FILE], ['artist', ARTIST_FILE]] as const) {
+      await page.goto(file)
+      await waitForAppReady(page, app)
+      await page.evaluate(() => localStorage.clear())
+      await page.reload()
+      await waitForAppReady(page, app)
+      // The app takes two seconds to be sure of a wipe.
+      await page.waitForTimeout(2500)
+      await expect(page.getByRole('region', { name: 'Saved work warning' })).toHaveCount(0)
+    }
+  })
+
   test('Transcribe and Translate ask first, then say the model could not be downloaded, and add nothing', async ({ page, context }) => {
     test.setTimeout(120_000)
     const offDisk = trackOffDisk(context)

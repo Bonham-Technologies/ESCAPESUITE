@@ -1,0 +1,36 @@
+/* ESCSUITE-730: a strip under the header of either app. The surface, text and
+   border colours are the apps' own tokens, which both define in both themes. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.text {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+.link {
+  padding: 0.25rem 0;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.dismiss {
+  min-height: 28px;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 1px solid currentColor;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

@@ -111,8 +111,10 @@ test.describe('standalone dist/ carries the offline Content-Security-Policy (ESC
  */
 function assertNoOfflineRegistration(appLabel: string, distDir: string) {
   const html = readFileSync(resolve(distDir, 'index.html'), 'utf8')
-  // No bundled library mentions the API either, so any mention is a registration.
-  expect(html, `${appLabel}'s standalone HTML registers a service worker`).not.toContain('serviceWorker')
+  // The wiped-storage check asks whether a worker is in charge (ESCSUITE-730). No bundled
+  // library mentions the API, so any other mention is a registration.
+  const rest = html.replaceAll('navigator.serviceWorker?.controller', '')
+  expect(rest, `${appLabel}'s standalone HTML registers a service worker`).not.toContain('serviceWorker')
   expect(html, `${appLabel}'s standalone HTML links a web manifest`).not.toMatch(/rel=["']?manifest/)
   expect(html).not.toContain('escapesuite-offline')
 }

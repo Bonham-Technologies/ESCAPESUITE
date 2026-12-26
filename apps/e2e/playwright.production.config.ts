@@ -42,10 +42,20 @@ export default defineConfig({
   ],
 
   // Serve the pre-built combined dist folder (run `pnpm build:deploy` first)
-  webServer: {
-    command: 'node scripts/serve-dist.mjs --port 5190',
-    port: 5190,
-    reuseExistingServer: !process.env.CI,
-    timeout: 30000,
-  },
+  webServer: [
+    {
+      command: 'node scripts/serve-dist.mjs --port 5190',
+      port: 5190,
+      reuseExistingServer: !process.env.CI,
+      timeout: 30000,
+    },
+    // The same, but the browser may keep a copy of a page, as it does of the
+    // hosted ones (ESCSUITE-730, `storage-wiped-warning.spec.ts`).
+    {
+      command: 'node scripts/serve-dist.mjs --port 5192 --revalidate',
+      port: 5192,
+      reuseExistingServer: !process.env.CI,
+      timeout: 30000,
+    },
+  ],
 })

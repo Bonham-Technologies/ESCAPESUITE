@@ -139,6 +139,10 @@
     `persist()` false, a quota of 10 GiB), so a page cannot tell from it that its data will go.
     Not tested: a computer joined to a domain, desktop Windows 11, or a browser that no test tool
     drives.
+  - **The wiped-storage warning** (ESCSUITE-730): the last test in `storage.spec.ts` opens the apps
+    from a second server, `serve-dist.mjs --revalidate` on plain HTTP, because Chromium caches no
+    page whose certificate it does not trust. Under the policy the second visit must warn, in the
+    control it must not. Installed Chrome and Edge are only reported under the policy.
   - A new STIG release: update the JSON and the ID list in `stig-policy.test.mjs`, run both runs,
     then update `docs/user/offline.md`, "On a STIG-configured browser".
 - **Property-based tests**: ESCAPEARTIST's timeline edit logic has a model-based fast-check suite

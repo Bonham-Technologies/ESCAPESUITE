@@ -30,6 +30,36 @@
   Recordings list once it holds a take (CRAFT shows no storage figure), ARTIST beside the storage
   figure in the media library's storage bar. A granted request exempts the origin from storage-pressure eviction; MDN
   does not say it exempts it from Safari's seven-day rule, and the Limitations page says so.
+- **Wiped-storage warning** (`packages/shared/src/storage/wipedStorage.ts`, ESCSUITE-730): a strip
+  under both apps' headers (`StorageWipedNotice`) when the browser deleted the site's storage since
+  the last visit, as the DISA Chrome STIG's `DefaultCookiesSetting: 4` does on every close. No API
+  says so: `persist()`, `persisted()`, the quota, the `persistent-storage` permission, storage
+  buckets and `cookieStore` answer the same with and without that setting (measured in Chromium
+  159). But the HTTP cache survives it. A script at the top of each app's `index.html` leaves a
+  note in localStorage (`escapesuite-storage-note`: `kept`, `fresh` or `wiped`), before a second tab or a
+  reload can find the page in the cache, and `bootstrapApp()` calls `checkForWipedStorage()`. A page the browser
+  already had (its navigation entry's `transferSize` is under its `encodedBodySize`: a cached copy
+  or a 304) with no note and without the app's own offline worker in charge means the note was
+  deleted. The hub's worker covers the apps too and comes back with a visit to the hub, so it proves
+  nothing. The note then stays `wiped`, and both apps warn, until **Dismiss**.
+  - **The two-second wait**: when a first visit opens several tabs at once, a later one can find the
+    page in the cache before the first one's note has reached it (about 1 in 100 in Chromium under
+    load). The tab that had the page from the network leaves `fresh`, and a tab that found no note
+    waits two seconds and stays quiet if it hears that. Open tabs follow the note: one that warns
+    makes the others warn, and dismissing it in one dismisses it in all (it leaves `fresh`
+    too, so a tab still waiting does not warn again). A test that expects no warning has to wait
+    longer than that before it looks.
+  - **What it cannot see**: the first visit; the first one after a deployment (a new page is not in
+    the cache); a file opened from disk (`file://` has no HTTP cache); a server that sends
+    `no-store` or no validator; a browser that clears its cache too; a wipe where the page is
+    left or reloaded before the two seconds are up, or where another tab opens a page the browser
+    had no copy of in that time (one app visited before, the other not). All of these stay quiet.
+  - **What else sets it off**: anyone who clears the site's data but not the cached files, and
+    Safari's seven-day clean-up. The data did go, so the wording allows for both.
+    Someone who came with the site's storage blocked, then allowed it, is warned once for nothing.
+  - Inside a frame it leaves the note and never warns: that is the host page's business.
+  - `tests/production/storage-wiped-warning.spec.ts` checks it on every PR, and
+    `tests/stig/storage.spec.ts` under the real policy in the Nightly.
 - **Single-file Builds**: `vite-plugin-singlefile` inlines all assets into one HTML file,
   but not a Web Worker — ESCAPEARTIST's `decodeWorker` needs a second mechanism
   (`isSingleFileBuild`, `apps/artist/singleFileBuild.js`, read by `apps/artist/vite.config.ts`)

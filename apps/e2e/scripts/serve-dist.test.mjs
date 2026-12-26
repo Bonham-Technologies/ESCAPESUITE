@@ -574,6 +574,29 @@ test('HTTP: each scope gets its own hashed Content-Security-Policy, recomputed w
   }
 })
 
+test('HTTP: with revalidate, a page the browser already has is answered 304 (ESCSUITE-730)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'serve-dist-test-'))
+  writeFileSync(join(dir, 'index.html'), '<html><body>HUB</body></html>')
+  const server = createServer(dir, null, { revalidate: true })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const url = `http://127.0.0.1:${server.address().port}/`
+  try {
+    const first = await fetch(url)
+    assert.equal(first.status, 200)
+    assert.equal(first.headers.get('cache-control'), 'public, max-age=0, must-revalidate')
+    const headers = { 'If-None-Match': first.headers.get('etag') }
+    assert.equal((await fetch(url, { headers })).status, 304)
+
+    writeFileSync(join(dir, 'index.html'), '<html><body>NEW</body></html>')
+    const changed = await fetch(url, { headers })
+    assert.equal(changed.status, 200)
+    assert.match(await changed.text(), /NEW/)
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // ESCSUITE-654: `--https`, for the STIG runs, with a certificate made on the spot.
 test('HTTPS: the same pages and headers, with a throwaway certificate for localhost', async () => {
   const { get } = await import('node:https')
