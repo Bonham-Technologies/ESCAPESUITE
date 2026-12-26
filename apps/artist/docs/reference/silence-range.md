@@ -1,4 +1,4 @@
-# Silence In–Out range (`src/store/silenceRange.ts`, ESCSUITE-612)
+# Silence section (`src/store/silenceRange.ts`, ESCSUITE-612)
 
 The Redact box (ESCSUITE-565, `overlay-system.md`) hides what is on screen. This is its
 counterpart for what is said: one undoable step that silences every track between the in and
@@ -7,14 +7,18 @@ player page's transcript.
 
 ## Where it is
 
-The toolbar's **Section** group shows a **Silence** button (accessible name "Silence In–Out
-range") while both points are set and the out point is after the in point. It calls the
+The stretch between the in and out points is a **section** everywhere in the app and the guide
+(the toolbar group, the timeline's info bar, the export dialog; ESCSUITE-675). The code keeps
+`range` for the pair of times.
+
+The toolbar's **Section** group shows a **Silence** button (accessible name "Silence section")
+while both points are set and the out point is after the in point. It calls the
 store's `silenceRange(inPoint, outPoint)` and shows what it did in the toast
 (`components/Toolbar/silenceRangeMessage.ts`):
 
 | Outcome | Toast |
 |---|---|
-| Silenced | `Silenced 00:01.000–00:02.000.`, then `Removed N caption(s).` when any were, then, for cues across an edge, `1 caption crosses the range's edge and still holds its words: it is selected, so edit or delete it.` (plural for more; `info` then, `success` otherwise). With captions but no sound in the range, the first sentence is `Nothing between … and … has sound.` |
+| Silenced | `Silenced 00:01.000–00:02.000.`, then `Removed N caption(s).` when any were, then, for cues across an edge, `1 caption crosses the section's edge and still holds its words: it is selected, so edit or delete it.` (plural for more; `info` then, `success` otherwise). With captions but no sound in the range, the first sentence is `Nothing between … and … has sound.` |
 | Nothing in the range | `Nothing between the in and out points has sound or captions to silence.` (`info`) |
 | A locked track | `Nothing was silenced: unlock <track names> first.` (`error`), and nothing is written |
 
@@ -42,8 +46,15 @@ store's `silenceRange(inPoint, outPoint)` and shows what it did in the toast
   touched.
 - **Locks.** Refused whole when a clip it would cut or a cue it would remove is on a locked
   track: silencing all but that part would leave the words audible.
-- **One undo step**: the store action writes the clips, the duration and the selection in one
-  `set` with one history entry; a refusal or "nothing" records none.
+- **The in and out points are cleared** (ESCSUITE-675). They were set to silence the section, not
+  to export it, and with them left the export dialog's main button was "Export Section" for a
+  second or two of video. With no section set it is the full video. A refusal or "nothing" leaves
+  the points where they are. The Silence button goes with the points, so the focus moves to the
+  group's **Set in point** button.
+- **One undo step**: the store action writes the clips, the duration, the selection and the points
+  in one `set` with one history entry, which carries the points (`withEditor`, as a cut's does), so
+  one undo brings the sound, the captions and the points back and a redo clears them again. A
+  refusal or "nothing" records none.
 
 ## Why a volume keyframe, and no new project field
 
@@ -57,13 +68,17 @@ and a project saved with a silenced range opens silenced in every older build.
 ## What the tests prove
 
 - `store/silenceRange.test.ts`: the cuts on every track, muted and hidden ones included, sped
-  clips, link groups, captions removed and flagged on every caption track, locks, and undo/redo.
+  clips, link groups, captions removed and flagged on every caption track, locks, the points
+  cleared, and undo/redo.
 - `core/audioMixer.silenceRange.test.ts`: the export's mix is **digital silence**, every sample
   exactly 0, across the range on every track, for a sped clip, for a section export, and in the
   speech mix; the sound either side is untouched.
 - `components/Preview/PreviewPlayer.playback.test.tsx`: the preview plays the range at volume 0.
 - `components/Export/ExportDialog.playerPage.test.tsx`: the player page's transcript leaves the
   removed cue out.
+- `apps/e2e/tests/regressions/ESCSUITE-675.spec.ts`: after a Silence the export dialog's main button
+  is the full video, undo brings the points and "Export Section" back, and the toast stays under
+  the open dialog.
 - `apps/e2e/tests/escapeartist/silence-range.spec.ts`: the button, the toast, undo and redo, and
   a real WebM export decoded in Chromium. Opus does not stop dead where its input does: its
   decoder's output dies away over a few hundred milliseconds after the step to silence (-46 dBFS

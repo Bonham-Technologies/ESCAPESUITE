@@ -1,4 +1,4 @@
-// "Silence In–Out range" (ESCSUITE-612): what was said in a marked range is
+// "Silence section" (ESCSUITE-612): what was said in a marked range is
 // silenced on every track and taken out of the captions, as one undo step.
 import { describe, it, expect, beforeEach } from 'vitest'
 import { addClip, resetStoreForTest, store, video } from '../test/fixtures/projectStore'
@@ -85,6 +85,29 @@ describe('silenceRange', () => {
     store().redo()
     expect(row(micRow)).toEqual([[0, 0, 2, false], [2, 2, 4, true], [4, 4, 10, false]])
     expect(captionTexts(captions)).toEqual([])
+  })
+
+  it('clears the in and out points, undo brings them back and redo clears them again (ESCSUITE-675)', () => {
+    placeTake()
+    store().addMarker(1)
+    store().setInPoint(2)
+    store().setOutPoint(4)
+    const points = () => [store().inPoint, store().outPoint]
+    store().silenceRange(2, 4)
+    expect(points()).toEqual([null, null])
+    store().undo()
+    expect(points()).toEqual([2, 4])
+    expect(store().markers.map((m) => m.time)).toEqual([1])
+    store().redo()
+    expect(points()).toEqual([null, null])
+  })
+
+  it('leaves the points alone when no point was set, and so does its undo', () => {
+    placeTake()
+    store().silenceRange(2, 4)
+    store().setInPoint(5)
+    store().undo()
+    expect(store().inPoint).toBe(5)
   })
 
   it('removes the captions inside the range, and keeps and selects the ones across its edges', () => {
@@ -196,6 +219,8 @@ describe('silenceRange', () => {
     const { micRow } = placeTake()
     store().addCaptionCues([{ start: 2.5, end: 3, text: 'secret' }], style)
     store().updateTrack(micRow, { locked: true })
+    store().setInPoint(2)
+    store().setOutPoint(4)
     const before = store().project
     const pastLength = store().history.past.length
     const result = store().silenceRange(2, 4)
@@ -203,6 +228,8 @@ describe('silenceRange', () => {
     expect(result.kind === 'locked' && result.trackNames).toEqual([store().project.timeline.tracks.find((t) => t.id === micRow)!.name])
     expect(store().project).toBe(before)
     expect(store().history.past).toHaveLength(pastLength)
+    // Still marked, for the next try.
+    expect([store().inPoint, store().outPoint]).toEqual([2, 4])
   })
 
   it('does nothing, and records no step, over an empty stretch or one with nothing in it', () => {

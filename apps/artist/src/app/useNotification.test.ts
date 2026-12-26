@@ -92,6 +92,34 @@ describe('useNotification', () => {
     consoleError.mockRestore()
   })
 
+  it('holds a toast raised under an open dialog until the dialog closes (ESCSUITE-675)', () => {
+    const { result } = renderHook(() => useNotification())
+    act(() => result.current.holdNotifications(true))
+    act(() => result.current.showNotification('Autosave failed', 'error'))
+
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(result.current.notification).toEqual({ message: 'Autosave failed', type: 'error' })
+
+    act(() => result.current.holdNotifications(false))
+    act(() => void vi.advanceTimersByTime(2999))
+    expect(result.current.notification).not.toBeNull()
+    act(() => void vi.advanceTimersByTime(1))
+    expect(result.current.notification).toBeNull()
+  })
+
+  it('leaves the timer of a toast that was up before the dialog alone', () => {
+    const { result } = renderHook(() => useNotification())
+    act(() => result.current.showNotification('Silenced'))
+    act(() => void vi.advanceTimersByTime(1000))
+    act(() => result.current.holdNotifications(true))
+    act(() => void vi.advanceTimersByTime(1000))
+    act(() => result.current.holdNotifications(false))
+
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(result.current.notification).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('keeps the same showNotification across renders, so it is a stable dependency', () => {
     const { result, rerender } = renderHook(() => useNotification())
     const first = result.current.showNotification

@@ -23,7 +23,7 @@ import { MarqueeSelection } from '../Preview/MarqueeSelection';
 import styles from './Timeline.module.css';
 
 interface TimelineProps {
-  onExportSelection?: (timeRange: TimeRange) => void;
+  onExportSection?: (timeRange: TimeRange) => void;
 }
 
 /**
@@ -42,7 +42,7 @@ const NO_CLIPS: Clip[] = [];
  */
 const DEFAULT_VIEWPORT_WIDTH = 1280;
 
-export function Timeline({ onExportSelection }: TimelineProps = {}) {
+export function Timeline({ onExportSection }: TimelineProps = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
   const trackContainerRef = useRef<HTMLDivElement>(null);
@@ -438,14 +438,14 @@ export function Timeline({ onExportSelection }: TimelineProps = {}) {
         <TimelineTimeReadout duration={timelineDuration} />
         {inPoint !== null && outPoint !== null && (
           <span className={styles.inOutInfo}>
-            Selection: {formatTime(inPoint)} - {formatTime(outPoint)} ({formatTime(outPoint - inPoint)})
-            {onExportSelection && (
+            Section: {formatTime(inPoint)} - {formatTime(outPoint)} ({formatTime(outPoint - inPoint)})
+            {onExportSection && (
               <button
-                className={styles.exportSelectionBtn}
-                onClick={() => onExportSelection({ start: inPoint, end: outPoint })}
-                title="Export selected region"
+                className={styles.exportSectionBtn}
+                onClick={() => onExportSection({ start: inPoint, end: outPoint })}
+                title="Export the section between the in and out points"
               >
-                Export Selection
+                Export Section
               </button>
             )}
           </span>

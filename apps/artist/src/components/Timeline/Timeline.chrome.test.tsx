@@ -208,7 +208,7 @@ describe('Timeline in and out points', () => {
     store().setOutPoint(6)
     renderTimeline()
 
-    expect(screen.getByText(/Selection: 0:02 - 0:06 \(0:04\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Section: 0:02 - 0:06 \(0:04\)/)).toBeInTheDocument()
   })
 
   it('drags the in point to a new time', () => {
@@ -237,14 +237,14 @@ describe('Timeline in and out points', () => {
 
   it('hands the selected region to the export callback', async () => {
     const user = userEvent.setup()
-    const onExportSelection = vi.fn()
+    const onExportSection = vi.fn()
     store().setInPoint(1)
     store().setOutPoint(4)
-    renderTimeline({ onExportSelection })
+    renderTimeline({ onExportSection })
 
-    await user.click(screen.getByRole('button', { name: 'Export Selection' }))
+    await user.click(screen.getByRole('button', { name: 'Export Section' }))
 
-    expect(onExportSelection).toHaveBeenCalledWith({ start: 1, end: 4 })
+    expect(onExportSection).toHaveBeenCalledWith({ start: 1, end: 4 })
   })
 
   it('offers no export button without a host callback', () => {
@@ -252,7 +252,7 @@ describe('Timeline in and out points', () => {
     store().setOutPoint(4)
     renderTimeline()
 
-    expect(screen.queryByRole('button', { name: 'Export Selection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Export Section' })).not.toBeInTheDocument()
   })
 })
 

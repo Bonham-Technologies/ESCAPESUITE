@@ -18,7 +18,7 @@ interface TimelinePaneProps {
   /** Zoom the timeline out one step. */
   onZoomOut: () => void;
   /** Export just the selected range. */
-  onExportSelection: (timeRange: TimeRange) => void;
+  onExportSection: (timeRange: TimeRange) => void;
   /** The editor's notice, for "Transcribe to captions"'s outcome (ESCSUITE-404). */
   showNotification: ShowNotification;
   /**
@@ -47,7 +47,7 @@ export function TimelinePane({
   onAddTrack,
   onZoomIn,
   onZoomOut,
-  onExportSelection,
+  onExportSection,
   showNotification,
   onTranscribeDialogOpenChange,
   onCheckCaptions,
@@ -86,7 +86,7 @@ export function TimelinePane({
         <TranslateControl showNotification={showNotification} />
         <CaptionCheckButton onOpen={onCheckCaptions} />
       </div>
-      <Timeline onExportSelection={onExportSelection} />
+      <Timeline onExportSection={onExportSection} />
     </footer>
   );
 }

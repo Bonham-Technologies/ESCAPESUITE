@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useEditorStore } from './store/projectStore';
 import { PreviewPlayer } from './components/Preview/PreviewPlayer';
 import { PlaybackControls } from './components/Preview/PlaybackControls';
@@ -119,7 +119,7 @@ function App() {
   // useProjectActions updates in a layout effect before those passive effects.
   useThemeLifecycle();
 
-  const { notification, showNotification } = useNotification();
+  const { notification, showNotification, holdNotifications } = useNotification();
 
   const {
     sessionRestored,
@@ -210,6 +210,10 @@ function App() {
     transcribeDialogOpen ||
     showCaptionCheck ||
     confirmOpen;
+
+  // A toast paints below a dialog (ESCSUITE-675); one raised while a dialog is
+  // open waits, and gets its three seconds once the dialog closes.
+  useEffect(() => holdNotifications(modalOpen), [holdNotifications, modalOpen]);
 
   useAppKeyboardShortcuts({
     canUndo,
@@ -351,7 +355,7 @@ function App() {
         onAddTrack={addTrack}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
-        onExportSelection={(timeRange) => { setExportTimeRange(timeRange); setShowExport(true); }}
+        onExportSection={(timeRange) => { setExportTimeRange(timeRange); setShowExport(true); }}
         showNotification={showNotification}
         onTranscribeDialogOpenChange={setTranscribeDialogOpen}
         onCheckCaptions={() => setShowCaptionCheck(true)}
