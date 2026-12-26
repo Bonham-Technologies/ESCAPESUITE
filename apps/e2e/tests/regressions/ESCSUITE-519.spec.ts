@@ -140,7 +140,7 @@ test.describe('ESCSUITE-519: Export Section after a speed-up stops at the end of
     await setSpeed(page, 4)
     await openExportDialog(page)
 
-    const section = page.getByRole('button', { name: /^Export Section/ })
+    const section = page.getByRole('button', { name: /^Export Section \(/ })
     await expect(section).toHaveText('Export Section (0:02 - 0:05)')
     await expect(section).toBeDisabled()
     const reason = await describedBy(page, await section.getAttribute('aria-describedby'))
@@ -166,7 +166,7 @@ test.describe('ESCSUITE-519: Export Section after a speed-up stops at the end of
     await openExportDialog(page)
 
     // Soft, so the export below is still read and judged when these fail.
-    const section = page.getByRole('button', { name: /^Export Section/ })
+    const section = page.getByRole('button', { name: /^Export Section \(/ })
     await expect.soft(section).toHaveText('Export Section (0:01 - 0:02)')
     await expect(section).toBeEnabled()
 
