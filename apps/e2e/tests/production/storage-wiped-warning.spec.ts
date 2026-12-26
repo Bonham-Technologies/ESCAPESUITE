@@ -131,6 +131,27 @@ test('warns in both tabs when a wiped browser opens its last tabs again, until d
   for (const page of pages) await expect(warning(page)).toHaveCount(0)
 })
 
+test('a warning dismissed in one tab does not come back from a slower one', async ({ context }) => {
+  const first = await context.newPage()
+  await visit(first, 'craft')
+  await first.close()
+
+  const quick = await context.newPage()
+  const slow = await context.newPage()
+  await wipe(quick)
+  // Both tabs find no note, as when they open at the same moment, and this one waits six seconds.
+  await slow.addInitScript(() => {
+    localStorage.removeItem('escapesuite-storage-note')
+    const wait = window.setTimeout.bind(window)
+    window.setTimeout = ((run: () => void, ms?: number) => wait(run, ms === 2000 ? 6000 : ms)) as typeof setTimeout
+  })
+  await Promise.all([quick, slow].map((page) => visit(page, 'craft')))
+  await expect(warning(slow)).toBeVisible({ timeout: 4000 })
+  await warning(quick).getByRole('button', { name: 'Dismiss' }).click()
+  await slow.waitForTimeout(6500)
+  for (const page of [quick, slow]) await expect(warning(page)).toHaveCount(0)
+})
+
 // The later tabs can find in the cache the page that the first is still loading, before its note.
 test('no warning on a first visit in several tabs at once', async ({ browser }) => {
   test.slow()

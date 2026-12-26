@@ -23,7 +23,8 @@
 // in the note (`fresh`). So a tab that found none waits, and stays quiet if it
 // hears that. When a wiped browser opens its last tabs again, one of them can
 // find the note another has just left. So every tab follows the note: one that
-// warns makes the others warn, and one that is dismissed quiets them all.
+// warns makes the others warn, and one that is dismissed quiets them all. That
+// leaves `fresh` too, so a tab still waiting does not bring the warning back.
 //
 // The timing entry is one the browser keeps about this page's own load. Nothing
 // is sent, and the note says nothing about the person.
@@ -31,9 +32,11 @@
 import { isEmbedded } from '../config'
 
 const NOTE_KEY = 'escapesuite-storage-note'
-/** The note of a page whose storage was fine. */
-const KEPT = 'kept'
-/** The note of a page that came whole from the network: a first visit, or a new build. */
+/**
+ * The note that tells a waiting tab not to warn: this page came whole from the
+ * network (a first visit, or a new build), or the person dismissed the warning.
+ * The script in `index.html` leaves `kept`, which tells it nothing.
+ */
 const FRESH = 'fresh'
 /** The note once a wipe was seen, until the person dismisses the warning. */
 const WIPED = 'wiped'
@@ -45,7 +48,8 @@ declare global {
     /**
      * The note as the script in `index.html` found it, before leaving one: null
      * if there was none, and not set where storage is blocked or full. It turns
-     * `fresh` when another tab leaves that note while this one is open.
+     * `fresh` when another tab leaves that note while this one is open, or the
+     * warning is dismissed here.
      */
     escapesuiteStorageNote?: string | null
   }
@@ -59,14 +63,13 @@ function show(value: boolean): void {
   for (const listener of listeners) listener()
 }
 
-/** Shows or hides the warning here, and through the note in every other tab. */
-function setWiped(value: boolean): void {
+/** For the next page, and for every other open tab. */
+function leaveNote(note: string): void {
   try {
-    localStorage.setItem(NOTE_KEY, value ? WIPED : KEPT)
+    localStorage.setItem(NOTE_KEY, note)
   } catch {
-    // Warned or dismissed on this page at least.
+    // Full since the page started. The note left before is still there.
   }
-  show(value)
 }
 
 /**
@@ -103,14 +106,12 @@ export function checkForWipedStorage(): void {
   if (note === WIPED) {
     wiped = true
   } else if (!browserHadThisPage()) {
-    try {
-      localStorage.setItem(NOTE_KEY, FRESH)
-    } catch {
-      // Full since the page started. The note it left then is still there.
-    }
+    leaveNote(FRESH)
   } else if (note === null && !ownWorkerInCharge()) {
     setTimeout(() => {
-      if (window.escapesuiteStorageNote === null) setWiped(true)
+      if (window.escapesuiteStorageNote !== null) return
+      leaveNote(WIPED)
+      show(true)
     }, SETTLE_MS)
   }
 }
@@ -120,7 +121,7 @@ export function getStorageWiped(): boolean {
   return wiped
 }
 
-/** Hear the warning being dismissed; returns the unsubscribe. */
+/** Hear the warning come or go; returns the unsubscribe. */
 export function subscribeStorageWiped(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -130,5 +131,8 @@ export function subscribeStorageWiped(listener: () => void): () => void {
 
 /** The person has read the warning: gone here, and on the next page of either app. */
 export function dismissStorageWiped(): void {
-  setWiped(false)
+  // This tab may still be waiting, and does not hear its own note.
+  window.escapesuiteStorageNote = FRESH
+  leaveNote(FRESH)
+  show(false)
 }

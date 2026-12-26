@@ -132,6 +132,21 @@ describe('checkForWipedStorage', () => {
     expect(page.getStorageWiped()).toBe(true)
   })
 
+  it.each([
+    ['another tab', () => otherTabLeaves('fresh')],
+    ['this tab', (page: Awaited<ReturnType<typeof startPage>>) => page.dismissStorageWiped()],
+  ])('does not bring back, once it has waited, a warning dismissed in %s', async (_, dismiss) => {
+    pageLoad(NOT_CHANGED)
+    const page = await startPage()
+    // Another tab that found no note got to its warning first.
+    otherTabLeaves('wiped')
+    expect(page.getStorageWiped()).toBe(true)
+    dismiss(page)
+    vi.runAllTimers()
+    expect(page.getStorageWiped()).toBe(false)
+    expect(localStorage.getItem(NOTE_KEY)).not.toBe('wiped')
+  })
+
   it('follows the other tabs: warns when one does, and stops when it is dismissed there', async () => {
     pageLoad(NOT_CHANGED)
     localStorage.setItem(NOTE_KEY, 'kept')
@@ -140,7 +155,7 @@ describe('checkForWipedStorage', () => {
     page.subscribeStorageWiped(heard)
     otherTabLeaves('wiped')
     expect(page.getStorageWiped()).toBe(true)
-    otherTabLeaves('kept')
+    otherTabLeaves('fresh')
     expect(page.getStorageWiped()).toBe(false)
     expect(heard).toHaveBeenCalledTimes(2)
     otherTabLeaves('wiped', 'another-key')

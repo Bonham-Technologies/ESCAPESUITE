@@ -46,11 +46,13 @@
     page in the cache before the first one's note has reached it (about 1 in 100 in Chromium under
     load). The tab that had the page from the network leaves `fresh`, and a tab that found no note
     waits two seconds and stays quiet if it hears that. Open tabs follow the note: one that warns
-    makes the others warn, and dismissing it in one dismisses it in all. A test that expects no warning has to wait
+    makes the others warn, and dismissing it in one dismisses it in all (it leaves `fresh`
+    too, so a tab still waiting does not warn again). A test that expects no warning has to wait
     longer than that before it looks.
   - **What it cannot see**: the first visit; the first one after a deployment (a new page is not in
     the cache); a file opened from disk (`file://` has no HTTP cache); a server that sends
-    `no-store` or no validator; a browser that clears its cache too. All of these stay quiet.
+    `no-store` or no validator; a browser that clears its cache too; a wipe where the page is
+    left or reloaded before the two seconds are up. All of these stay quiet.
   - **What else sets it off**: anyone who clears the site's data but not the cached files, and
     Safari's seven-day clean-up. The data did go, so the wording allows for both.
     Someone who came with the site's storage blocked, then allowed it, is warned once for nothing.
