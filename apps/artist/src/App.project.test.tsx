@@ -603,7 +603,7 @@ describe('App project lifecycle', () => {
       store().setOutPoint(6)
       await renderApp()
 
-      await user.click(screen.getByRole('button', { name: 'Export Selection' }))
+      await user.click(screen.getByRole('button', { name: 'Export Section' }))
 
       expect(await screen.findByRole('heading', { name: 'Export Video' })).toBeInTheDocument()
     })

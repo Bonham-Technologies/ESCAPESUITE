@@ -16,11 +16,11 @@ describe('silenceRangeMessage (ESCSUITE-612)', () => {
 
   it('points at the captions across an edge, one or more', () => {
     expect(silenceRangeMessage({ kind: 'silenced', range, silenced: 1, removedCaptions: 0, flaggedCaptionIds: ['a'] })).toEqual({
-      message: "Silenced 00:01.000–00:02.500. 1 caption crosses the range's edge and still holds its words: it is selected, so edit or delete it.",
+      message: "Silenced 00:01.000–00:02.500. 1 caption crosses the section's edge and still holds its words: it is selected, so edit or delete it.",
       type: 'info',
     })
     expect(silenceRangeMessage({ kind: 'silenced', range, silenced: 1, removedCaptions: 0, flaggedCaptionIds: ['a', 'b'] }).message).toContain(
-      "2 captions cross the range's edge and still hold their words: they are selected, so edit or delete them."
+      "2 captions cross the section's edge and still hold their words: they are selected, so edit or delete them."
     )
   })
 

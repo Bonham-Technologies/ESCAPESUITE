@@ -270,6 +270,9 @@ through the notice channel rather than nothing at all, and a file that cannot be
 the uploader's own refusal of a file that is not media at all stopped being an `alert()` in
 ESCSUITE-249, below). Save-and-load
 also announces its save, and a failed save, which the uploader's copy swallowed to the console.
+A failed save keeps the dialog open, and the notice paints under it, so the dialog shows the reason
+too (`projectLoadSaveError`, a `role="alert"` line above the buttons, ESCSUITE-675) until the next
+attempt or another file.
 The one thing that swap costs, for the record: `useNotification` is a single slot on a
 three-second timer, so a failure the user happens not to be looking at is now missed, where an
 `alert` demanded acknowledgement. It is the only one of the four that is arguably worse for the

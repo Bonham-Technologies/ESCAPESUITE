@@ -43,6 +43,14 @@
   margin: 0;
 }
 
+.error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--danger-ink);
+}
+
 .actions {
   display: flex;
   gap: var(--spacing-sm);

@@ -204,6 +204,11 @@ describe('a save the writer refuses (ESCSUITE-260)', () => {
     expect(deps.showNotification).toHaveBeenCalledWith(refusal().message, 'error')
     expect(loadProject).not.toHaveBeenCalled()
     expect(result.current.showProjectLoadDialog).toBe(true)
+    // The notice is under the dialog, so the dialog says it too (ESCSUITE-675)...
+    expect(result.current.projectLoadSaveError).toBe(refusal().message)
+    // ...but not once the question is a new one.
+    act(() => result.current.handleProjectFile(projectFile()))
+    expect(result.current.projectLoadSaveError).toBeNull()
 
     // The file is still pending: discarding now loads it.
     await act(async () => {

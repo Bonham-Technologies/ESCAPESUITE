@@ -899,11 +899,12 @@ export interface EditorState {
    */
   removeTimeRanges: (clipId: string, ranges: readonly TimeRange[], moveEverything?: boolean) => boolean;
   /**
-   * "Silence In–Out range" (ESCSUITE-612), as one undo step: every media clip
+   * "Silence section" (ESCSUITE-612), as one undo step: every media clip
    * with sound that `start`–`end` (timeline seconds) crosses, on every track,
    * is cut at the range's edges and the piece inside made silent (one volume
    * keyframe of 0); every caption cue wholly inside the range is removed, and
    * the cues that cross an edge are kept and selected for the user to edit.
+   * The in and out points are cleared, and undo brings them back (ESCSUITE-675).
    * Refused whole, writing nothing, when a clip it would change is on a locked
    * track. See `store/silenceRange.ts`.
    */

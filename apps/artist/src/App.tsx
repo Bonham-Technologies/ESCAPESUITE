@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StorageWipedNotice } from '@escapesuite/shared/components';
 import { useEditorStore } from './store/projectStore';
 import { PreviewPlayer } from './components/Preview/PreviewPlayer';
@@ -26,7 +26,7 @@ import { SessionRestorePrompt } from './app/SessionRestorePrompt';
 import { useThemeLifecycle } from './app/useThemeLifecycle';
 import { useNotification } from './app/useNotification';
 import { useProjectActions } from './app/useProjectActions';
-import { useSessionRestore } from './app/useSessionRestore';
+import { SESSION_NEWER_NOTICE, useSessionRestore } from './app/useSessionRestore';
 import { useSessionAutosave } from './app/useSessionAutosave';
 import { useTimelineZoom } from './app/useTimelineZoom';
 import { useAppKeyboardShortcuts } from './app/useAppKeyboardShortcuts';
@@ -120,12 +120,13 @@ function App() {
   // useProjectActions updates in a layout effect before those passive effects.
   useThemeLifecycle();
 
-  const { notification, showNotification } = useNotification();
+  const { notification, showNotification, holdNotifications } = useNotification();
 
   const {
     sessionRestored,
     showSessionPrompt,
     pendingSession,
+    sessionReoffered,
     tabId,
     handleRestoreSession,
     handleDeclineSession,
@@ -156,6 +157,7 @@ function App() {
     isSaving,
     isLoading,
     showProjectLoadDialog,
+    projectLoadSaveError,
     handleSaveProject,
     handleSaveProjectAs,
     forgetProjectFile,
@@ -211,6 +213,10 @@ function App() {
     transcribeDialogOpen ||
     showCaptionCheck ||
     confirmOpen;
+
+  // A toast paints below a dialog (ESCSUITE-675); one raised while a dialog is
+  // open waits, and gets its three seconds once the dialog closes.
+  useEffect(() => holdNotifications(modalOpen), [holdNotifications, modalOpen]);
 
   useAppKeyboardShortcuts({
     canUndo,
@@ -354,7 +360,7 @@ function App() {
         onAddTrack={addTrack}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
-        onExportSelection={(timeRange) => { setExportTimeRange(timeRange); setShowExport(true); }}
+        onExportSection={(timeRange) => { setExportTimeRange(timeRange); setShowExport(true); }}
         showNotification={showNotification}
         onTranscribeDialogOpenChange={setTranscribeDialogOpen}
         onCheckCaptions={() => setShowCaptionCheck(true)}
@@ -390,6 +396,7 @@ function App() {
         <SessionRestorePrompt
           key={pendingSession.timestamp}
           session={pendingSession}
+          notice={sessionReoffered ? SESSION_NEWER_NOTICE : undefined}
           onRestore={handleRestoreSession}
           onDecline={handleDeclineSession}
         />
@@ -402,6 +409,7 @@ function App() {
       <ProjectLoadDialog
         isOpen={showProjectLoadDialog}
         isSaving={isSaving}
+        saveError={projectLoadSaveError}
         onCancel={handleProjectLoadCancel}
         onSaveAndLoad={handleProjectLoadSaveAndLoad}
         onDiscardAndLoad={handleProjectLoadDiscardAndLoad}

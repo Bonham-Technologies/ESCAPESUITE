@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useSingleKeyShortcuts } from '@escapesuite/shared/hooks';
 import { useEditorStore } from '../../store/projectStore';
 import { anyClipOnLockedTrack } from '../../store/trackLock';
@@ -11,7 +11,7 @@ import styles from './Toolbar.module.css';
 
 interface ToolbarProps {
   onShowShortcuts: () => void;
-  /** Says what "Silence In–Out range" did (ESCSUITE-612). */
+  /** Says what "Silence section" did (ESCSUITE-612). */
   onNotify?: ShowNotification;
 }
 
@@ -68,11 +68,16 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
     addMarker(useEditorStore.getState().currentTime);
   }, [addMarker]);
 
-  // "Silence In–Out range" (ESCSUITE-612): one undo step that silences every
+  // "Silence section" (ESCSUITE-612): one undo step that silences every
   // track between the points and takes the captions said there out
-  // (`store/silenceRange.ts`). Offered only while both points are set.
+  // (`store/silenceRange.ts`). Offered only while both points are set. It
+  // clears them (ESCSUITE-675), which takes the button away, so the focus goes
+  // to the group's first button rather than being dropped.
+  const setInButtonRef = useRef<HTMLButtonElement>(null);
   const handleSilenceRange = useCallback((start: number, end: number) => {
-    const { message, type } = silenceRangeMessage(silenceRange(start, end));
+    const summary = silenceRange(start, end);
+    if (summary.kind === 'silenced') setInButtonRef.current?.focus();
+    const { message, type } = silenceRangeMessage(summary);
     onNotify?.(message, type);
   }, [silenceRange, onNotify]);
 
@@ -223,6 +228,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
         <span className={styles.groupLabel}>Section</span>
         <div className={styles.buttonGroup}>
           <button
+            ref={setInButtonRef}
             className={`${styles.toolButton} ${inPoint !== null ? styles.active : ''}`}
             onClick={() => { const at = useEditorStore.getState().currentTime; if (inPoint === at) clearInOutPoints(); else setInPoint(at); }}
             title={`${hint('Set in point', 'I')}${inPoint !== null ? ` — ${formatTimecode(inPoint)}` : ''}`}
@@ -244,8 +250,8 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
             <button
               className={`${styles.toolButton} ${styles.toggleButton}`}
               onClick={() => handleSilenceRange(inPoint, outPoint)}
-              title="Silence In–Out range: silence every track between the in and out points and remove the captions said there"
-              aria-label="Silence In–Out range"
+              title="Silence section: silence every track between the in and out points and remove the captions said there"
+              aria-label="Silence section"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
