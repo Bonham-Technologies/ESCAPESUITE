@@ -81,7 +81,11 @@ export const TimelineRuler = React.memo(function TimelineRuler({
               type="button"
               key={marker.id}
               className={styles.markerFlag}
-              style={{ left: timeToPixels(marker.time, pixelsPerSecond), '--marker-color': marker.color } as React.CSSProperties}
+              style={{
+                left: timeToPixels(marker.time, pixelsPerSecond),
+                '--marker-x': `${timeToPixels(marker.time, pixelsPerSecond)}px`,
+                '--marker-color': marker.color,
+              } as React.CSSProperties}
               aria-label={`Marker ${marker.label} at ${formatTime(marker.time)} — Delete to remove`}
               onClick={(e) => {
                 // Not the ruler's pixel maths: a keyboard activation has no

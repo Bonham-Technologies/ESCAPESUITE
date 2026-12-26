@@ -7,7 +7,7 @@ import { waitForAppReady } from '../../utils/ready'
 const MINIMUM = 24
 
 /** What takes a press on the timeline without being a control, by its CSS module class. */
-const HANDLES = ['trimHandle', 'inOutMarker', 'playhead', 'ruler']
+const HANDLES = ['trimHandle', 'inOutMarker', 'playhead', 'ruler', 'resizeHandle']
 
 /**
  * The handles that are too small, and why each still is. The in and out points
@@ -26,6 +26,7 @@ const FULL_SIZE = [
   'Move track up',
   'Move track down',
   'Clear All',
+  'Marker  at 0:00 — Delete to remove',
   'Marker  at 0:01 — Delete to remove',
 ]
 
@@ -40,6 +41,8 @@ test.use({ viewport: { width: 1280, height: 2600 } })
  *
  * A smaller target passes on 2.5.8's spacing exception: a circle of 24 px centred
  * on it touches no other target, and no other small target's circle.
+ *
+ * The preview's own handles are drawn on its canvas, so nothing here sees them.
  */
 test("ESCAPEARTIST's editor with a clip selected: only the timeline's handles are too small", async ({ page }) => {
   // "Clear All" is offered once more than 1 MB is stored.
@@ -55,17 +58,33 @@ test("ESCAPEARTIST's editor with a clip selected: only the timeline's handles ar
   await page.getByRole('button', { name: 'Go to end' }).click()
   await page.getByRole('button', { name: 'Set out point' }).click()
   await page.getByRole('button', { name: 'Add Marker at Playhead' }).click()
+  // At the very start, where the ruler cuts off whatever reaches left of it.
+  await page.getByRole('button', { name: 'Go to start' }).click()
+  await page.getByRole('button', { name: 'Add Marker at Playhead' }).click()
 
   const targets = await page.evaluate((handles) => {
     const handleName = (el: Element) =>
       handles.find((name) => [...el.classList].some((full) => full.startsWith(`_${name}_`)))
+    /** The part of an element that shows, cut by each box around it that clips. */
+    const shown = (el: Element) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect()
+      for (let box = el.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === 'visible') continue
+        const edge = box.getBoundingClientRect()
+        left = Math.max(left, edge.left)
+        top = Math.max(top, edge.top)
+        right = Math.min(right, edge.right)
+        bottom = Math.min(bottom, edge.bottom)
+      }
+      return { x: left, y: top, width: right - left, height: bottom - top }
+    }
     return [...document.querySelectorAll<HTMLElement>('body *')]
       .filter((el) => el.matches('button, a[href], input, select, textarea, [role="option"]') || handleName(el))
       .map((el) => {
-        // A press on a field's label is a press on the field.
-        const { x, y, width, height } = (el.closest('label') ?? el).getBoundingClientRect()
+        // A press on a checkbox's label is a press on the checkbox. A slider's or a list's only focuses it.
+        const label = el.matches('[type="checkbox"], [type="radio"]') ? el.closest('label') : null
         const name = handleName(el) ?? el.getAttribute('aria-label') ?? (el.textContent!.trim() || el.title)
-        return { name, x, y, width, height }
+        return { name, ...shown(label ?? el) }
       })
       .filter(({ width, height }) => width > 0 && height > 0)
   }, HANDLES)

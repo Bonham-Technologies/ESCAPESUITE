@@ -177,7 +177,8 @@
   background-clip: padding-box;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
+  /* background-color here and below: the shorthand would reset the clip. */
+  background-color: var(--bg-tertiary);
   color: var(--text-muted);
   font-size: 9px;
   cursor: pointer;
@@ -188,7 +189,7 @@
 }
 
 .trackControlBtn:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background-color: var(--bg-hover);
   color: var(--text-primary);
   transform: scale(1.05);
 }
@@ -199,14 +200,14 @@
 }
 
 .trackControlBtn.active {
-  background: var(--accent-primary);
+  background-color: var(--accent-primary);
   color: var(--accent-on-fill);
   /* See Toolbar.module.css' .toolButton.active (ESCSUITE-422). */
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
 .trackDeleteBtn:hover:not(:disabled) {
-  background: var(--accent-danger, #e53935);
+  background-color: var(--accent-danger, #e53935);
   color: white;
 }
 
@@ -287,8 +288,9 @@
   color: white;
 }
 
-/* Track name input for inline editing */
-.trackNameInput {
+/* Track name input for inline editing. Two classes, to win over the global
+   input rule, whose padding leaves no room for text in 24px. */
+.trackInfoSection .trackNameInput {
   height: 24px;
   min-width: 0;
   padding: 2px 4px;
@@ -691,11 +693,11 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  /* Twice the flag drawn in it, for the pointer (WCAG 2.5.8, ESCSUITE-677). */
+  /* Twice the flag drawn in it, for the pointer (WCAG 2.5.8, ESCSUITE-677), and
+     centred on its time, except where the ruler's start would cut it off. */
   width: 24px;
-  transform: translateX(-50%);
+  margin-left: max(-12px, calc(-1 * var(--marker-x)));
   cursor: pointer;
-  z-index: 10;
   /* A button that reads as the flag it is. */
   border: 0;
   background: none;
@@ -704,7 +706,12 @@
 
 .markerFlagHead {
   display: block;
-  margin: 0 auto;
+  /* The point stays on the marker's time. */
+  margin-left: calc(min(12px, var(--marker-x)) - 6px);
+  /* Over the clear part of a close neighbour's button: a press on a flag you can
+     see is a press on that marker. The button has no z-index for this to work. */
+  position: relative;
+  z-index: 10;
   width: 0;
   height: 0;
   border-left: 6px solid transparent;
