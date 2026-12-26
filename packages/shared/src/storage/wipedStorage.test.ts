@@ -37,7 +37,9 @@ function storageThatRefuses(): void {
 
 /** The script at the top of an app's page, which leaves the note. */
 function headScript(page: string): string {
-  return /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? 'throw new Error("no script")'
+  const scripts = new DOMParser().parseFromString(page, 'text/html').querySelectorAll('script')
+  const plain = [...scripts].find((script) => script.attributes.length === 0)
+  return plain?.textContent ?? 'throw new Error("no script")'
 }
 
 /** The page starts to arrive, and gets no further. */
