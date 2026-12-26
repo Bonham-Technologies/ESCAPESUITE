@@ -266,6 +266,8 @@
   direction: rtl;
   background: transparent;
   border-radius: var(--radius-sm);
+  /* Its ring close in: the header list cuts off what reaches past the first track. */
+  outline-offset: -1px;
 }
 
 .trackVolumeSlider::-webkit-slider-thumb {
