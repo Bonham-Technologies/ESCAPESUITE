@@ -336,7 +336,7 @@ describe('TrackHeader visibility, lock and delete', () => {
     fireEvent.click(button)
 
     expect(calls.onUpdateTrack).toHaveBeenCalledWith('t1', { visible: false })
-    expect(root.querySelectorAll(`.${styles.trackControlBtn}`)).toHaveLength(3)
+    expect(root.querySelectorAll(`.${styles.trackControlBtn}`)).toHaveLength(5)
   })
 
   it('offers to show a hidden track and marks the control active', () => {
