@@ -52,7 +52,8 @@
   - **What it cannot see**: the first visit; the first one after a deployment (a new page is not in
     the cache); a file opened from disk (`file://` has no HTTP cache); a server that sends
     `no-store` or no validator; a browser that clears its cache too; a wipe where the page is
-    left or reloaded before the two seconds are up. All of these stay quiet.
+    left or reloaded before the two seconds are up, or where another tab opens a page the browser
+    had no copy of in that time (one app visited before, the other not). All of these stay quiet.
   - **What else sets it off**: anyone who clears the site's data but not the cached files, and
     Safari's seven-day clean-up. The data did go, so the wording allows for both.
     Someone who came with the site's storage blocked, then allowed it, is warned once for nothing.
