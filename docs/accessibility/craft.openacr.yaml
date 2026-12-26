@@ -403,10 +403,10 @@ chapters:
         components:
           - name: web
             adherence:
-              level: not-evaluated
+              level: partially-supports
               notes: |-
-                No test checks the focus indicator on every control.
-                Related: apps/craft/src/index.css
+                In the dark and the light theme, a test tabs through the recorder before a recording, with the webcam on and off, and after one, and the help dialog, and finds that focus changes the picture of every control it reaches by a contrast of 3:1 or more, in a mark at least 2 CSS pixels thick and at least half the area of a 2-pixel line around the control. It runs in Chromium only, in one window size, and does not open the other dialogs or look at the page while it records.
+                Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPECRAFT, before and after a recording
       - num: 2.4.11
         components:
           - name: web

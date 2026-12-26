@@ -14,6 +14,12 @@
   min-height: 500px;
 }
 
+/* The panel is dark in both themes, so its focus rings take the accent for dark
+   parts: the light theme's own would not show (ESCSUITE-676). */
+.panel :focus-visible {
+  outline-color: var(--accent-on-dark);
+}
+
 .titleBar {
   display: flex;
   align-items: center;

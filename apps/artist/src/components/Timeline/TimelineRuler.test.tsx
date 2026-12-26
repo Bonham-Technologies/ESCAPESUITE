@@ -103,6 +103,7 @@ describe('TimelineRuler markers', () => {
 
     const flag = screen.getByRole('button', { name: flagName })
     expect(flag).toHaveStyle({ left: `${marker.time * PPS}px` })
+    expect(flag.style.getPropertyValue('--marker-x')).toBe(`${marker.time * PPS}px`)
     expect(flag.style.getPropertyValue('--marker-color')).toBe(marker.color)
     expect(flag.querySelector(`.${styles.markerFlagHead}`)).not.toBeNull()
     expect(flag).not.toHaveAttribute('title')

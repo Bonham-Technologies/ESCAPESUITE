@@ -11,6 +11,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Room for the focus ring of a control Tab scrolls to the edge (ESCSUITE-676). */
+  scroll-padding: var(--spacing-xs);
 }
 
 /* A fieldset's UA defaults otherwise add a border and padding of their own —
@@ -241,7 +243,6 @@
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -483,7 +484,6 @@
 }
 
 .select:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -614,7 +614,6 @@
 }
 
 .textarea:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -660,7 +659,6 @@
 }
 
 .numberInput:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 
@@ -867,7 +865,6 @@
 }
 
 .selectSmall:focus {
-  outline: none;
   border-color: var(--accent-ring);
 }
 

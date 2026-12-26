@@ -85,7 +85,6 @@
 }
 
 .projectName:focus {
-  outline: none;
   background: var(--bg-tertiary);
   border-color: var(--accent-ring);
 }
@@ -290,6 +289,12 @@
   flex: 1;
   overflow-y: auto;
   padding: var(--spacing-xs);
+}
+
+/* A Tab stop while it scrolls and holds no control. Inside its edge: the
+   sidebar would cut the ring off (ESCSUITE-676). */
+.libraryContainer:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Preview section */

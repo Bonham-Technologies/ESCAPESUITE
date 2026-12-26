@@ -9,7 +9,7 @@
 /* The graph is a single tab stop (role="listbox"), so it needs a focus ring of
    its own — the same one the easing select below it uses. */
 .graph:focus-visible {
-  outline: 1px solid var(--accent-on-dark);
+  outline: 2px solid var(--accent-on-dark);
   outline-offset: 1px;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .easingSelect:focus-visible {
-  outline: 1px solid var(--accent-on-dark);
+  outline: 2px solid var(--accent-on-dark);
   outline-offset: 1px;
 }
 
