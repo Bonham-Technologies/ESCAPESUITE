@@ -17,6 +17,14 @@
 // same build. Every doubt reads as "not wiped": a missed warning is better than
 // a false one.
 //
+// One doubt takes a moment to settle. When a first visit opens several tabs at
+// once, a later one can find the page in the cache before the first one's note
+// has reached it. But the first one had the page from the network, and says so
+// in the note (`fresh`). So a tab that found none waits, and stays quiet if it
+// hears that. When a wiped browser opens its last tabs again, one of them can
+// find the note another has just left. So every tab follows the note: one that
+// warns makes the others warn, and one that is dismissed quiets them all.
+//
 // The timing entry is one the browser keeps about this page's own load. Nothing
 // is sent, and the note says nothing about the person.
 
@@ -25,14 +33,19 @@ import { isEmbedded } from '../config'
 const NOTE_KEY = 'escapesuite-storage-note'
 /** The note of a page whose storage was fine. */
 const KEPT = 'kept'
+/** The note of a page that came whole from the network: a first visit, or a new build. */
+const FRESH = 'fresh'
 /** The note once a wipe was seen, until the person dismisses the warning. */
 const WIPED = 'wiped'
+/** How long to listen for a first visit in another tab before warning. */
+const SETTLE_MS = 2000
 
 declare global {
   interface Window {
     /**
      * The note as the script in `index.html` found it, before leaving one: null
-     * if there was none, and not set where storage is blocked or full.
+     * if there was none, and not set where storage is blocked or full. It turns
+     * `fresh` when another tab leaves that note while this one is open.
      */
     escapesuiteStorageNote?: string | null
   }
@@ -40,6 +53,21 @@ declare global {
 
 let wiped = false
 const listeners = new Set<() => void>()
+
+function show(value: boolean): void {
+  wiped = value
+  for (const listener of listeners) listener()
+}
+
+/** Shows or hides the warning here, and through the note in every other tab. */
+function setWiped(value: boolean): void {
+  try {
+    localStorage.setItem(NOTE_KEY, value ? WIPED : KEPT)
+  } catch {
+    // Warned or dismissed on this page at least.
+  }
+  show(value)
+}
 
 /**
  * Whether the browser already had this page: it used its copy without asking,
@@ -52,20 +80,38 @@ function browserHadThisPage(): boolean {
 }
 
 /**
+ * Whether this app's own offline worker is in charge. It is deleted with the
+ * rest, so then nothing was. The hub's worker covers the apps too, and a visit
+ * to the hub brings it back, so that one says nothing.
+ */
+function ownWorkerInCharge(): boolean {
+  const worker = navigator.serviceWorker?.controller
+  return worker ? worker.scriptURL.startsWith(new URL('.', location.href).href) : false
+}
+
+/**
  * Decide from the note the page found. Call it once, before the app renders.
  * Inside a frame it never warns: there the host page looks after what is kept.
  */
 export function checkForWipedStorage(): void {
   if (isEmbedded()) return
   const note = window.escapesuiteStorageNote
-  // An offline worker is wiped with the rest, so one in charge of this page
-  // means nothing was.
-  wiped = note === WIPED || (note === null && browserHadThisPage() && !navigator.serviceWorker?.controller)
-  if (!wiped) return
-  try {
-    localStorage.setItem(NOTE_KEY, WIPED)
-  } catch {
-    // Warned on this page at least.
+  if (note === undefined) return
+  window.addEventListener('storage', (event) => {
+    if (event.key === NOTE_KEY) show(event.newValue === WIPED)
+  })
+  if (note === WIPED) {
+    wiped = true
+  } else if (!browserHadThisPage()) {
+    try {
+      localStorage.setItem(NOTE_KEY, FRESH)
+    } catch {
+      // Full since the page started. The note it left then is still there.
+    }
+  } else if (note === null && !ownWorkerInCharge()) {
+    setTimeout(() => {
+      if (window.escapesuiteStorageNote === null) setWiped(true)
+    }, SETTLE_MS)
   }
 }
 
@@ -84,11 +130,5 @@ export function subscribeStorageWiped(listener: () => void): () => void {
 
 /** The person has read the warning: gone here, and on the next page of either app. */
 export function dismissStorageWiped(): void {
-  wiped = false
-  try {
-    localStorage.setItem(NOTE_KEY, KEPT)
-  } catch {
-    // Dismissed on this page at least.
-  }
-  for (const listener of listeners) listener()
+  setWiped(false)
 }

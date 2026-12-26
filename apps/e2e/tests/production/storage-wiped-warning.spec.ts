@@ -25,6 +25,21 @@ async function visit(page: Page, app: (typeof APPS)[number], query = ''): Promis
 
 const warning = (page: Page) => page.getByRole('region', { name: 'Saved work warning' })
 
+/** No warning, and none on its way: the app takes two seconds to be sure of a wipe. */
+async function expectNoWarning(page: Page): Promise<void> {
+  await page.waitForTimeout(2500)
+  await expect(warning(page)).toHaveCount(0)
+}
+
+/** Deletes what the browser stored for the site, from outside the page, and keeps its cache. */
+async function wipe(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Storage.clearDataForOrigin', {
+    origin: ORIGIN,
+    storageTypes: 'cookies,local_storage,indexeddb,service_workers,cache_storage',
+  })
+}
+
 /** The WCAG contrast of the strip's text on its own background. */
 const contrast = (strip: Locator) =>
   strip.evaluate((element) => {
@@ -45,15 +60,11 @@ for (const app of APPS) {
     test(`${app}, ${theme}: warns after the browser deleted its storage, until dismissed`, async ({ context }) => {
       const first = await context.newPage()
       await visit(first, app)
-      await expect(warning(first)).toHaveCount(0)
+      await expectNoWarning(first)
       await first.close()
 
       const page = await context.newPage()
-      const session = await context.newCDPSession(page)
-      await session.send('Storage.clearDataForOrigin', {
-        origin: ORIGIN,
-        storageTypes: 'cookies,local_storage,indexeddb,service_workers,cache_storage',
-      })
+      await wipe(page)
       await visit(page, app)
       await expect(warning(page).getByRole('status')).toContainText('Your browser may delete your work when you close it')
       await expect(warning(page).getByRole('link')).toHaveAttribute('href', '/limitations#stig-browser')
@@ -77,7 +88,7 @@ for (const app of APPS) {
 
       await page.reload()
       await waitForAppReady(page, app)
-      await expect(warning(page)).toHaveCount(0)
+      await expectNoWarning(page)
     })
   }
 }
@@ -86,19 +97,48 @@ test('no warning on ordinary visits: the first, a return, and the other app', as
   for (const app of ['craft', 'craft', 'artist', 'artist', 'craft'] as const) {
     const page = await context.newPage()
     await visit(page, app)
-    // Longer than the words take to arrive; the region itself is there from the start.
-    await expect(warning(page)).toHaveCount(0)
+    await expectNoWarning(page)
     await page.close()
   }
 })
 
-// The later tabs find in the cache the page that the first is still loading.
+// The hub's offline worker covers the apps too, and a visit to the hub brings it back.
+test('coming in through the hub: warns after a wipe, and not on a first visit', async ({ context }) => {
+  for (const wiped of [false, true]) {
+    const page = await context.newPage()
+    if (wiped) await wipe(page)
+    await page.goto(`${ORIGIN}/`)
+    await waitForWorker(page, ORIGIN, '/')
+    await visit(page, 'craft')
+    expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(`${ORIGIN}/sw.js`)
+    if (wiped) await expect(warning(page)).toBeVisible()
+    else await expectNoWarning(page)
+    await page.close()
+  }
+})
+
+test('warns in both tabs when a wiped browser opens its last tabs again, until dismissed in one', async ({ context }) => {
+  const first = await context.newPage()
+  for (const app of APPS) await visit(first, app)
+  await first.close()
+
+  const pages = [await context.newPage(), await context.newPage()]
+  await wipe(pages[0])
+  await Promise.all(APPS.map((app, i) => visit(pages[i], app)))
+  for (const page of pages) await expect(warning(page)).toBeVisible()
+
+  await warning(pages[0]).getByRole('button', { name: 'Dismiss' }).click()
+  for (const page of pages) await expect(warning(page)).toHaveCount(0)
+})
+
+// The later tabs can find in the cache the page that the first is still loading, before its note.
 test('no warning on a first visit in several tabs at once', async ({ browser }) => {
+  test.slow()
   for (let round = 0; round < 8; round++) {
     const context = await browser.newContext()
     const pages = await Promise.all([1, 2, 3].map(() => context.newPage()))
     await Promise.all(pages.map((page) => visit(page, 'craft')))
-    for (const page of pages) await expect(warning(page)).toHaveCount(0)
+    await Promise.all(pages.map((page) => expectNoWarning(page)))
     await context.close()
   }
 })
@@ -115,6 +155,6 @@ test('no warning where the offline copy is still there: the storage was not dele
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await waitForAppReady(page, 'craft')
-  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
-  await expect(warning(page)).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(`${ORIGIN}/craft/sw.js`)
+  await expectNoWarning(page)
 })

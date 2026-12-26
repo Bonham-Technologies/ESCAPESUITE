@@ -7,8 +7,12 @@
          the browser's cache. Read by packages/shared/src/storage/wipedStorage.ts. -->
     <script>
       try {
-        const note = localStorage.getItem('escapesuite-storage-note')
-        if (note === null) localStorage.setItem('escapesuite-storage-note', 'kept')
+        const key = 'escapesuite-storage-note'
+        addEventListener('storage', (event) => {
+          if (event.key === key && event.newValue === 'fresh') window.escapesuiteStorageNote = 'fresh'
+        })
+        const note = localStorage.getItem(key)
+        if (note === null) localStorage.setItem(key, 'kept')
         window.escapesuiteStorageNote = note
       } catch {}
     </script>

@@ -15,8 +15,14 @@ function pageLoad(timing?: Partial<PerformanceNavigationTiming>): void {
 const NOT_CHANGED = { transferSize: 300, encodedBodySize: 200_000 }
 const FROM_NETWORK = { transferSize: 200_300, encodedBodySize: 200_000 }
 
-function workerInCharge(controller: unknown): void {
+function workerInCharge(path: string | null): void {
+  const controller = path === null ? null : { scriptURL: location.origin + path }
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller } })
+}
+
+/** Another tab leaves this note, and the browser tells this one. */
+function otherTabLeaves(newValue: string, key = NOTE_KEY): void {
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
 }
 
 /** Storage that can be read, is empty, and takes nothing. */
@@ -41,7 +47,7 @@ function pageStarts(): void {
 }
 
 /** A fresh page: the module starts over, the browser's storage does not. */
-async function loadPage() {
+async function startPage() {
   pageStarts()
   vi.resetModules()
   const page = await import('./wipedStorage')
@@ -49,9 +55,20 @@ async function loadPage() {
   return page
 }
 
-beforeEach(() => localStorage.clear())
+/** The same, once it has had the time to make up its mind. */
+async function loadPage() {
+  const page = await startPage()
+  vi.runAllTimers()
+  return page
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.useFakeTimers()
+})
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(performance, 'getEntriesByType')
   Reflect.deleteProperty(navigator, 'serviceWorker')
@@ -79,7 +96,66 @@ describe('checkForWipedStorage', () => {
   it('knows a first visit: the whole page came from the network', async () => {
     pageLoad(FROM_NETWORK)
     expect((await loadPage()).getStorageWiped()).toBe(false)
+    expect(localStorage.getItem(NOTE_KEY)).toBe('fresh')
+  })
+
+  it('waits before it warns, and then tells the page', async () => {
+    pageLoad(NOT_CHANGED)
+    const page = await startPage()
+    const heard = vi.fn()
+    page.subscribeStorageWiped(heard)
+    expect(page.getStorageWiped()).toBe(false)
     expect(localStorage.getItem(NOTE_KEY)).toBe('kept')
+    vi.runAllTimers()
+    expect(page.getStorageWiped()).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(NOTE_KEY)).toBe('wiped')
+  })
+
+  it('stays quiet when it hears that another tab is on its first visit', async () => {
+    pageLoad(NOT_CHANGED)
+    const page = await startPage()
+    otherTabLeaves('fresh')
+    vi.runAllTimers()
+    expect(page.getStorageWiped()).toBe(false)
+    expect(localStorage.getItem(NOTE_KEY)).toBe('kept')
+  })
+
+  it.each([
+    ['another tab that had the page too, as when a browser opens its last tabs again', 'kept', NOTE_KEY],
+    ['something else in storage', 'fresh', 'another-key'],
+  ])('is not talked out of it by %s', async (_, value, key) => {
+    pageLoad(NOT_CHANGED)
+    const page = await startPage()
+    otherTabLeaves(value, key)
+    vi.runAllTimers()
+    expect(page.getStorageWiped()).toBe(true)
+  })
+
+  it('follows the other tabs: warns when one does, and stops when it is dismissed there', async () => {
+    pageLoad(NOT_CHANGED)
+    localStorage.setItem(NOTE_KEY, 'kept')
+    const page = await loadPage()
+    const heard = vi.fn()
+    page.subscribeStorageWiped(heard)
+    otherTabLeaves('wiped')
+    expect(page.getStorageWiped()).toBe(true)
+    otherTabLeaves('kept')
+    expect(page.getStorageWiped()).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(2)
+    otherTabLeaves('wiped', 'another-key')
+    expect(page.getStorageWiped()).toBe(false)
+  })
+
+  it('stays quiet on a first visit where storage filled up while the page loaded', async () => {
+    pageLoad(FROM_NETWORK)
+    pageStarts()
+    storageThatRefuses()
+    vi.resetModules()
+    const page = await import('./wipedStorage')
+    page.checkForWipedStorage()
+    vi.runAllTimers()
+    expect(page.getStorageWiped()).toBe(false)
   })
 
   it('stays quiet on an ordinary return visit', async () => {
@@ -100,6 +176,7 @@ describe('checkForWipedStorage', () => {
     vi.resetModules()
     const page = await import('./wipedStorage')
     page.checkForWipedStorage()
+    vi.runAllTimers()
     expect(page.getStorageWiped()).toBe(false)
     expect(localStorage.getItem(NOTE_KEY)).toBeNull()
   })
@@ -111,11 +188,12 @@ describe('checkForWipedStorage', () => {
     vi.resetModules()
     const page = await import('./wipedStorage')
     page.checkForWipedStorage()
+    vi.runAllTimers()
     expect(page.getStorageWiped()).toBe(true)
   })
 
   it.each([
-    ['the browser reports no sizes, as for a page opened from disk', { transferSize: 0, encodedBodySize: 0 }],
+    ['the browser reports no sizes', { transferSize: 0, encodedBodySize: 0 }],
     ['the browser reports nothing', undefined],
   ])('does not guess when %s', async (_, timing) => {
     pageLoad(timing)
@@ -124,8 +202,20 @@ describe('checkForWipedStorage', () => {
 
   it('does not take an update fetched by the offline worker for a wipe', async () => {
     pageLoad(NOT_CHANGED)
-    workerInCharge({})
+    workerInCharge('/sw.js')
     expect((await loadPage()).getStorageWiped()).toBe(false)
+  })
+
+  it("still sees a wipe when only the hub's worker is in charge: a visit to the hub brought it back", async () => {
+    const before = location.pathname
+    history.replaceState(null, '', '/craft/')
+    pageLoad(NOT_CHANGED)
+    workerInCharge('/sw.js')
+    expect((await loadPage()).getStorageWiped()).toBe(true)
+    localStorage.clear()
+    workerInCharge('/craft/sw.js')
+    expect((await loadPage()).getStorageWiped()).toBe(false)
+    history.replaceState(null, '', before)
   })
 
   it('still sees a wipe where a worker could run but none is in charge', async () => {

@@ -91,6 +91,8 @@ test('the apps warn after the browser closed and deleted their storage', async (
       const page = await context.newPage()
       await page.goto(`http://localhost:5192/${app}/`)
       await waitForAppReady(page, app)
+      // The app takes two seconds to be sure of a wipe.
+      await page.waitForTimeout(2500)
       seen[app].push({
         warned: await page.getByRole('region', { name: 'Saved work warning' }).isVisible(),
         transferSize: await page.evaluate(
