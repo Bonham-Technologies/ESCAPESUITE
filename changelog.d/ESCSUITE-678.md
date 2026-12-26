@@ -1,0 +1,1 @@
+- Fixed: the home page's "Start recording", "Open the editor" and "Use" buttons are now links, so they open in a new tab, can be copied, and work before the page's script has run (ESCSUITE-678).

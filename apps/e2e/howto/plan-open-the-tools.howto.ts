@@ -10,8 +10,8 @@ import { makeHowtoVideo } from './recordHowto'
  * `xvfb-run -a pnpm howto`.
  */
 test('ESCAPEPLAN: open the tools', async ({ context }) => {
-  const startRecording = (demo: Page) => demo.getByRole('button', { name: 'Start recording', exact: true })
-  const openTheEditor = (demo: Page) => demo.getByRole('button', { name: 'Open the editor', exact: true })
+  const startRecording = (demo: Page) => demo.getByRole('link', { name: 'Start recording', exact: true })
+  const openTheEditor = (demo: Page) => demo.getByRole('link', { name: 'Open the editor', exact: true })
   // CRAFT's own link. The browser's Back button is not in a recording of a tab.
   const backToSuite = (demo: Page) => demo.getByRole('link', { name: '← ESCAPE Suite', exact: true })
 

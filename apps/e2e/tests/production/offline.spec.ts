@@ -59,7 +59,7 @@ test.describe('Hosted apps work offline after the first visit (ESCSUITE-469)', (
     await context.setOffline(true)
     await page.reload()
     await waitForAppReady(page, 'plan')
-    await expect(page.getByRole('button', { name: /start recording/i }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Start recording' })).toBeVisible()
 
     await page.goto(`${ORIGIN}/limitations`)
     await waitForAppReady(page, 'plan')

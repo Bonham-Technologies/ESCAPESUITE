@@ -35,18 +35,13 @@ test.describe('ESCAPEPLAN Keyboard Navigation', () => {
     expect(focusOrder.length).toBeGreaterThan(0)
   })
 
-  test('Enter key activates buttons', async ({ page }) => {
-    // "Open the editor" calls `launchTool('artist')`, which `window.open`s
-    // in dev — a real, observable consequence instead of a doctype check
-    // that survives any amount of React failure (ESCSUITE-202 K-3).
-    const button = page.getByRole('button', { name: 'Open the editor' })
-    await button.focus()
-
-    const popupPromise = page.waitForEvent('popup')
+  test('Enter key follows a call to action to its tool', async ({ page }) => {
+    // "Open the editor" is a link to the editor (ESCSUITE-678) — arriving is
+    // a real, observable consequence instead of a doctype check that survives
+    // any amount of React failure (ESCSUITE-202 K-3).
+    await page.getByRole('link', { name: 'Open the editor' }).focus()
     await page.keyboard.press('Enter')
-    const popup = await popupPromise
-    expect(popup.url()).toContain(':5175')
-    await popup.close()
+    await page.waitForURL(/:5175\//)
   })
 
   // ESCSUITE-187: a `Space key activates buttons` case used to live here,

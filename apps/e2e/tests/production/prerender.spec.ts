@@ -92,9 +92,39 @@ test.describe('production: the hub is pre-rendered (ESCSUITE-555)', () => {
     })
   }
 
-  // The pre-rendered hero opens the tools with buttons, which do nothing
-  // without JavaScript, so the <noscript> note keeps plain links to them.
-  test('without JavaScript, the page still links to both tools', async ({ request }) => {
+  // ESCSUITE-678: these were buttons, which do nothing until the page's script has
+  // run, and gave a crawler no address to follow.
+  const CALLS_TO_ACTION = [
+    { name: 'Start recording', path: '/craft/' },
+    { name: 'Open the editor', path: '/artist/' },
+    { name: 'Use ESCAPECRAFT', path: '/craft/' },
+    { name: 'Use ESCAPEARTIST', path: '/artist/' },
+  ]
+
+  test("/: the served HTML carries each call to action's address", async ({ request }) => {
+    const root = rootElement(await (await request.get(`${BASE}/`)).text())
+    const links = [...(root?.inner ?? '').matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+    for (const { name, path } of CALLS_TO_ACTION) {
+      const found = links.filter((link) => textOf(link[2]).trim() === name)
+      expect(found.map((link) => link[1]), name).toEqual([path])
+    }
+  })
+
+  test.describe('with JavaScript off', () => {
+    test.use({ javaScriptEnabled: false })
+
+    for (const { name, path } of CALLS_TO_ACTION) {
+      test(`"${name}" opens ${path}`, async ({ page }) => {
+        await page.goto(`${BASE}/`)
+        await page.getByRole('link', { name, exact: true }).click()
+        await expect(page).toHaveURL(`${BASE}${path}`)
+      })
+    }
+  })
+
+  // The tools themselves need JavaScript, which the <noscript> note says beside
+  // its own links to them.
+  test('without JavaScript, the note says the tools need it and links to both', async ({ request }) => {
     const html = await (await request.get(`${BASE}/`)).text()
     const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? ''
     expect(noscript).toContain('<a href="/craft/">ESCAPECRAFT</a>')
