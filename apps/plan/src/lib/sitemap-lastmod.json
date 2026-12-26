@@ -1,10 +1,10 @@
 {
   "/": {
-    "lastmod": "2026-12-08",
+    "lastmod": "2026-12-26",
     "sources": [
       "src/pages/Home.tsx"
     ],
-    "sha256": "351937f5eb0a35e6cc136876680bd0e3ae131ca8a5b4bc59fffff216d8108b86"
+    "sha256": "e809de1399ba1765f29916d3318d703e6345650e6f71fc5715e453a120d7ba8e"
   },
   "/privacy": {
     "lastmod": "2026-12-22",

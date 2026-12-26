@@ -96,7 +96,7 @@ Headless Chromium refuses tab capture, so the browser is headed. Its one launch 
 holds that word when CRAFT asks to share one. It stands in for the person who would click the tab
 in Chromium's share dialog. The run gives the demo tab that title as the last thing before it presses
 **Start recording** in CRAFT, and a video's `ready` waits until the page's own script has run. A hub
-page is pre-rendered: its buttons show before they work, and it sets its own title as it starts,
+page is pre-rendered: its controls show before they all work, and it sets its own title as it starts,
 which would leave the share dialog waiting for a person.
 
 Chromium matches the word against every open tab, so the run also checks, right before **Start recording**,
