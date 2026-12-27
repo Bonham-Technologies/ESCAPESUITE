@@ -1,1 +1,0 @@
-Internal: the Nightly checks in Chrome and Edge on Windows that a browser set up to the DISA Chrome STIG deletes saved work on close, and that an administrator can allowlist the suite to keep it; the hub and the intranet build now also build on Windows (ESCSUITE-729).

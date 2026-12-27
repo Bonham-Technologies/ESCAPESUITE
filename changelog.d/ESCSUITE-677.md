@@ -1,1 +1,0 @@
-- Changed: in ESCAPEARTIST, the controls beside each track, the markers on the ruler and Clear All have a larger area to press, at least 24 pixels each way (ESCSUITE-677).

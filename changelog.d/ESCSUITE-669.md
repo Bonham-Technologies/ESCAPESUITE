@@ -1,1 +1,0 @@
-- Fixed: After you stopped a recording in ESCAPECRAFT, the new recording could land below the visible part of the sidebar, so nothing seemed to happen. The list now scrolls to it, marks it "New" for a few seconds, and screen readers hear that it was saved (ESCSUITE-669).

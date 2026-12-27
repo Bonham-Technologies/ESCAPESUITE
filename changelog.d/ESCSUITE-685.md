@@ -1,1 +1,0 @@
-- Fixed how ESCAPECRAFT recovers a recording after a separate track fails to save. The temporary copy stays available for another attempt, and Recover skips tracks already in the library (ESCSUITE-685).
