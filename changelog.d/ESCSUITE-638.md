@@ -1,1 +1,0 @@
-- Docs: the user guide now covers voice-over, the portrait, square and 4:5 project presets, Test microphone and Check captions (ESCSUITE-638).

@@ -1,1 +1,0 @@
-- Fixed: cancelling Save & Load in ESCAPEARTIST could still replace your project when the save finished (ESCSUITE-687).

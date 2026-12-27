@@ -1,1 +1,0 @@
-- Fixed: ARTIST's timeline clips no longer flicker while trimmed or moved, and letting go over empty timeline no longer moves the playhead or clears the selection (ESCSUITE-667).

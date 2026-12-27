@@ -1,1 +1,0 @@
-- Added: ESCAPECRAFT and ESCAPEARTIST warn when the browser deleted your saved work since the last visit, as some locked-down browsers do when they close (ESCSUITE-730).

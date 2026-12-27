@@ -1,1 +1,0 @@
-- Docs: the Air-gapped guide and Known limitations say what works in a browser set up to the DISA Chrome STIG, and that closing it deletes recordings and projects; the Nightly tests it (ESCSUITE-654).

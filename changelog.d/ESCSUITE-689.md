@@ -1,1 +1,0 @@
-- Fixed: ESCAPEARTIST offers to resume projects with only text, shapes or captions after a reload or after the editing tab closes (ESCSUITE-689).

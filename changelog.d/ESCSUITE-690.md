@@ -1,1 +1,0 @@
-- Fixed: Stop sharing now ends picture-in-picture and cropped recordings in ESCAPECRAFT, including paused takes, and cancels a pending start (ESCSUITE-690).

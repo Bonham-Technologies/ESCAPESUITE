@@ -1,1 +1,0 @@
-- Fixed: ARTIST can reopen projects saved with In and Out at the same time and prevents new empty ranges (ESCSUITE-683).

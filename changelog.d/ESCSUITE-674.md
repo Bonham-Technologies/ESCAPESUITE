@@ -1,1 +1,0 @@
-- Changed: a finished export in ESCAPEARTIST no longer closes by itself after two seconds; it shows the file's name and size and stays until you press Done (ESCSUITE-674).
