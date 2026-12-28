@@ -128,7 +128,7 @@ jobs:
         run: pnpm coverage:report
 
       - name: Upload coverage reports
-        uses: codecov/codecov-action@v7.1.1
+        uses: codecov/codecov-action@v7.2.0
         if: github.event_name == 'pull_request'
         continue-on-error: true
         with:
