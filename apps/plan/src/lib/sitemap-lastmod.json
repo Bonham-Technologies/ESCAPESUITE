@@ -86,13 +86,13 @@
     "sha256": "e86c61db391d99a6a9acaef9ed26f7220a9c249307008d776c0fdd766ddb8bc0"
   },
   "/docs/offline": {
-    "lastmod": "2026-12-25",
+    "lastmod": "2026-12-29",
     "sources": [
       "../../docs/user/offline.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "24928a136126982ed97cbc17a0977d54ed37a4fda96b0cb9e77e6d539aca0dbc"
+    "sha256": "41f1a620cce91617db39c35dfffa2517a1c94cbe03555281847c6d8e7280dd0b"
   },
   "/docs/privacy": {
     "lastmod": "2026-12-25",

@@ -331,11 +331,14 @@ have. What follows was measured against
 
 **Short version.** Recording, handing a take over, editing and exporting all work. **But nothing
 you leave in the browser survives closing it:** recordings, projects and settings are deleted.
-Before you close the browser, download each take and save each project to a file.
+An administrator can exempt the suite's address
+([below](#keeping-saved-work-an-administrators-choice)). Without that, before you close the
+browser, download each take and save each project to a file.
 
 The Nightly workflow runs the same tests in Chromium without the STIG and then with it, on the
 offline files opened from disk and on the combined build, as `pnpm build:intranet` makes it, over
-HTTPS (`apps/e2e/tests/stig/`).
+HTTPS (`apps/e2e/tests/stig/`). On Windows it runs the saved-work tests in Google Chrome and
+Microsoft Edge, and once more with the exemption below.
 
 | Finding | What it sets | What it does to the suite | What to do |
 |---|---|---|---|
@@ -346,10 +349,30 @@ HTTPS (`apps/e2e/tests/stig/`).
 | V-221587 | The browser asks where to save each file | Expect a Save dialog for each download. Not measured: the test tool takes over downloads. | Choose a folder you keep. |
 | V-221588 | Downloads the browser judges dangerous are blocked | Not measured, for the same reason. | If a download is blocked, ask your administrator. |
 
-**What was not tested.**
+### Keeping saved work: an administrator's choice
+
+Chrome and Edge each have a policy that exempts the addresses it lists: `CookiesAllowedForUrls` in
+Chrome, `SaveCookiesOnExit` in Edge. On Windows, in Google Chrome and Microsoft Edge, with the
+suite's address listed, a take, an unsaved project and the settings were still there after closing
+the browser and opening it again, on the combined build and on the offline files
+(`persistence.spec.ts`, with `STIG_RUN=allowlist`). In Edge, the one run with only
+`CookiesAllowedForUrls` lost them; no nightly test repeats that.
+
+Neither setting is in the Chrome STIG. The Edge STIG was not checked. The entry departs from what
+V-245539 sets for every site, so it is your organisation's decision.
+
+For the combined build, list its address. For the offline files the entry tested was `file:///*`,
+which covers every page opened from disk, not only the suite's
+([The shared `file://` origin](#the-shared-file-origin)).
+
+### What was not tested
 
 - The STIG is written for Chrome on Windows. The tests use its values in Chrome for Testing on
-  Linux, not in Google Chrome or Edge on a managed Windows computer.
+  Linux, not in Google Chrome or Edge on a managed Windows computer. One exception: on Windows, the
+  saved-work tests ran in Google Chrome and Microsoft Edge with the Chrome STIG's values, with the
+  same result for V-245539. Edge's own STIG was not used. That was a hosted test computer with
+  Windows Server, with the browser opened by the test tool, not a computer that an organisation
+  manages.
 - 38 of the 46 findings were set in the test browser. Two of those, V-221587 and V-221588, had no
   effect, because the test tool takes over downloads. The other eight, each with its reason, are in
   [`chrome-stig-policy.json`](../../apps/e2e/fixtures/stig/chrome-stig-policy.json), which lists
