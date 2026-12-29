@@ -65,8 +65,8 @@ export interface ProjectActions {
   /** The "you have unsaved work" dialog is up. */
   showProjectLoadDialog: boolean;
   /**
-   * Why the last Save & Load failed, for that dialog, which stays open: the
-   * notice saying so paints under it (ESCSUITE-675). Null otherwise.
+   * Why the last Save & Load failed, for that dialog, which stays open and
+   * says it alone (ESCSUITE-675, ESCSUITE-733). Null otherwise.
    */
   projectLoadSaveError: string | null;
   handleSaveProject: () => Promise<void>;
