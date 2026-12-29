@@ -84,6 +84,10 @@ generic one: the `?video=` path shows it via `showNotification` (as well as the 
 standalone build fetches under whatever `connect-src` it sets itself, so this only bites the
 hosted deployment. See the root `CLAUDE.md`'s "URL params (ARTIST)" bullet.
 
+A file the browser never manages to read answers `LOAD_ERROR` after 15 s of the editor's tab being
+visible. While that tab is hidden the wait does not run, so a `LOAD_VIDEO` sent to it can stay
+unanswered until the user comes back (ESCSUITE-725).
+
 ```ts
 { type: 'EXPORT_COMPLETE', payload: { blob: Blob, format: 'mp4' | 'webm' | 'gif', name: string } }
 // name is `${projectName || 'export'}.${format}`
