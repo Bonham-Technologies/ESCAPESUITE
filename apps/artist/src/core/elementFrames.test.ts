@@ -845,8 +845,9 @@ describe('loadElementSources with a <video> that never loads (ESCSUITE-316, 325)
     const sources = await load([makeSourceVideo({ id: 'v1' })], ['v1'])
     expect(sources.videoElements.size).toBe(0)
     // The video's deadline and, since ESCSUITE-328, the image fallback's own:
-    // each load clears its one timer when it settles.
-    expect(clear).toHaveBeenCalledTimes(2)
+    // each load clears its one timer when it settles. Arming the deadline also
+    // clears "no timer yet" (`visibleDeadline`, ESCSUITE-741), which is not one.
+    expect(clear.mock.calls.filter(([timer]) => timer !== undefined)).toHaveLength(2)
     clear.mockRestore()
   })
 

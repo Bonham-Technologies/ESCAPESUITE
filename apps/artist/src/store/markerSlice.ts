@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { StateCreator } from 'zustand';
 import type { EditorState } from './types';
 import { seekFields } from './playbackSlice';
+import { pushToHistory } from './storeHistory';
 
 export type MarkerSlice = Pick<EditorState, 'markers' | 'addMarker' | 'removeMarker' | 'updateMarker' | 'clearMarkers' | 'setMarkers' | 'goToNextMarker' | 'goToPreviousMarker'>;
 
@@ -28,9 +29,16 @@ export const createMarkerSlice: StateCreator<EditorState, [], [], MarkerSlice> =
     return marker;
   },
 
-  removeMarker: (markerId: string) => set((state) => ({
-    markers: state.markers.filter((m) => m.id !== markerId),
-  })),
+  // An undo step, unlike the other marker actions: a stray double-click on a
+  // flag deletes it, label and colour included (ESCSUITE-732).
+  removeMarker: (markerId: string) => set((state) => {
+    const marker = state.markers.find((m) => m.id === markerId);
+    if (!marker) return state;
+    return {
+      markers: state.markers.filter((m) => m !== marker),
+      history: pushToHistory(state, false, [], [marker]),
+    };
+  }),
 
   updateMarker: (markerId: string, updates: Partial<{ time: number; label: string; color: string }>) => set((state) => ({
     markers: state.markers

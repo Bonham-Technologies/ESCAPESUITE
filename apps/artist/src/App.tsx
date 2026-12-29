@@ -25,6 +25,7 @@ import { LoadingOverlay } from './app/LoadingOverlay';
 import { SessionRestorePrompt } from './app/SessionRestorePrompt';
 import { useThemeLifecycle } from './app/useThemeLifecycle';
 import { useNotification } from './app/useNotification';
+import { useMarkerNotices } from './app/useMarkerNotices';
 import { useProjectActions } from './app/useProjectActions';
 import { SESSION_NEWER_NOTICE, useSessionRestore } from './app/useSessionRestore';
 import { useSessionAutosave } from './app/useSessionAutosave';
@@ -284,6 +285,10 @@ function App() {
     showNotification,
     sessionDecisionPending: !sessionRestored,
   });
+
+  // "Marker deleted" and "is back" (ESCSUITE-732). It only subscribes to the
+  // store, so its place in the order does not matter.
+  useMarkerNotices(showNotification);
 
   return (
     <div className={styles.app}>

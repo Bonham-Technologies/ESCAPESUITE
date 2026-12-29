@@ -9,6 +9,7 @@ import type { AnimatedValuesOptions, PresetSide } from '../utils/animation';
 import type { ExportLoudness } from './loudness';
 import { SourceNotSeekableError } from './seekWedge';
 import { METADATA_LOAD_TIMEOUT_MS } from './videoProcessor';
+import { visibleDeadline } from './visibleDeadline';
 
 /**
  * A drawable media source that can be used with canvas drawImage.
@@ -1311,8 +1312,8 @@ export const TAB_VISIBLE_NOTE = 'needs this tab visible';
 
 /**
  * Thrown when a `<video>` neither reports `loadeddata` nor `error` within
- * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-325). A distinct class lets exporters
- * distinguish a stalled decoder from an explicit load error.
+ * `METADATA_LOAD_TIMEOUT_MS` with the page visible throughout (ESCSUITE-325, 741). A
+ * distinct class lets exporters distinguish a stalled decoder from an explicit load error.
  */
 export class MediaLoadTimeoutError extends Error {
   constructor(message: string) {
@@ -1326,8 +1327,10 @@ export class MediaLoadTimeoutError extends Error {
  * The one wait both export loads share — `<video>` (`waitForVideoLoad`) and
  * `<img>` (`loadImageElement`) — so they carry one deadline, the import probe's
  * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-249), armed when the listeners attach and
- * cleared on load, on `error` and on expiry. On expiry the element is torn down
- * (handlers detached, `src` removed, `release`) and the wait rejects with a
+ * cleared on load, on `error` and on expiry. It counts only while the page is
+ * visible, starting over when it is shown again: Chromium loads no `<video>` in a hidden tab that has played none, as
+ * after a session restore, and the export then failed there (ESCSUITE-741). On
+ * expiry the element is torn down (handlers detached, `src` removed, `release`) and the wait rejects with a
  * `MediaLoadTimeoutError`. `name` is what the message calls the source.
  *
  * `ready` is the handler property the element's first frame arrives on
@@ -1348,11 +1351,11 @@ function waitForMediaLoad<E extends HTMLVideoElement | HTMLImageElement>(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const detach = () => {
-      clearTimeout(timer);
+      stopDeadline();
       element[options.ready] = null;
       element.onerror = null;
     };
-    const timer = setTimeout(() => {
+    const stopDeadline = visibleDeadline(() => {
       detach();
       element.removeAttribute('src');
       options.release(element);
