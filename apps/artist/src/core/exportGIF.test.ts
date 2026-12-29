@@ -230,7 +230,7 @@ describe('exportToGIF preconditions', () => {
     }).catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(ExportError)
-    expect((error as ExportError).message).toMatch(/range is empty/)
+    expect((error as ExportError).message).toBe('Cannot export a GIF of 0 frames: the section or timeline is empty')
     expect(createGifWriter).not.toHaveBeenCalled()
   })
 
@@ -258,9 +258,9 @@ describe('exportToGIF preconditions', () => {
     }).catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(ExportError)
-    // Its own sentence: "a GIF of Infinity frames: the selected range is empty"
+    // Its own sentence: "a GIF of Infinity frames: the section or timeline is empty"
     // would name the wrong cause.
-    expect((error as ExportError).message).toMatch(/no finite length/)
+    expect((error as ExportError).message).toBe('Cannot export a GIF: the section or timeline has no finite length')
     expect(createGifWriter).not.toHaveBeenCalled()
   })
 

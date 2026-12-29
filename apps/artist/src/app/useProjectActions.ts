@@ -65,8 +65,8 @@ export interface ProjectActions {
   /** The "you have unsaved work" dialog is up. */
   showProjectLoadDialog: boolean;
   /**
-   * Why the last Save & Load failed, for that dialog, which stays open: the
-   * notice saying so paints under it (ESCSUITE-675). Null otherwise.
+   * Why the last Save & Load failed, for that dialog, which stays open and
+   * says it alone (ESCSUITE-675, ESCSUITE-733). Null otherwise.
    */
   projectLoadSaveError: string | null;
   handleSaveProject: () => Promise<void>;
@@ -313,12 +313,14 @@ export function useProjectActions({
         }
         return false;
       },
-      reportFailure(error: unknown, context: string) {
+      // `askedAgain`: the unsaved-work question is still open and shows the
+      // reason itself, so a toast would only repeat it (ESCSUITE-733).
+      reportFailure(error: unknown, context: string, askedAgain = false) {
         const prefix = isCurrent() ? '' : earlier;
         console.error(prefix + context, error);
         const reason = error instanceof ProjectFileError || error instanceof FileWriteError
           ? error.message : 'Failed to save project';
-        showNotification(prefix + reason, 'error');
+        if (!askedAgain || !isCurrent()) showNotification(prefix + reason, 'error');
         return reason;
       },
       finish() {
@@ -522,7 +524,8 @@ export function useProjectActions({
       const leftOut = await writeProject(false);
       if (!leftOut || !attempt.accept(leftOut)) return;
     } catch (error) {
-      const reason = attempt.reportFailure(error, 'Failed to save current project:');
+      const askedAgain = decision.current === pendingProjectFile;
+      const reason = attempt.reportFailure(error, 'Failed to save current project:', askedAgain);
       setSaveFailure({ question: pendingProjectFile, reason });
       return;
     } finally {
