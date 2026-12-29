@@ -78,3 +78,55 @@ export async function hiddenTabReadings(page: Page): Promise<{ ranOut: number; d
     return { ranOut: w.__shortTimersRunOut, deepest: w.__deepestQueue }
   })
 }
+
+interface HideableWindow extends Window {
+  __hidden: boolean
+  __mediaHeldBack: Array<() => void>
+}
+
+/**
+ * Let `hideTab` and `showTab` stand in for switching tabs, which headless
+ * browsers cannot do (ESCSUITE-725). A hidden page also loads no media element,
+ * as Chromium's does not: a `src` set then waits until the page is shown.
+ * Call it before the page is opened.
+ */
+export async function hideableTab(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as HideableWindow
+    w.__hidden = false
+    w.__mediaHeldBack = []
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (w.__hidden ? 'hidden' : 'visible') })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => w.__hidden })
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      ...src,
+      set(this: HTMLMediaElement, url: string) {
+        const load = () => src.set!.call(this, url)
+        if (w.__hidden) w.__mediaHeldBack.push(load)
+        else load()
+      },
+    })
+  })
+}
+
+export async function hideTab(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as HideableWindow
+    w.__hidden = true
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
+
+export async function showTab(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as HideableWindow
+    w.__hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    w.__mediaHeldBack.splice(0).forEach((load) => load())
+  })
+}
+
+/** How many media elements are waiting for the page to be shown. */
+export async function mediaHeldBack(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as HideableWindow).__mediaHeldBack.length)
+}
