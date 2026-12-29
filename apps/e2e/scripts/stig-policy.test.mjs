@@ -74,7 +74,7 @@ test('install writes one file and remove takes away only that one', () => {
   }
 })
 
-// ESCSUITE-729: the allowlist is not part of the STIG, so a plain install never sets it.
+// ESCSUITE-729: no finding sets the allowlist, so a plain install never does.
 test('the allowlist is only in a policy that asks for it', () => {
   for (const name of ['CookiesAllowedForUrls', 'SaveCookiesOnExit']) {
     assert.equal(name in chromePolicy(), false)
