@@ -1389,6 +1389,83 @@ describe('projectStore helper functions', () => {
       expect(useEditorStore.getState().markers).toHaveLength(0)
     })
 
+    // ESCSUITE-732
+    describe('deleting a marker is an undo step', () => {
+      const store = () => useEditorStore.getState()
+      const labels = () => store().markers.map((m) => m.label)
+
+      it('undo brings it back with its time, label and colour, in its place, and redo deletes it again', () => {
+        store().addMarker(1, 'First')
+        const marker = store().addMarker(5, 'Intro', '#00ff00')
+        store().addMarker(9, 'Last')
+
+        store().removeMarker(marker.id)
+        expect(labels()).toEqual(['First', 'Last'])
+
+        store().undo()
+        expect(store().markers[1]).toEqual(marker)
+        expect(labels()).toEqual(['First', 'Intro', 'Last'])
+
+        store().redo()
+        expect(labels()).toEqual(['First', 'Last'])
+        store().undo()
+        expect(store().markers[1]).toEqual(marker)
+      })
+
+      it('undo and redo keep a marker added or renamed since', () => {
+        const kept = store().addMarker(1, 'Kept')
+        const marker = store().addMarker(5, 'Intro')
+        store().removeMarker(marker.id)
+        store().addMarker(7, 'Added since')
+        store().updateMarker(kept.id, { label: 'Renamed since' })
+
+        store().undo()
+        expect(labels()).toEqual(['Renamed since', 'Intro', 'Added since'])
+        store().redo()
+        expect(labels()).toEqual(['Renamed since', 'Added since'])
+      })
+
+      it('a marker renamed after it came back keeps the new name through redo and undo', () => {
+        const marker = store().addMarker(5, 'Intro')
+        store().removeMarker(marker.id)
+        store().undo()
+        store().updateMarker(marker.id, { label: 'Opening' })
+
+        store().redo()
+        expect(labels()).toEqual([])
+        store().undo()
+        expect(labels()).toEqual(['Opening'])
+      })
+
+      it('undoing the edit before it still drops no marker', () => {
+        store().addTrack()
+        const tracks = store().project.timeline.tracks.length
+        const marker = store().addMarker(5, 'Intro')
+        store().removeMarker(marker.id)
+
+        store().undo()
+        store().undo()
+        expect(store().project.timeline.tracks).toHaveLength(tracks - 1)
+        expect(labels()).toEqual(['Intro'])
+      })
+
+      it('undo leaves one marker where the deleted one is already back', () => {
+        const marker = store().addMarker(5, 'Intro')
+        store().removeMarker(marker.id)
+        store().setMarkers([{ ...marker, label: 'Restored' }])
+
+        store().undo()
+        expect(labels()).toEqual(['Restored'])
+      })
+
+      it('an id no marker has records no step', () => {
+        store().addMarker(5, 'Intro')
+        const before = store()
+        store().removeMarker('nobody')
+        expect(store()).toBe(before)
+      })
+    })
+
     it('updates a marker', () => {
       const marker = useEditorStore.getState().addMarker(5, 'Original')
 

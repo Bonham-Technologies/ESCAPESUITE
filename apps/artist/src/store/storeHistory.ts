@@ -22,14 +22,19 @@ function getUndoableState(state: EditorState, withEditor = false): UndoableState
 }
 
 // Helper to push state to history (call before making changes). `addedMarkers`
-// names the markers the change adds (ESCSUITE-578), so undoing it removes them.
+// names the markers the change adds (ESCSUITE-578), so undoing it removes them,
+// and `removedMarkers` those it deletes (ESCSUITE-732), so undoing it puts them back.
 function pushToHistory(
   state: EditorState,
   withEditor = false,
-  addedMarkers: readonly Marker[] = []
+  addedMarkers: readonly Marker[] = [],
+  removedMarkers: readonly Marker[] = []
 ): { past: UndoableState[]; future: UndoableState[] } {
-  const taken = getUndoableState(state, withEditor);
-  const snapshot = addedMarkers.length > 0 ? { ...taken, addedMarkers: structuredClone([...addedMarkers]) } : taken;
+  const snapshot: UndoableState = {
+    ...getUndoableState(state, withEditor),
+    ...(addedMarkers.length > 0 ? { addedMarkers: structuredClone([...addedMarkers]) } : {}),
+    ...(removedMarkers.length > 0 ? { removedMarkers: structuredClone([...removedMarkers]) } : {}),
+  };
   const newPast = [...state.history.past, snapshot];
 
   // Limit history size

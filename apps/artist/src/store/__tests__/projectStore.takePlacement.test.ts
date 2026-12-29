@@ -662,22 +662,35 @@ describe('undoing and redoing a take placed with marks', () => {
     ])
   })
 
-  it('redo brings back a take marker as the user last left it, and not one they removed', () => {
+  it('undoes a deleted take marker first, then the take, and redoes both, each marker as the user last left it', () => {
     store().placeTakeOnTimeline([screenPart], [1, 2])
     const [first, second] = store().markers
     store().updateMarker(first.id, { label: 'Intro' })
     store().removeMarker(second.id)
 
-    store().undo()
+    store().undo() // the deletion, a step of its own (ESCSUITE-732)
+    expect(labels()).toEqual([[1, 'Intro'], [2, 'Mark 2']])
+    store().undo() // the take
     expect(store().markers).toEqual([])
 
+    store().redo()
+    expect(labels()).toEqual([[1, 'Intro'], [2, 'Mark 2']])
     store().redo()
     expect(labels()).toEqual([[1, 'Intro']])
   })
 
-  it('redo brings back none of the take’s markers when the user removed them all', () => {
+  it('redo does not bring back a take marker that went without a step of its own', () => {
     store().placeTakeOnTimeline([screenPart], [1, 2])
-    for (const marker of store().markers) store().removeMarker(marker.id)
+    store().setMarkers(store().markers.slice(0, 1))
+
+    store().undo()
+    store().redo()
+    expect(labels()).toEqual([[1, 'Mark 1']])
+  })
+
+  it('redo brings back none of the take’s markers when they were all cleared', () => {
+    store().placeTakeOnTimeline([screenPart], [1, 2])
+    store().clearMarkers()
     store().addMarker(3, 'Mine')
 
     store().undo()
