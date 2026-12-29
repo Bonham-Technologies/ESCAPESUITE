@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { grantMediaPermissions, mockSyntheticMedia } from '../../utils/media-mocks'
 import { recordAndOpenPlayback } from '../../utils/craft'
 import { waitForAppReady } from '../../utils/ready'
@@ -8,8 +8,13 @@ import { waitForAppReady } from '../../utils/ready'
  * another window never ended, so the bar followed a pointer with no button down,
  * Escape could not close the player and the next click was lost. And in Firefox,
  * End on a paused take did not reach its end: it stopped at a keyframe short of
- * it, or, where it did get there, went back to the start.
+ * it, in a short take as far back as the start.
  */
+
+/** A seek is over: Firefox reports where it will rest only then. */
+const seekSettled = (video: Locator) =>
+  expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.seeking), { message: 'the seek is over' }).toBe(false)
+
 test.describe('ESCSUITE-722: the player progress bar', () => {
   test.beforeEach(async ({ page, browserName }) => {
     // ESCSUITE-177: the test needs a saved take, and WebKit cannot store a Blob
@@ -31,6 +36,7 @@ test.describe('ESCSUITE-722: the player progress bar', () => {
       el.currentTime = 0
     })
     await expect(page.getByTitle('Play (Space)')).toBeVisible()
+    await seekSettled(video)
   })
 
   test('a drag released in another window ends when the pointer comes back', async ({ page }) => {
@@ -58,6 +64,7 @@ test.describe('ESCSUITE-722: the player progress bar', () => {
     })
     await page.mouse.up()
     await page.evaluate(() => (window as unknown as { hearAgain: () => void }).hearAgain())
+    await seekSettled(video)
     const dropped = await currentTime()
 
     // The bar no longer follows the pointer.
@@ -103,7 +110,7 @@ test.describe('ESCSUITE-722: the player progress bar', () => {
     // Right goes five seconds, which is past the end of this take.
     await page.keyboard.press('Home')
     await expect.poll(currentTime).toBe(0)
-    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.seeking)).toBe(false)
+    await seekSettled(video)
     await forgetEvents()
     await page.keyboard.press('ArrowRight')
     await restsAtTheEnd('Right')
@@ -114,7 +121,7 @@ test.describe('ESCSUITE-722: the player progress bar', () => {
     await expect(page.getByTitle('Play (Space)')).toBeVisible({ timeout: 30_000 })
     await expect.poll(currentTime).toBe(0)
 
-    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.seeking)).toBe(false)
+    await seekSettled(video)
     await forgetEvents()
     await page.keyboard.press('End')
     await restsAtTheEnd('End, once the take has played')
