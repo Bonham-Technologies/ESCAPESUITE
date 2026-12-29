@@ -91,6 +91,9 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
   // driven close, a `?loadVideo` navigation, or HMR all skip the mouseup that
   // would otherwise remove them (ESCSUITE-176).
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  // Whether the last seek moved a paused take, and nothing has played since. If
+  // that seek reached the end, Firefox fires `ended` for it (ESCSUITE-722).
+  const pausedSeekRef = useRef(false);
   const { hint } = useSingleKeyShortcuts('escapecraft');
 
   // Format time as MM:SS or HH:MM:SS
@@ -128,10 +131,11 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     }
   }, [isSeeking]);
 
-  // Handle video ended - reset to beginning
+  // Handle video ended - reset to beginning, but only a take that played to its
+  // end. One the user moved there while it was paused stays where they put it.
   const handleEnded = useCallback(() => {
     const video = videoRef.current;
-    if (video) {
+    if (video && !pausedSeekRef.current) {
       video.currentTime = 0;
       setCurrentTime(0);
       setIsPlaying(false);
@@ -170,7 +174,10 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
   }, [hasError]);
 
   // Handle play state changes
-  const handlePlay = useCallback(() => setIsPlaying(true), []);
+  const handlePlay = useCallback(() => {
+    pausedSeekRef.current = false;
+    setIsPlaying(true);
+  }, []);
   const handlePause = useCallback(() => setIsPlaying(false), []);
 
   // Seek to position — use fastSeek for WebM compatibility, fall back to currentTime
@@ -179,9 +186,11 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     if (!video || !isLoaded) return;
 
     const clampedTime = Math.max(0, Math.min(time, duration));
+    pausedSeekRef.current = video.paused;
     try {
-      // fastSeek snaps to nearest keyframe — faster and more reliable for WebM
-      if (typeof video.fastSeek === 'function') {
+      // fastSeek snaps to nearest keyframe — faster and more reliable for WebM.
+      // Not for the end of the take, which may be seconds past the last one.
+      if (typeof video.fastSeek === 'function' && clampedTime < duration) {
         video.fastSeek(clampedTime);
       } else {
         video.currentTime = clampedTime;
@@ -200,8 +209,11 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     // Ctrl+click is the context menu on a Mac, and its release may never come.
     if (e.button !== 0 || e.ctrlKey) return;
 
+    dragCleanupRef.current?.();
+
     const startX = e.clientX;
     let phase: 'pressed' | 'dragging' | 'cancelled' = 'pressed';
+    let released = false;
     // Where the drag finds the player, for Escape to put back. Read when the
     // drag starts, not at the press: a playing take moves on in between.
     let startTime = 0;
@@ -217,6 +229,13 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     };
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
+      // The button is up, so it came up where the page could not hear it (in
+      // another window, after Alt+Tab). The press is over, and a drag keeps the
+      // last position it previewed (ESCSUITE-722).
+      if ((moveEvent.buttons & 1) === 0) {
+        endPress();
+        return;
+      }
       if (phase === 'cancelled') return;
       if (phase === 'pressed') {
         if (Math.abs(moveEvent.clientX - startX) < DRAG_THRESHOLD) return;
@@ -232,6 +251,12 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
     // Escape (useDialogBehaviour, capture on `document`), which would close it.
     const handleEscape = (keyEvent: KeyboardEvent) => {
       if (keyEvent.key !== 'Escape') return;
+      // The press is over and this is a new Escape, not the one that cancelled
+      // it still held down: it is the dialog's.
+      if (released && !keyEvent.repeat) {
+        removeEscapeListener();
+        return;
+      }
       // For as long as the button is down, a repeat or a second press too: none
       // of them is a request to close the player.
       keyEvent.preventDefault();
@@ -248,18 +273,33 @@ export function VideoPlayer({ src, title, autoPlay = true, knownDuration, mediaT
       phase = 'cancelled';
     };
 
+    const removeEscapeListener = () => {
+      window.removeEventListener('keydown', handleEscape, true);
+      dragCleanupRef.current = null;
+    };
+
     const removeListeners = () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('keydown', handleEscape, true);
-      dragCleanupRef.current = null;
+      removeEscapeListener();
+    };
+
+    const endPress = () => {
+      released = true;
+      setIsSeeking(false);
+      removeListeners();
+      if (phase === 'cancelled') {
+        // The Escape that cancelled may still be held, and its next repeat would
+        // close the player: keep listening until a new press of the key.
+        window.addEventListener('keydown', handleEscape, true);
+        dragCleanupRef.current = removeEscapeListener;
+      }
     };
 
     const handleMouseUp = (upEvent: MouseEvent) => {
       if (upEvent.button !== 0) return;
       if (phase !== 'cancelled') seekToPointer(upEvent.clientX);
-      setIsSeeking(false);
-      removeListeners();
+      endPress();
       swallowNextClick();
     };
 

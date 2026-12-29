@@ -12,6 +12,10 @@ Reusable video player with full playback controls:
   before the release cancels and puts the playhead back where the drag found it, playing again if it was; that listener is
   on `window` in the capture phase, so the dialog's own Escape doesn't close the player. The click
   that follows the release is swallowed: over the backdrop it would have closed the dialog
+- **A press always ends** (ESCSUITE-722): a release the page never hears (Alt+Tab while holding)
+  is noticed when the pointer next moves over the page with the main button up. A drag keeps the
+  last position it previewed, and nothing is swallowed. An Escape that cancelled a press and is
+  still held when the button comes up never closes the player; the next press of the key does
 - **Volume**: a slider with a mute toggle (M); Up/Down move it in 0.1 steps. The slider carries
   `aria-label="Volume"` and stays mounted always — only its visibility (hover or
   `:focus-within` on `.volumeContainer`, in `VideoPlayer.module.css`) is conditional
@@ -20,7 +24,9 @@ Reusable video player with full playback controls:
   opacity + `pointer-events`, not `display`/`visibility`, keep it in the accessibility tree and
   the tab order while invisible
 - **Restart**: its own transport button — seek to 0 and play
-- **At the end of the video** it resets to the beginning and stops. It does not loop
+- **At the end of the video** it resets to the beginning and stops. It does not loop. Only a take
+  that played there: one moved to its end while paused stays (ESCSUITE-722). Firefox fires `ended`
+  for that seek too, so `seekTo` notes it and `play` clears the note
 - **Duration**: `video.duration` is used when it is finite and above 0, and `knownDuration`
   is the fallback for when it is not — a MediaRecorder WebM often reports `Infinity` or 0.
   The playback dialog passes the saved recording's duration as that fallback

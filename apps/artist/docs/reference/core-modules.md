@@ -32,7 +32,7 @@
   element and would read the same `Infinity`.
   **Thumbnail deadline (ESCSUITE-305)**: `generateThumbnail` gives its element
   `THUMBNAIL_SEEK_TIMEOUT_MS` (5 s, the shape and the figure of ESCAPECRAFT's ESCSUITE-180
-  `THUMBNAIL_TIMEOUT_MS`) from the moment it is created to load and land its seek, and rejects
+  `THUMBNAIL_TIMEOUT_MS`), counted only while the page is visible (ESCSUITE-725), to load and land its seek, and rejects
   by name on expiry — `Could not capture a thumbnail of "<name>" — the browser did not finish
   seeking within 5 s`. Firefox never completes a seek into a WebM with no Cues index whose
   target needs a Cluster that does not start with a key frame (see "Seek index repair at
