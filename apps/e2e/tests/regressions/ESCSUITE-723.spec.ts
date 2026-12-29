@@ -7,6 +7,7 @@ import {
   openExportDialog,
   seedTextClip,
 } from '../../utils/artist'
+import { hiddenTabReadings, slowEncoderInAHiddenTab } from '../../utils/hiddenTab'
 import { waitForAppReady } from '../../utils/ready'
 import { canConvertToMp4 } from '../../utils/webcodecs'
 
@@ -22,71 +23,6 @@ import { canConvertToMp4 } from '../../utils/webcodecs'
  * short timers that wait a second. What is counted is the short timers that ran
  * out while the encoder worked: every one is a second the export slept.
  */
-
-const FRAME_MS = 20
-
-interface HiddenTabWindow extends Window {
-  __shortTimersRunOut: number
-  __deepestQueue: number
-}
-
-async function slowEncoderInAHiddenTab(page: Page): Promise<void> {
-  await page.addInitScript((frameMs) => {
-    if (typeof VideoEncoder === 'undefined') return
-    const w = window as unknown as HiddenTabWindow
-    w.__shortTimersRunOut = 0
-    w.__deepestQueue = 0
-    let encoding = false
-
-    const realSetTimeout = window.setTimeout.bind(window)
-    window.setTimeout = ((handler: TimerHandler, ms = 0, ...args: unknown[]) => {
-      if (!encoding || ms >= 1000 || typeof handler !== 'function') return realSetTimeout(handler, ms, ...args)
-      return realSetTimeout(() => {
-        w.__shortTimersRunOut += 1
-        handler(...args)
-      }, 1000)
-    }) as typeof window.setTimeout
-
-    window.VideoEncoder = class SlowVideoEncoder extends VideoEncoder {
-      #waiting: Array<{ frame: VideoFrame; options?: VideoEncoderEncodeOptions }> = []
-      #busy = false
-      #idle: Array<() => void> = []
-
-      get encodeQueueSize() {
-        return this.#waiting.length
-      }
-
-      encode(frame: VideoFrame, options?: VideoEncoderEncodeOptions) {
-        encoding = true
-        this.#waiting.push({ frame: frame.clone(), options })
-        w.__deepestQueue = Math.max(w.__deepestQueue, this.#waiting.length)
-        if (!this.#busy) this.#next()
-      }
-
-      #next() {
-        const job = this.#waiting[0]
-        this.#busy = job !== undefined
-        if (!job) {
-          encoding = false
-          this.#idle.splice(0).forEach((resolve) => resolve())
-          return
-        }
-        realSetTimeout(() => {
-          this.#waiting.shift()
-          if (this.state === 'configured') super.encode(job.frame, job.options)
-          job.frame.close()
-          this.dispatchEvent(new Event('dequeue'))
-          this.#next()
-        }, frameMs)
-      }
-
-      async flush() {
-        if (this.#busy) await new Promise<void>((resolve) => this.#idle.push(resolve))
-        return super.flush()
-      }
-    }
-  }, FRAME_MS)
-}
 
 async function exportAs(page: Page, format: 'mp4' | 'webm'): Promise<void> {
   await openExportDialog(page)
@@ -121,10 +57,7 @@ test.describe('ESCSUITE-723: an export does not wait for the encoder on a thrott
 
       const started = Date.now()
       await exportAs(page, format)
-      const { ranOut, deepest } = await page.evaluate(() => {
-        const w = window as unknown as HiddenTabWindow
-        return { ranOut: w.__shortTimersRunOut, deepest: w.__deepestQueue }
-      })
+      const { ranOut, deepest } = await hiddenTabReadings(page)
       test.info().annotations.push({ type: 'note', description: `${Date.now() - started} ms, ${ranOut} timers ran out` })
 
       expect(deepest, 'the encoder fell behind, so the export had to wait').toBeGreaterThan(threshold)

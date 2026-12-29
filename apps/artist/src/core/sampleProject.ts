@@ -17,7 +17,12 @@
 // are both here so the two cannot drift apart.
 
 import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Output, WebMOutputFormat } from 'mediabunny';
-import { findSupportedVideoConfig, hasWebMEncodeGlobals, webMVideoCodecConfigs } from './exportTypes';
+import {
+  findSupportedVideoConfig,
+  hasWebMEncodeGlobals,
+  waitForEncoderBackpressure,
+  webMVideoCodecConfigs,
+} from './exportTypes';
 import { createWebMVideoLabeller } from './vpxColorLabel';
 import { isFirefoxEngine } from './workerDecodeEngine';
 
@@ -140,11 +145,6 @@ function sampleCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContex
   return { canvas, ctx };
 }
 
-/** Wait one task, so the page can paint and the encoder can drain. */
-function nextTask(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 /**
  * `promise`, or a rejection with `message` once `ENCODER_STALL_MS` passes
  * first: an encoder whose `flush()`, or a muxer whose write or `finalize()`,
@@ -205,11 +205,19 @@ export async function encodeSampleVideo(): Promise<File | null> {
     const frames = SAMPLE_SECONDS * SAMPLE_FPS;
     const frameDuration = 1_000_000 / SAMPLE_FPS;
     for (let i = 0; i < frames; i++) {
-      const waitStart = Date.now();
-      while (encoder.encodeQueueSize > ENCODE_QUEUE_LIMIT && !failure) {
-        if (Date.now() - waitStart > ENCODER_STALL_MS) throw new Error('The video encoder stopped taking frames.');
-        await nextTask();
-      }
+      // Ends on the encoder's own event, not a timer: a hidden tab's timers run
+      // about once a second, which made the sample take 14 s instead of under
+      // one (ESCSUITE-725).
+      await waitForEncoderBackpressure({
+        encoder,
+        threshold: ENCODE_QUEUE_LIMIT,
+        getError: () => failure,
+        log: () => {},
+        exportLog: [],
+        frameIndex: i,
+        totalFrames: frames,
+        timeoutMs: ENCODER_STALL_MS,
+      });
       if (failure) throw failure;
       drawSampleFrame(ctx, i / SAMPLE_FPS);
       const frame = new VideoFrame(canvas, { timestamp: Math.round(i * frameDuration), duration: Math.round(frameDuration) });
