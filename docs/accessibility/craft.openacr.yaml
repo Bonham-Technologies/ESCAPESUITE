@@ -17,7 +17,7 @@ vendor:
   email: support@bonham.tech
   website: https://bonham.tech
 report_date: "2026-12-22"
-last_modified_date: "2026-12-22"
+last_modified_date: "2026-12-29"
 version: 1
 notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
@@ -130,6 +130,7 @@ chapters:
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPECRAFT: R starts nothing while the switch is off, after a reload too, and Escape still works
                 Evidence: apps/craft/src/hooks/useKeyboardShortcuts.test.ts
                 Evidence: apps/craft/src/components/VideoPlayer/VideoPlayer.interaction.test.tsx
+                Read: 2026-12-23
       - num: 2.2.1
         components:
           - name: web
@@ -202,6 +203,7 @@ chapters:
               notes: |-
                 On the player's progress bar, pressing the mouse button moves nothing, releasing it seeks, and Escape before that cancels. Other pointer actions have not been checked.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts :: the progress bar seeks on release, and Escape before it cancels
+                Read: 2026-12-23
       - num: 2.5.3
         components:
           - name: web
@@ -290,6 +292,7 @@ chapters:
               notes: |-
                 A test shows the player's progress bar is a slider with a name, a range and its position spoken as a time. The rest needs a manual pass with a screen reader, which has not been done.
                 Related: apps/e2e/tests/regressions/ESCSUITE-665.spec.ts
+                Read: 2026-12-23
   success_criteria_level_aa:
     criteria:
       - num: 1.2.4
@@ -407,6 +410,7 @@ chapters:
               notes: |-
                 In the dark and the light theme, a test tabs through the recorder before a recording, with the webcam on and off, and after one, and the help dialog, and finds that focus changes the picture of every control it reaches by a contrast of 3:1 or more, in a mark at least 2 CSS pixels thick and at least half the area of a 2-pixel line around the control. It runs in Chromium only, in one window size, and does not open the other dialogs or look at the page while it records.
                 Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPECRAFT, before and after a recording
+                Read: 2026-12-26
       - num: 2.4.11
         components:
           - name: web

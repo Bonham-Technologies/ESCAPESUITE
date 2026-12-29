@@ -17,11 +17,13 @@
  *   Evidence: apps/plan/src/Some.tsx
  *
  * A "Not evaluated" row lists `Related:` files instead: where to look, not
- * proof. The rules `reportProblems` holds:
+ * proof. A row read after the commit the report names, because a later change
+ * altered it, says when: `Read: 2026-12-26`. The rules `reportProblems` holds:
  *
  * - every row of the catalog's WCAG Level A and AA and Section 508 Chapters 5
  *   and 6 is there once, at one of four levels;
- * - every file exists, and every test title is a live test in its file;
+ * - every file exists, and every test title is a live test in its file, both
+ *   now and at the commit the report names, unless the row has a `Read:` date;
  * - "Supports" and "Partially supports" name a test. The exceptions are
  *   "Supports" remarks that start "No such content:" (WCAG rows), "Does not
  *   apply:" (504 and 602 to 603 rows) or "Always satisfied:" (4.1.1), which
@@ -39,7 +41,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { TEST_FILE } from './how-it-is-built.mjs';
+import { TEST_FILE, git, isShallow, resolveCommit } from './how-it-is-built.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -136,12 +138,43 @@ export function loadReports(root = repoRoot) {
   return PRODUCTS.map(({ id, file }) => ({ id, file, doc: parse(readFileSync(join(root, file), 'utf8')) }));
 }
 
-/** A row's `notes`: the remark, and the files (with a test title, or not) its lines name. */
+/** The commit a report was read from, as its notes name it. */
+const commitOf = (doc) => doc.notes?.match(/as of commit ([0-9a-f]{8})\b/)?.[1];
+
+/**
+ * What the repository held at `rev`: `has(path)` for a file or a folder, and
+ * `read(path)`. False for a commit it does not have, and null in a shallow
+ * clone, where it cannot be told (CI's is whole). Each is read once, because
+ * every row asks for the same one.
+ */
+const snapshots = new Map();
+function snapshotAt(root, rev) {
+  const key = `${root}\0${rev}`;
+  if (!snapshots.has(key)) snapshots.set(key, takeSnapshot(root, rev));
+  return snapshots.get(key);
+}
+
+function takeSnapshot(root, rev) {
+  if (isShallow(root)) return null;
+  const commit = resolveCommit(root, rev);
+  if (!commit) return false;
+  const paths = new Set();
+  for (const file of git(root, ['ls-tree', '-r', '--name-only', '-z', commit]).split('\0').filter(Boolean)) {
+    for (let path = file; path !== '.'; path = dirname(path)) paths.add(path);
+  }
+  const texts = new Map();
+  const read = (path) => texts.get(path) ?? texts.set(path, git(root, ['show', `${commit}:${path}`])).get(path);
+  return { has: (path) => paths.has(path), read };
+}
+
+/** A row's `notes`: the remark, the files (with a test title, or not) its lines name, and the date of its own it gives. */
 export function parseNotes(notes = '') {
-  const parsed = { remark: [], evidence: [], related: [] };
+  const parsed = { remark: [], evidence: [], related: [], read: undefined };
   for (const line of notes.split('\n').map((l) => l.trim()).filter(Boolean)) {
     const file = line.match(/^(Evidence|Related): (\S+)(?: :: (.+))?$/);
+    const read = line.match(/^Read: (.+)$/);
     if (file) parsed[file[1].toLowerCase()].push({ path: file[2], title: file[3] });
+    else if (read) parsed.read = read[1];
     else parsed.remark.push(line);
   }
   return { ...parsed, remark: parsed.remark.join(' ') };
@@ -161,7 +194,7 @@ function sourceFiles(root, path) {
     .filter((name) => /\.(?:tsx?|css|html)$/.test(name) && !TEST_FILE.test(name) && !/\/test\//.test(name));
 }
 
-function headProblems({ id, doc }) {
+function headProblems({ id, doc }, root) {
   const problems = [];
   const need = (ok, what) => ok || problems.push(`${id}: ${what}`);
   need(doc.title, 'title is missing');
@@ -171,7 +204,9 @@ function headProblems({ id, doc }) {
   need(/^\d{4}-\d\d-\d\d$/.test(doc.report_date ?? ''), 'report_date should be a YYYY-MM-DD date');
   need(doc.catalog === CATALOG.catalog, `catalog should be ${CATALOG.catalog}`);
   need(/self-assessed/i.test(doc.notes ?? ''), 'notes should say the report is self-assessed');
-  need(/as of commit [0-9a-f]{8}\b/.test(doc.notes ?? ''), 'notes should say "as of commit" and which');
+  const commit = commitOf(doc);
+  need(commit, 'notes should say "as of commit" and which');
+  need(!commit || snapshotAt(root, commit) !== false, `commit ${commit} is not in this repository`);
   for (const chapter of LEFT_OUT) {
     const { disabled, notes } = doc.chapters?.[chapter] ?? {};
     need(disabled === true && notes, `${chapter} should be disabled, with notes saying why`);
@@ -194,10 +229,10 @@ function coverageProblems({ id, doc }) {
   return problems;
 }
 
-function rowProblems(product, row, root, videos) {
+function rowProblems({ id: product, doc }, row, root, videos) {
   const { num, adherence } = row;
   const { level, notes } = adherence;
-  const { remark, evidence, related } = parseNotes(notes);
+  const { remark, evidence, related, read } = parseNotes(notes);
   const problems = [];
   const fail = (what) => problems.push(`${product} ${num}: ${what}`);
 
@@ -215,6 +250,18 @@ function rowProblems(product, row, root, videos) {
     else if (!existsSync(join(root, path))) fail(`${path} does not exist`);
     else if (title && !TEST_FILE.test(path)) fail(`${path} is not a test file`);
     else if (title && !hasTest(readFileSync(join(root, path), 'utf8'), title)) fail(`no test titled "${title}" in ${path}`);
+  }
+
+  // When it was read: at the commit the report names, where its files must be too, or on a later day it gives.
+  if (read !== undefined) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(read) || read < doc.report_date) fail(`"Read: ${read}" should be a YYYY-MM-DD date, not before the report's`);
+  } else {
+    const commit = commitOf(doc);
+    const then = commit && snapshotAt(root, commit);
+    for (const { path, title } of then ? files : []) {
+      const there = then.has(path) && (!title || hasTest(then.read(path), title));
+      if (!there) fail(`${title ? `the test "${title}"` : path} is not in commit ${commit}, which the report names: read the row again, then add "Read:" and the date`);
+    }
   }
 
   // The claim.
@@ -274,14 +321,14 @@ function videoReviewProblems(report, videos) {
 export function reportProblems(reports, root = repoRoot, { videos } = {}) {
   const published = videos ?? JSON.parse(readFileSync(join(root, VIDEOS_PATH), 'utf8')).videos;
   const problems = reports.flatMap((report) => [
-    ...headProblems(report),
+    ...headProblems(report, root),
     ...coverageProblems(report),
     ...(report.id === 'hub' ? videoReviewProblems(report, published) : []),
-    ...rowsOf(report.doc).flatMap((row) => rowProblems(report.id, row, root, published)),
+    ...rowsOf(report.doc).flatMap((row) => rowProblems(report, row, root, published)),
   ]);
   for (const [name, get] of [
     ['report_date', (d) => d.report_date],
-    ['the commit', (d) => d.notes?.match(/as of commit (\w+)/)?.[1]],
+    ['the commit', commitOf],
   ]) {
     if (new Set(reports.map((r) => get(r.doc))).size > 1) problems.push(`${name} differs between the products' files`);
   }
@@ -298,9 +345,9 @@ const anchor = (heading) => heading.toLowerCase().replace(/[^\w\- ]/g, '').repla
 function chapterTable(doc, { id }) {
   const lines = [`### ${doc.product.name}: ${CHAPTER_TITLES[id]}`, '', '| Row | Level | Remarks | Files |', '|---|---|---|---|'];
   for (const { num, adherence } of rowsOf(doc).filter((r) => r.chapter === id)) {
-    const { remark, evidence, related } = parseNotes(adherence.notes);
+    const { remark, evidence, related, read } = parseNotes(adherence.notes);
     const files = [...evidence.map(fileLink), ...related.map((f) => `Not proof, see ${fileLink(f)}`)].join('<br>');
-    lines.push(`| ${num} ${nameOf[num]} | **${LEVELS[adherence.level]}** | ${cell(remark)} | ${files} |`);
+    lines.push(`| ${num} ${nameOf[num]} | **${LEVELS[adherence.level]}** | ${cell(remark)}${read ? ` (Read on ${read}.)` : ''} | ${files} |`);
   }
   return [...lines, ''];
 }
@@ -323,9 +370,13 @@ function summaryTable(reports) {
 /** The whole Markdown report. */
 export function renderReport(reports) {
   const { report_date: date, author, notes } = reports[0].doc;
-  const commit = notes.match(/as of commit (\w+)/)?.[1];
-  // Rows re-read for a change made after that commit, named in the hub's notes (their last sentence).
-  const later = notes.match(/The hub's rows .+ were read later, .+$/)?.[0];
+  const commit = commitOf(reports[0].doc);
+  // The how-to videos the hub's media rows describe, named in its notes (their last sentence).
+  const videos = notes.match(/The how-to videos reviewed are .+$/)?.[0];
+  const later = reports
+    .map(({ doc }) => [doc.product.name, rowsOf(doc).filter((r) => parseNotes(r.adherence.notes).read).map((r) => r.num)])
+    .filter(([, nums]) => nums.length)
+    .map(([name, nums]) => `${name} ${nums.toSorted((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(', ')}`);
   const gaps = reports.flatMap(({ doc }) => {
     const rows = rowsOf(doc);
     const at = (level) => rows.filter((r) => r.adherence.level === level);
@@ -345,7 +396,10 @@ export function renderReport(reports) {
     '',
     `This is ESCAPE Suite's accessibility conformance report in OpenACR format. It is **self-assessed** by ${author.company_name}, from the source code and its automated tests. It is **not a certification**, no third party has reviewed it, and nobody has yet tested the products by hand with a screen reader or another assistive technology.`,
     '',
-    `Report date: ${date}. Read from the \`main\` branch as of commit \`${commit}\`.${later ? ` ${later}` : ''}`,
+    `Report date: ${date}. Read from the \`main\` branch as of commit \`${commit}\`.${videos ? ` ${videos}` : ''}`,
+    ...(later.length
+      ? ['', `These rows were read again later, after a change to what they describe. Each gives its date, and is true of \`main\` on that day, not of the commit and version above: ${later.join('; ')}.`]
+      : []),
     '',
     '| Product | Version read | What it is | OpenACR source |',
     '|---|---|---|---|',
@@ -407,7 +461,7 @@ export function renderReport(reports) {
     ]),
     '## Keeping it true',
     '',
-    'Edit the OpenACR files, then run `node scripts/accessibility-conformance.mjs --write`. `pnpm test:scripts` fails when this page and those files disagree, when a file or test they name is gone, when a row claims more than its evidence allows, or when a "No such content" row the checker can search for stops being true. A release does not re-assess the report: it speaks for the versions, date and commit above.',
+    'Edit the OpenACR files, then run `node scripts/accessibility-conformance.mjs --write`. `pnpm test:scripts` fails when this page and those files disagree, when a file or test they name is gone, when a row with no date of its own names one that the commit above does not have, when a row claims more than its evidence allows, or when a "No such content" row the checker can search for stops being true. A release does not re-assess the report: it speaks for the versions, date and commit above, and a row read again later for its own date.',
     '',
   ].join('\n');
 }
