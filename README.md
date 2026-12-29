@@ -54,7 +54,7 @@ Check a download before you use it: every `v<version>` release lists each file's
 - 11 transition types between clips
 - Redact: a solid, opaque box that hides what is under it in every export. Blur softens a region for focus, but blurred text can be recovered, so it is [not redaction](https://escapesuite.tech/limitations#blur-is-not-redaction); a saved project still holds the original video
 - [Remove silences](apps/artist/docs/reference/remove-silences.md): find the pauses in a recording and cut them in one undoable step
-- [Captions](apps/artist/docs/reference/captions.md): import SRT/VTT files, or [transcribe on-device](apps/artist/docs/reference/on-device-transcription.md) with the browser's own speech recognition (desktop Chrome 139 or later; no audio leaves the device)
+- [Captions](apps/artist/docs/reference/captions.md): import SRT/VTT files, or [transcribe on-device](apps/artist/docs/reference/on-device-transcription.md) with the browser's own speech recognition (desktop Chrome 139 or later) or with a [speech model folder that you bring](docs/user/offline.md#transcribe-with-your-own-speech-model-folder) (Chrome, Edge, Firefox and Safari on a computer); no audio leaves the device
 - Export to WebM (VP9) or MP4 (H.264)
 
 ### ESCAPEPLAN - Landing page & hub
