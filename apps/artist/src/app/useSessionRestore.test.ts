@@ -12,7 +12,6 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import {
   SESSION_KEPT_NOTICE,
-  SESSION_NEWER_NOTICE,
   SESSION_REMOVED_NOTICE,
   useSessionRestore,
   type SessionRestoreDeps,
@@ -815,10 +814,9 @@ describe('one slot per tab (ESCSUITE-274)', () => {
       expect(deps.addSourceVideo).not.toHaveBeenCalled()
       expect(saveSessionState).not.toHaveBeenCalled()
       expect(clearSessionState).not.toHaveBeenCalled()
-      expect(deps.showNotification).toHaveBeenCalledWith(SESSION_NEWER_NOTICE, 'info')
-      // The notice is under the prompt, so the prompt says it too (ESCSUITE-675).
+      // The prompt says why it asks again, and no toast repeats it (ESCSUITE-733).
       expect(result.current.sessionReoffered).toBe(true)
-      expect(deps.showNotification).not.toHaveBeenCalledWith('Session restored', 'success')
+      expect(deps.showNotification).not.toHaveBeenCalled()
       // The prompt stays up, rebuilt from the newer save, and the offer is
       // still this tab's: the slot is the same tab's, and that tab is gone.
       expect(result.current.showSessionPrompt).toBe(true)

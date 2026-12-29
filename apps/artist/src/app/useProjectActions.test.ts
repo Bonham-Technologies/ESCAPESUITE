@@ -201,10 +201,10 @@ describe('a save the writer refuses (ESCSUITE-260)', () => {
       await result.current.handleProjectLoadSaveAndLoad()
     })
 
-    expect(deps.showNotification).toHaveBeenCalledWith(refusal().message, 'error')
     expect(loadProject).not.toHaveBeenCalled()
     expect(result.current.showProjectLoadDialog).toBe(true)
-    // The notice is under the dialog, so the dialog says it too (ESCSUITE-675)...
+    // The dialog says it (ESCSUITE-675), and no toast repeats it (ESCSUITE-733)...
+    expect(deps.showNotification).not.toHaveBeenCalled()
     expect(result.current.projectLoadSaveError).toBe(refusal().message)
     // ...but not once the question is a new one.
     act(() => result.current.handleProjectFile(projectFile()))
@@ -883,9 +883,29 @@ describe('the safety dialog', () => {
     })
 
     expect(consoleError).toHaveBeenCalledWith('Failed to save current project:', expect.any(Error))
-    expect(deps.showNotification).toHaveBeenCalledWith('Failed to save project', 'error')
+    expect(result.current.projectLoadSaveError).toBe('Failed to save project')
+    expect(deps.showNotification).not.toHaveBeenCalled()
     expect(loadProject).not.toHaveBeenCalled()
     expect(result.current.showProjectLoadDialog).toBe(true)
+  })
+
+  it('raises a notice for a save that fails after the question was cancelled, with no dialog left to say so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = mountActions({ clipCount: 2 })
+    await openDialog(result)
+    let fail!: (error: Error) => void
+    vi.mocked(saveProject).mockReturnValue(new Promise((_, reject) => { fail = reject }))
+
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectLoadCancel())
+    await act(async () => {
+      fail(new Error('disk full'))
+      await saving
+    })
+
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    expect(deps.showNotification).toHaveBeenCalledWith('Failed to save project', 'error')
   })
 
   it('discards the current work when asked to', async () => {
