@@ -16,7 +16,10 @@ app. `videoProcessor.ts`'s `settleMediaDuration` (behind `extractVideoMetadata`,
 single release path clear it. On expiry it fails with "Could not read <name> — the browser did not
 report its metadata within 15 s" through the same `fail` as the error path, so the row shows an
 error and can be dismissed (and the object URL is revoked once). The end-seek duration probe keeps
-its own 5 s timer, armed after `loadedmetadata`. Images load through `Image` and are untouched. The
+its own 5 s timer, armed after `loadedmetadata`. Both, and `generateThumbnail`'s deadline, run only
+while the page is visible and start over when it is shown again (`visibleDeadline`,
+`core/visibleDeadline.ts`, ESCSUITE-725): Chromium may not load a media element at all in a hidden
+tab, so an import used to fail when its tab was hidden for 15 s. Images load through `Image` and are untouched. The
 media test double's `silent` script flag (`src/test/doubles/media.ts`) models an element that fires
 nothing.
 
