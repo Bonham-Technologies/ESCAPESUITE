@@ -250,8 +250,10 @@ export function useAppKeyboardShortcuts({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         if (canUndo()) {
-          undo();
+          // Before the step, so a step with its own notice (a marker brought
+          // back, ESCSUITE-732) is the one that shows.
           showNotification('Undo', 'info');
+          undo();
         }
         return;
       }
@@ -260,8 +262,8 @@ export function useAppKeyboardShortcuts({
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         if (canRedo()) {
-          redo();
           showNotification('Redo', 'info');
+          redo();
         }
         return;
       }

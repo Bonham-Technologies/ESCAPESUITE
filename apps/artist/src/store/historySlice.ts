@@ -12,9 +12,10 @@ export type HistorySlice = Pick<EditorState, 'history' | 'undo' | 'redo' | 'canU
  * What landing on `snapshot` writes besides the project: the in/out points
  * and markers when the entry carries them (ESCSUITE-434), nothing otherwise.
  *
- * Markers are not edits (adding, renaming or removing one records no step),
- * so the entry's list is not written over the live one: each marker the entry
- * holds goes back to the time it has there, and a marker added or removed
+ * Markers are mostly not edits (adding, renaming or moving one records no step;
+ * only deleting one does, ESCSUITE-732, and `stepMarkerFields` undoes that), so
+ * the entry's list is not written over the live one: each marker the entry holds
+ * goes back to the time it has there, and a marker added or removed
  * since stays added or removed. Otherwise undoing the cut, or redoing it
  * after an undo, would silently drop a marker made in between.
  */
@@ -31,37 +32,41 @@ function editorFields(snapshot: UndoableState, current: EditorState['markers']):
   return { inPoint, outPoint, markers };
 }
 
+/** What an entry names of the markers its step added and deleted. */
+type StepMarkers = Pick<UndoableState, 'addedMarkers' | 'removedMarkers'>;
+
 /**
  * The markers after landing on `snapshot`, and what the entry pushed the other
  * way carries, when a step between them brought markers with it (a take's
- * marks, ESCSUITE-578). Undo lands on the entry before that step, which names
- * them: they come off, as the user last left them, so redo puts back each one
- * still there and not one the user removed. Redo lands on the entry after it,
- * which names them the same way: each comes back unless already there. Every
- * other marker stays as it is; an entry that names none changes nothing.
+ * marks, ESCSUITE-578) or deleted one (ESCSUITE-732). Undo lands on the entry
+ * before that step, which names them: added ones come off, as the user last
+ * left them, so redo puts back each one still there and not one that went
+ * without a step of its own, and a deleted one comes back. Redo lands on the entry after it,
+ * which names them the same way, and does the reverse. A marker coming back is
+ * left alone if it is already there. Every other marker stays as it is; an
+ * entry that names none changes nothing.
  */
-function addedMarkerFields(
+function stepMarkerFields(
   snapshot: UndoableState,
   current: EditorState['markers'],
   direction: 'undo' | 'redo'
-): { markers?: EditorState['markers']; carried?: EditorState['markers'] } {
-  const added = snapshot.addedMarkers;
-  if (!added) return {};
-  if (direction === 'undo') {
-    const ids = new Set(added.map((m) => m.id));
-    return {
-      markers: current.filter((m) => !ids.has(m.id)),
-      carried: current.filter((m) => ids.has(m.id)),
-    };
-  }
+): { markers?: EditorState['markers']; carried: StepMarkers } {
+  const { addedMarkers, removedMarkers } = snapshot;
+  if (!addedMarkers && !removedMarkers) return { carried: {} };
+  const [goingKey, comingKey] =
+    direction === 'undo' ? (['addedMarkers', 'removedMarkers'] as const) : (['removedMarkers', 'addedMarkers'] as const);
+  const going = new Set(snapshot[goingKey]?.map((m) => m.id));
+  const coming = snapshot[comingKey] ?? [];
+  const left = current.filter((m) => going.has(m.id));
   const present = new Set(current.map((m) => m.id));
-  const back = added.filter((m) => !present.has(m.id));
-  return { markers: [...current, ...back].sort((a, b) => a.time - b.time), carried: added };
-}
-
-/** `snapshot` carrying `carried` as its added markers, or as it is when there are none. */
-function carrying(snapshot: UndoableState, carried: EditorState['markers'] | undefined): UndoableState {
-  return carried && carried.length > 0 ? { ...snapshot, addedMarkers: carried } : snapshot;
+  const back = coming.filter((m) => !present.has(m.id));
+  return {
+    markers: [...current.filter((m) => !going.has(m.id)), ...back].sort((a, b) => a.time - b.time),
+    carried: {
+      ...(left.length > 0 ? { [goingKey]: left } : {}),
+      ...(coming.length > 0 ? { [comingKey]: coming } : {}),
+    },
+  };
 }
 
 export const createHistorySlice: StateCreator<EditorState, [], [], HistorySlice> = (set, get) => ({
@@ -88,15 +93,15 @@ export const createHistorySlice: StateCreator<EditorState, [], [], HistorySlice>
     // Save current state to future (with the markers and points when the
     // entry being undone moved them, so a redo moves them again)
     const editor = editorFields(previous, state.markers);
-    const added = addedMarkerFields(previous, editor.markers ?? state.markers, 'undo');
-    const currentSnapshot = carrying(getUndoableState(state, previous.editor !== undefined), added.carried);
+    const step = stepMarkerFields(previous, editor.markers ?? state.markers, 'undo');
+    const currentSnapshot = { ...getUndoableState(state, previous.editor !== undefined), ...step.carried };
     const pruned = pruneSelection(previous.project.timeline.clips, state.selectedClipId, state.selectedClipIds);
 
     return {
       project: previous.project,
       sourceVideos: previous.sourceVideos,
       ...editor,
-      ...(added.markers ? { markers: added.markers } : {}),
+      ...(step.markers ? { markers: step.markers } : {}),
       selectedClipId: pruned.selectedClipId,
       selectedClipIds: pruned.selectedClipIds,
       history: {
@@ -114,15 +119,15 @@ export const createHistorySlice: StateCreator<EditorState, [], [], HistorySlice>
 
     // Save current state to past
     const editor = editorFields(next, state.markers);
-    const added = addedMarkerFields(next, editor.markers ?? state.markers, 'redo');
-    const currentSnapshot = carrying(getUndoableState(state, next.editor !== undefined), added.carried);
+    const step = stepMarkerFields(next, editor.markers ?? state.markers, 'redo');
+    const currentSnapshot = { ...getUndoableState(state, next.editor !== undefined), ...step.carried };
     const pruned = pruneSelection(next.project.timeline.clips, state.selectedClipId, state.selectedClipIds);
 
     return {
       project: next.project,
       sourceVideos: next.sourceVideos,
       ...editor,
-      ...(added.markers ? { markers: added.markers } : {}),
+      ...(step.markers ? { markers: step.markers } : {}),
       selectedClipId: pruned.selectedClipId,
       selectedClipIds: pruned.selectedClipIds,
       history: {
