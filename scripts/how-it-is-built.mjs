@@ -79,7 +79,7 @@ export const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|mjs|js)$/;
 /** Node tests of the repo's scripts: root `scripts/` and the e2e package's own `apps/e2e/scripts/`. */
 export const isScriptTest = (path) => /^(apps\/e2e\/)?scripts\//.test(path);
 
-function git(root, args) {
+export function git(root, args) {
   return execFileSync('git', args, {
     cwd: root,
     encoding: 'utf8',

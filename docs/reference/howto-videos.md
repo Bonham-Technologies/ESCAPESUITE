@@ -236,8 +236,8 @@ the same run:
 - `src`: a published file never changes, so the new one goes on a new release tag (`docs-videos-v2`,
   and so on), published before the change is merged (**Publishing the videos**, below);
 - the accessibility report: watch the new video, read the hub's media rows in
-  `docs/accessibility/hub.openacr.yaml` again (1.2.x, 1.4.2, 2.2.2, 2.3.1), name the video and its release
-  in that file's `notes`, then `node scripts/accessibility-conformance.mjs --write`. `pnpm test:scripts`
+  `docs/accessibility/hub.openacr.yaml` again (1.2.x, 1.4.2, 2.2.2, 2.3.1, 503.4.1, 503.4.2), set each one's `Read:` date,
+  name the video and its release in that file's `notes`, then `node scripts/accessibility-conformance.mjs --write`. `pnpm test:scripts`
   fails until the names match `videos.json`;
 - the page's date: `pnpm sitemap:stamp`.
 
