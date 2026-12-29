@@ -1425,6 +1425,18 @@ describe('projectStore helper functions', () => {
         expect(labels()).toEqual(['Renamed since', 'Added since'])
       })
 
+      it('a marker renamed after it came back keeps the new name through redo and undo', () => {
+        const marker = store().addMarker(5, 'Intro')
+        store().removeMarker(marker.id)
+        store().undo()
+        store().updateMarker(marker.id, { label: 'Opening' })
+
+        store().redo()
+        expect(labels()).toEqual([])
+        store().undo()
+        expect(labels()).toEqual(['Opening'])
+      })
+
       it('undoing the edit before it still drops no marker', () => {
         store().addTrack()
         const tracks = store().project.timeline.tracks.length

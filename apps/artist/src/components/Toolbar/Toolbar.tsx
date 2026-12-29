@@ -33,8 +33,10 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
   const silenceRange = useEditorStore((state) => state.silenceRange);
   const undo = useEditorStore((state) => state.undo);
   const redo = useEditorStore((state) => state.redo);
-  const canUndo = useEditorStore((state) => state.canUndo);
-  const canRedo = useEditorStore((state) => state.canRedo);
+  // The answers, not the functions: a step that leaves the project as it was
+  // (deleting a marker, ESCSUITE-732) re-renders the toolbar no other way.
+  const canUndo = useEditorStore((state) => state.canUndo());
+  const canRedo = useEditorStore((state) => state.canRedo());
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
   const deleteSelectedClips = useEditorStore((state) => state.deleteSelectedClips);
   const muteSelectedClips = useEditorStore((state) => state.muteSelectedClips);
@@ -140,7 +142,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={styles.toolButton}
             onClick={undo}
-            disabled={!canUndo()}
+            disabled={!canUndo}
             title={`Undo (${chordLabel('Z', platform)})`}
             aria-label={`Undo (${chordSpoken('Z', platform)})`}
           >
@@ -152,7 +154,7 @@ export function Toolbar({ onShowShortcuts, onNotify }: ToolbarProps) {
           <button
             className={styles.toolButton}
             onClick={redo}
-            disabled={!canRedo()}
+            disabled={!canRedo}
             title={`Redo (${chordLabel('Y', platform)})`}
             aria-label={`Redo (${chordSpoken('Y', platform)})`}
           >

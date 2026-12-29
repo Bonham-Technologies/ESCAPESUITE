@@ -6,7 +6,7 @@
 // rather than being called by the ruler: the same step is undone and redone
 // from the toolbar and the keyboard too.
 //
-// Its effect only subscribes, so it re-renders nothing.
+// Its effect only subscribes: nothing re-renders until there is a notice.
 import { useEffect } from 'react';
 import { useEditorStore } from '../store/projectStore';
 import type { EditorState, Marker } from '../store/types';

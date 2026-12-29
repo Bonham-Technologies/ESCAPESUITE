@@ -40,8 +40,8 @@ type StepMarkers = Pick<UndoableState, 'addedMarkers' | 'removedMarkers'>;
  * way carries, when a step between them brought markers with it (a take's
  * marks, ESCSUITE-578) or deleted one (ESCSUITE-732). Undo lands on the entry
  * before that step, which names them: added ones come off, as the user last
- * left them, so redo puts back each one still there and not one the user
- * removed, and a deleted one comes back. Redo lands on the entry after it,
+ * left them, so redo puts back each one still there and not one that went
+ * without a step of its own, and a deleted one comes back. Redo lands on the entry after it,
  * which names them the same way, and does the reverse. A marker coming back is
  * left alone if it is already there. Every other marker stays as it is; an
  * entry that names none changes nothing.
