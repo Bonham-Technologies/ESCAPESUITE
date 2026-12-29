@@ -19,7 +19,7 @@ vendor:
 report_date: "2026-12-22"
 last_modified_date: "2026-12-29"
 version: 1
-notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. A row with a "Read:" date was read again on that day (UTC), after a change to what it describes. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
 legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
 license: Apache-2.0
@@ -133,6 +133,7 @@ chapters:
                 Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. A "Single-key shortcuts" switch at the top of the shortcuts list turns them all off, and this browser remembers it. They are on to begin with.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPEARTIST: C picks no tool while the switch is off, after a reload too, and Ctrl+Z is untouched
                 Evidence: apps/artist/src/app/singleKeySwitch.test.tsx
+                Evidence: apps/artist/src/app/useAppKeyboardShortcuts.test.ts
                 Read: 2026-12-23
       - num: 2.2.1
         components:

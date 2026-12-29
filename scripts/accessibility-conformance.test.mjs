@@ -88,7 +88,7 @@ describe('the real report', () => {
     }
   });
 
-  test('names every row read after that commit, beside it and in its own row (ESCSUITE-734)', () => {
+  test('names every row read after that commit, beside it and wherever its remark is (ESCSUITE-734)', () => {
     const list = page.match(/^These rows were read again later, .+$/m)?.[0] ?? '';
     for (const { doc } of reports) {
       const later = rowsOf(doc).filter((r) => parseNotes(r.adherence.notes).read);
@@ -96,7 +96,10 @@ describe('the real report', () => {
       assert.deepEqual(named.toSorted(), later.map((r) => r.num).toSorted(), doc.product.name);
       for (const { num, adherence } of later) {
         const { remark, read: date } = parseNotes(adherence.notes);
-        assert.ok(page.includes(`${remark} (Read on ${date}.)`), `${doc.product.name} ${num}`);
+        // In its table row, and in its bullet under "Known gaps" when it has one.
+        const places = ['does-not-support', 'partially-supports'].includes(adherence.level) ? 2 : 1;
+        const dated = page.split('\n').filter((line) => line.includes(` ${num} `) && line.includes(`${remark} (Read on ${date}.)`));
+        assert.ok(dated.length >= places, `${doc.product.name} ${num}`);
       }
     }
   });
@@ -186,8 +189,8 @@ describe('the rules bite', () => {
     assert.deepEqual(reportProblems(copy, root), PRODUCTS.map(({ id }) => `${id}: commit 00000000 is not in this repository`));
   });
 
-  test('a date a row was read that is no date, or is before the report', () => {
-    for (const date of ['yesterday', '2026-12-21', '2026-12-26 or so']) {
+  test('a date a row was read that is no day, or is not between the report and its last change', () => {
+    for (const date of ['yesterday', '2026-12-21', '2026-12-26 or so', '2026-12-32', '2099-01-01']) {
       bites(problemsAfter('craft', '2.4.7', (a) => (a.notes = a.notes.replace(/^Read: .*$/m, `Read: ${date}`))), /craft 2\.4\.7: "Read: /);
     }
   });

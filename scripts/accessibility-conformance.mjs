@@ -18,7 +18,10 @@
  *
  * A "Not evaluated" row lists `Related:` files instead: where to look, not
  * proof. A row read after the commit the report names, because a later change
- * altered it, says when: `Read: 2026-12-26`. The rules `reportProblems` holds:
+ * altered it, says when, in UTC: `Read: 2026-12-26`. The check notices a missing
+ * date only when the row names a file or test the commit does not have. A row
+ * reworded over files that were already there needs its date added by hand. The
+ * rules `reportProblems` holds:
  *
  * - every row of the catalog's WCAG Level A and AA and Section 508 Chapters 5
  *   and 6 is there once, at one of four levels;
@@ -155,7 +158,7 @@ function snapshotAt(root, rev) {
 }
 
 function takeSnapshot(root, rev) {
-  if (isShallow(root)) return null;
+  if (!existsSync(join(root, '.git')) || isShallow(root)) return null;
   const commit = resolveCommit(root, rev);
   if (!commit) return false;
   const paths = new Set();
@@ -202,6 +205,7 @@ function headProblems({ id, doc }, root) {
   need(/^\d+\.\d+\.\d+$/.test(doc.product?.version ?? ''), 'product.version should be the version read');
   need(doc.author?.email, 'author.email is missing');
   need(/^\d{4}-\d\d-\d\d$/.test(doc.report_date ?? ''), 'report_date should be a YYYY-MM-DD date');
+  need(isDay(doc.last_modified_date ?? ''), 'last_modified_date should be a YYYY-MM-DD date');
   need(doc.catalog === CATALOG.catalog, `catalog should be ${CATALOG.catalog}`);
   need(/self-assessed/i.test(doc.notes ?? ''), 'notes should say the report is self-assessed');
   const commit = commitOf(doc);
@@ -229,6 +233,9 @@ function coverageProblems({ id, doc }) {
   return problems;
 }
 
+/** Whether `text` is a real calendar day, as YYYY-MM-DD. */
+const isDay = (text) => /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+
 function rowProblems({ id: product, doc }, row, root, videos) {
   const { num, adherence } = row;
   const { level, notes } = adherence;
@@ -254,7 +261,9 @@ function rowProblems({ id: product, doc }, row, root, videos) {
 
   // When it was read: at the commit the report names, where its files must be too, or on a later day it gives.
   if (read !== undefined) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(read) || read < doc.report_date) fail(`"Read: ${read}" should be a YYYY-MM-DD date, not before the report's`);
+    if (!isDay(read) || read < doc.report_date || read > doc.last_modified_date) {
+      fail(`"Read: ${read}" should be a YYYY-MM-DD date, from report_date to last_modified_date`);
+    }
   } else {
     const commit = commitOf(doc);
     const then = commit && snapshotAt(root, commit);
@@ -340,14 +349,17 @@ export function reportProblems(reports, root = repoRoot, { videos } = {}) {
 const nameOf = Object.fromEntries(CATALOG.chapters.flatMap((c) => c.criteria));
 const cell = (text) => text.replace(/[\\|]/g, '\\$&').replace(/</g, '&lt;');
 const fileLink = ({ path, title }) => `[\`${path}\`](../${path})${title ? `: "${cell(title)}"` : ''}`;
+/** A row's remark, with the day it was read when that is later than the report. */
+const remarkCell = ({ remark, read }) => `${cell(remark)}${read ? ` (Read on ${read}.)` : ''}`;
 const anchor = (heading) => heading.toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
 
 function chapterTable(doc, { id }) {
   const lines = [`### ${doc.product.name}: ${CHAPTER_TITLES[id]}`, '', '| Row | Level | Remarks | Files |', '|---|---|---|---|'];
   for (const { num, adherence } of rowsOf(doc).filter((r) => r.chapter === id)) {
-    const { remark, evidence, related, read } = parseNotes(adherence.notes);
+    const row = parseNotes(adherence.notes);
+    const { evidence, related } = row;
     const files = [...evidence.map(fileLink), ...related.map((f) => `Not proof, see ${fileLink(f)}`)].join('<br>');
-    lines.push(`| ${num} ${nameOf[num]} | **${LEVELS[adherence.level]}** | ${cell(remark)}${read ? ` (Read on ${read}.)` : ''} | ${files} |`);
+    lines.push(`| ${num} ${nameOf[num]} | **${LEVELS[adherence.level]}** | ${remarkCell(row)} | ${files} |`);
   }
   return [...lines, ''];
 }
@@ -384,7 +396,7 @@ export function renderReport(reports) {
       `**${doc.product.name}** (${at('not-evaluated').length} more rows are not evaluated)`,
       '',
       ...[...at('does-not-support'), ...at('partially-supports')].map(
-        ({ num, adherence }) => `- **${LEVELS[adherence.level]}** ${num} ${nameOf[num]}: ${cell(parseNotes(adherence.notes).remark)}`,
+        ({ num, adherence }) => `- **${LEVELS[adherence.level]}** ${num} ${nameOf[num]}: ${remarkCell(parseNotes(adherence.notes))}`,
       ),
       '',
     ];
@@ -398,7 +410,7 @@ export function renderReport(reports) {
     '',
     `Report date: ${date}. Read from the \`main\` branch as of commit \`${commit}\`.${videos ? ` ${videos}` : ''}`,
     ...(later.length
-      ? ['', `These rows were read again later, after a change to what they describe. Each gives its date, and is true of \`main\` on that day, not of the commit and version above: ${later.join('; ')}.`]
+      ? ['', `These rows were read again later, after a change to what they describe. Each gives its date, and is true of \`main\` at the end of that day (UTC), not of the commit and version above: ${later.join('; ')}.`]
       : []),
     '',
     '| Product | Version read | What it is | OpenACR source |',
