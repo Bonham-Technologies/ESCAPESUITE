@@ -7,7 +7,8 @@ import { waitForAppReady } from '../../utils/ready'
  * ESCSUITE-722: a press on the player's progress bar whose release went to
  * another window never ended, so the bar followed a pointer with no button down,
  * Escape could not close the player and the next click was lost. And in Firefox,
- * End on a paused take jumped back to the start instead of resting at the end.
+ * End on a paused take did not reach its end: it stopped at a keyframe short of
+ * it, or, where it did get there, went back to the start.
  */
 test.describe('ESCSUITE-722: the player progress bar', () => {
   test.beforeEach(async ({ page, browserName }) => {
@@ -75,24 +76,47 @@ test.describe('ESCSUITE-722: the player progress bar', () => {
 
   test('End leaves a paused take at its end, and playing to the end still rewinds', async ({ page }) => {
     const video = page.locator('video')
-    const fromEnd = () => video.evaluate((el: HTMLVideoElement) => el.duration - el.currentTime)
-
-    // Counted from the page, so the wait below starts once the seek is over and
-    // Firefox has had its chance to send `ended`.
+    const currentTime = () => video.evaluate((el: HTMLVideoElement) => el.currentTime)
+    // What the video said since the last move, for the failure message.
     await video.evaluate((el: HTMLVideoElement) => {
-      el.addEventListener('seeked', () => { el.dataset.seeked = String(Number(el.dataset.seeked ?? 0) + 1) })
+      for (const type of ['play', 'pause', 'seeking', 'seeked', 'ended']) {
+        el.addEventListener(type, () => { el.dataset.events = `${el.dataset.events ?? ''} ${type}@${el.currentTime.toFixed(2)}` })
+      }
     })
+    const restsAtTheEnd = async (move: string) => {
+      await expect(video).toHaveAttribute('data-events', /seeked/)
+      // Time for an `ended` that follows the seek, and the rewind it once caused.
+      await page.waitForTimeout(700)
+      const { left, events } = await video.evaluate((el: HTMLVideoElement) => {
+        return { left: el.duration - el.currentTime, events: el.dataset.events }
+      })
+      // A keyframe just short of the end, where Firefox once stopped, is not the end.
+      expect.soft(left, `${move}: seconds left, after${events}`).toBeLessThan(0.005)
+      await expect(page.getByTitle('Play (Space)')).toBeVisible()
+    }
+
+    const forgetEvents = () => video.evaluate((el: HTMLVideoElement) => { delete el.dataset.events })
+
     await page.keyboard.press('End')
-    await expect(video).toHaveAttribute('data-seeked', /\d/)
-    await page.waitForTimeout(1000)
-    expect(await fromEnd()).toBeLessThan(0.1)
-    await expect(video).toHaveAttribute('data-seeked', '1')
-    await expect(page.getByTitle('Play (Space)')).toBeVisible()
+    await restsAtTheEnd('End')
+
+    // Right goes five seconds, which is past the end of this take.
+    await page.keyboard.press('Home')
+    await expect.poll(currentTime).toBe(0)
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.seeking)).toBe(false)
+    await forgetEvents()
+    await page.keyboard.press('ArrowRight')
+    await restsAtTheEnd('Right')
 
     // Played from there, the take starts over; at its end it goes back to the start.
     await page.keyboard.press('k')
     await expect(page.getByTitle('Pause (Space)')).toBeVisible()
     await expect(page.getByTitle('Play (Space)')).toBeVisible({ timeout: 30_000 })
-    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBe(0)
+    await expect.poll(currentTime).toBe(0)
+
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.seeking)).toBe(false)
+    await forgetEvents()
+    await page.keyboard.press('End')
+    await restsAtTheEnd('End, once the take has played')
   })
 })
