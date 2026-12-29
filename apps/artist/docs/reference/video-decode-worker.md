@@ -161,7 +161,7 @@ the Chromium test exists once.
   source load and in the load's `catch`, so the `<video>` path stops loading too. A `<video>`
   load already under way is not interrupted — ESCSUITE-325's 15 s wait, on the in-page path and on
   `FailoverFrameSource`'s mid-export handover alike — so on that path Cancel can take up to 15 s of
-  the page being visible (ESCSUITE-741) to settle; the check after the load is what then throws `ExportAbortedError`.
+  the page being visible without a break (ESCSUITE-741) to settle; the check after the load is what then throws `ExportAbortedError`.
   `exportMP4.ts` turns any report — and the worker not starting, or the engine not being admitted —
   into the progress line "Decoding in the page; keep this tab in the foreground", **once per
   export**, at the progress the export has reached. The `console.warn` keeps the detail. A source

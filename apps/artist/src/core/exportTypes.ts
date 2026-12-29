@@ -1312,7 +1312,7 @@ export const TAB_VISIBLE_NOTE = 'needs this tab visible';
 
 /**
  * Thrown when a `<video>` neither reports `loadeddata` nor `error` within
- * `METADATA_LOAD_TIMEOUT_MS` of the page being visible (ESCSUITE-325, 741). A
+ * `METADATA_LOAD_TIMEOUT_MS` with the page visible throughout (ESCSUITE-325, 741). A
  * distinct class lets exporters distinguish a stalled decoder from an explicit load error.
  */
 export class MediaLoadTimeoutError extends Error {
@@ -1328,7 +1328,7 @@ export class MediaLoadTimeoutError extends Error {
  * `<img>` (`loadImageElement`) — so they carry one deadline, the import probe's
  * `METADATA_LOAD_TIMEOUT_MS` (ESCSUITE-249), armed when the listeners attach and
  * cleared on load, on `error` and on expiry. It counts only while the page is
- * visible: Chromium loads no `<video>` in a hidden tab that has played none, as
+ * visible, starting over when it is shown again: Chromium loads no `<video>` in a hidden tab that has played none, as
  * after a session restore, and the export then failed there (ESCSUITE-741). On
  * expiry the element is torn down (handlers detached, `src` removed, `release`) and the wait rejects with a
  * `MediaLoadTimeoutError`. `name` is what the message calls the source.
