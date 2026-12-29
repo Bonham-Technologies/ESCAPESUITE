@@ -209,10 +209,55 @@ describe('encodeSampleVideo', () => {
     vi.stubGlobal('VideoEncoder', WedgedEncoder)
     let clock = 0
     vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1_000))
-    await expect(encodeSampleVideo()).rejects.toThrow('The video encoder stopped taking frames.')
+    await expect(encodeSampleVideo()).rejects.toThrow('Video encoder backpressure timeout')
     expect(lastMediabunnyOutput().state).toBe('canceled')
     vi.unstubAllGlobals()
   })
+
+  // ESCSUITE-725: a hidden tab's timers run about once a second, so the encode
+  // must not wait on one. Fake timers that nothing advances hold them all back.
+  it('makes the clip while every timer is held back', async () => {
+    webcodecs = installWebCodecsDoubles()
+    const Base = globalThis.VideoEncoder as unknown as new (init: unknown) => {
+      encodeQueueSize: number
+      encode(frame: unknown, options?: unknown): void
+    }
+    let deepest = 0
+    // Takes one frame a task, and says so with `dequeue`, as a real one does.
+    class QueueingEncoder extends Base {
+      #events = new EventTarget()
+      #busy = false
+      addEventListener = this.#events.addEventListener.bind(this.#events)
+      removeEventListener = this.#events.removeEventListener.bind(this.#events)
+      encode(frame: unknown, options?: unknown) {
+        super.encode(frame, options)
+        this.encodeQueueSize += 1
+        deepest = Math.max(deepest, this.encodeQueueSize)
+        if (!this.#busy) this.#drain()
+      }
+      #drain() {
+        this.#busy = this.encodeQueueSize > 0
+        if (!this.#busy) return
+        setImmediate(() => {
+          this.encodeQueueSize -= 1
+          this.#events.dispatchEvent(new Event('dequeue'))
+          this.#drain()
+        })
+      }
+    }
+    vi.stubGlobal('VideoEncoder', QueueingEncoder)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const file = await encodeSampleVideo()
+      expect(file?.name).toBe(SAMPLE_VIDEO_NAME)
+      expect(webcodecs.videoEncoders[0].encodes).toHaveLength(FRAMES)
+      // The encoder did fall behind, so the loop had to wait for it.
+      expect(deepest).toBeGreaterThan(4)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  }, 5_000)
 
   it('gives up on an encoder whose flush never finishes, and closes it', async () => {
     webcodecs = installWebCodecsDoubles()

@@ -27,7 +27,10 @@ asserts that the press makes no request of any kind).
 - **Where the browser can encode WebM** (`hasWebMEncodeGlobals` and `findSupportedVideoConfig`
   over `webMVideoCodecConfigs`, the same probe and ladder the WebM export uses, VP9 then VP8),
   `encodeSampleVideo` encodes five seconds at 30 fps, a key frame each second, into a WebM with
-  mediabunny (`Sample clip.webm`). Packets reach the muxer in order; a write that fails becomes
+  mediabunny (`Sample clip.webm`). When the encoder falls behind, the loop waits on its `dequeue`
+  event through the exporters' `waitForEncoderBackpressure` (ESCSUITE-725): the timer it used
+  before runs about once a second in a hidden tab, where the encode took 14 to 15 s instead of
+  0.7 s (Chromium, measured). Packets reach the muxer in order; a write that fails becomes
   the encode's failure. An encoder that takes no frame for 10 s, or whose `flush()` has not
   finished 10 s after it was called, counts as a failure too (`ENCODER_STALL_MS`), and so do the
   muxer's last writes and its `finalize()` (ESCSUITE-618), so the offer never stays busy for good.
