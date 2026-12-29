@@ -17,9 +17,9 @@ vendor:
   email: support@bonham.tech
   website: https://bonham.tech
 report_date: "2026-12-22"
-last_modified_date: "2026-12-22"
+last_modified_date: "2026-12-29"
 version: 1
-notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
+notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. A row with a "Read:" date was read again on that day (UTC), after a change to what it describes. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
 legal_disclaimer: This report is self-assessed and is not a certification. It describes the version, date and commit named here and may not describe later ones.
 license: Apache-2.0
@@ -115,6 +115,7 @@ chapters:
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: the keyframe panel is operable from the keyboard and passes axe
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
+                Read: 2026-12-23
       - num: 2.1.2
         components:
           - name: web
@@ -132,6 +133,8 @@ chapters:
                 Single keys (such as V, C, B, S, K, L, M, I and O) run editing commands from anywhere outside a text field. A "Single-key shortcuts" switch at the top of the shortcuts list turns them all off, and this browser remembers it. They are on to begin with.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-663.spec.ts :: ESCAPEARTIST: C picks no tool while the switch is off, after a reload too, and Ctrl+Z is untouched
                 Evidence: apps/artist/src/app/singleKeySwitch.test.tsx
+                Evidence: apps/artist/src/app/useAppKeyboardShortcuts.test.ts
+                Read: 2026-12-23
       - num: 2.2.1
         components:
           - name: web
@@ -293,6 +296,7 @@ chapters:
                 The playhead on the timeline and the handles that trim a clip are plain elements with no role. Clips are options in a list, each with its name, kind, start, length and whether it is selected. The rest needs a manual pass with a screen reader, which has not been done.
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
                 Evidence: apps/artist/src/components/Timeline/TimelinePlayhead.tsx
+                Read: 2026-12-23
   success_criteria_level_aa:
     criteria:
       - num: 1.2.4
@@ -414,6 +418,7 @@ chapters:
                 Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST with a video clip
                 Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST with a text clip, and its keyframe editor
                 Evidence: apps/e2e/tests/accessibility/focus-indicator.spec.ts :: ESCAPEARTIST's export dialog and shortcuts sheet
+                Read: 2026-12-26
       - num: 2.4.11
         components:
           - name: web
@@ -430,6 +435,7 @@ chapters:
               notes: |-
                 Moving a clip along the timeline and trimming its ends are done by dragging or from the keyboard, with no number field or button that does the same with a single click. Position and size also have sliders in the inspector, and crop has number fields.
                 Evidence: apps/artist/src/components/Timeline/TimelineTrack.tsx
+                Read: 2026-12-23
       - num: 2.5.8
         components:
           - name: web
@@ -441,6 +447,7 @@ chapters:
                 Evidence: apps/artist/src/components/Preview/hitTest.ts
                 Evidence: apps/artist/src/components/Preview/CropHandles.module.css
                 Evidence: apps/e2e/tests/accessibility/target-size.spec.ts :: ESCAPEARTIST's editor with a clip selected: only the timeline's handles are too small
+                Read: 2026-12-26
       - num: 3.1.2
         components:
           - name: web
@@ -623,6 +630,7 @@ chapters:
               notes: |-
                 What the browser passes to assistive technology has not been checked by hand.
                 Related: apps/e2e/tests/accessibility/screen-reader.spec.ts
+                Read: 2026-12-23
       - num: 502.3.13
         components:
           - name: none

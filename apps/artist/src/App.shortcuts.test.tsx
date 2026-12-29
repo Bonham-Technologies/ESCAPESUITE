@@ -190,7 +190,13 @@ describe('App keyboard shortcuts', () => {
 
         expect(store().markers).toHaveLength(0)
         expect(store().project.timeline.clips).toHaveLength(1)
-        expect(notification()).toBeUndefined()
+        // Only the marker went, and the toast says how to get it back (ESCSUITE-732).
+        expect(notification()).toBe('Marker “Cut here” deleted. Ctrl+Z brings it back.')
+
+        press('z', { ctrlKey: true })
+        expect(store().markers).toEqual([expect.objectContaining({ time: 1, label: 'Cut here' })])
+        expect(store().project.timeline.clips).toHaveLength(1)
+        expect(notification()).toBe('Marker “Cut here” is back.')
       }
     )
 

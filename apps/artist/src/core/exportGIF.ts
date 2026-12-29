@@ -140,13 +140,13 @@ export async function exportToGIF(
   // the one place a GIF export needs to refuse where they do not.
   if (!Number.isFinite(totalFrames)) {
     throw new ExportError(
-      'Cannot export a GIF: the selected range has no finite length',
+      'Cannot export a GIF: the section or timeline has no finite length',
       exportLog
     );
   }
   if (totalFrames < 1) {
     throw new ExportError(
-      `Cannot export a GIF of ${totalFrames} frames: the selected range is empty`,
+      `Cannot export a GIF of ${totalFrames} frames: the section or timeline is empty`,
       exportLog
     );
   }

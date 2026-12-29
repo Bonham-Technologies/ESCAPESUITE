@@ -149,10 +149,10 @@ after earlier work puts its markers after that work too, and the export dialog's
 chapters (`captions.md`) read them like hand-made markers, labels included. The markers
 belong to the placement's undo step (ESCSUITE-578): its entry carries them as
 `UndoableState.addedMarkers`, so undoing the placement takes them off with the clips and redo
-puts them back, each as the user last left it (renamed, recoloured or moved) and not one the
-user removed in between. Markers are otherwise not edits (`historySlice.ts`), so every other
-marker, one added by hand after the take included, stays through both; Delete on a flag
-removes one. A take with no `marks` (every recording made before the field existed) places
+puts them back, each as the user last left it (renamed, recoloured or moved). Adding or changing
+a marker is otherwise not an edit (`historySlice.ts`), so every other marker, one added by hand
+after the take included, stays through both; Delete on a flag removes one, as an undo step of its
+own (ESCSUITE-732). A take with no `marks` (every recording made before the field existed) places
 exactly as before. The library's Add to timeline (`VideoUploader`) does the same for a take
 added again later (ESCSUITE-577): it reads the row's `marks` through the same `takeMarks`
 (`utils/takeParts.ts`) and hands them to `addClipToTimeline(clip, trackId, position, marks)`,

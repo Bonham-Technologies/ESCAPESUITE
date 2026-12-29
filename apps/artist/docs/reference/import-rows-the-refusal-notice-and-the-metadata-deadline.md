@@ -19,7 +19,11 @@ error and can be dismissed (and the object URL is revoked once). The end-seek du
 its own 5 s timer, armed after `loadedmetadata`. Both, and `generateThumbnail`'s deadline, run only
 while the page is visible and start over when it is shown again (`visibleDeadline`,
 `core/visibleDeadline.ts`, ESCSUITE-725): Chromium may not load a media element at all in a hidden
-tab, so an import used to fail when its tab was hidden for 15 s. Images load through `Image` and are untouched. The
+tab, so an import used to fail when its tab was hidden for 15 s. An export's own loads
+(`waitForMediaLoad`, `core/exportTypes.ts`) follow the same rule since ESCSUITE-741. Chromium holds back
+only a tab that has played nothing yet, which is what a restored session is: importing plays the file
+briefly to read its frame rate, so an export right after an import was never held back. Imported images load through `Image` and have
+no deadline; an export's images share the one above. The
 media test double's `silent` script flag (`src/test/doubles/media.ts`) models an element that fires
 nothing.
 

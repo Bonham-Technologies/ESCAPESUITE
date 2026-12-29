@@ -592,10 +592,17 @@ export interface UndoableState {
    * The markers the step this entry stands beside brought with it (a take's
    * marks, ESCSUITE-578), as they stood when the entry was made. Undo across
    * the step takes them off and redo puts them back; every other marker is
-   * left as it is, since adding or removing one records no step. Absent on
+   * left as it is, since adding or changing one records no step. Absent on
    * every other entry.
    */
   addedMarkers?: Marker[];
+  /**
+   * The marker the step this entry stands beside deleted (ESCSUITE-732), the
+   * reverse of `addedMarkers`: undo across the step puts it back with its
+   * time, label and colour, and redo takes it off again. Absent on every other
+   * entry.
+   */
+  removedMarkers?: Marker[];
 }
 
 // Keyframe panel UI state
@@ -1168,6 +1175,7 @@ export interface EditorState {
 
   // Actions - Markers
   addMarker: (time: number, label?: string, color?: string) => Marker;
+  /** Delete one marker, as an undo step of its own (ESCSUITE-732). An id no marker has changes nothing. */
   removeMarker: (markerId: string) => void;
   updateMarker: (markerId: string, updates: Partial<Marker>) => void;
   clearMarkers: () => void;

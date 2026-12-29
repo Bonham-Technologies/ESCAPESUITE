@@ -31,6 +31,7 @@ import {
   reportProblems,
   rowsOf,
 } from './accessibility-conformance.mjs';
+import { isShallow } from './how-it-is-built.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -81,11 +82,25 @@ describe('the real report', () => {
     assert.match(page, /not a certification/i);
     assert.match(page, /\b20\d\d-\d\d-\d\d\b/);
     assert.match(page, /as of commit `?[0-9a-f]{8}/);
-    // Rows that describe a change made after that commit are named beside it.
-    assert.match(page, /^Report date: .* The hub's rows 1\.2\.1 to 1\.2\.5, .* were read later, /m);
     for (const { doc } of reports) {
       assert.match(doc.product.version, /^\d+\.\d+\.\d+$/);
       assert.ok(page.includes(`| ${doc.product.name} | ${doc.product.version} |`), doc.product.name);
+    }
+  });
+
+  test('names every row read after that commit, beside it and wherever its remark is (ESCSUITE-734)', () => {
+    const list = page.match(/^These rows were read again later, .+$/m)?.[0] ?? '';
+    for (const { doc } of reports) {
+      const later = rowsOf(doc).filter((r) => parseNotes(r.adherence.notes).read);
+      const named = list.split(`${doc.product.name} `)[1]?.split(/[;]|\.$/)[0].split(', ') ?? [];
+      assert.deepEqual(named.toSorted(), later.map((r) => r.num).toSorted(), doc.product.name);
+      for (const { num, adherence } of later) {
+        const { remark, read: date } = parseNotes(adherence.notes);
+        // In its table row, and in its bullet under "Known gaps" when it has one.
+        const places = ['does-not-support', 'partially-supports'].includes(adherence.level) ? 2 : 1;
+        const dated = page.split('\n').filter((line) => line.includes(` ${num} `) && line.includes(`${remark} (Read on ${date}.)`));
+        assert.ok(dated.length >= places, `${doc.product.name} ${num}`);
+      }
     }
   });
 
@@ -150,6 +165,34 @@ describe('the rules bite', () => {
       problemsAfter('hub', '2.4.1', (a) => (a.notes = a.notes.replace('the skip link is', 'the skip link was'))),
       /hub 2\.4\.1: no test titled/,
     );
+  });
+
+  const wholeHistory = { skip: isShallow(root) && 'this clone is shallow, so the commit the report names cannot be read' };
+
+  test('a row that cites what the named commit does not have, and gives no date of its own (ESCSUITE-734)', wholeHistory, () => {
+    const undated = (a) => (a.notes = a.notes.replace(/^Read: .*$/m, ''));
+    // A file added since (ESCSUITE-676), a test added since to a file that was there, and a file of a Not evaluated row.
+    bites(
+      problemsAfter('craft', '2.4.7', undated),
+      /craft 2\.4\.7: the test "ESCAPECRAFT, before and after a recording" is not in commit 47b3054d, which the report names/,
+    );
+    bites(problemsAfter('hub', '1.2.2', undated), /hub 1\.2\.2: the test "each declared video .*" is not in commit/);
+    bites(
+      problemsAfter('player', '1.4.12', (a) => (a.notes += '\nRelated: apps/e2e/tests/accessibility/focus-indicator.spec.ts')),
+      /player 1\.4\.12: apps\/e2e\/tests\/accessibility\/focus-indicator\.spec\.ts is not in commit/,
+    );
+  });
+
+  test('a report that names a commit the repository does not have', wholeHistory, () => {
+    const copy = structuredClone(reports);
+    for (const { doc } of copy) doc.notes = doc.notes.replace(/as of commit \w+/, 'as of commit 00000000');
+    assert.deepEqual(reportProblems(copy, root), PRODUCTS.map(({ id }) => `${id}: commit 00000000 is not in this repository`));
+  });
+
+  test('a date a row was read that is no day, or is not between the report and its last change', () => {
+    for (const date of ['yesterday', '2026-12-21', '2026-12-26 or so', '2026-12-32', '2099-01-01']) {
+      bites(problemsAfter('craft', '2.4.7', (a) => (a.notes = a.notes.replace(/^Read: .*$/m, `Read: ${date}`))), /craft 2\.4\.7: "Read: /);
+    }
   });
 
   test('a missing, unknown, doubled or misplaced row', () => {
@@ -327,8 +370,9 @@ test('a remark cannot break out of its table cell', () => {
 
 describe('the parsers', () => {
   test('parseNotes splits the remark from its files and test titles', () => {
-    assert.deepEqual(parseNotes('One.\nTwo.\nEvidence: a/b.spec.ts :: a title: with (parts)\nEvidence: a/c.ts\nRelated: a/d.md'), {
+    assert.deepEqual(parseNotes('One.\nTwo.\nEvidence: a/b.spec.ts :: a title: with (parts)\nEvidence: a/c.ts\nRelated: a/d.md\nRead: 2026-12-26'), {
       remark: 'One. Two.',
+      read: '2026-12-26',
       evidence: [{ path: 'a/b.spec.ts', title: 'a title: with (parts)' }, { path: 'a/c.ts', title: undefined }],
       related: [{ path: 'a/d.md', title: undefined }],
     });

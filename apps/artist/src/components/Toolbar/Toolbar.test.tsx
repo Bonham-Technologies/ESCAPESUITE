@@ -101,6 +101,19 @@ describe('Toolbar', () => {
       expect(button(/Redo/)).toBeDisabled()
     })
 
+    it('offers undo as soon as a marker is deleted, which leaves the project as it was (ESCSUITE-732)', () => {
+      const marker = store().addMarker(1, 'Intro')
+      renderToolbar()
+      expect(button(/Undo/)).toBeDisabled()
+
+      act(() => store().removeMarker(marker.id))
+      expect(button(/Undo/)).toBeEnabled()
+
+      act(() => store().undo())
+      expect(button(/Undo/)).toBeDisabled()
+      expect(button(/Redo/)).toBeEnabled()
+    })
+
     it('undoes the last edit', async () => {
       const user = userEvent.setup()
       addClip('clip1', 0, 2)
