@@ -330,6 +330,29 @@ describe('videoProcessor', () => {
         revoke.mockRestore()
       })
 
+      it('does not count time in a hidden tab, where the browser may not load the file (ESCSUITE-725)', async () => {
+        vi.useFakeTimers()
+        let visibility: DocumentVisibilityState = 'hidden'
+        const state = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+        media.script({ video: { silent: true } })
+        const file = new File(['x'], 'away.mp4', { type: 'video/mp4' })
+        const failures: string[] = []
+        const failed = (error: Error) => void failures.push(error.message)
+        const both = [extractVideoMetadata(file).catch(failed), generateThumbnail(file).catch(failed)]
+
+        await vi.advanceTimersByTimeAsync(120_000)
+        expect(failures).toEqual([])
+
+        visibility = 'visible'
+        document.dispatchEvent(new Event('visibilitychange'))
+        await vi.advanceTimersByTimeAsync(THUMBNAIL_SEEK_TIMEOUT_MS)
+        expect(failures).toEqual([expect.stringContaining('Could not capture a thumbnail')])
+        await vi.advanceTimersByTimeAsync(15_000 - THUMBNAIL_SEEK_TIMEOUT_MS)
+        expect(failures).toEqual([expect.anything(), expect.stringContaining('Could not read away.mp4')])
+        await Promise.all(both)
+        state.mockRestore()
+      })
+
       it('rejects an audio file that never reports its metadata the same way', async () => {
         vi.useFakeTimers()
         media.script({ audio: { silent: true } })

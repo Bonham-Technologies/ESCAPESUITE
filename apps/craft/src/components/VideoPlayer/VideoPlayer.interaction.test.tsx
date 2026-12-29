@@ -273,7 +273,7 @@ describe('VideoPlayer progress bar', () => {
     expect(player.video.currentTime).toBe(0);
 
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 250 }); // 75%
+      fireEvent.mouseMove(document, { clientX: 250, buttons: 1 }); // 75%
     });
     expect(player.video.currentTime).toBe(150);
     expect(progressWidth()).toBe('75%');
@@ -290,7 +290,7 @@ describe('VideoPlayer progress bar', () => {
 
     // Listeners are gone: a later move must not move the playhead.
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 120 });
+      fireEvent.mouseMove(document, { clientX: 120, buttons: 1 });
     });
     expect(player.video.currentTime).toBe(150);
 
@@ -310,12 +310,12 @@ describe('VideoPlayer progress bar', () => {
       fireEvent.mouseDown(player.progressBar, { clientX: 200 });
     });
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 5000 });
+      fireEvent.mouseMove(document, { clientX: 5000, buttons: 1 });
     });
     expect(player.video.currentTime).toBe(200);
 
     act(() => {
-      fireEvent.mouseMove(document, { clientX: -500 });
+      fireEvent.mouseMove(document, { clientX: -500, buttons: 1 });
     });
     expect(player.video.currentTime).toBe(0);
 
@@ -330,7 +330,7 @@ describe('VideoPlayer progress bar', () => {
 
     press(player.progressBar, 120);
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 250 });
+      fireEvent.mouseMove(document, { clientX: 250, buttons: 1 });
     });
     expect(player.video.currentTime).toBe(150);
 
@@ -343,7 +343,7 @@ describe('VideoPlayer progress bar', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 280 });
+      fireEvent.mouseMove(document, { clientX: 280, buttons: 1 });
     });
     release(280);
     expect(player.video.currentTime).toBe(20);
@@ -362,7 +362,7 @@ describe('VideoPlayer progress bar', () => {
 
     press(player.progressBar, 120);
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 250 });
+      fireEvent.mouseMove(document, { clientX: 250, buttons: 1 });
       fireEvent.keyDown(document.body, { key: 'Escape' });
       fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
       fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -378,6 +378,73 @@ describe('VideoPlayer progress bar', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('an Escape still held when the button comes up does not close the player', () => {
+    const onClose = vi.fn();
+    const player = mountPlayer({ onClose });
+    player.load(200);
+
+    press(player.progressBar, 120);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    release(120);
+    fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
+    fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Let go and pressed again, it is the player's.
+    fireEvent.keyUp(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a drag whose release never reached the page ends when the pointer comes back', async () => {
+    // An earlier test's release may still be waiting to swallow a click.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const onClose = vi.fn();
+    const player = mountPlayer({ onClose });
+    player.load(200);
+    const onOutsideClick = vi.fn();
+    document.body.addEventListener('click', onOutsideClick);
+
+    press(player.progressBar, 120);
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 250, buttons: 1 });
+    });
+    expect(player.video.currentTime).toBe(150);
+
+    // The button came up in another window; the pointer is back with none down.
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 120, buttons: 0 });
+      fireEvent.mouseMove(document, { clientX: 140, buttons: 0 });
+    });
+    expect(player.video.currentTime).toBe(150);
+    // timeupdate is honoured again.
+    player.setCurrentTime(20);
+    expect(progressWidth()).toBe('10%');
+
+    fireEvent.click(document.body);
+    expect(onOutsideClick).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('click', onOutsideClick);
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press whose release never reached the page moves nothing, and a new press starts afresh', () => {
+    const player = mountPlayer();
+    player.load(200);
+
+    press(player.progressBar, 120);
+    // The next press arrives before any move.
+    press(player.progressBar, 250);
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 251, buttons: 1 });
+    });
+    // Measured from the new press, so this is no drag yet.
+    expect(player.video.currentTime).toBe(0);
+    release(250);
+    expect(player.video.currentTime).toBe(150);
+  });
+
   it('Escape goes back to where the drag began, playing again if the drag ended the take', async () => {
     const player = mountPlayer();
     player.load(200);
@@ -388,7 +455,7 @@ describe('VideoPlayer progress bar', () => {
     // The take plays on while the button is held still.
     player.setCurrentTime(30);
     act(() => {
-      fireEvent.mouseMove(document, { clientX: 400 });
+      fireEvent.mouseMove(document, { clientX: 400, buttons: 1 });
     });
     expect(player.video.currentTime).toBe(200);
     act(() => {
@@ -425,7 +492,7 @@ describe('VideoPlayer progress bar', () => {
     press(player.progressBar, 250);
     act(() => {
       // A shaky press is not a drag, and another key is not a cancel.
-      fireEvent.mouseMove(document, { clientX: 252 });
+      fireEvent.mouseMove(document, { clientX: 252, buttons: 1 });
       fireEvent.keyDown(document.body, { key: 'Shift' });
     });
     expect(player.video.currentTime).toBe(20);
@@ -709,6 +776,30 @@ describe('VideoPlayer playback', () => {
     expect(player.video.currentTime).toBe(0);
     expect(progressWidth()).toBe('0%');
     expect(document.querySelector('[class*="playOverlay"]')).toBeTruthy();
+  });
+
+  it('stays at the end when a paused take is moved there, and rewinds once it has played', () => {
+    const player = mountPlayer();
+    const fastSeek = vi.fn();
+    define(player.video, 'fastSeek', { value: fastSeek });
+    player.load(100);
+
+    // Firefox fires `ended` for the seek itself.
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 'End' });
+      fireEvent.ended(player.video);
+    });
+    // Not fastSeek, which may stop at a keyframe before the end.
+    expect(fastSeek).not.toHaveBeenCalled();
+    expect(player.video.currentTime).toBe(100);
+    expect(progressWidth()).toBe('100%');
+
+    act(() => {
+      fireEvent.play(player.video);
+      fireEvent.ended(player.video);
+    });
+    expect(player.video.currentTime).toBe(0);
+    expect(progressWidth()).toBe('0%');
   });
 
   it('does nothing when play/pause is triggered on a failed video', () => {
