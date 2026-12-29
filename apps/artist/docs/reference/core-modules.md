@@ -343,7 +343,8 @@
   video load, files with no identified tracks can still load as images. A declared
   image goes straight to the image decoder.
   Each element has its own 15-second deadline, including a second element needed to
-  show the same video twice in one frame. A failed second load also ends the export.
+  show the same video twice in one frame. It counts only while the page is visible and
+  starts over when the page is shown again (`visibleDeadline`, ESCSUITE-741). A failed second load also ends the export.
   The first element owns the shared URL. A picture that cannot be decoded only blocks the
   frames that need it. A hidden clip or a shot outside the range does not block the export,
   unless its picture appears in a transition. Missing storage rows still follow the
