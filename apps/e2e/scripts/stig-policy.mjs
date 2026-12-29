@@ -8,9 +8,10 @@
  *   node scripts/stig-policy.mjs install --allowlist
  *   node scripts/stig-policy.mjs remove
  *
- * `--allowlist` adds one setting that is not in the STIG, for the suite's two
+ * `--allowlist` adds one setting that no finding sets, for the suite's two
  * addresses: what an administrator would add so that saved work is kept
- * (ESCSUITE-729). Chrome and Edge each have their own name for it (`allowlist`).
+ * (ESCSUITE-729). V-245539 names Chrome's as optional, for approved URLs.
+ * Chrome and Edge each have their own name for it (`allowlist`).
  *
  * `fixtures/stig/chrome-stig-policy.json` lists all 46 findings of the STIG,
  * each with one state:
