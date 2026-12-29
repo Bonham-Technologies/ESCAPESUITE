@@ -71,7 +71,7 @@ test('after a Silence, Export offers the full video first, and undo brings the s
   await expect(quickExports(page).first()).toHaveAccessibleName(/^Export Section \(0:01 - 0:02\)/)
 })
 
-test('a failed Save & Load says why in the dialog that stays open, not only in the toast under it', async ({ page }) => {
+test('a failed Save & Load says why in the dialog that stays open', async ({ page }) => {
   await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
   await waitForAppReady(page, 'artist')
   await seedTextClip(page)

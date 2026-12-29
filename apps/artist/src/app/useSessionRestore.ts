@@ -72,8 +72,8 @@ export interface SessionRestore {
   /** The session the prompt is offering, or `null`. */
   pendingSession: SessionState | null;
   /**
-   * The prompt was re-offered from a newer save. It says so itself, since the
-   * notice paints under it (ESCSUITE-675).
+   * The prompt was re-offered from a newer save. It says so itself
+   * (`SESSION_NEWER_NOTICE`), and nothing else does: a toast paints under it.
    */
   sessionReoffered: boolean;
   /** This tab's id: the key of its own session slot (ESCSUITE-274). */
@@ -88,7 +88,7 @@ const OWNER_RETURNED = 'The tab that saved this session is open again';
 // What the prompt says when its slot has moved on since it was offered
 // (ESCSUITE-289): saved again by its tab, which came back and closed again, or
 // removed. Each is shown once, on the answer that found it.
-/** Restore found a newer save: the prompt now offers that one. */
+/** Restore found a newer save: the prompt now offers that one, and says this. */
 export const SESSION_NEWER_NOTICE = 'That session changed in another window — here is the newer one.';
 /**
  * Start Fresh found a newer save: it was not deleted. It stays in storage and is
@@ -289,8 +289,9 @@ export function useSessionRestore({
         // newer still, is not considered.)
         offeredSlotRef.current = { ...offered, slot: atAnswer };
         setPendingSession(atAnswer.session);
+        // Said in the prompt alone (ESCSUITE-733): a toast would say it a second
+        // time, and would outlast the prompt when the answer is Start Fresh.
         setSessionReoffered(true);
-        showNotification(SESSION_NEWER_NOTICE, 'info');
       }
       return;
     }
