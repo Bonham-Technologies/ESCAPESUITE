@@ -8,6 +8,7 @@ import { extractWaveformData, resamplePeaks } from '../utils/waveform';
 import { FRAME_RATE_PROBE, measureFrameRate } from './frameRateProbe';
 import { withSeekIndex } from './webmSeekIndex';
 import { unloadMediaElement } from './unloadMedia';
+import { visibleDeadline } from './visibleDeadline';
 
 /**
  * Seek target used to make a browser discover a duration it did not read from
@@ -110,9 +111,10 @@ function settleMediaDuration(
 
     // Armed here, where the listeners are attached: every caller sets `src`
     // just before calling in, and the element cannot report before this turn
-    // of the event loop ends. Cleared by `loadedmetadata` (the end-seek probe
+    // of the event loop ends. Only visible time counts: a hidden tab may not
+    // load the element at all (ESCSUITE-725). Cleared by `loadedmetadata` (the end-seek probe
     // has its own timer from there), by `error` and by `release`.
-    const metadataTimeout = setTimeout(() => {
+    const stopMetadataDeadline = visibleDeadline(() => {
       fail(
         `Could not read ${name} \u2014 the browser did not report its metadata within ${METADATA_LOAD_TIMEOUT_MS / 1000} s`
       );
@@ -120,7 +122,7 @@ function settleMediaDuration(
 
     // Everything that happens exactly once, on whichever path settles first.
     const release = () => {
-      clearTimeout(metadataTimeout);
+      stopMetadataDeadline();
       stopProbe();
       // `src` still points at a URL the caller is about to revoke, and some
       // browsers fire 'error' on a dangling src — which would re-enter `fail`
@@ -139,7 +141,7 @@ function settleMediaDuration(
     };
 
     const probeDurationBySeekingToEnd = () => {
-      const timeout = setTimeout(() => {
+      const stopDeadline = visibleDeadline(() => {
         fail(`Could not determine the duration of ${name}`);
       }, DURATION_PROBE_TIMEOUT_MS);
 
@@ -159,7 +161,7 @@ function settleMediaDuration(
       // Assigned after everything it tears down exists, and read only from
       // `release` — so no reference here resolves before it is initialised.
       stopProbe = () => {
-        clearTimeout(timeout);
+        stopDeadline();
         element.removeEventListener('durationchange', onProbe);
         element.removeEventListener('seeked', onProbe);
       };
@@ -170,7 +172,7 @@ function settleMediaDuration(
     };
 
     element.onloadedmetadata = () => {
-      clearTimeout(metadataTimeout);
+      stopMetadataDeadline();
       if (isUsableDuration(element.duration)) {
         succeed(element.duration);
         return;
@@ -284,7 +286,7 @@ export async function generateThumbnail(
     const objectUrl = URL.createObjectURL(file);
 
     const release = () => {
-      clearTimeout(deadline);
+      stopDeadline();
       video.onloadedmetadata = null;
       video.onseeked = null;
       video.onerror = null;
@@ -299,7 +301,7 @@ export async function generateThumbnail(
       release();
       reject(new Error(message));
     };
-    const deadline = setTimeout(
+    const stopDeadline = visibleDeadline(
       () =>
         fail(
           `Could not capture a thumbnail of "${file.name}" — the browser did not finish seeking within ${THUMBNAIL_SEEK_TIMEOUT_MS / 1000} s`
@@ -314,7 +316,7 @@ export async function generateThumbnail(
 
     video.onseeked = () => {
       // The seek landed: the deadline is met, and no load error can follow.
-      clearTimeout(deadline);
+      stopDeadline();
       video.onerror = null;
 
       const canvas = document.createElement('canvas');
