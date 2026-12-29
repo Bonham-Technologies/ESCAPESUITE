@@ -3,7 +3,7 @@
 // media double's `silent` on an image is a file the browser neither decodes
 // nor rejects.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { loadImageElement, waitForVideoLoad } from './exportTypes'
+import { loadImageElement, loadVideoElement, loadVideoElementFromUrl, waitForVideoLoad } from './exportTypes'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 
 let media: MediaDoubles
@@ -104,5 +104,52 @@ describe('waitForVideoLoad through the shared helper (ESCSUITE-328)', () => {
     settle(waitForVideoLoad(video, 'blob:x', 'clip.webm'))
     await vi.advanceTimersByTimeAsync(15_000)
     expect(removeSrc).toHaveBeenCalledWith('src')
+  })
+})
+
+describe('the deadline counts only the time the page is visible (ESCSUITE-741)', () => {
+  let visibility: DocumentVisibilityState
+  const turn = (state: DocumentVisibilityState) => {
+    visibility = state
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  beforeEach(() => {
+    visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+  })
+
+  const VIDEO = () => new Blob(['v'], { type: 'video/webm' })
+  const loads: Array<[string, () => Promise<unknown>, () => HTMLElement, string]> = [
+    ['loadVideoElement', () => loadVideoElement(VIDEO(), 'take.webm'), () => media.videos[0], 'loadeddata'],
+    ['loadVideoElementFromUrl', () => loadVideoElementFromUrl('blob:x', 'take.webm'), () => media.videos[0], 'loadeddata'],
+    ['loadImageElement', () => loadImageElement(IMAGE(), 'take.webm'), () => media.images[0], 'load'],
+  ]
+
+  it.each(loads)('%s waits out a hidden minute and loads when the page is back', async (_name, load, element, ready) => {
+    visibility = 'hidden'
+    const { outcome } = settle(load())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(outcome).toEqual([])
+
+    turn('visible')
+    await vi.advanceTimersByTimeAsync(14_999)
+    element().dispatchEvent(new Event(ready))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(outcome).toEqual(['resolved'])
+  })
+
+  it.each(loads)('%s still gives up on a silent file after 15 s in view', async (_name, load) => {
+    const { outcome } = settle(load())
+    await vi.advanceTimersByTimeAsync(10_000)
+    turn('hidden')
+    await vi.advanceTimersByTimeAsync(60_000)
+    turn('visible')
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(outcome).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(outcome).toEqual([
+      'MediaLoadTimeoutError: Could not read take.webm — the browser did not report its metadata within 15 s',
+    ])
   })
 })
