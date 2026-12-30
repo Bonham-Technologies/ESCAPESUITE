@@ -71,6 +71,28 @@ describe('containerTracks (ESCSUITE-695)', () => {
     expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('audio')
   })
 
+  // ESCSUITE-720: a podcast's chapter titles are a text track. The demuxer
+  // lists only its sound, and nothing in it is a picture.
+  it.each(['text', 'sbtl', 'subt', 'meta', 'tmcd'])('allows an MP4 sound track beside a %s track', async handler => {
+    const bytes = fixture('unsupported-picture.mp4')
+    const vide = bytes.indexOf('vide')
+    expect(vide).toBeGreaterThan(0)
+    bytes.write(handler, vide)
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('audio')
+  })
+
+  it('requires a picture for an MP4 track of a kind it does not know', async () => {
+    const bytes = fixture('unsupported-picture.mp4')
+    bytes.write('auxv', bytes.indexOf('vide'))
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('requires-picture')
+  })
+
+  it('requires a picture for an MP4 track that names no kind', async () => {
+    const bytes = fixture('unsupported-picture.mp4')
+    bytes.write('free', bytes.indexOf('hdlr'))
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('requires-picture')
+  })
+
   it('retains an MP4 picture whose damaged sample description hid the video track', async () => {
     const bytes = fixture('unsupported-picture.mp4')
     const stsd = bytes.indexOf('stsd')

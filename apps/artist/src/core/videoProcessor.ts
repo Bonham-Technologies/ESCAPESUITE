@@ -6,6 +6,7 @@ import { DEFAULT_IMAGE_DURATION } from '../store/types';
 import { storeVideo, storeThumbnail } from './storage';
 import { extractWaveformData, resamplePeaks } from '../utils/waveform';
 import { FRAME_RATE_PROBE, measureFrameRate } from './frameRateProbe';
+import { containerTracks } from './containerTracks';
 import { withSeekIndex } from './webmSeekIndex';
 import { unloadMediaElement } from './unloadMedia';
 import { visibleDeadline } from './visibleDeadline';
@@ -689,7 +690,10 @@ async function finishAudioFile({ bytes, file }: IndexedImport): Promise<SourceVi
  *   image for anything);
  * - `audio/*` goes straight to the audio path (no picture a user expects);
  * - anything else loads in a `<video>`: a picture (both dimensions above
- *   zero) is video, no picture is audio whatever the MIME type says.
+ *   zero) is video, no picture is audio whatever the MIME type says, unless
+ *   the file itself declares a picture. A browser plays the sound of a movie
+ *   whose picture codec it cannot decode, and taken for a recording that movie
+ *   exported as black: it is refused by name instead (ESCSUITE-720).
  *
  * The uploader and both host paths (`LOAD_VIDEO`, `?video=`) import through
  * here; nothing else decides a type.
@@ -705,6 +709,12 @@ export async function processMediaFile(file: File): Promise<SourceVideo> {
   const probed = await extractVideoMetadata(indexed.file);
   if (probed.width > 0 && probed.height > 0) {
     return finishVideoFile(indexed, probed);
+  }
+  if ((await containerTracks(indexed.file)) === 'requires-picture') {
+    throw new Error(
+      `Could not read ${file.name} \u2014 this browser cannot decode its picture. ` +
+        'Convert it to an H.264 MP4 or a WebM, then import it again.'
+    );
   }
   return finishAudioFile(indexed);
 }

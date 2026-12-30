@@ -13,10 +13,21 @@ autosave kept it, the saved `.veditor` serialised it as `null`, and reopening wa
   through `extractVideoMetadata` (so `loadMediaDuration`'s duration probe, and for a picture the
   ESCSUITE-276 frame-rate probe), and a picture (`videoWidth > 0 &&
   videoHeight > 0`) finishes as video while no picture falls back to `processAudioFile`
-  (`mediaType: 'audio'`, 0x0, the waveform strip), whatever the MIME type says. The media
+  (`mediaType: 'audio'`, 0x0, the waveform strip), whatever the MIME type says, unless the file
+  declares a picture (below). The media
   library's uploader and both host paths (`LOAD_VIDEO` and `?video=` in
   `app/useHostIntegration.ts`) call it; the uploader reports `metadata.mediaType` to analytics.
   `?loadVideo=` is untouched — it carries CRAFT's own `mediaType`.
+- **No picture is not proof of a recording (ESCSUITE-720).** A browser loads a movie whose picture
+  codec it cannot decode (HEVC or MPEG-4 Part 2 in Chromium on Linux) for its sound, with the same
+  0x0 a microphone take has. Before falling back to audio, `processMediaFile` asks
+  `containerTracks` (`core/containerTracks.ts`, which the exports' own refusal uses, ESCSUITE-695)
+  what the file declares. `'requires-picture'` is refused before anything is stored: "Could not read
+  <name> — this browser cannot decode its picture. Convert it to an H.264 MP4 or a WebM, then import
+  it again.", in the upload row, and for `LOAD_VIDEO` / `?video=` in the notice and the host's
+  `LOAD_ERROR`. `'audio'` and `'unknown'` still import as audio. An MP4's chapter titles, subtitles,
+  timed metadata, timecode and hint tracks are not pictures, so a podcast with chapters stays audio.
+  Regression: `apps/e2e/tests/regressions/ESCSUITE-720.spec.ts`
 - **Fit to Canvas guard.** `fitToCanvasScale` returns `1` ("nothing to fit") for a drawn size
   with a non-positive dimension. The Transform section (and with it Fit) is already gated on
   `isAudio` in `ClipEditor.tsx`; `ClipEditor.test.tsx` pins that.
