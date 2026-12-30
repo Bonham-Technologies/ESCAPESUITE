@@ -330,6 +330,28 @@ describe('frameManager', () => {
       warn.mockRestore()
     })
 
+    // ESCSUITE-719: one source refusing its frame ends the export while
+    // another's is still being decoded.
+    it('closes a frame that arrives while the sources are being disposed', async () => {
+      const manager = await createFrameManager(true)
+      const late = new VideoFrameDouble({ timestamp: 0 })
+      let deliver = (_: unknown) => {}
+      manager.sources.set('clip-a', {
+        getFrame: () => new Promise((resolve) => { deliver = resolve }),
+        dispose: async () => {
+          deliver(late)
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        },
+      } as unknown as IFrameSource)
+      const pending = getFrameAtTime(manager, 'clip-a', 0)
+
+      await disposeFrameManager(manager)
+      await pending
+
+      expect(late.closed).toBe(true)
+      expect(manager.currentFrames.size).toBe(0)
+    })
+
     it('disposes an empty manager without complaint', async () => {
       const manager: FrameManager = await createFrameManager(false)
       await expect(disposeFrameManager(manager)).resolves.toBeUndefined()

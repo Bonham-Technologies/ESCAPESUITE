@@ -266,8 +266,7 @@ export class HTMLVideoFrameSource implements IFrameSource {
 
     let video: HTMLVideoElement;
     try {
-      // Source name: the id is all this factory is handed (ESCSUITE-325).
-      video = await loadSourceVideo(url, sourceId);
+      video = await loadSourceVideo(url, sourceName ?? sourceId);
     } catch (error) {
       URL.revokeObjectURL(url);
       throw error;

@@ -12,6 +12,7 @@
 // manager to make the export take the WebCodecs path at all.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { exportToMP4, ExportError } from './exportMP4'
+import { ExportAbortedError } from './exportTypes'
 import { storeVideo } from './storage'
 import { elementSeekTarget } from './elementSeek'
 import { resetMediabunnyDouble } from '../test/doubles/mediabunny'
@@ -257,6 +258,27 @@ describe('exportToMP4 says when the decode worker hands sources back to the page
     expect((error as ExportError).message).toBe('Could not read second.mp4 — the browser could not decode it')
     expect(progress.some((p) => p.phase === 'complete')).toBe(false)
     expect(webcodecs.videoEncoders[0].encodes).toHaveLength(2)
+    expect(allFramesClosed()).toBe(true)
+  })
+
+  // A Cancel while the <video> is loading is not an unreadable file.
+  it('reports a Cancel during the handover as a Cancel', async () => {
+    worker.failAfter = 2
+    media.script({ video: { fail: true } })
+    const controller = new AbortController()
+
+    // One source: with two, the worker's own abort rejects the other's request first.
+    const run = exportToMP4(
+      [makeClip({ id: 'b', sourceVideoId: 'video2', duration: 0.2, endTime: 0.2 })],
+      [makeSourceVideo({ id: 'video2', name: 'second.mp4' })],
+      makeExportOptions(),
+      (p) => { if (p.message === IN_PAGE_NOTICE) controller.abort() },
+      [makeTrack()],
+      controller.signal
+    )
+
+    await expect(run).rejects.toBeInstanceOf(ExportAbortedError)
+    expect(media.videos).toHaveLength(1)
     expect(allFramesClosed()).toBe(true)
   })
 })

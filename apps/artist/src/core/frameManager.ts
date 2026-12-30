@@ -167,4 +167,8 @@ export async function disposeFrameManager(manager: FrameManager): Promise<void> 
   manager.sources.clear();
 
   manager.factory.dispose();
+
+  // One source refusing its frame ends the export while another's is still
+  // being decoded: that frame arrives during the awaits above (ESCSUITE-719).
+  cleanupCurrentFrames(manager);
 }

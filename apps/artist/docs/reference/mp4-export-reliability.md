@@ -44,7 +44,8 @@ MP4 export includes robust error handling and codec compatibility:
   the browser could not decode it", before the muxer starts. An MP4 the decode worker reads never
   reaches this. **Part-way through**, a source the worker gives up on whose `<video>` will not load or
   has no picture, and a further slot's element that will not, reject with `SourceUnreadableError`,
-  which `getFrameAtTime` lets through as it does `SourceNotSeekableError`. Covered by
+  which `getFrameAtTime` lets through as it does `SourceNotSeekableError`. A Cancel during either
+  load is reported as a Cancel, not as an unreadable file. Covered by
   `apps/e2e/tests/regressions/ESCSUITE-719.spec.ts`, the headless bundle spec and the kit's
   `run.chromium.test.ts`
 - **The decode worker starting up can no longer hang the export (`core/videoDecodeManager.ts`,
