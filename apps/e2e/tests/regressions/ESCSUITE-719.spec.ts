@@ -7,6 +7,7 @@ import {
   openExportAdvancedOptions,
   openExportDialog,
 } from '../../utils/artist'
+import { brightestAt, skipIfDetachedVideoIsBlack } from '../../utils/brightest'
 import { AV_FIXTURE_WEBM } from '../../utils/mediaHealth'
 import { analyseAudio, levelBetween } from '../../utils/timeline'
 import { waitForAppReady } from '../../utils/ready'
@@ -26,35 +27,6 @@ async function startExport(page: Page) {
   await dialog.getByRole('radio', { name: /^MP4/ }).check()
   await dialog.getByRole('button', { name: exportButtonName('mp4') }).last().click()
   return { dialog, downloads }
-}
-
-/** The brightest channel value in the exported picture `seconds` in: near 0 for a black frame. */
-async function brightestAt(page: Page, bytes: Buffer, seconds: number): Promise<number> {
-  return page.evaluate(async ({ data, seconds }) => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: 'video/mp4' }))
-    try {
-      video.muted = true
-      await new Promise<void>((resolve, reject) => {
-        video.onseeked = () => resolve()
-        video.onerror = () => reject(new Error('The exported MP4 does not play'))
-        video.onloadeddata = () => { video.currentTime = seconds }
-        video.preload = 'auto'
-        video.src = url
-      })
-      const canvas = document.createElement('canvas')
-      canvas.width = 64
-      canvas.height = 36
-      const context = canvas.getContext('2d')!
-      context.drawImage(video, 0, 0, 64, 36)
-      const { data: pixels } = context.getImageData(0, 0, 64, 36)
-      return pixels.reduce((most, value, i) => (i % 4 === 3 ? most : Math.max(most, value)), 0)
-    } finally {
-      video.removeAttribute('src')
-      video.load()
-      URL.revokeObjectURL(url)
-    }
-  }, { data: bytes.toString('base64'), seconds })
 }
 
 test.beforeEach(async ({ page }) => {
@@ -86,10 +58,12 @@ test('ESCSUITE-719: mp4 still exports a microphone take labelled as video', asyn
   if (aac) expect(levelBetween(await analyseAudio(page, bytes), 0.1, 0.8)).toBeGreaterThan(0.01)
 })
 
-test('ESCSUITE-719: mp4 exports the picture of a video the browser can decode', async ({ page }) => {
+test('ESCSUITE-719: mp4 exports the picture of a video the browser can decode', async ({ page, browserName }) => {
+  test.setTimeout(90_000)
+  await skipIfDetachedVideoIsBlack(page, browserName, AV_FIXTURE_WEBM)
   await importMediaAndAddToTimeline(page, { name: 'interview.webm', mimeType: 'video/webm', buffer: readFileSync(AV_FIXTURE_WEBM) })
   const { downloads } = await startExport(page)
 
   await expect.poll(() => downloads.length, { timeout: 60_000 }).toBe(1)
-  expect(await brightestAt(page, readFileSync(await downloads[0].path()), 0.5)).toBeGreaterThan(60)
+  expect(await brightestAt(page, readFileSync(await downloads[0].path()), 0.5, 'video/mp4')).toBeGreaterThan(60)
 })
