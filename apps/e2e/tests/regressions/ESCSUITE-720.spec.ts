@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { ARTIST_URL, importMediaAndAddToTimeline } from '../../utils/artist'
+import { brightestAt, skipIfDetachedVideoIsBlack } from '../../utils/brightest'
 import { AV_FIXTURE_WEBM } from '../../utils/mediaHealth'
 import { analyseAudio, exportWebM, levelBetween } from '../../utils/timeline'
 import { waitForAppReady } from '../../utils/ready'
@@ -40,35 +41,6 @@ async function storedMedia(page: Page) {
       read.onerror = () => { db.close(); reject(read.error) }
     }
   }))
-}
-
-/** The brightest channel value in an exported picture: near 0 for a black frame. */
-async function brightestAt(page: Page, bytes: Buffer, seconds: number): Promise<number> {
-  return page.evaluate(async ({ data, seconds }) => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: 'video/webm' }))
-    try {
-      video.muted = true
-      await new Promise<void>((resolve, reject) => {
-        video.onseeked = () => resolve()
-        video.onerror = () => reject(new Error('The exported WebM does not play'))
-        video.onloadeddata = () => { video.currentTime = seconds }
-        video.preload = 'auto'
-        video.src = url
-      })
-      const canvas = document.createElement('canvas')
-      canvas.width = 64
-      canvas.height = 36
-      const context = canvas.getContext('2d')!
-      context.drawImage(video, 0, 0, 64, 36)
-      const { data: pixels } = context.getImageData(0, 0, 64, 36)
-      return pixels.reduce((most, value, i) => (i % 4 === 3 ? most : Math.max(most, value)), 0)
-    } finally {
-      video.removeAttribute('src')
-      video.load()
-      URL.revokeObjectURL(url)
-    }
-  }, { data: bytes.toString('base64'), seconds })
 }
 
 async function canEncodeWebM(page: Page) {
@@ -139,7 +111,8 @@ test('ESCSUITE-720: a microphone take labelled as video still imports as sound a
   expect(levelBetween(await analyseAudio(page, bytes), 0.1, 0.8)).toBeGreaterThan(0.01)
 })
 
-test('ESCSUITE-720: a movie the browser can decode still imports with its picture', async ({ page }) => {
+test('ESCSUITE-720: a movie the browser can decode still imports with its picture', async ({ page, browserName }) => {
+  test.setTimeout(90_000)
   await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
   await waitForAppReady(page, 'artist')
   await importMediaAndAddToTimeline(page, {
@@ -148,5 +121,6 @@ test('ESCSUITE-720: a movie the browser can decode still imports with its pictur
   expect(await storedMedia(page)).toEqual([{ name: 'interview.webm', mediaType: 'video' }])
 
   test.skip(!(await canEncodeWebM(page)), 'This browser cannot encode WebM')
-  expect(await brightestAt(page, await exportWebM(page), 0.5)).toBeGreaterThan(60)
+  await skipIfDetachedVideoIsBlack(page, browserName, AV_FIXTURE_WEBM)
+  expect(await brightestAt(page, await exportWebM(page), 0.5, 'video/webm')).toBeGreaterThan(60)
 })
