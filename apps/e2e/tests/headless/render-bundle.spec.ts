@@ -98,7 +98,8 @@ test('headless bundle renders WebM and reports progress', async ({ page }) => {
 
 // ESCSUITE-695. No saved metadata: a legacy CRAFT microphone take is
 // labelled video/webm, just like a file that really needs a picture.
-for (const format of ['webm', 'gif'] as const) {
+// ESCSUITE-719 added MP4, which used to render the unsupported picture as black.
+for (const format of ['mp4', 'webm', 'gif'] as const) {
   test(`headless ${format} distinguishes a microphone from an unsupported picture without metadata`, async ({ page }) => {
     await page.goto('file://' + resolve(ARTIST, 'dist-headless/headless.html'))
     await page.waitForFunction(() => (window as unknown as { __headlessReady?: boolean }).__headlessReady)
@@ -109,7 +110,8 @@ for (const format of ['webm', 'gif'] as const) {
         const input = {
           project, sourceVideos: [{ id: 'src-0', name, mimeType, ...metadata }],
           sourceBlobs: { 'src-0': Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer },
-          options: { format, quality: 'high' },
+          // Linux Chromium has no AAC encoder, which would refuse an mp4 for its sound first.
+          options: { format, quality: 'high', allowSilentMp4: true },
         }
         // @ts-expect-error injected global
         const result = await window.__renderProject(input)
@@ -122,7 +124,9 @@ for (const format of ['webm', 'gif'] as const) {
     await expect(render('program.mpg', 'video/mpeg', { width: 64, height: 64, duration: 1 }))
       .rejects.toThrow('Could not read program.mpg')
     const bytes = Buffer.from(await render('narration.webm', 'video/webm;codecs=vp9,opus'), 'base64')
-    if (format === 'webm') {
+    if (format === 'mp4') {
+      expect(bytes.subarray(0, 12).toString('latin1')).toContain('ftyp')
+    } else if (format === 'webm') {
       expect(levelBetween(await analyseAudio(page, bytes), 0.1, 0.8)).toBeGreaterThan(0.01)
     } else {
       expect(bytes.subarray(0, 3).toString()).toBe('GIF')

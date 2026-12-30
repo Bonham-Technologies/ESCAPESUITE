@@ -451,6 +451,34 @@ describe('runJob (real Chromium)', () => {
     expect(await fs.readdir(workDir)).toEqual([])
   }, RENDER_TIMEOUT_MS)
 
+  // ESCSUITE-719: a movie whose picture this Chromium cannot decode loads for its sound. The job
+  // used to succeed and deliver a black MP4. The supported control is the first case above.
+  it('refuses an mp4 job whose source has an undecodable picture by name, delivering nothing', async () => {
+    const fixtureDir = path.dirname(MANIFEST)
+    const jobDir = path.join(tmpRoot, 'fixture-unsupported-picture')
+    await fs.mkdir(jobDir, { recursive: true })
+    await fs.copyFile(path.join(fixtureDir, 'project.json'), path.join(jobDir, 'project.json'))
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'apps/e2e/fixtures/av/unsupported-picture.mp4'),
+      path.join(jobDir, 'src-0.mp4'),
+    )
+    const manifest = JSON.parse(await fs.readFile(MANIFEST, 'utf8'))
+    manifest.sources[0].name = 'legacy-interview.mp4'
+    await fs.writeFile(path.join(jobDir, 'manifest.json'), JSON.stringify(manifest))
+
+    // Linux Chromium has no AAC encoder, which would refuse the job for its sound first.
+    const spec = makeSpec('e2e-unsupported-picture', path.join(jobDir, 'manifest.json'))
+    spec.options.allowSilentMp4 = true
+    const outcome = await runJob(spec, { bundlePath: BUNDLE, workDir, versions: VERSIONS, log: quiet })
+
+    expect(outcome.ok).toBe(false)
+    expect(outcome.error).toContain('Could not read legacy-interview.mp4')
+    expect(outcome.outputLocation).toBeUndefined()
+    const delivered = await fs.readdir(outDir).catch(() => [] as string[])
+    expect(delivered.filter((name) => name.startsWith('e2e-unsupported-picture'))).toEqual([])
+    expect(await fs.readdir(workDir)).toEqual([])
+  }, RENDER_TIMEOUT_MS)
+
   // ESCSUITE-609: `options.fitUnderBytes` reaches the bundle's exporter, the delivered file lands
   // at or under it, and a target the output size cannot meet comes back as a coded failure that
   // crosses the page boundary as `OUTPUT_SIZE_UNSUPPORTED` does, with nothing delivered.

@@ -33,6 +33,21 @@ MP4 export includes robust error handling and codec compatibility:
   encoder and the timers and checks that no wait runs out its timer
 - **Quality-based audio bitrate**: Audio bitrate scales with quality setting (128k/192k/256k) instead of hardcoded value
 - **Error checkpoints**: Validates encoder state at loop start, during backpressure, and before finalization
+- **A picture nothing can decode fails the export by name (ESCSUITE-719).** A browser fires
+  `loadeddata` for the sound of a movie whose picture codec it cannot decode, with a 0×0 picture, and
+  the export used to draw that element: black frames under "Export complete!", or an `ok: true` job
+  from the render kit. `loadSourceVideo` (`frameSource.ts`) now rejects such an element with
+  `NoPictureError`, and the load loop decides, by the same two questions the WebM and GIF exports ask
+  (`elementFrames.ts`, ESCSUITE-695): a file whose container declares only sound (`containerTracks`)
+  is kept as sound, as a microphone take labelled video needs; a source no exported frame shows
+  (`needsPicture`) is skipped with a log line; anything else is `ExportError` "Could not read <name> —
+  the browser could not decode it", before the muxer starts. An MP4 the decode worker reads never
+  reaches this. **Part-way through**, a source the worker gives up on whose `<video>` will not load or
+  has no picture, and a further slot's element that will not, reject with `SourceUnreadableError`,
+  which `getFrameAtTime` lets through as it does `SourceNotSeekableError`. A Cancel during either
+  load is reported as a Cancel, not as an unreadable file. Covered by
+  `apps/e2e/tests/regressions/ESCSUITE-719.spec.ts`, the headless bundle spec and the kit's
+  `run.chromium.test.ts`
 - **The decode worker starting up can no longer hang the export (`core/videoDecodeManager.ts`,
   `core/frameSource.ts`, `core/frameManager.ts`, ESCSUITE-153 / ESCSUITE-29 Mechanism 2).**
   `VideoDecodeManager.initialize()` used to resolve only on the worker's `WORKER_READY` message;
