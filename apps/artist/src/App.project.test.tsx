@@ -629,5 +629,51 @@ describe('App project lifecycle', () => {
       })
       await waitFor(() => expect(screen.queryByText('Loading project...')).not.toBeInTheDocument())
     })
+
+    // ESCSUITE-718: a shortcut pressed after "Discard & Load" still edited the
+    // outgoing project, and the load then threw that edit away.
+    it.each([
+      ['succeeds', true],
+      ['fails', false],
+    ])('takes no edit while a project is being read, and takes them again once the read %s', async (_, succeeds) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const user = userEvent.setup()
+      let settle: () => void = () => {}
+      vi.mocked(showOpenProjectDialog).mockResolvedValueOnce(projectFile())
+      vi.mocked(loadProject).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          settle = () => {
+            if (succeeds) resolve({ project: store().project, sourceVideos: [] } as Awaited<ReturnType<typeof loadProject>>)
+            else reject(new Error('corrupt'))
+          }
+        })
+      )
+      addClip('clip1', 0, 2)
+      store().setSelectedClipId('clip1')
+      const clips = () => store().project.timeline.clips.length
+      await renderApp()
+
+      await openFileMenu(user)
+      await user.click(screen.getByRole('menuitem', { name: /Open Project/ }))
+      await user.click(await screen.findByTestId('project-load-discard'))
+
+      const overlay = await screen.findByRole('dialog', { name: 'Loading project...' })
+      expect(overlay).toHaveFocus()
+      await user.keyboard('{Control>}d{/Control}')
+      expect(clips()).toBe(1)
+      await user.keyboard('{Delete}')
+      expect(clips()).toBe(1)
+      await user.tab()
+      expect(overlay).toHaveFocus()
+      await user.keyboard('{Escape}')
+      expect(overlay).toBeInTheDocument()
+
+      await act(async () => settle())
+      expect(overlay).not.toBeInTheDocument()
+      act(() => store().setSelectedClipId('clip1'))
+      await user.keyboard('{Control>}d{/Control}')
+      expect(clips()).toBe(2)
+      consoleError.mockRestore()
+    })
   })
 })
