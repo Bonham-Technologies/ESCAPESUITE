@@ -56,7 +56,7 @@ vi.mock('./workerDecodeEngine', async (importOriginal) => ({
 
 const { gif, worker } = vi.hoisted(() => ({
   gif: { writers: 0, frames: 0 },
-  worker: { loaded: [] as string[], terminated: 0 },
+  worker: { loaded: [] as string[], terminated: 0, refuses: false as boolean | string },
 }))
 
 vi.mock('./gifEncoder', () => ({
@@ -85,6 +85,10 @@ class AnsweringDecodeWorker {
 
   postMessage(request: { type: string; sourceId: string; timestamp: number; requestId: number }) {
     if (request.type === 'INIT_SOURCE') {
+      if (worker.refuses === true || worker.refuses === request.sourceId) {
+        setTimeout(() => this.reply({ type: 'ERROR', error: 'Unsupported codec', fatal: true, sourceId: request.sourceId }), 0)
+        return
+      }
       worker.loaded.push(request.sourceId)
       const info = { sourceId: request.sourceId, duration: 10, width: 640, height: 360, codec: 'avc1.64001f', frameCount: 300, keyframeCount: 10 }
       setTimeout(() => this.reply({ type: 'SOURCE_READY', sourceId: request.sourceId, info }), 0)
@@ -157,6 +161,7 @@ const realWorker = globalThis.Worker
 beforeEach(async () => {
   worker.loaded = []
   worker.terminated = 0
+  worker.refuses = false
   gif.writers = 0
   gif.frames = 0
   globalThis.Worker = AnsweringDecodeWorker as unknown as typeof Worker
@@ -264,7 +269,7 @@ describe.each(EXPORTERS)('a %s export whose clip\'s source has no stored bytes (
 
 // Read real container headers. The video element can play the sound of
 // either file, even when the second one's video codec is unsupported.
-describe.each(['webm', 'gif', 'png'] as const)('%s with zero picture dimensions (ESCSUITE-695)', format => {
+describe.each(['mp4', 'webm', 'gif', 'png'] as const)('%s with zero picture dimensions (ESCSUITE-695, 719)', format => {
   it.each(['video', undefined] as const)('checks the tracks with mediaType %s', async mediaType => {
     async function render(name: string, mimeType: string) {
       const source = sourceOf('kept', name, { mediaType, mimeType, width: 1920, height: 1080 })
@@ -273,9 +278,12 @@ describe.each(['webm', 'gif', 'png'] as const)('%s with zero picture dimensions 
       // WebKit can fire image.onload for an unsupported MP4 while drawing
       // transparent pixels. A known video must never take that fallback.
       media.script({ video: { videoWidth: 0, videoHeight: 0 } })
+      // The MP4 export's decode worker reads neither the codec nor a WebM, and
+      // hands the file to a <video>.
+      worker.refuses = true
       const clips = [clipOf('kept')]
       if (format === 'png') return renderFramePng({ clips, tracks: [makeTrack()], sourceVideos: [source], time: 0 })
-      const run = exporter(format === 'gif' ? exportToGIF : exportToWebM, format)
+      const run = exporter(({ mp4: exportToMP4, webm: exportToWebM, gif: exportToGIF })[format], format)
       return (await run(clips, [source])).blob
     }
     await expect(render('unsupported-picture.mp4', 'video/mp4')).rejects.toThrow('Could not read unsupported-picture.mp4')
@@ -287,15 +295,20 @@ describe.each(['webm', 'gif', 'png'] as const)('%s with zero picture dimensions 
   })
 })
 
-describe.each(EXPORTERS.filter(([format]) => format !== 'mp4'))('unreadable input in %s (ESCSUITE-695)', (_, run) => {
+describe.each(EXPORTERS)('unreadable input in %s (ESCSUITE-695, 719)', (format, run) => {
+  beforeEach(() => {
+    worker.refuses = true
+  })
+
   it('refuses a required video whose audio loads with no picture', async () => {
     const source = sourceOf('kept', 'speech.mp4', { mediaType: 'video' })
     media.script({ video: { videoWidth: 0, videoHeight: 0 }, image: { fail: true } })
     await expect(run([clipOf('kept')], [source])).rejects.toThrow('Could not read speech.mp4')
-    expect(media.images).toHaveLength(1)
+    // Only the element loader tries an untyped source as an image as well.
+    expect(media.images).toHaveLength(format === 'mp4' ? 0 : 1)
     expect(nothingEncoded()).toBe(true)
     expect(gif.frames).toBe(0)
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(format === 'mp4' ? 1 : 2)
   })
 
   it('keeps a real audio-only source without asking a picture decoder to load it', async () => {
@@ -334,5 +347,39 @@ describe.each([['webm', exportToWebM], ['gif', exportToGIF]] as const)('pictures
       makeExportOptions({ format, timeRange: { start: 0, end: 0.15 } }), vi.fn(), [makeTrack()])
     if (fade) await expect(output).rejects.toThrow('Could not read next.png')
     else await expect(output).resolves.toBeDefined()
+  })
+})
+
+// ESCSUITE-719: a picture nobody will see is not a reason to refuse an export
+// that finished before. A `<video>` that loads only the sound says nothing is
+// wrong with the file but its picture.
+describe('an MP4 export of a source whose picture cannot be decoded (ESCSUITE-719)', () => {
+  const unreadable = sourceOf('bad', 'legacy.mp4', { mediaType: 'video' })
+
+  function encode(clips: Clip[], tracks = [makeTrack()]): Promise<ExportResult> {
+    return exportToMP4(clips, [sourceOf('kept', 'Kept take'), unreadable],
+      makeExportOptions({ format: 'mp4', timeRange: { start: 0, end: 0.15 } }), vi.fn(), tracks)
+  }
+
+  beforeEach(async () => {
+    worker.refuses = 'bad'
+    await storeVideo('bad', new Blob([new Uint8Array(8)], { type: 'video/mp4' }), unreadable)
+    media.script({ video: { videoWidth: 0, videoHeight: 0 } })
+  })
+
+  it('refuses when an exported frame shows it', async () => {
+    await expect(encode([clipOf('bad')])).rejects.toThrow('Could not read legacy.mp4')
+    expect(nothingEncoded()).toBe(true)
+  })
+
+  it('exports when it is outside the exported range', async () => {
+    const result = await encode([clipOf('kept'), clipOf('bad', 2)])
+    expect(result.blob.size).toBeGreaterThan(0)
+  })
+
+  it('exports when its track is hidden', async () => {
+    const hidden = { ...clipOf('bad'), id: 'hidden', trackId: 'track-2' }
+    const result = await encode([clipOf('kept'), hidden], [makeTrack(), makeTrack({ id: 'track-2', index: 1, visible: false })])
+    expect(result.blob.size).toBeGreaterThan(0)
   })
 })

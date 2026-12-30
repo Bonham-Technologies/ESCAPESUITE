@@ -1323,6 +1323,31 @@ export class MediaLoadTimeoutError extends Error {
 }
 
 /**
+ * Thrown when a `<video>` loads and has no picture. A browser fires
+ * `loadeddata` for the sound of a movie whose picture codec it cannot decode,
+ * and for a file that only ever held sound, so the caller has to tell the two
+ * apart (`containerTracks`, ESCSUITE-719).
+ */
+export class NoPictureError extends Error {
+  constructor() {
+    super('The browser loaded the file without a picture');
+    this.name = 'NoPictureError';
+  }
+}
+
+/**
+ * Thrown when a frame being exported needs a source's picture and nothing is
+ * left that can decode it (ESCSUITE-719). It ends the export: the frame would
+ * otherwise be written without that clip, and the file reported as complete.
+ */
+export class SourceUnreadableError extends Error {
+  constructor(sourceName: string, cause: unknown) {
+    super(mediaLoadFailureMessage(sourceName, cause));
+    this.name = 'SourceUnreadableError';
+  }
+}
+
+/**
  * Point an element at `url` and wait for it to load (ESCSUITE-325, ESCSUITE-328).
  * The one wait both export loads share — `<video>` (`waitForVideoLoad`) and
  * `<img>` (`loadImageElement`) — so they carry one deadline, the import probe's
