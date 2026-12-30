@@ -15,7 +15,7 @@ import { isMeasuredWorkerDecodeEngine } from './workerDecodeEngine';
 import { elementSeekTarget, elementShowsFrameFor, elementSitsAt } from './elementSeek';
 import { countWedgedSeek, settleSeekInFlight, wedgeCountAtStart } from './seekWedge';
 import { watchPresentedFrame, type PresentedFrameWatch } from './presentedFrame';
-import { ExportAbortedError, loadVideoElementFromUrl } from './exportTypes';
+import { ExportAbortedError, NoPictureError, SourceUnreadableError, loadVideoElementFromUrl } from './exportTypes';
 import type { VideoSourceInfo } from '../workers/decodeWorker.types';
 
 /**
@@ -80,11 +80,12 @@ export interface IFrameSource {
    *   element, so two clips of one source in one frame do not share a
    *   playhead; the decode worker answers each request on its own and ignores
    *   it. Defaults to 0.
-   * @returns A drawable frame (VideoFrame, HTMLVideoElement, or HTMLImageElement),
-   *   or `null` for a further slot whose element would not load — its clip is
-   *   left out, said once rather than every frame
+   * @returns A drawable frame (VideoFrame, HTMLVideoElement, or HTMLImageElement).
+   *   Rejects with `SourceUnreadableError` when nothing is left that can decode
+   *   the source: the worker gave up and its `<video>` has no picture, or a
+   *   further slot's element would not load (ESCSUITE-719)
    */
-  getFrame(timestamp: number, slot?: number): Promise<DrawableFrame | null>;
+  getFrame(timestamp: number, slot?: number): Promise<DrawableFrame>;
 
   /**
    * Get information about the source
@@ -177,9 +178,15 @@ export { seekToleranceFor } from './elementSeek';
  * `MediaLoadTimeoutError` — without revoking `url`: the caller owns it, and a
  * source's further elements read the URL its first one still holds
  * (ESCSUITE-313). `name` is what the deadline's message calls the source.
+ *
+ * Rejects with `NoPictureError` when only the file's sound loaded
+ * (ESCSUITE-719): drawn, that element is black in every frame.
  */
-function loadSourceVideo(url: string, name: string): Promise<HTMLVideoElement> {
-  return loadVideoElementFromUrl(url, name);
+async function loadSourceVideo(url: string, name: string): Promise<HTMLVideoElement> {
+  const video = await loadVideoElementFromUrl(url, name);
+  if (video.videoWidth > 0 && video.videoHeight > 0) return video;
+  releaseSourceVideo(video);
+  throw new NoPictureError();
 }
 
 /** Pause a `<video>` from `loadSourceVideo`, take its handlers off and empty it. */
@@ -210,11 +217,8 @@ function releaseSourceVideo(video: HTMLVideoElement): void {
  */
 export class HTMLVideoFrameSource implements IFrameSource {
   private video: HTMLVideoElement;
-  /**
-   * Slot 1 onwards, each a load in flight or done; see the class comment. A
-   * load that failed settles to `null`, so the slot is given up on once.
-   */
-  private extras: Promise<HTMLVideoElement | null>[] = [];
+  /** Slot 1 onwards, each a load in flight or done; see the class comment. */
+  private extras: Promise<HTMLVideoElement>[] = [];
   /**
    * The source's frame rate, for the seek decision (`elementShowsFrameFor`):
    * only a finite, positive one. Without it — a rate nobody measured, which the
@@ -291,13 +295,12 @@ export class HTMLVideoFrameSource implements IFrameSource {
    * (ESCSUITE-305). The run is counted per element: each slot (ESCSUITE-313)
    * has a playhead of its own.
    */
-  async getFrame(timestamp: number, slot = 0): Promise<HTMLVideoElement | null> {
+  async getFrame(timestamp: number, slot = 0): Promise<HTMLVideoElement> {
     if (this.disposed) {
       throw new Error('Source has been disposed');
     }
 
     const video = slot === 0 ? this.video : await this.elementFor(slot);
-    if (!video) return null;
 
     let seekLanded = false;
     // An earlier seek that has landed since — however late — starts the count
@@ -382,18 +385,18 @@ export class HTMLVideoFrameSource implements IFrameSource {
   /**
    * Slot `slot`'s element (slot 1 onwards), making any missing up to it. One
    * that will not load — an `error`, or silence past the 15 s deadline
-   * (ESCSUITE-325) — is warned about once and settles to `null` for good.
+   * (ESCSUITE-325) — refuses the source by name: a second simultaneous use of
+   * it is as necessary to the picture as the first (ESCSUITE-719).
    */
-  private elementFor(slot: number): Promise<HTMLVideoElement | null> {
+  private elementFor(slot: number): Promise<HTMLVideoElement> {
     while (this.extras.length < slot) {
-      this.extras.push(
-        loadSourceVideo(this.video.src, this.sourceId).catch(() => {
-          console.warn(
-            `Could not load a second element for video ${this.sourceId}; the clip it was for is left out`
-          );
-          return null;
-        })
-      );
+      const extra = loadSourceVideo(this.video.src, this.sourceName).catch((error: unknown) => {
+        throw new SourceUnreadableError(this.sourceName, error);
+      });
+      // Whoever asked for the slot is told; one made only on the way to a
+      // later slot has nobody waiting on it.
+      extra.catch(() => {});
+      this.extras.push(extra);
     }
     return this.extras[slot - 1];
   }
@@ -416,8 +419,8 @@ export class HTMLVideoFrameSource implements IFrameSource {
       this.disposed = true;
       releaseSourceVideo(this.video);
       // A slot whose element never loaded has nothing to release.
-      for (const extra of await Promise.all(this.extras)) {
-        if (extra) releaseSourceVideo(extra);
+      for (const extra of await Promise.allSettled(this.extras)) {
+        if (extra.status === 'fulfilled') releaseSourceVideo(extra.value);
       }
 
       if (this.objectUrl) {
@@ -449,7 +452,7 @@ class FailoverFrameSource implements IFrameSource {
     private readonly onFallback?: FallbackCallback
   ) {}
 
-  async getFrame(timestamp: number, slot?: number): Promise<DrawableFrame | null> {
+  async getFrame(timestamp: number, slot?: number): Promise<DrawableFrame> {
     if (!this.fallback) {
       try {
         return await this.primary.getFrame(timestamp, slot);
@@ -472,8 +475,8 @@ class FailoverFrameSource implements IFrameSource {
   async dispose(): Promise<void> {
     await this.primary.dispose();
     if (!this.fallback) return;
-    // A <video> that never loaded skipped this clip, as the oracle does; it
-    // must not turn a finished export into a failed one at cleanup.
+    // A <video> that never loaded has already failed the export by name; it
+    // must not fail its cleanup too.
     let fallback: IFrameSource;
     try {
       fallback = await this.fallback;
@@ -614,8 +617,13 @@ export class FrameSourceFactory {
           sourceId,
           // The handover's <video> is the last path there is: a source whose
           // seeks wedge there fails the export by name (ESCSUITE-305), and
-          // `getFrame` below lets that refusal through rather than retrying.
-          () => HTMLVideoFrameSource.create(sourceId, blob, onProgress, frameRate, sourceName),
+          // `getFrame` below lets that refusal through rather than retrying. One
+          // that does not load, or has no picture, leaves no decoder to supply
+          // the frame that was asked for (ESCSUITE-719).
+          () =>
+            HTMLVideoFrameSource.create(sourceId, blob, onProgress, frameRate, sourceName).catch((error: unknown) => {
+              throw new SourceUnreadableError(sourceName ?? sourceId, error);
+            }),
           onFallback
         );
       } catch (error) {

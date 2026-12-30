@@ -142,7 +142,8 @@ describe('HTMLVideoFrameSource seek tolerance (ESCSUITE-263)', () => {
   });
 
   it('is handed the rate by createSource on the <video> path', async () => {
-    const el = makeElement() as SeekCountingVideo & { onloadeddata?: () => void; src?: string };
+    const el = makeElement() as SeekCountingVideo & { onloadeddata?: () => void; src?: string; videoWidth?: number; videoHeight?: number };
+    Object.assign(el, { videoWidth: 640, videoHeight: 360 });
     const create = vi.spyOn(document, 'createElement').mockReturnValue(el as unknown as HTMLElement);
     try {
       const pending = new FrameSourceFactory(false).createSource(

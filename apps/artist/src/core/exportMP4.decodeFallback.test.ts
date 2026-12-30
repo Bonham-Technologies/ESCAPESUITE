@@ -11,7 +11,7 @@
 // exportMP4.decodeFrameLeak.test.ts — this file stands in for the decode
 // manager to make the export take the WebCodecs path at all.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { exportToMP4 } from './exportMP4'
+import { exportToMP4, ExportError } from './exportMP4'
 import { storeVideo } from './storage'
 import { elementSeekTarget } from './elementSeek'
 import { resetMediabunnyDouble } from '../test/doubles/mediabunny'
@@ -166,8 +166,7 @@ afterEach(() => {
 })
 
 /** Export two clips, one from each of two MP4 sources, side by side for 0.2 s. */
-async function exportTwoSources(): Promise<ExportProgress[]> {
-  const progress: ExportProgress[] = []
+async function exportTwoSources(progress: ExportProgress[] = []): Promise<ExportProgress[]> {
   const clips = [
     makeClip({ id: 'a', sourceVideoId: 'video1', duration: 0.2, endTime: 0.2 }),
     makeClip({ id: 'b', sourceVideoId: 'video2', trackId: 'track-2', duration: 0.2, endTime: 0.2 }),
@@ -175,7 +174,7 @@ async function exportTwoSources(): Promise<ExportProgress[]> {
   const tracks = [makeTrack(), makeTrack({ id: 'track-2', index: 1 })]
   await exportToMP4(
     clips,
-    [makeSourceVideo(), makeSourceVideo({ id: 'video2' })],
+    [makeSourceVideo(), makeSourceVideo({ id: 'video2', name: 'second.mp4' })],
     makeExportOptions(),
     (p) => progress.push(p),
     tracks
@@ -241,19 +240,23 @@ describe('exportToMP4 says when the decode worker hands sources back to the page
     expect(media.seeks[0]).toBeCloseTo(elementSeekTarget(failed.timestamp), 6)
   })
 
-  // Fix round 2, NIT 4 (MD2 at the exporter): the <video> the failing source
-  // is handed to never loads. Its clip is skipped from then on, as the oracle
-  // skips a source it cannot load, and the export still finishes.
-  it('finishes the export when the <video> a source is handed to never loads', async () => {
+  // ESCSUITE-719: nothing is left to decode the clip once the <video> it is
+  // handed to has no picture either. The export used to finish with the clip
+  // missing from every later frame.
+  it.each([
+    ['never loads', { fail: true }],
+    ['loads with no picture', { videoWidth: 0, videoHeight: 0 }],
+  ])('fails by name when the <video> a source is handed to %s', async (_, video) => {
     worker.failAfter = 2
-    media.script({ video: { fail: true } })
+    media.script({ video })
 
-    const progress = await exportTwoSources()
+    const progress: ExportProgress[] = []
+    const error = await exportTwoSources(progress).catch((e: unknown) => e)
 
-    expect(progress[progress.length - 1]).toMatchObject({ phase: 'complete' })
-    expect(notices(progress)).toHaveLength(1)
-    expect(webcodecs.videoEncoders[0].encodes).toHaveLength(6)
-    expect(worker.requests.filter((r) => r.sourceId === 'video1')).toHaveLength(6)
+    expect(error).toBeInstanceOf(ExportError)
+    expect((error as ExportError).message).toBe('Could not read second.mp4 — the browser could not decode it')
+    expect(progress.some((p) => p.phase === 'complete')).toBe(false)
+    expect(webcodecs.videoEncoders[0].encodes).toHaveLength(2)
     expect(allFramesClosed()).toBe(true)
   })
 })

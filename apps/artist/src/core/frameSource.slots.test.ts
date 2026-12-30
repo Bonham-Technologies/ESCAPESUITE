@@ -10,6 +10,7 @@
 // first time it is asked for and kept until the source is disposed.
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { FrameSourceFactory, HTMLVideoFrameSource } from './frameSource'
+import { SourceUnreadableError } from './exportTypes'
 import { createFrameManager, getFrameAtTime, loadFrameSource } from './frameManager'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 
@@ -95,22 +96,43 @@ describe('HTMLVideoFrameSource slots', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
   })
 
-  it('serves nothing for a slot whose element will not load, says so once, and keeps the URL the first reads', async () => {
-    const source = await HTMLVideoFrameSource.create('rec', blob())
+  // ESCSUITE-719: the clip used to be left out of the picture with a console
+  // warning, and the export reported as complete.
+  it('refuses the source by name for a slot whose element will not load, and keeps the URL the first reads', async () => {
+    const source = await HTMLVideoFrameSource.create('rec', blob(), undefined, undefined, 'Take 1.mp4')
     media.script({ video: { fail: true } })
 
-    // Three frames of the export: the slot is given up on at the first and
-    // not retried, and only the first says so.
+    // Asked again, the slot answers the same without another element.
     for (let frame = 0; frame < 3; frame++) {
-      await expect(source.getFrame(10 + frame / 30, 1)).resolves.toBeNull()
+      await expect(source.getFrame(10 + frame / 30, 1)).rejects.toThrow(
+        'Could not read Take 1.mp4 — the browser could not decode it'
+      )
     }
     expect(media.videos).toHaveLength(2)
-    expect(warns.mock.calls.filter((call: unknown[]) => String(call[0]).includes('second element'))).toHaveLength(1)
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     await expect(source.getFrame(1, 0)).resolves.toBe(media.videos[0])
   })
 
-  it('leaves the clip out of every frame without a warning a frame through the frame manager', async () => {
+  it('refuses a slot whose element loads without a picture, and releases that element', async () => {
+    const source = await HTMLVideoFrameSource.create('rec', blob())
+    media.script({ video: { videoWidth: 0, videoHeight: 0 } })
+
+    await expect(source.getFrame(10, 1)).rejects.toThrow(SourceUnreadableError)
+    expect(media.videos[1].getAttribute('src')).toBeNull()
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('refuses a slot past one that would not load, with no rejection left unhandled', async () => {
+    const source = await HTMLVideoFrameSource.create('rec', blob())
+    media.script({ video: { fail: true } })
+
+    // Slot 2 makes slot 1's element on its way, and nobody waits on that one.
+    await expect(source.getFrame(10, 2)).rejects.toThrow(SourceUnreadableError)
+    expect(media.videos).toHaveLength(3)
+    await source.dispose()
+  })
+
+  it('fails the frame through the frame manager instead of leaving the clip out', async () => {
     // The manager tells a decoded VideoFrame from an element with `instanceof`;
     // an export always runs where the class exists.
     // Restored on its own, not with `vi.unstubAllGlobals()`, which would also
@@ -125,16 +147,13 @@ describe('HTMLVideoFrameSource slots', () => {
     await loadFrameSource(manager, 'rec', blob(), 'video/mp4')
     media.script({ video: { fail: true } })
 
-    for (let frame = 0; frame < 3; frame++) {
-      expect(await getFrameAtTime(manager, 'rec', 10 + frame / 30, 1)).toBeNull()
-    }
-    expect(warns).toHaveBeenCalledTimes(1)
+    await expect(getFrameAtTime(manager, 'rec', 10, 1)).rejects.toThrow(SourceUnreadableError)
   })
 
   it('disposes cleanly while a slot it was asked for never loaded', async () => {
     const source = await HTMLVideoFrameSource.create('rec', blob())
     media.script({ video: { fail: true } })
-    await expect(source.getFrame(10, 1)).resolves.toBeNull()
+    await expect(source.getFrame(10, 1)).rejects.toThrow(SourceUnreadableError)
 
     await expect(source.dispose()).resolves.toBeUndefined()
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)

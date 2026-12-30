@@ -38,6 +38,7 @@ import {
   drawsOverTransition,
   getActiveTransition,
   mediaClipsForFrame,
+  NoPictureError,
   loadVideoElement,
   loadVideoElementFromUrl,
   loadImageElement,
@@ -117,7 +118,7 @@ interface FrameRange {
 // still appear early as the incoming picture in a fade. The active transition
 // can change at its start or at another transition's end, so check those
 // boundaries on the actual output clock instead of walking every export frame.
-function needsPicture(id: string, clips: Clip[], range: FrameRange): boolean {
+export function needsPicture(id: string, clips: Clip[], range: FrameRange): boolean {
   const { tracks, start, frameRate, totalFrames } = range;
   const firstFrameAt = (time: number) => {
     let index = Math.max(0, Math.floor((time - start) * frameRate));
@@ -153,7 +154,7 @@ function requirePicture(video: HTMLVideoElement, ownsUrl: boolean): HTMLVideoEle
   const url = video.src;
   unloadMediaElement(video);
   if (ownsUrl) URL.revokeObjectURL(url);
-  throw new Error('The browser loaded the file without a picture');
+  throw new NoPictureError();
 }
 
 /**

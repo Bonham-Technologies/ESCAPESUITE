@@ -9,9 +9,10 @@
 // parks every frame that asks for its slot for ever — an MP4 export with a
 // picture-in-picture copy of the source, or a split clip crossfading into
 // itself, hangs at the first frame that needs the second element. Such a slot
-// is now treated as any further element that will not load: warned about once,
-// the slot answers `null` (its clip left out), and — unlike a timed-out first
-// element — the URL is not revoked, because slot 0 still reads it.
+// is now treated as any further element that will not load: it refuses the
+// source by name (ESCSUITE-719; it used to leave the clip out), and — unlike a
+// timed-out first element — the URL is not revoked, because slot 0 still reads
+// it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { HTMLVideoFrameSource } from './frameSource'
 import { loadVideoElementFromUrl, MediaLoadTimeoutError } from './exportTypes'
@@ -34,21 +35,20 @@ afterEach(() => {
 })
 
 const blob = () => new Blob([new Uint8Array(8)], { type: 'video/mp4' })
-const secondElementWarnings = () =>
-  warns.mock.calls.filter((call: unknown[]) => String(call[0]).includes('second element'))
 
 describe('HTMLVideoFrameSource: a further slot whose element never loads (ESCSUITE-325, 313)', () => {
-  it('answers null at the 15 s deadline, warns once, and keeps the URL slot 0 reads', async () => {
+  it('refuses by name at the 15 s deadline, and keeps the URL slot 0 reads', async () => {
     const source = await HTMLVideoFrameSource.create('rec', blob())
     media.script({ video: { silent: true } })
     vi.useFakeTimers()
 
     const settled: unknown[] = []
-    void source.getFrame(10, 1).then((frame) => settled.push(frame))
+    const refusal = 'Could not read rec — the browser did not report its metadata within 15 s'
+    void source.getFrame(10, 1).catch((error: Error) => settled.push(error.message))
     await vi.advanceTimersByTimeAsync(14_999)
     expect(settled).toEqual([])
     await vi.advanceTimersByTimeAsync(2)
-    expect(settled).toEqual([null])
+    expect(settled).toEqual([refusal])
 
     // Torn down, and not one of the source's elements any more.
     const second = media.videos[1]
@@ -56,14 +56,11 @@ describe('HTMLVideoFrameSource: a further slot whose element never loads (ESCSUI
     expect(second.onerror).toBeNull()
     expect(second.getAttribute('src')).toBeNull()
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-    expect(secondElementWarnings()).toHaveLength(1)
 
-    // Given up on for good: the next frames answer at once, with no new element
-    // and no second warning, and slot 0 is still served from its own element.
-    await expect(source.getFrame(10 + 1 / 30, 1)).resolves.toBeNull()
-    await expect(source.getFrame(10 + 2 / 30, 1)).resolves.toBeNull()
+    // Given up on for good: another request answers at once, with no new
+    // element, and slot 0 is still served from its own.
+    await expect(source.getFrame(10 + 1 / 30, 1)).rejects.toThrow(refusal)
     expect(media.videos).toHaveLength(2)
-    expect(secondElementWarnings()).toHaveLength(1)
     await expect(source.getFrame(1 / 30, 0)).resolves.toBe(media.videos[0])
 
     // The shared URL is revoked once, by the source, at dispose.
@@ -84,7 +81,6 @@ describe('HTMLVideoFrameSource: a further slot whose element never loads (ESCSUI
 
     expect(settled).toEqual([media.videos[1]])
     expect(media.videos[1].load).not.toHaveBeenCalled()
-    expect(secondElementWarnings()).toHaveLength(0)
   })
 })
 

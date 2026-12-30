@@ -8,7 +8,7 @@ import {
   type IFrameSource,
 } from './frameSource';
 import { SourceNotSeekableError } from './seekWedge';
-import { ExportAbortedError } from './exportTypes';
+import { ExportAbortedError, SourceUnreadableError } from './exportTypes';
 
 /**
  * Frame manager for WebCodecs-based export
@@ -108,8 +108,13 @@ export async function getFrameAtTime(
     // A source whose seeks never complete is not a frame to skip: skipping it
     // every frame is how a WebM exported black on Firefox (ESCSUITE-305). Nor
     // is the export's own Cancel arriving through the decode worker
-    // (ESCSUITE-314): a skipped frame would still be drawn and encoded.
-    if (error instanceof SourceNotSeekableError || error instanceof ExportAbortedError) throw error;
+    // (ESCSUITE-314): a skipped frame would still be drawn and encoded. Nor is
+    // a picture no decoder is left to supply (ESCSUITE-719).
+    if (
+      error instanceof SourceNotSeekableError ||
+      error instanceof SourceUnreadableError ||
+      error instanceof ExportAbortedError
+    ) throw error;
     console.warn(`Failed to get frame for ${sourceId} at ${timestamp}:`, error);
     return null;
   }
