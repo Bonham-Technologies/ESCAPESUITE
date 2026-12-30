@@ -41,3 +41,9 @@ ffmpeg -hide_banner -loglevel error -y \
   -f lavfi -i 'color=c=blue:size=64x64:rate=25:duration=1' \
   -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=1' \
   -c:v mpeg1video -c:a mp2 -b:a 64k -shortest program.mpg
+
+# The same for the other label (ESCSUITE-720): Theora, which today's browsers no
+# longer decode, with Vorbis sound. Chromium types every .ogg as audio/ogg.
+ffmpeg -y -v error -f lavfi -i 'color=c=0x4080c0:size=64x36:rate=10:duration=1' \
+  -f lavfi -i 'sine=frequency=440:duration=1' \
+  -c:v libtheora -q:v 2 -c:a libvorbis -b:a 32k unsupported-picture.ogg

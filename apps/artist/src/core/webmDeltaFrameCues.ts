@@ -153,10 +153,16 @@ function childrenOf(bytes: Uint8Array, start: number, end: number): Child[] | nu
   return out;
 }
 
+/** Matroska TrackType values. */
+const AUDIO_TRACK = 2;
+const SUBTITLE_TRACK = 17;
+
 /**
  * Check the original track declarations before treating a failed video load
  * as a microphone take. A demuxer can omit a compressed picture entirely.
  * Restrict the probe to a complete Tracks element in the recorder header.
+ * `count` is the demuxer's, which lists no subtitles: they are no picture
+ * (ESCSUITE-720).
  */
 export async function onlyAudioTracksInWebm(blob: Blob, count: number): Promise<boolean> {
   const head = await bytesAt(blob, 0, HEAD_BYTES);
@@ -171,11 +177,11 @@ export async function onlyAudioTracksInWebm(blob: Blob, count: number): Promise<
     pos = element.dataStart + element.size;
     if (element.id !== TRACKS_ID) continue;
     const entries = childrenOf(head, element.dataStart, pos)?.filter(entry => entry.id === TRACK_ENTRY_ID);
-    if (entries?.length !== count) return false;
-    return entries.every(entry => {
+    const kinds = entries?.map(entry => {
       const types = childrenOf(head, entry.dataStart, entry.end)?.filter(field => field.id === TRACK_TYPE_ID);
-      return types?.length === 1 && types[0].size <= 8 && readUint(head, types[0]) === 2;
-    });
+      return types?.length === 1 && types[0].size <= 8 ? readUint(head, types[0]) : undefined;
+    }).filter(kind => kind !== SUBTITLE_TRACK);
+    return kinds?.length === count && kinds.every(kind => kind === AUDIO_TRACK);
   }
   return false;
 }

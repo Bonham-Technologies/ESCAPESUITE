@@ -209,7 +209,7 @@ describe('the seek index is repaired before the metadata probe (ESCSUITE-324)', 
       },
     })
     scriptFirefoxAudio()
-    rawFile = mediaFile([buildWebm({ cues: 'none' }) as BlobPart], 'voice.webm', 'video/webm')
+    rawFile = mediaFile([buildWebm({ cues: 'none', audio: true, audioOnly: true }) as BlobPart], 'voice.webm', 'video/webm')
 
     const result = await settle(processMediaFile(rawFile))
 
