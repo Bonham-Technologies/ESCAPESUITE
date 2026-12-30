@@ -63,11 +63,11 @@ test('the summary names what worked before a failure, on one table row each', ()
   const text = summary({
     pinned: '153.9.0esr',
     version: '153.9.0',
-    places: [{ place: 'Combined build', steps: [{ step: 'Export WebM', detail: '640x360', worked: true }, { step: 'Export MP4', detail: 'a | b', worked: false }], failure: 'Timed out | waiting\nfor it' }],
+    places: [{ place: 'Combined build', steps: [{ step: 'Export WebM', detail: '640x360', worked: true }, { step: 'Export MP4', detail: 'a | b \\| c', worked: false }], failure: 'Timed out | waiting\nfor it' }],
   })
   assert.match(text, /^## Firefox ESR 153\.9\.0esr \(the browser says 153\.9\.0\)$/m)
   assert.match(text, /^\| Combined build \| Export WebM \| Works: 640x360 \|$/m)
-  assert.match(text, /^\| Combined build \| Export MP4 \| Does not work: a \\\| b \|$/m)
+  assert.match(text, /^\| Combined build \| Export MP4 \| Does not work: a \\\| b \\\\\\\| c \|$/m)
   assert.match(text, /^\| Combined build \| After that \| \*\*Failed\*\*: Timed out \\\| waiting for it \|$/m)
 })
 

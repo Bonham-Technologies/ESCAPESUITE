@@ -191,7 +191,7 @@ async function journey(firefox, urls, downloads, report, onPage) {
   }
 }
 
-const cell = (text) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ')
+const cell = (text) => text.replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ')
 
 /** The job summary's table. */
 export function summary({ pinned, version, places }) {
