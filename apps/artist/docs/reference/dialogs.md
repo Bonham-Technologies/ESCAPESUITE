@@ -195,7 +195,8 @@ per-item Remove re-checks the live lock (ESCSUITE-84), the way Clear All already
 
 **While a modal is up, the editor behind it takes no key at all.** `App` computes one flag —
 `const modalOpen = showExport || showShortcuts || showSessionPrompt || showProjectLoadDialog ||
-resolutionConfirmOpen || silenceReviewOpen || transcribeDialogOpen || confirmOpen`
+resolutionConfirmOpen || silenceReviewOpen || transcribeDialogOpen || showCaptionCheck || confirmOpen ||
+isLoading`
 — and hands it to *both* of the app's `window` cascades: `useAppKeyboardShortcuts` and
 `PlaybackControls` (which owns Space, the arrows, Home and End). Each returns from its handler immediately when it is true,
 below the typing check and above every other branch — the same shape, and the same
@@ -231,12 +232,15 @@ running app reaches them. Folding the sheet's two keys back above the gate insid
 cascade would remove the dead arms at the cost of the gate no longer sitting above every other
 branch; if that trade is ever taken, this paragraph and the sheet's listener go together.
 
-**`LoadingOverlay` is deliberately not in the flag, and is the one overlay with no trap.**
-It carries `role="dialog" aria-modal="true"` for the screen reader, but it traps no focus,
-holds nothing to interact with and is gone the moment the project finishes loading — there is
-no dialog in front of the user to be confused by. `SessionRestorePrompt` and
-`ProjectLoadDialog` (`useProjectActions`' `showProjectLoadDialog`) are both in the flag and
-both trap focus: each is a question with buttons that waits for an answer.
+**`LoadingOverlay` is in the flag, and keeps the focus (ESCSUITE-718).** It used to be neither,
+because there is nothing in it to interact with. The editor behind it then still took every key:
+Ctrl+D after "Discard & Load" made a clip in the outgoing project, and the finished load threw it
+away. `isLoading` is now part of `modalOpen`, and the overlay uses `useDialogBehaviour` with a close
+that does nothing: it takes the focus, refuses Tab, claims Escape without closing, and gives the
+focus back when the load succeeds or rolls back. So neither a shortcut nor a focused button behind
+it can edit. The load's own notice is raised while the overlay is up, so it gets its three seconds
+once the overlay goes. `SessionRestorePrompt` and `ProjectLoadDialog` (`useProjectActions`'
+`showProjectLoadDialog`) are in the flag too: each is a question with buttons that waits for an answer.
 
 **Cancelling Save & Load (ESCSUITE-687).** Each selection has its own identity, even when the
 same file is selected twice. While saving, the dialog disables both replacement buttons and
