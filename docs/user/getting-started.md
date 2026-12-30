@@ -40,10 +40,11 @@ More on each step: [Recording with ESCAPECRAFT](recording.md), [Editing with ESC
 
 ESCAPE Suite is made for desktop browsers; phones and tablets are not supported. Recording works in
 Chrome, Edge, Firefox and Safari. Exporting WebM or MP4 needs your browser's video encoder
-(WebCodecs), which Chrome, Edge, Firefox 155+ and Safari 26.6+ all provide; GIF export works
-without it. Firefox has no AAC encoder, so an MP4 made there has no sound; WebM has sound
-everywhere. The [Known limitations](https://escapesuite.tech/limitations) page lists what else
-differs from browser to browser.
+(WebCodecs), which Chrome, Edge, Firefox ESR 153.9+ and Safari 26.6+ all provide; GIF export works
+without it. (ESR is Firefox's Extended Support Release; the ordinary Firefox was measured from 155.)
+Firefox has no AAC encoder, so an MP4 made there has no sound; WebM has sound everywhere. The
+[Known limitations](https://escapesuite.tech/limitations) page lists what else differs from browser
+to browser.
 
 ## Without a connection
 

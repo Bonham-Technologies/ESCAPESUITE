@@ -28,9 +28,15 @@ folder** also writes each recording to a folder you choose ([Recording with ESCA
 ## Which browsers does it work in?
 
 Recording works in Chrome, Edge, Firefox and Safari. Exporting WebM or MP4 needs your browser's
-video encoder (WebCodecs), which Chrome, Edge, Firefox 155+ and Safari 26.6+ provide; GIF export
-works without it. Some features need a particular browser:
+video encoder (WebCodecs), which Chrome, Edge, Firefox ESR 153.9+ and Safari 26.6+ provide; GIF
+export works without it. Some features need a particular browser:
 [Known limitations](https://escapesuite.tech/limitations) lists them.
+
+Firefox ESR is the Extended Support Release that many managed and Red Hat Enterprise Linux computers
+have. We measured 153.9 ESR as Mozilla ships it, on Ubuntu Linux, in December 2026: it recorded, and
+it exported WebM with sound. We have not measured Red Hat's own build of it. MP4 is the part that may
+differ: Firefox on Linux uses the computer's own H.264 encoder, and without one ESCAPEARTIST offers
+WebM and GIF only, and says so.
 
 ## Why does my MP4 have no sound in Firefox?
 

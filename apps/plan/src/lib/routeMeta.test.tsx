@@ -122,7 +122,7 @@ describe('applyRouteHead', () => {
 /**
  * ESCSUITE-465: the JSON-LD on every hub page said `"operatingSystem": "Web
  * (Chrome, Edge)"`, though the README's "Browser support" section lists Firefox
- * 155+ and Safari 26.6+ as well. The expected value is read from that README
+ * and Safari as well. The expected value is read from that README
  * sentence, so the structured data and the README cannot drift apart.
  */
 function readmeBrowsers(): string[] {
@@ -141,7 +141,7 @@ describe('structured data (ESCSUITE-465)', () => {
   const operatingSystem = `Web (${readmeBrowsers().join(', ')})`
 
   it('reads the browsers from the README', () => {
-    expect(readmeBrowsers()).toEqual(['Chrome', 'Edge', 'Firefox 155+', 'Safari 26.6+'])
+    expect(readmeBrowsers()).toEqual(['Chrome', 'Edge', 'Firefox ESR 153.9+', 'Safari 26.6+'])
   })
 
   it('names the README’s browsers in one constant', () => {
