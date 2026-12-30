@@ -678,6 +678,11 @@ async function finishAudioFile({ bytes, file }: IndexedImport): Promise<SourceVi
   return metadata;
 }
 
+/** An Ogg movie that its extension labels as sound (ESCSUITE-720). */
+async function isOggWithPicture(file: File): Promise<boolean> {
+  return /^audio\/ogg\b/i.test(file.type) && (await containerTracks(file)) === 'requires-picture';
+}
+
 /**
  * Process and store any media file, deciding its type once (ESCSUITE-255).
  *
@@ -688,7 +693,10 @@ async function finishAudioFile({ bytes, file }: IndexedImport): Promise<SourceVi
  *
  * - `image/*` goes to the image path (a `<video>` probe cannot mistake an
  *   image for anything);
- * - `audio/*` goes straight to the audio path (no picture a user expects);
+ * - `audio/*` goes straight to the audio path (no picture a user expects),
+ *   except an Ogg that holds one: Chromium types every `.ogg` as `audio/ogg`,
+ *   an old Theora movie included (ESCSUITE-720). Elsewhere a picture beside
+ *   the sound can be cover or chapter art, so the label stands;
  * - anything else loads in a `<video>`: a picture (both dimensions above
  *   zero) is video, no picture is audio whatever the MIME type says, unless
  *   the file itself declares a picture. A browser plays the sound of a movie
@@ -702,7 +710,7 @@ export async function processMediaFile(file: File): Promise<SourceVideo> {
   if (file.type.startsWith('image/')) {
     return processImageFile(file);
   }
-  if (file.type.startsWith('audio/')) {
+  if (file.type.startsWith('audio/') && !(await isOggWithPicture(file))) {
     return finishAudioFile(await withSeekIndexFirst(file));
   }
   const indexed = await withSeekIndexFirst(file);
@@ -710,7 +718,8 @@ export async function processMediaFile(file: File): Promise<SourceVideo> {
   if (probed.width > 0 && probed.height > 0) {
     return finishVideoFile(indexed, probed);
   }
-  if ((await containerTracks(indexed.file)) === 'requires-picture') {
+  // The file as given: a remux leaves out a picture track the demuxer cannot list.
+  if ((await containerTracks(file)) === 'requires-picture') {
     throw new Error(
       `Could not read ${file.name} \u2014 this browser cannot decode its picture. ` +
         'Convert it to an H.264 MP4 or a WebM, then import it again.'

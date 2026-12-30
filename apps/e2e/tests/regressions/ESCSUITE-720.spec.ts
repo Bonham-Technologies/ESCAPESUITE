@@ -97,6 +97,23 @@ test('ESCSUITE-720: importing a movie whose picture cannot be decoded is refused
   expect(await storedMedia(page)).toEqual([])
 })
 
+// The extension alone labels it: Chromium calls every .ogg audio, Firefox calls it video.
+test('ESCSUITE-720: an Ogg movie labelled as sound is refused by name', async ({ page }) => {
+  await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'old.ogg',
+    mimeType: 'audio/ogg',
+    buffer: readFileSync(new URL('../../fixtures/av/unsupported-picture.ogg', import.meta.url)),
+  })
+
+  await expect(page.getByRole('button', { name: 'Dismiss' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/^(Could not read old\.ogg —|Failed to load (video|audio): old\.ogg)/).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to timeline' })).toHaveCount(0)
+  expect(await storedMedia(page)).toEqual([])
+})
+
 test('ESCSUITE-720: a movie loaded from a URL is refused by name too', async ({ page, browserName }) => {
   const url = `${ARTIST_URL}/host-media/phone.mp4`
   await page.route(url, route => route.fulfill({ contentType: 'video/mp4', body: unreadableMovie(browserName) }))

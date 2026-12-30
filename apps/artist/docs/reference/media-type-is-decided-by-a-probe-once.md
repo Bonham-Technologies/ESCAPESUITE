@@ -9,7 +9,9 @@ autosave kept it, the saved `.veditor` serialised it as `null`, and reopening wa
 
 - **One decision, every entry path.** `core/videoProcessor.ts`'s `processMediaFile(file)` is the
   only place a file's type is chosen. `image/*` goes to `processImageFile`; `audio/*` goes
-  straight to `processAudioFile` with no `<video>` probe; anything else loads in a `<video>`
+  straight to `processAudioFile` with no `<video>` probe, except an `audio/ogg` whose container
+  holds a picture (Chromium types every `.ogg` so, a Theora movie included; in other containers the
+  extra picture can be cover or chapter art, so the label stands); anything else loads in a `<video>`
   through `extractVideoMetadata` (so `loadMediaDuration`'s duration probe, and for a picture the
   ESCSUITE-276 frame-rate probe), and a picture (`videoWidth > 0 &&
   videoHeight > 0`) finishes as video while no picture falls back to `processAudioFile`
@@ -22,7 +24,8 @@ autosave kept it, the saved `.veditor` serialised it as `null`, and reopening wa
   codec it cannot decode (HEVC or MPEG-4 Part 2 in Chromium on Linux) for its sound, with the same
   0x0 a microphone take has. Before falling back to audio, `processMediaFile` asks
   `containerTracks` (`core/containerTracks.ts`, which the exports' own refusal uses, ESCSUITE-695)
-  what the file declares. `'requires-picture'` is refused before anything is stored: "Could not read
+  what the file declares, reading the bytes as given: the seek-index remux leaves out a picture
+  track the demuxer cannot list. `'requires-picture'` is refused before anything is stored: "Could not read
   <name> — this browser cannot decode its picture. Convert it to an H.264 MP4 or a WebM, then import
   it again.", in the upload row, and for `LOAD_VIDEO` / `?video=` in the notice and the host's
   `LOAD_ERROR`. `'audio'` and `'unknown'` still import as audio. An MP4's chapter titles, subtitles,

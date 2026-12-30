@@ -1269,6 +1269,34 @@ describe('videoProcessor', () => {
         expect(await getAllVideoMetadata()).toEqual(stored)
       })
 
+      // Chromium types every .ogg as audio/ogg, a movie included.
+      it('refuses by name an Ogg movie that its extension labels as sound', async () => {
+        const bytes = readFileSync(
+          resolve(dirname(fileURLToPath(import.meta.url)), '../../../e2e/fixtures/av/unsupported-picture.ogg')
+        )
+
+        await expect(processMediaFile(mediaFile([new Uint8Array(bytes)], 'old.ogg', 'audio/ogg'))).rejects.toThrow(
+          'Could not read old.ogg — this browser cannot decode its picture.'
+        )
+      })
+
+      // The seek-index remux leaves out a track the demuxer cannot list.
+      it('refuses a WebM whose picture track only the original file shows', async () => {
+        const bytes = buildWebm({ audio: true, unknownSizes: true, compressedVideo: 'webm' })
+
+        await expect(
+          processMediaFile(mediaFile([bytes as BlobPart], 'capture.webm', 'video/webm'))
+        ).rejects.toThrow('Could not read capture.webm — this browser cannot decode its picture.')
+      })
+
+      // An .m4a's extra picture track is cover or chapter art.
+      it('keeps an MP4 labelled audio as audio, whatever pictures it holds', async () => {
+        const metadata = await processMediaFile(mediaFile([new Uint8Array(movie())], 'talk.m4a', 'audio/mp4'))
+
+        expect(metadata.mediaType).toBe('audio')
+        expect(media.videos).toHaveLength(0)
+      })
+
       it('keeps an MP4 that declares only sound and chapter titles as audio', async () => {
         const metadata = await processMediaFile(
           mediaFile([new Uint8Array(soundOnly('text'))], 'talk.mp4', 'video/mp4')
