@@ -244,6 +244,7 @@ async function run(folder, resultsFolder) {
   const served = `http://localhost:${server.address().port}`
   const onDisk = (app) => pathToFileURL(path.join(APPS, app, 'dist/index.html')).href
   const places = []
+  let result
   for (const [place, urls] of [
     ['Combined build', { craft: `${served}/craft/`, artist: `${served}/artist/` }],
     ['Offline files, from disk', { craft: onDisk('craft'), artist: onDisk('artist') }],
@@ -251,11 +252,12 @@ async function run(folder, resultsFolder) {
     const tries = await twice(place, (name) => visit(name, urls, folder, resultsFolder))
     if (tries.at(-1).failure) process.exitCode = 1
     places.push(...tries)
+    // Written after each place, so a run that is cut off keeps what it has.
+    result = { pinned: PIN.version, version: places.at(-1).version, places }
+    writeFileSync(path.join(resultsFolder, 'firefox-esr.json'), `${JSON.stringify(result, null, 2)}\n`)
   }
   server.close()
   server.closeAllConnections()
-  const result = { pinned: PIN.version, version: places.at(-1).version, places }
-  writeFileSync(path.join(resultsFolder, 'firefox-esr.json'), `${JSON.stringify(result, null, 2)}\n`)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(result))
 }
 

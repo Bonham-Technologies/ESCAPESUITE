@@ -146,24 +146,38 @@ export class Firefox {
       child.once('error', (error) => { clearTimeout(timer); reject(error) })
       child.once('close', (code) => { clearTimeout(timer); reject(new Error(`Firefox exited with ${code}:\n${log.slice(-2000)}`)) })
     }).catch((error) => { child.kill('SIGKILL'); throw error })
+    try {
+      await firefox.#connect(address)
+    } catch (error) {
+      // The caller has no Firefox to close yet, and a child left running keeps Node alive.
+      child.kill('SIGKILL')
+      throw error
+    }
+    return firefox
+  }
+
+  async #connect(address) {
     const socket = new WebSocket(`${address}/session`)
-    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error(`Could not connect to ${address}`)) })
-    firefox.#socket = socket
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No connection to ${address} in 30 s`)), 30_000)
+      socket.onopen = () => { clearTimeout(timer); resolve() }
+      socket.onerror = () => { clearTimeout(timer); reject(new Error(`Could not connect to ${address}`)) }
+    })
+    this.#socket = socket
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data)
-      const waiting = firefox.#waiting.get(message.id)
+      const waiting = this.#waiting.get(message.id)
       if (!waiting) return
-      firefox.#waiting.delete(message.id)
+      this.#waiting.delete(message.id)
       if (message.type === 'success') waiting.resolve(message.result)
       else waiting.reject(new Error(`${waiting.method}: ${message.error}: ${message.message}`))
     }
     socket.onclose = () => {
-      for (const { reject, method } of firefox.#waiting.values()) reject(new Error(`${method}: Firefox went away`))
-      firefox.#waiting.clear()
+      for (const { reject, method } of this.#waiting.values()) reject(new Error(`${method}: Firefox went away`))
+      this.#waiting.clear()
     }
-    const { capabilities } = await firefox.send('session.new', { capabilities: {} })
-    firefox.version = capabilities.browserVersion
-    return firefox
+    const { capabilities } = await this.send('session.new', { capabilities: {} })
+    this.version = capabilities.browserVersion
   }
 
   send(method, params, timeout = 30_000) {
@@ -195,8 +209,9 @@ export class Firefox {
   }
 
   async close() {
+    // A Firefox that crashed has a signal in place of an exit code, and has already sent its last event.
+    if (this.#process.exitCode !== null || this.#process.signalCode !== null) return
     const gone = new Promise((resolve) => this.#process.once('exit', resolve))
-    if (this.#process.exitCode !== null) return
     await this.send('browser.close', {}, 10_000).catch(() => {})
     const timer = setTimeout(() => this.#process.kill('SIGKILL'), 10_000)
     await gone

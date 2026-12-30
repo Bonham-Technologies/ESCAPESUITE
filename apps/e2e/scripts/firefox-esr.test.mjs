@@ -9,7 +9,8 @@
  */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -94,3 +95,46 @@ test('a browser that will not start says why', { skip: process.platform === 'win
     rmSync(folder, { recursive: true, force: true })
   }
 })
+
+/** A stand-in Firefox: a process that says it listens on `url`, and a server there giving `reply` to the first message. */
+async function standIn(reply, use) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'firefox-esr-test-'))
+  const sockets = []
+  const server = createServer().on('upgrade', ({ headers }, socket) => {
+    sockets.push(socket)
+    socket.on('error', () => {})
+    const accept = createHash('sha1').update(`${headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+    const text = Buffer.from(JSON.stringify({ id: 1, ...reply }))
+    socket.once('data', () => socket.write(Buffer.concat([Buffer.from([0x81, text.length]), text])))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const pidFile = path.join(folder, 'pid')
+  const pid = () => Number(readFileSync(pidFile, 'utf8'))
+  try {
+    const binary = path.join(folder, 'firefox')
+    writeFileSync(binary, `#!/bin/sh\necho $$ > "${pidFile}"\necho "WebDriver BiDi listening on ws://127.0.0.1:${server.address().port}" >&2\nexec sleep 60\n`, { mode: 0o755 })
+    await use({ launch: () => Firefox.launch(binary, folder, {}), pid })
+  } finally {
+    try { process.kill(pid(), 'SIGKILL') } catch { /* already gone */ }
+    for (const socket of sockets) socket.destroy()
+    server.close()
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+const running = (pid) => { try { return process.kill(pid, 0) } catch { return false } }
+
+test('a browser that refuses a session is not left running', { skip: process.platform === 'win32' }, () =>
+  standIn({ type: 'error', error: 'session not created', message: 'no' }, async ({ launch, pid }) => {
+    await assert.rejects(launch(), /session\.new: session not created: no/)
+    await waitFor('the browser to be gone', () => !running(pid()), 5_000, 20)
+  }))
+
+test('closing a browser that crashed returns at once', { skip: process.platform === 'win32', timeout: 10_000 }, () =>
+  standIn({ type: 'success', result: { capabilities: { browserVersion: '1.0' } } }, async ({ launch, pid }) => {
+    const firefox = await launch()
+    assert.equal(firefox.version, '1.0')
+    process.kill(pid(), 'SIGSEGV')
+    await waitFor('the crash', () => !running(pid()), 5_000, 20)
+    await firefox.close()
+  }))
