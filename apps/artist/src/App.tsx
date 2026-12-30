@@ -200,10 +200,9 @@ function App() {
   // not Delete, not Ctrl+Z. Both of the app's window listeners read this: the
   // shortcut cascade below and the transport's own, in PlaybackControls.
   //
-  // The loading overlay is deliberately not in here. It carries `role="dialog"`
-  // for the screen reader, but it traps no focus, holds nothing to interact
-  // with and is gone as soon as the project finishes loading — there is no
-  // dialog in front of the user to be confused by.
+  // The loading overlay counts too (ESCSUITE-718). The user has already given
+  // up the outgoing project, or saved it, so an edit made while the next one is
+  // read would vanish when the load finishes.
   const modalOpen =
     showExport ||
     showShortcuts ||
@@ -213,7 +212,8 @@ function App() {
     silenceReviewOpen ||
     transcribeDialogOpen ||
     showCaptionCheck ||
-    confirmOpen;
+    confirmOpen ||
+    isLoading;
 
   // A toast paints below a dialog (ESCSUITE-675); one raised while a dialog is
   // open waits, and gets its three seconds once the dialog closes.
