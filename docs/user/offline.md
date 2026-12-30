@@ -173,8 +173,10 @@ page").
 
 CI runs the standalone specs in Chromium only, on every pull request; the nightly runs
 `air-gapped.spec.ts` again (`apps/e2e/playwright.standalone.config.ts`,
-`docs/reference/ci-cd-pipeline.md`). Firefox and Safari are not tested offline, apart from
-transcribing with a speech model folder ([below](#transcribe-with-your-own-speech-model-folder)).
+`docs/reference/ci-cd-pipeline.md`), and records and exports from the same files in Firefox ESR on
+Linux ([Per browser, with no network](#per-browser-with-no-network)). Nothing else is tested offline
+in Firefox, and nothing in Safari, apart from transcribing with a speech model folder
+([below](#transcribe-with-your-own-speech-model-folder)).
 
 ## Transcribe with your own speech model folder
 
@@ -308,15 +310,18 @@ only asks the browser whether the model is `available`.
 
 ## Per browser, with no network
 
-From the offline files opened from disk. The specs run in Playwright's Chromium; "not tested
-offline" means CI does not run it there, and the feature itself is described in the cited
-document.
+From the offline files opened from disk. The specs run in Playwright's Chromium. The Firefox
+answers that name `firefox-esr.mjs` were measured on 2026-12-30 in Firefox 153.9 ESR, the Extended
+Support Release, as Mozilla ships it, on Ubuntu Linux with a stand-in screen, camera and microphone;
+the nightly runs that check again. Red Hat's own build of the ESR, Windows and macOS were not
+measured. "Not tested offline" means CI does not run it there, and the feature itself is described in
+the cited document.
 
 | Feature | Chrome, Edge (desktop) | Firefox (desktop) | Safari (macOS) |
 |---|---|---|---|
-| Record screen, camera, microphone | Yes, in Chromium (`air-gapped.spec.ts`) | Not tested offline | Not tested offline |
+| Record screen, camera, microphone | Yes, in Chromium (`air-gapped.spec.ts`) | Yes, in Firefox 153.9 ESR on Linux (`apps/e2e/scripts/firefox-esr.mjs`) | Not tested offline |
 | System audio | Chrome and Edge only (`docs/reference/key-constraints.md`) | No | No |
-| Export WebM, MP4, GIF | Yes, in Chromium (`air-gapped.spec.ts`, `artist-export.spec.ts`) | Not tested offline; an MP4 has no sound, no AAC encoder (`apps/artist/docs/reference/export-dialog-browser-support.md`) | Not tested offline (`export-dialog-browser-support.md` lists its codecs) |
+| Export WebM, MP4, GIF | Yes, in Chromium (`air-gapped.spec.ts`, `artist-export.spec.ts`) | WebM and GIF: yes, in Firefox 153.9 ESR on Linux (`firefox-esr.mjs`). MP4: only where the system has an H.264 encoder, as Ubuntu's ffmpeg gave it, and with no sound, no AAC encoder (`apps/artist/docs/reference/export-dialog-browser-support.md`) | Not tested offline (`export-dialog-browser-support.md` lists its codecs) |
 | Transcribe to captions, with a speech model folder | Yes, in Chromium (`air-gapped.spec.ts`) | Tested with the hosted build, offline after loading (`tests/speech-model/`) | Tested in WebKit with the hosted build, offline after loading (`tests/speech-model/`) |
 | Transcribe to captions, with the browser's recogniser | Chrome 139+, only with the language pack already installed; Edge is listed as following Chrome, not verified (`on-device-transcription.md`) | Listed from Firefox 160, not verified (`on-device-transcription.md`) | No: the button is hidden |
 | Translate captions | Chrome 138+, only with the model already installed; other browsers show it once they have the API (`on-device-translation.md`) | No: the button is hidden | No: the button is hidden |

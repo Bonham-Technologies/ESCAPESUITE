@@ -77,6 +77,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 | `nightly.yml` / `e2e (n/4)` | Full e2e in Chromium, Firefox and WebKit, in four shards, with the soak at 200 cycles / 30 reloads | As `nightly` |
 | `nightly.yml` / `e2e-report` | Joins the shards' flaky lists into `nightly-e2e-flaky` | After `e2e`, whatever its shards concluded |
 | `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy | As `nightly` |
+| `nightly.yml` / `firefox-esr` | Record, hand off, export and play back in the Firefox ESR that Mozilla ships, on the intranet build and on the offline files | As `nightly` |
 | `nightly.yml` / `stig-windows (chrome\|msedge)` | The same browser setup in the Chrome and Edge installed on Windows: is saved work deleted on close, and does an allowlist keep it | As `nightly` |
 
 The DCO check (`.github/workflows/dco.yml`, ESCSUITE-419) is a fourth workflow, also outside `ci-status`. Its job `DCO / sign-off` runs `node scripts/dco-check.mjs <base> <head>` on every PR from a fork and fails if a non-merge commit lacks a `Signed-off-by:` trailer matching its author email; commits by `[bot]` authors (Dependabot, the changesets bot) are exempt. PRs from branches in this repository skip the job (it shows as skipped): only people with write access can push here, so this matches the fleet's `members: false` DCO rule (ESCSUITE-424). It is informational until the owner adds it to `main`'s ruleset. Contributors' rules are in `CONTRIBUTING.md`.
@@ -180,6 +181,23 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   policy with the allowlist (`testing.md`, "STIG tests"). The policy goes in the registry. It is
   also the only job that builds the apps on Windows. The image updates its browsers by itself, so
   a red run can mean that a browser changed: read the lines that start with `STIG` in the log.
+- **The `firefox-esr` job** (ESCSUITE-736) runs beside them: does the suite work in the Firefox a Red
+  Hat Enterprise Linux desktop has? Playwright drives only the Firefox it patches itself, so
+  `apps/e2e/scripts/firefox-esr.mjs` downloads the ESR pinned in `apps/e2e/fixtures/firefox-esr.json`,
+  checks its SHA-256 before unpacking it (a cached copy too), and drives it over WebDriver BiDi, which every Firefox has
+  (`firefox-bidi.mjs`; no driver to install, no npm package). What it records, exports and plays back,
+  and what it cannot show: `testing.md`, "Firefox ESR". It needs a display (`xvfb-run`; headless
+  Firefox has no screen to capture) and a sound output (**Audio sink**, below). No secret, and the
+  workflow's read-only permissions. The table of steps is in the log and on the summary page;
+  `nightly-firefox-esr` (30 days, green nights too) has the results, the exported files' facts and a
+  picture of the page when a step failed. Wiring test: `scripts/firefox-esr-nightly.test.mjs`.
+- **Moving the Firefox ESR pin.** The pin never moves by itself. In a pull request, set `version`,
+  `url` and `sha256` in `fixtures/firefox-esr.json`; the checksum is the `linux-x86_64` line of
+  `SHA256SUMS` in that release's folder on `archive.mozilla.org`. Run the check (`testing.md`), and
+  start the Nightly by hand on the branch. Move it when Mozilla ships a new ESR line (about once a
+  year), and for a minor release when it is no trouble. The README, the FAQ, "Getting started" and
+  `SUPPORTED_BROWSERS` name the lowest version measured, so moving the pin does not change them; name
+  the new one when Mozilla stops supporting the line they name.
 - **Audio sink** (ESCSUITE-389): in each `e2e` shard, before the tests, "Start a PulseAudio sink" installs
   PulseAudio and starts it with a silent sink. The runner has no sound device, and without one
   Firefox's AudioContext never leaves `suspended`, so CRAFT's recorder waits on `resume()` forever
@@ -212,7 +230,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
 - **Time.** Measured on the first sharded run (2026-12-25, browser caches warm): `nightly` 5 min of
   its 60; the `e2e` shards 38, 29, 23 and 16 min of their 75; `e2e-report` 10 s; `stig` 3 min of its
-  60; `stig-windows` about 5 min of its 45 (ESCSUITE-729). The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
+  60; `stig-windows` about 5 min of its 45 (ESCSUITE-729). `firefox-esr` took under 3 min of its 75 on its first run (2026-12-30), the check itself 73 s. The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
   took 87–113 min on the six scheduled runs of 2026-12-18 to 2026-12-23, and on 2026-12-24 its
   120-minute limit cancelled it with no test failing.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the

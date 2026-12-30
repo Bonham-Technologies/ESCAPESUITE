@@ -145,6 +145,26 @@
     control it must not. Installed Chrome and Edge are only reported under the policy.
   - A new STIG release: update the JSON and the ID list in `stig-policy.test.mjs`, run both runs,
     then update `docs/user/offline.md`, "On a STIG-configured browser".
+- **Firefox ESR** (ESCSUITE-736): `apps/e2e/scripts/firefox-esr.mjs` runs one journey in Mozilla's own
+  Extended Support Release, on the combined build and again on the offline files from disk: record
+  the screen, webcam and microphone in ESCAPECRAFT, take the recording to ESCAPEARTIST, export WebM,
+  GIF and MP4, and play each back. The recording, the hand-over and a WebM with picture and sound are
+  required; a build that fails gets a second try, and both are reported. GIF and MP4 are only
+  reported: Firefox on Linux takes H.264 from the system, so an MP4 there says as much about the
+  computer as about the ESR (with `media.ffmpeg.enabled` off, ESCAPEARTIST says that the browser
+  cannot encode H.264). Only the Nightly runs it (`ci-cd-pipeline.md`).
+  Locally, on Linux x86_64, with `pnpm build:intranet`, then
+  `VITE_BUILD_MODE=standalone pnpm build:standalone`, a display and PulseAudio running:
+
+  ```bash
+  cd apps/e2e
+  node scripts/firefox-esr.mjs install /tmp/firefox-esr
+  xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/firefox-esr.mjs run /tmp/firefox-esr
+  ```
+
+  Not covered: the browser's own permission and screen-picker prompts (the check turns them off and
+  uses Firefox's stand-in devices), a real screen, camera or microphone, Red Hat's own package of
+  the ESR and its codecs, and the ESR on Windows or macOS.
 - **Property-based tests**: ESCAPEARTIST's timeline edit logic has a model-based fast-check suite
   (ESCSUITE-349): random edit sequences with invariants checked after every step. What it checks
   and how to add an operation: `apps/artist/docs/reference/testing.md`. PR CI runs 200 sequences on

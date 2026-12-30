@@ -27,6 +27,9 @@ pnpm test:production     # Production single-origin layout (needs pnpm build:dep
 pnpm test:perf           # Performance benchmarks (prefer `pnpm perf` from the root)
 ```
 
+The suite in the Firefox ESR that Mozilla ships is not a Playwright run: see "Firefox ESR" in
+[`docs/reference/testing.md`](../../docs/reference/testing.md).
+
 ## Linting & Type Checking
 
 ```bash

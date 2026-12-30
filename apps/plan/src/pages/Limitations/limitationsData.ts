@@ -66,11 +66,13 @@ export const LIMITATIONS: Limitation[] = [
     body: [
       'Firefox has no AAC audio encoder, so an MP4 made in Firefox is silent. That covers both an ESCAPEARTIST MP4 export and an ESCAPECRAFT MP4 download. Both apps say so before you start.',
       'WebM keeps the sound in Firefox, so choose WebM there, or make the MP4 in Chrome, Edge or Safari.',
+      'On Linux, Firefox uses the computer’s own H.264 encoder. Without one, ESCAPEARTIST says that this browser cannot make an MP4 and offers WebM and GIF. We measured both in Firefox 153.9 ESR on 2026-12-30: an MP4 with Ubuntu’s ffmpeg installed, and none with the system’s codecs switched off.',
     ],
     sources: [
       repoFile('apps/artist/docs/reference/export-dialog-browser-support.md'),
       repoFile('apps/craft/docs/reference/download-formats.md'),
       repoFile('docs/reference/key-constraints.md'),
+      repoFile('apps/e2e/scripts/firefox-esr.mjs'),
       ticket('ESCSUITE-295'),
     ],
   },
@@ -276,7 +278,7 @@ export const LIMITATIONS: Limitation[] = [
     id: 'air-gapped',
     title: 'On a computer with no network: what works, and what needs a download first',
     body: [
-      'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording’s WebM and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change; Firefox and Safari are not tested offline.',
+      'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording’s WebM and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change. Every night, recording, the hand-over and exporting are also tested in Firefox’s Extended Support Release (ESR) on Linux. Safari is not tested offline.',
       'Transcribe to captions works with no network, in any browser, once you bring a speech model folder (see Transcribe to captions above). Without one, Transcribe to captions and Translate captions use models your browser downloads: a speech language pack for each language, and a translation model for each pair of languages. With no network they work only if that model was already installed in the same browser profile, so use each one once, for each language you need, before the computer is disconnected. Otherwise ESCAPEARTIST asks first, then says the download failed and adds nothing. We found no documented way to install these browser models without a network.',
       'Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile has the same origin, so another HTML file you open from disk can read the recordings and projects the offline files keep. We test this in Chromium. Firefox and Safari are not tested and may keep each local file’s storage separate, so unless you have checked your browser, assume this applies: open only files you trust in that profile, or give the offline tools a profile of their own.',
       'The Air-gapped deployment guide covers checking the files before you carry them across, serving the suite from an internal web server instead, and each browser in turn.',
@@ -284,6 +286,7 @@ export const LIMITATIONS: Limitation[] = [
     sources: [
       repoFile('docs/user/offline.md'),
       repoFile('apps/e2e/tests/standalone/air-gapped.spec.ts'),
+      repoFile('apps/e2e/scripts/firefox-esr.mjs'),
       {
         label: 'MDN: Same-origin policy, file origins',
         href: `${MDN_URL}Web/Security/Same-origin_policy#file_origins`,

@@ -32,7 +32,7 @@ export const SITE_URL = 'https://escapesuite.tech'
  * `operatingSystem`. `routeMeta.test.tsx` reads the README sentence and fails
  * when this list and it disagree, so change both together.
  */
-export const SUPPORTED_BROWSERS = ['Chrome', 'Edge', 'Firefox 155+', 'Safari 26.6+'] as const
+export const SUPPORTED_BROWSERS = ['Chrome', 'Edge', 'Firefox ESR 153.9+', 'Safari 26.6+'] as const
 
 /** The JSON-LD `operatingSystem` on every hub page (ESCSUITE-465). */
 export const STRUCTURED_DATA_OPERATING_SYSTEM = `Web (${SUPPORTED_BROWSERS.join(', ')})`
