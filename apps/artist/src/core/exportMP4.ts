@@ -41,6 +41,7 @@ import {
   exportErrorCodeOf,
   sourceMissingError,
   mediaLoadFailureMessage,
+  NoPictureError,
   EXPORT_AUDIO_CHANNELS,
   EXPORT_AUDIO_SAMPLE_RATE,
   noAudioNote,
@@ -64,6 +65,8 @@ import {
   cleanupIterationFrames,
   disposeFrameManager,
 } from './frameManager';
+import { containerTracks } from './containerTracks';
+import { needsPicture } from './elementFrames';
 import { extractAndMixAudio } from './audioMixer';
 import { createChunkCollector } from './chunkCollector';
 import {
@@ -414,6 +417,20 @@ export async function exportToMP4(
           // A load the export's Cancel rejected is not a failure to name
           // (ESCSUITE-314).
           checkAborted(signal);
+          // Its sound loaded and its picture did not (ESCSUITE-719). An older
+          // microphone take can be labelled as video and has no picture to
+          // miss, and one no exported frame shows is not missed either.
+          if (e instanceof NoPictureError) {
+            const contents = await containerTracks(blob);
+            // Nor is a Cancel that landed while the headers were read.
+            checkAborted(signal);
+            if (contents === 'audio') continue;
+            const range = { tracks: exportTracks, start: rangeStart, frameRate, totalFrames };
+            if (!needsPicture(sourceId, clips, range)) {
+              log('warning', `Skipped unreadable media outside the requested picture: ${mediaName}`);
+              continue;
+            }
+          }
           // A source that is not an image was never going to decode as one,
           // so a failed `<video>` is not retried as an image any more.
           throw loadFailure(e);
@@ -629,7 +646,13 @@ export async function exportToMP4(
           clipTime,
           frame: await framePromise,
         }))
-      );
+      ).catch((e: unknown) => {
+        // A `<video>` handed a source mid-export can take 15 s to be given up
+        // on: a Cancel in that time is a Cancel, not an unreadable file
+        // (ESCSUITE-719).
+        checkAborted(signal);
+        throw e;
+      });
       const frameByClipId = new Map(
         frames.map(({ clip, clipTime, frame }) => [clip.id, { clipTime, frame }])
       );

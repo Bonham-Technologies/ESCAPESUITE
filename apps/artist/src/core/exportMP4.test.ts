@@ -1488,7 +1488,7 @@ describe('a <video> fallback source that never loads (ESCSUITE-316, 325)', () =>
     await vi.advanceTimersByTimeAsync(2)
     expect(failure).toBeInstanceOf(ExportError)
     expect((failure as ExportError).message).toBe(
-      'Could not read video1 \u2014 the browser did not report its metadata within 15 s'
+      'Could not read test.mp4 \u2014 the browser did not report its metadata within 15 s'
     )
     const video = media.videos[0]
     expect(video.onloadeddata).toBeNull()
@@ -1515,7 +1515,7 @@ describe('a <video> fallback source that never loads (ESCSUITE-316, 325)', () =>
     }).catch((e) => (failure = e))
     await vi.advanceTimersByTimeAsync(15_100)
     expect(failure).toBeInstanceOf(ExportError)
-    expect((failure as ExportError).message).toContain('Could not read video1')
+    expect((failure as ExportError).message).toContain('Could not read test.mp4')
     expect(media.images).toHaveLength(1)
     expect(revoke.mock.calls.filter((c) => c[0] === media.images[0].src)).toHaveLength(1)
     revoke.mockRestore()

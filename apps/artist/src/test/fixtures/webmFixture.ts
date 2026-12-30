@@ -155,6 +155,8 @@ export interface WebmFixtureOptions {
   alphaMode?: boolean
   /** Add an Opus track with one 20 ms packet per 20 ms of the video's length. Default false. */
   audio?: boolean
+  /** Leave the video track and its frames out: a microphone take, with `audio`. Default false. */
+  audioOnly?: boolean
   /** Start a new Cluster every this many milliseconds. Default 1000. */
   clusterMs?: number
   /** Put a Void element inside the SeekHead, after its entries, as a muxer reserving room does. */
@@ -202,6 +204,7 @@ export function buildWebm(options: WebmFixtureOptions = {}): Uint8Array {
     frames = defaultFrames(),
     alphaMode = false,
     audio = false,
+    audioOnly = false,
     clusterMs = 1000,
     seekHeadVoid = false,
     cuesSeekPosition,
@@ -252,10 +255,10 @@ export function buildWebm(options: WebmFixtureOptions = {}): Uint8Array {
     ...el(ID.CodecPrivate, opusHead),
     ...el(ID.Audio, [...float64(ID.SamplingFrequency, 48000), ...uint(ID.Channels, 2)]),
   ])
-  const tracks = el(ID.Tracks, [...videoEntry, ...(audio ? audioEntry : [])])
+  const tracks = el(ID.Tracks, [...(audioOnly ? [] : videoEntry), ...(audio ? audioEntry : [])])
 
   // Every media block, video and audio interleaved by time.
-  const blocks: MediaBlock[] = frames.map((frame, index) => ({
+  const blocks: MediaBlock[] = (audioOnly ? [] : frames).map((frame, index) => ({
     timeMs: frame.timeMs,
     bytes: (clusterStart: number) => {
       const payload = vp9Frame(frame.key, index & 0xff)

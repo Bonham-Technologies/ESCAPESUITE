@@ -1002,7 +1002,7 @@ describe('frameSource', () => {
         managerOf(factory).getFrame.mockRejectedValue(new Error('Decoder stalled'));
         videoFactory = () => new ScriptedVideoElement({ failLoad: true });
 
-        await expect(source.getFrame(0.2)).rejects.toThrow('Failed to load video');
+        await expect(source.getFrame(0.2)).rejects.toThrow('Could not read a — the browser could not decode it');
         await expect(source.dispose()).resolves.toBeUndefined();
 
         expect(managerOf(factory).disposeSource).toHaveBeenCalledWith('a');

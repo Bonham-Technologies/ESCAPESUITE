@@ -9,6 +9,7 @@ import {
 } from './frameManager'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 import { SourceNotSeekableError } from './seekWedge'
+import { SourceUnreadableError } from './exportTypes'
 import type { IFrameSource } from './frameSource'
 import { VideoFrameDouble, allFramesClosed, resetFrameRegistry } from '../test/doubles/webcodecs'
 
@@ -175,7 +176,9 @@ describe('frameManager', () => {
       expect(await getFrameAtTime(manager, 'missing', 0)).toBeNull()
     })
 
-    it('warns and returns null when decoding the frame fails', async () => {
+    // ESCSUITE-719: a frame no decoder is left to supply is not a missing
+    // frame to skip either: the export would finish with black in its place.
+    it('lets a source nothing can decode fail the export by name instead of skipping the clip', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const manager = await createFrameManager(true)
       await loadFrameSource(manager, 'clip-a', mp4(), 'video/mp4')
@@ -184,11 +187,22 @@ describe('frameManager', () => {
       // element; this is the case where that fails too.
       media.script({ video: { fail: true } })
 
-      expect(await getFrameAtTime(manager, 'clip-a', 2)).toBeNull()
-      expect(warn).toHaveBeenCalledWith(
-        'Failed to get frame for clip-a at 2:',
-        expect.any(Error)
+      await expect(getFrameAtTime(manager, 'clip-a', 2)).rejects.toThrow(SourceUnreadableError)
+      await expect(getFrameAtTime(manager, 'clip-a', 3)).rejects.toThrow(
+        'Could not read clip-a — the browser could not decode it'
       )
+      expect(manager.currentFrames.size).toBe(0)
+      warn.mockRestore()
+    })
+
+    it('warns and returns null when a loaded source fails for any other reason', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const manager = await createFrameManager(true)
+      const getFrame = vi.fn().mockRejectedValue(new Error('draw failed'))
+      manager.sources.set('clip-a', { getFrame } as unknown as IFrameSource)
+
+      expect(await getFrameAtTime(manager, 'clip-a', 2)).toBeNull()
+      expect(warn).toHaveBeenCalledWith('Failed to get frame for clip-a at 2:', expect.any(Error))
       expect(manager.currentFrames.size).toBe(0)
       warn.mockRestore()
     })
@@ -314,6 +328,28 @@ describe('frameManager', () => {
       expect(decoder.terminated).toBe(1)
       expect(warn).toHaveBeenCalledWith('Failed to dispose frame source clip-a:', expect.any(Error))
       warn.mockRestore()
+    })
+
+    // ESCSUITE-719: one source refusing its frame ends the export while
+    // another's is still being decoded.
+    it('closes a frame that arrives while the sources are being disposed', async () => {
+      const manager = await createFrameManager(true)
+      const late = new VideoFrameDouble({ timestamp: 0 })
+      let deliver = (_: unknown) => {}
+      manager.sources.set('clip-a', {
+        getFrame: () => new Promise((resolve) => { deliver = resolve }),
+        dispose: async () => {
+          deliver(late)
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        },
+      } as unknown as IFrameSource)
+      const pending = getFrameAtTime(manager, 'clip-a', 0)
+
+      await disposeFrameManager(manager)
+      await pending
+
+      expect(late.closed).toBe(true)
+      expect(manager.currentFrames.size).toBe(0)
     })
 
     it('disposes an empty manager without complaint', async () => {

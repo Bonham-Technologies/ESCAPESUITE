@@ -71,6 +71,28 @@ describe('containerTracks (ESCSUITE-695)', () => {
     expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('audio')
   })
 
+  // ESCSUITE-720: a podcast's chapter titles are a text track. The demuxer
+  // lists only its sound, and nothing in it is a picture.
+  it.each(['text', 'sbtl', 'subt', 'meta', 'tmcd'])('allows an MP4 sound track beside a %s track', async handler => {
+    const bytes = fixture('unsupported-picture.mp4')
+    const vide = bytes.indexOf('vide')
+    expect(vide).toBeGreaterThan(0)
+    bytes.write(handler, vide)
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('audio')
+  })
+
+  it('requires a picture for an MP4 track of a kind it does not know', async () => {
+    const bytes = fixture('unsupported-picture.mp4')
+    bytes.write('auxv', bytes.indexOf('vide'))
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('requires-picture')
+  })
+
+  it('requires a picture for an MP4 track that names no kind', async () => {
+    const bytes = fixture('unsupported-picture.mp4')
+    bytes.write('free', bytes.indexOf('hdlr'))
+    expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe('requires-picture')
+  })
+
   it('retains an MP4 picture whose damaged sample description hid the video track', async () => {
     const bytes = fixture('unsupported-picture.mp4')
     const stsd = bytes.indexOf('stsd')
@@ -88,6 +110,39 @@ describe('containerTracks (ESCSUITE-695)', () => {
     const blob = new Blob([a, b, tags])
     await expectDroppedPictureRefused(blob, [OGG])
   })
+
+  // ESCSUITE-720: Firefox types every .ogg as video/ogg, and the demuxer lists
+  // neither FLAC, Speex nor the Skeleton stream some encoders write first.
+  const flac = page(3, 0, '\x7fFLAC\x01\0' + '\0'.repeat(42))
+  const speex = page(3, 0, 'Speex   ' + '\0'.repeat(72))
+  const skeleton = page(4, 0, 'fishead\0' + '\0'.repeat(56))
+  const data = page(3, 1, 'data')
+
+  it.each([
+    ['FLAC', [flac, data]],
+    ['Speex', [speex, data]],
+    ['Opus beside a Skeleton', [skeleton, opus, tags]],
+  ])('recognises Ogg %s as sound', async (_, pages) => {
+    expect(await containerTracks(new Blob(pages))).toBe('audio')
+  })
+
+  it.each([
+    ['FLAC beside Theora', [flac, theora, data]],
+    ['Theora alone', [theora, data]],
+    ['a Skeleton alone', [skeleton, data]],
+  ])('requires a picture for Ogg %s', async (_, pages) => {
+    expect(await containerTracks(new Blob(pages))).toBe('requires-picture')
+  })
+
+  // The picture track's TrackType is rewritten: 17 is a subtitle, 18 a button.
+  it.each([[17, 'audio'], [18, 'requires-picture']] as const)(
+    'reads a WebM sound track beside a track of type %i as %s', async (type, expected) => {
+      const bytes = Buffer.from(buildWebm({ audio: true }))
+      const at = bytes.indexOf(Buffer.from([0x83, 0x81, 0x01]))
+      expect(at).toBeGreaterThan(0)
+      bytes[at + 2] = type
+      expect(await containerTracks(new Blob([new Uint8Array(bytes)]))).toBe(expected)
+    })
 
   it('does not infer sound alone from an unknown or truncated container', async () => {
     expect(await containerTracks(new Blob(['broken']))).toBe('unknown')

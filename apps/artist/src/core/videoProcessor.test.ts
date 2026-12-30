@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   createVideoUrl,
@@ -19,7 +22,7 @@ import {
 } from './videoProcessor'
 import { buildWebm, hasNonEmptyCues } from '../test/fixtures/webmFixture'
 import { floatWav } from '../test/fixtures/wavFixture'
-import { getThumbnail, getVideo, storeVideo } from './storage'
+import { getAllVideoMetadata, getThumbnail, getVideo, storeVideo } from './storage'
 import { DEFAULT_IMAGE_DURATION } from '../store/types'
 import { installMediaElementDoubles, type MediaDoubles } from '../test/doubles/media'
 import { mediaFile } from '../test/doubles/files'
@@ -1235,6 +1238,72 @@ describe('videoProcessor', () => {
       expect(metadata.duration).toBe(7)
       expect(metadata.mimeType).toBe('video/webm')
       expect((await getVideo(metadata.id))?.metadata.mediaType).toBe('audio')
+    })
+
+    // ESCSUITE-720: a browser loads a movie whose picture codec it cannot
+    // decode for its sound alone, just like a microphone take. Imported as
+    // audio, it exported as black.
+    describe('a file that decodes no picture', () => {
+      const movie = () =>
+        readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../e2e/fixtures/av/unsupported-picture.mp4'))
+      const soundOnly = (handler: string) => {
+        const bytes = movie()
+        // The first handler is the picture track's.
+        const at = bytes.indexOf('vide')
+        expect(at).toBeGreaterThan(0)
+        bytes.write(handler, at)
+        return bytes
+      }
+
+      beforeEach(() => {
+        media.script({ video: { videoWidth: 0, videoHeight: 0, duration: 1 }, audio: { duration: 1 } })
+      })
+
+      it.each(['video/mp4', ''])('refuses by name a movie that declares a picture (type %j), storing nothing', async (type) => {
+        const file = mediaFile([new Uint8Array(movie())], 'phone.mp4', type)
+        const stored = await getAllVideoMetadata()
+
+        await expect(processMediaFile(file)).rejects.toThrow(
+          'Could not read phone.mp4 — this browser cannot decode its picture. Convert it to an H.264 MP4 or a WebM, then import it again.'
+        )
+        expect(await getAllVideoMetadata()).toEqual(stored)
+      })
+
+      // Chromium types every .ogg as audio/ogg, a movie included.
+      it('refuses by name an Ogg movie that its extension labels as sound', async () => {
+        const bytes = readFileSync(
+          resolve(dirname(fileURLToPath(import.meta.url)), '../../../e2e/fixtures/av/unsupported-picture.ogg')
+        )
+
+        await expect(processMediaFile(mediaFile([new Uint8Array(bytes)], 'old.ogg', 'audio/ogg'))).rejects.toThrow(
+          'Could not read old.ogg — this browser cannot decode its picture.'
+        )
+      })
+
+      // The seek-index remux leaves out a track the demuxer cannot list.
+      it('refuses a WebM whose picture track only the original file shows', async () => {
+        const bytes = buildWebm({ audio: true, unknownSizes: true, compressedVideo: 'webm' })
+
+        await expect(
+          processMediaFile(mediaFile([bytes as BlobPart], 'capture.webm', 'video/webm'))
+        ).rejects.toThrow('Could not read capture.webm — this browser cannot decode its picture.')
+      })
+
+      // An .m4a's extra picture track is cover or chapter art.
+      it('keeps an MP4 labelled audio as audio, whatever pictures it holds', async () => {
+        const metadata = await processMediaFile(mediaFile([new Uint8Array(movie())], 'talk.m4a', 'audio/mp4'))
+
+        expect(metadata.mediaType).toBe('audio')
+        expect(media.videos).toHaveLength(0)
+      })
+
+      it('keeps an MP4 that declares only sound and chapter titles as audio', async () => {
+        const metadata = await processMediaFile(
+          mediaFile([new Uint8Array(soundOnly('text'))], 'talk.mp4', 'video/mp4')
+        )
+
+        expect(metadata.mediaType).toBe('audio')
+      })
     })
 
     it('treats a picture with only one zero dimension as no picture', async () => {
