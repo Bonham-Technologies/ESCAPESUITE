@@ -66,7 +66,7 @@ export const LIMITATIONS: Limitation[] = [
     body: [
       'Firefox has no AAC audio encoder, so an MP4 made in Firefox is silent. That covers both an ESCAPEARTIST MP4 export and an ESCAPECRAFT MP4 download. Both apps say so before you start.',
       'WebM keeps the sound in Firefox, so choose WebM there, or make the MP4 in Chrome, Edge or Safari.',
-      'On Linux, Firefox uses the computer’s own H.264 encoder. Without one, ESCAPEARTIST says that this browser cannot make an MP4 and offers WebM and GIF. We saw both in Firefox 153.9 ESR: an MP4 with Ubuntu’s ffmpeg installed, and none with the system’s codecs switched off.',
+      'On Linux, Firefox uses the computer’s own H.264 encoder. Without one, ESCAPEARTIST says that this browser cannot make an MP4 and offers WebM and GIF. We measured both in Firefox 153.9 ESR on 2026-12-30: an MP4 with Ubuntu’s ffmpeg installed, and none with the system’s codecs switched off.',
     ],
     sources: [
       repoFile('apps/artist/docs/reference/export-dialog-browser-support.md'),

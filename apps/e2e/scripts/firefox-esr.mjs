@@ -85,7 +85,6 @@ export function preferences(downloads) {
     'network.proxy.ssl': '127.0.0.1',
     'network.proxy.ssl_port': 9,
     'network.proxy.no_proxies_on': 'localhost',
-    'app.update.enabled': false,
     'datareporting.policy.dataSubmissionEnabled': false,
   }
 }
@@ -186,7 +185,8 @@ async function journey(firefox, urls, downloads, report, onPage) {
       await exportAs(format, type)
     } catch (error) {
       report(`Export ${format}`, error.message, false)
-      return
+      // Its dialog is still open, before or after the export.
+      if (await artist.find(/^(Cancel|Done)$/)) await artist.click(/^(Cancel|Done)$/)
     }
   }
 }

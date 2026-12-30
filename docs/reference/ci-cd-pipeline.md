@@ -230,7 +230,7 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   as a red `main` (`.claude/rules/autopilot.local.md`, "Main must stay green, step 1").
 - **Time.** Measured on the first sharded run (2026-12-25, browser caches warm): `nightly` 5 min of
   its 60; the `e2e` shards 38, 29, 23 and 16 min of their 75; `e2e-report` 10 s; `stig` 3 min of its
-  60; `stig-windows` about 5 min of its 45 (ESCSUITE-729). `firefox-esr` has 75, room for its retried installs. The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
+  60; `stig-windows` about 5 min of its 45 (ESCSUITE-729). `firefox-esr` took under 3 min of its 75 on its first run (2026-12-30), the check itself 73 s. The whole run took 38 min and about 114 runner minutes. Before the split (ESCSUITE-727) one job
   took 87–113 min on the six scheduled runs of 2026-12-18 to 2026-12-23, and on 2026-12-24 its
   120-minute limit cancelled it with no test failing.
 - **Re-running with a given seed.** Actions → Nightly → "Run workflow" → `seed` = the seed from the
