@@ -8,7 +8,8 @@
   video codecs and no AAC encoder**. Firefox 153.9 ESR, as Mozilla ships it for Linux, exports WebM
   with sound (VP9, Opus) and, where the system has an H.264 encoder (Ubuntu's ffmpeg), an MP4 with no
   sound; with the system's codecs off it has no H.264 and ESCAPEARTIST says so (measured 2026-12-30,
-  ESCSUITE-736; the `firefox-esr` job in `ci-cd-pipeline.md` repeats it). So both `isMP4ExportSupported(width, height)` and
+  ESCSUITE-736; the `firefox-esr` job in `ci-cd-pipeline.md` repeats the exports with the codecs on
+  every night, not the codecs-off case). So both `isMP4ExportSupported(width, height)` and
   `isWebMExportSupported(width, height)` are real asynchronous probes of what this browser can
   configure at the output size, and both answer two questions, `{ video, audio }`, because the two
   failures differ in kind: no picture codec means no export in that format at all, while no audio
