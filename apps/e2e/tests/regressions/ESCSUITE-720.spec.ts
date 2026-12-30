@@ -70,7 +70,7 @@ test('ESCSUITE-720: importing a movie whose picture cannot be decoded is refused
 })
 
 // The extension alone labels it: Chromium calls every .ogg audio, Firefox calls it video.
-test('ESCSUITE-720: an Ogg movie labelled as sound is refused by name', async ({ page }) => {
+test('ESCSUITE-720: an Ogg movie labelled as sound is never taken for sound', async ({ page, browserName }) => {
   await page.goto(`${ARTIST_URL}/?suppressRestore=1`)
   await waitForAppReady(page, 'artist')
 
@@ -80,7 +80,14 @@ test('ESCSUITE-720: an Ogg movie labelled as sound is refused by name', async ({
     buffer: readFileSync(new URL('../../fixtures/av/unsupported-picture.ogg', import.meta.url)),
   })
 
-  await expect(page.getByRole('button', { name: 'Dismiss' })).toBeVisible({ timeout: 20_000 })
+  const refused = page.getByRole('button', { name: 'Dismiss' })
+  const imported = page.getByRole('button', { name: 'Add to timeline' })
+  await expect(refused.or(imported)).toBeVisible({ timeout: 20_000 })
+  // WebKit on Linux decodes Theora, so there it is a movie like any other.
+  if (browserName === 'webkit' && await imported.isVisible()) {
+    expect(await storedMedia(page)).toEqual([{ name: 'old.ogg', mediaType: 'video' }])
+    return
+  }
   await expect(page.getByText(/^(Could not read old\.ogg —|Failed to load (video|audio): old\.ogg)/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to timeline' })).toHaveCount(0)
   expect(await storedMedia(page)).toEqual([])
