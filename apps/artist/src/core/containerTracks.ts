@@ -77,19 +77,30 @@ async function allMovieTracksIdentified(blob: Blob, count: number): Promise<bool
   return tracks === count;
 }
 
-// Mediabunny lists only the Opus and Vorbis streams of an Ogg. An unlisted
-// stream can be Theora video. Each logical stream starts with one BOS page,
-// all together before the first data page. Compare that count with the tracks
-// the demuxer identified, reading only the page headers and lacing tables.
-async function allOggStreamsIdentified(blob: Blob, count: number): Promise<boolean> {
+// Mediabunny lists only the Opus and Vorbis streams of an Ogg. FLAC and Speex
+// are sound it leaves out, and a Skeleton stream only describes the others
+// (ESCSUITE-720); any further unlisted stream can be Theora video.
+const UNLISTED_OGG_SOUND = ['\x7fFLAC', 'Speex   '];
+const OGG_SKELETON = 'fishead\0';
+
+// Each logical stream starts with one BOS page, all together before the first
+// data page. Account for every one of them, reading only the page headers,
+// lacing tables and the first bytes that name the codec.
+async function allOggStreamsAreSound(blob: Blob, count: number): Promise<boolean> {
   let offset = 0;
-  for (let stream = 0; stream <= count; stream++) {
-    const header = new Uint8Array(await blob.slice(offset, offset + 27 + 255).arrayBuffer());
+  let listed = 0;
+  let unlistedSound = 0;
+  for (let stream = 0; stream <= 64; stream++) {
+    const header = new Uint8Array(await blob.slice(offset, offset + 27 + 255 + 8).arrayBuffer());
     if (header.length < 27 || String.fromCharCode(...header.subarray(0, 4)) !== 'OggS') return false;
-    if (!(header[5] & 2)) return stream === count;
+    if (!(header[5] & 2)) return listed === count && listed + unlistedSound > 0;
     const segments = header[26];
-    if (header.length < 27 + segments) return false;
-    offset += 27 + segments;
+    const body = 27 + segments;
+    if (header.length < body) return false;
+    const name = String.fromCharCode(...header.subarray(body, body + 8));
+    if (UNLISTED_OGG_SOUND.some(codec => name.startsWith(codec))) unlistedSound++;
+    else if (name !== OGG_SKELETON) listed++;
+    offset += body;
     for (let i = 0; i < segments; i++) offset += header[27 + i];
   }
   return false;
@@ -115,6 +126,9 @@ export async function containerTracks(blob: Blob): Promise<TrackResult> {
       if (format === MP3 || format === ADTS) {
         return count === 1 && tracks[0].isAudioTrack() ? await elementaryAudio(blob, format === ADTS) : 'unknown';
       }
+      if (format === OGG) {
+        return await allOggStreamsAreSound(blob, count) ? 'audio' : 'requires-picture';
+      }
       if (!count || !tracks.every(track => track.isAudioTrack())) return 'requires-picture';
       if (format === WEBM || format === MATROSKA) {
         return await onlyAudioTracksInWebm(blob, count) ? 'audio' : 'requires-picture';
@@ -122,7 +136,6 @@ export async function containerTracks(blob: Blob): Promise<TrackResult> {
       if (format === MP4 || format === QTFF) {
         return await allMovieTracksIdentified(blob, count) ? 'audio' : 'requires-picture';
       }
-      if (format === OGG && !await allOggStreamsIdentified(blob, count)) return 'requires-picture';
       return 'audio';
     } finally {
       input.dispose();

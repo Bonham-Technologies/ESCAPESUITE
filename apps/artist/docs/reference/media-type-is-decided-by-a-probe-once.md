@@ -27,6 +27,8 @@ autosave kept it, the saved `.veditor` serialised it as `null`, and reopening wa
   it again.", in the upload row, and for `LOAD_VIDEO` / `?video=` in the notice and the host's
   `LOAD_ERROR`. `'audio'` and `'unknown'` still import as audio. An MP4's chapter titles, subtitles,
   timed metadata, timecode and hint tracks are not pictures, so a podcast with chapters stays audio.
+  Nor are a WebM or Matroska subtitle track and an Ogg Skeleton stream, and Ogg FLAC and Speex count
+  as sound though the demuxer does not list them.
   Regression: `apps/e2e/tests/regressions/ESCSUITE-720.spec.ts`
 - **Fit to Canvas guard.** `fitToCanvasScale` returns `1` ("nothing to fit") for a drawn size
   with a non-positive dimension. The Transform section (and with it Fit) is already gated on
