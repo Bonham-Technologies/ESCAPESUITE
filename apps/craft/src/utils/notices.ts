@@ -97,6 +97,28 @@ export const captureFailed = (source: CaptureSource, reason: CaptureFailureReaso
   CAPTURE_FAILED[source][reason]
 
 /**
+ * Said when the browser refused the share by itself, with no picker
+ * (`CaptureRequestError.withoutAsking`, ESCSUITE-737): what a computer whose
+ * organisation turned screen capture off does. "May", because the page knows
+ * only that no person refused, not why the browser did.
+ */
+export const SCREEN_BLOCKED =
+  "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
+
+/**
+ * The line under Sources while the browser blocks the camera, the microphone or
+ * both (ESCSUITE-737). It names both causes, because a page cannot tell them
+ * apart: a person's earlier "Block" and an organisation's policy both read as
+ * `denied`. Null when neither is blocked.
+ */
+export function blockedDevicesLine(webcam: boolean, microphone: boolean): string | null {
+  if (!webcam && !microphone) return null
+  const what = webcam && microphone ? 'camera and the microphone' : webcam ? 'camera' : 'microphone'
+  const them = webcam && microphone ? 'them' : 'it'
+  return `The browser is blocking the ${what}. Allow ${them} in its settings for this site; if you can't, your organisation's browser settings may turn ${them} off.`
+}
+
+/**
  * Said when a capture request was never answered: a share picker or a
  * permission prompt left on screen, or a camera or microphone driver wedged so
  * that `getUserMedia` never settles. `getDisplayMedia` and `getUserMedia` take

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import {
   detectCapabilities,
   requestScreenCapture,
@@ -359,6 +359,50 @@ describe('permissions', () => {
       )
 
       await expect(requestScreenCapture(false)).rejects.toThrow('No screen available for capture')
+    })
+
+    // ESCSUITE-737: a browser whose organisation turned screen capture off
+    // refuses in a few milliseconds, with no picker for a person to cancel.
+    describe('a refusal with no picker', () => {
+      const chrome = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0 Safari/537.36'
+      beforeEach(() => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(chrome)
+      })
+      afterEach(() => vi.restoreAllMocks())
+
+      const refusedAfter = async (ms: number, error: Error = new DOMException('Permission denied', 'NotAllowedError')) => {
+        let now = 1000
+        vi.spyOn(performance, 'now').mockImplementation(() => now)
+        vi.mocked(navigator.mediaDevices.getDisplayMedia).mockImplementation(async () => {
+          now += ms
+          throw error
+        })
+        return (await requestScreenCapture(false).catch((e: unknown) => e)) as CaptureRequestError
+      }
+
+      it('is the browser refusing without asking', async () => {
+        expect((await refusedAfter(7)).withoutAsking).toBe(true)
+      })
+
+      it('is not claimed once a person had time to cancel a picker', async () => {
+        expect((await refusedAfter(300)).withoutAsking).toBe(false)
+      })
+
+      it('is not claimed for another failure, or for the operating system refusing', async () => {
+        expect((await refusedAfter(7, new DOMException('none', 'NotFoundError'))).withoutAsking).toBe(false)
+        const system = new DOMException('Permission denied by system', 'NotAllowedError')
+        expect((await refusedAfter(7, system)).withoutAsking).toBe(false)
+      })
+
+      it('is not claimed in Firefox, which refuses at once after a cancelled picker', async () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0')
+        expect((await refusedAfter(7)).withoutAsking).toBe(false)
+      })
+
+      it('is not claimed in an embedded page, where the host page can refuse too', async () => {
+        vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
+        expect((await refusedAfter(7)).withoutAsking).toBe(false)
+      })
     })
 
     // ESCSUITE-341: every failure leaves tagged with the source that failed,

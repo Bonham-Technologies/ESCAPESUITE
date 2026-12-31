@@ -76,7 +76,7 @@ The nightly (`.github/workflows/nightly.yml`, ESCSUITE-353) is a third workflow,
 | `nightly.yml` / `nightly` | The timeline property tests at 5,000 runs + the air-gapped journey on the offline files + the production-layout suite on the intranet build | 11:00 UTC daily (`schedule`, on `main`) and `workflow_dispatch` |
 | `nightly.yml` / `e2e (n/4)` | Full e2e in Chromium, Firefox and WebKit, in four shards, with the soak at 200 cycles / 30 reloads | As `nightly` |
 | `nightly.yml` / `e2e-report` | Joins the shards' flaky lists into `nightly-e2e-flaky` | After `e2e`, whatever its shards concluded |
-| `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy | As `nightly` |
+| `nightly.yml` / `stig` | Record, edit, export and reopen in a browser set up to the DISA Chrome STIG, without and then with the policy; then record and edit with screen, camera and microphone capture turned off, as the CIS benchmark does, and with the suite's address allowed | As `nightly` |
 | `nightly.yml` / `firefox-esr` | Record, hand off, export and play back in the Firefox ESR that Mozilla ships, on the intranet build and on the offline files | As `nightly` |
 | `nightly.yml` / `stig-windows (chrome\|msedge)` | The same browser setup in the Chrome and Edge installed on Windows: is saved work deleted on close, and does an allowlist keep it | As `nightly` |
 
@@ -176,6 +176,11 @@ The Scorecard workflow (`.github/workflows/scorecard.yml`, ESCSUITE-514) is a si
   workflow's read-only permissions. A failure fails the workflow and is read in the step's log,
   with `nightly-stig-results` (7 days); a red control run means the app or the test broke, not the
   policy. Wiring test: `scripts/stig-nightly.test.mjs`.
+  After that it removes the STIG's policy and runs the CIS suite three times on the same builds
+  (ESCSUITE-737, `playwright.cis.config.ts`, `testing.md`, "CIS tests"): without the three capture
+  settings, with them, and with the suite's addresses allowed (`apps/e2e/scripts/cis-policy.mjs`). A
+  red run stops none of the others. Here rather than in a job of its own because it needs the same
+  two builds. Wiring test: `scripts/cis-nightly.test.mjs`.
 - **The `stig-windows` jobs** (ESCSUITE-729) do the same on `windows-latest`, one in the Chrome and one
   in the Edge the image comes with, for the two specs about saved work: control, policy, then
   policy with the allowlist (`testing.md`, "STIG tests"). The policy goes in the registry. It is

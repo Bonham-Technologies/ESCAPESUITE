@@ -79,6 +79,21 @@ Two related rules follow from it:
   raw blob, but it now warns *and* raises `NOT_SEEKABLE` — an unrepaired MediaRecorder
   WebM plays and refuses to scrub, and saving it with no trace is how ESCSUITE-2 comes
   back.
+- **`SCREEN_BLOCKED`** is said when the browser refused the share by itself, with no picker
+  (ESCSUITE-737): what Chrome and Edge do when an organisation turned `ScreenCaptureAllowed` off. A
+  page can't read that policy, so `requestScreenCapture` times the request: a `NotAllowedError` in under
+  300 ms is too fast for a person to have cancelled a picker (`CaptureRequestError.withoutAsking`;
+  measured at under 10 ms under the policy). A refusal after a picker stays `CAPTURE_REFUSED`. It is not
+  claimed in Firefox, which also refuses at once for a while after a person cancels, in an embedded page,
+  whose host may be what refused, or when the browser says the operating system refused. It is
+  the one notice that points to the guide beside it (`LockedDownGuide`): a link to "On a CIS-hardened
+  browser" in `docs/user/offline.md`, and in the offline file the name of the offline docs file as text,
+  because the Privacy Policy, `VERIFY.md` and `THREAT-MODEL.md` say its only links to another site are in
+  the help sheet.
+- **The blocked-devices line** (`blockedDevicesLine`, ESCSUITE-737) is not a notice: it stands under
+  Sources while the camera or the microphone reads `permission_denied`, because the row's own reason is
+  a tooltip. For these two a policy and a person's earlier "Block" look the same to a page, so the one
+  line names both causes. Not shown in an embedded page.
 - **`systemAudioShared`** is the one other honesty flag: enabling "System Audio" only
   *asks* for it (the browser's share dialog carries the tick box), so the controller
   checks `hasSystemAudio(screen)` after acquisition, raises `NO_SYSTEM_AUDIO` when a

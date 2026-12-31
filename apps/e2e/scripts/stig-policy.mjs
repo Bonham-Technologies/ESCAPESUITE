@@ -53,7 +53,7 @@ export function chromePolicy(findings = readFindings()) {
 }
 
 /** The combined build as the STIG suite serves it, and every page opened from disk. */
-const ADDRESSES = ['https://localhost:5191', 'file:///*']
+export const ADDRESSES = ['https://localhost:5191', 'file:///*']
 
 /**
  * The setting that keeps the data of the sites it lists. Edge has Chrome's
@@ -63,15 +63,15 @@ const ADDRESSES = ['https://localhost:5191', 'file:///*']
 export const allowlist = (browser) =>
   browser === 'msedge' ? { SaveCookiesOnExit: ADDRESSES } : { CookiesAllowedForUrls: ADDRESSES }
 
-export function install(dir = MANAGED_DIR, policy = chromePolicy()) {
+export function install(dir = MANAGED_DIR, policy = chromePolicy(), name = INSTALLED_NAME) {
   mkdirSync(dir, { recursive: true })
-  const file = join(dir, INSTALLED_NAME)
+  const file = join(dir, name)
   writeFileSync(file, JSON.stringify(policy, null, 2) + '\n', { mode: 0o644 })
   return file
 }
 
-export function remove(dir = MANAGED_DIR) {
-  const file = join(dir, INSTALLED_NAME)
+export function remove(dir = MANAGED_DIR, name = INSTALLED_NAME) {
+  const file = join(dir, name)
   rmSync(file, { force: true })
   return file
 }

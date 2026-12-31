@@ -424,6 +424,16 @@ describe('startFailureNotice names the source that failed (ESCSUITE-341)', () =>
     })
   }
 
+  it('says the browser blocked the share when it never asked (ESCSUITE-737)', () => {
+    const error = new CaptureRequestError('screen', 'screen failed', {
+      cause: new DOMException('Permission denied', 'NotAllowedError'),
+      withoutAsking: true,
+    })
+    expect(startFailureNotice(error)).toBe(
+      "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
+    )
+  })
+
   it('names the source even when the rejection carried no DOMException at all', () => {
     const error = new CaptureRequestError('webcam', 'webcam failed', { cause: 'not-an-error' })
     expect(startFailureNotice(error)).toBe(expected.webcam.failed)

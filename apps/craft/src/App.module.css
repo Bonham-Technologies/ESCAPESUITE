@@ -13,7 +13,8 @@
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
-  height: 48px;
+  /* Grows for a notice of three lines or more, which a fixed height cut off (ESCSUITE-737). */
+  min-height: 48px;
   flex-shrink: 0;
 }
 
@@ -149,6 +150,16 @@
   font-weight: 500;
   margin-left: var(--spacing-sm);
   text-align: center;
+}
+
+.noticeGuide {
+  margin-left: var(--spacing-sm);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+a.noticeGuide {
+  text-decoration: underline;
 }
 
 .main {
@@ -606,6 +617,19 @@
 .mp4Button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ESCSUITE-737: the browser blocks the camera or the microphone. */
+.blockedDevices {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.blockedDevices a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 /* The one visible reason every blocked MP4 button is described by. */
