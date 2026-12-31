@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { VideoUploader, VideoLibrary } from './VideoUploader'
 import { useEditorStore } from '../store/projectStore'
 import { resetStoreForTest, store, addClip } from '../test/fixtures/projectStore'
@@ -179,6 +180,37 @@ describe('VideoUploader', () => {
       fireEvent.click(dropZone())
 
       expect(click).toHaveBeenCalledTimes(1)
+    })
+
+    // ESCSUITE-745: the zone was a div, so no keyboard reached it.
+    it('is a button named by its visible text', async () => {
+      await renderUploader()
+
+      expect(screen.getByRole('button', { name: 'Drop media or click to browse' })).toBe(dropZone())
+    })
+
+    it.each([
+      ['Enter', '{Enter}'],
+      ['Space', ' '],
+    ])('opens the file picker on %s', async (_, keys) => {
+      const user = userEvent.setup()
+      await renderUploader()
+      const click = vi.spyOn(fileInput(), 'click').mockImplementation(() => {})
+
+      screen.getByRole('button', { name: 'Drop media or click to browse' }).focus()
+      await user.keyboard(keys)
+
+      expect(click).toHaveBeenCalledTimes(1)
+    })
+
+    it('imports a file dropped on the button', async () => {
+      await renderUploader()
+
+      fireEvent.drop(screen.getByRole('button', { name: 'Drop media or click to browse' }), {
+        dataTransfer: { files: [file('test.mp4', 'video/mp4')] },
+      })
+
+      await waitFor(() => expect(store().sourceVideos).toEqual([videoMeta]))
     })
   })
 
