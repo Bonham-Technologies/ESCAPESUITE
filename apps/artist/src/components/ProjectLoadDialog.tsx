@@ -69,12 +69,13 @@ export function ProjectLoadDialog({
           <h2 className={styles.title} id="project-load-title">Load Project</h2>
         </div>
         <div className={styles.body}>
+          {/* The keys make the alert a new element, which is what screen readers announce. */}
           {incompleteSave ? (
-            <p className={styles.error} role="alert">
+            <p key="incomplete" className={styles.error} role="alert">
               The saved copy is incomplete. {incompleteSave} Loading now replaces your current work.
             </p>
           ) : (
-            <p className={styles.message}>
+            <p key="question" className={styles.message}>
               Loading a project will replace your current work.
             </p>
           )}
