@@ -38,8 +38,30 @@ test('media is added from the keyboard with Enter and with Space', async ({ page
   ]) {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(key)])
     await chooser.setFiles({ name, mimeType: 'audio/wav', buffer: makeToneWav(1) })
-    await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 30_000 })
+    // The library's tile, by its title: the upload's own row shows the name too, before it is imported.
+    await expect(page.getByTitle(name, { exact: true })).toBeVisible({ timeout: 30_000 })
   }
+})
+
+test('the drop zone still takes a drag and its drop', async ({ page }) => {
+  await page.goto(`${ARTIST_URL}?suppressRestore=1`)
+  await waitForAppReady(page, 'artist')
+  const zone = page.getByRole('button', { name: ZONE, exact: true })
+
+  // A real drag from the page, as no browser lets a test drag a file in: it
+  // carries no file, so the notice below is the drop handler's answer to it.
+  await page.evaluate(() => {
+    const source = document.createElement('div')
+    source.id = 'drag-source'
+    source.draggable = true
+    source.textContent = 'drag me'
+    source.style.cssText = 'position:fixed;right:0;bottom:0;padding:20px;z-index:99999'
+    source.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', 'x'))
+    document.body.append(source)
+  })
+  await page.locator('#drag-source').dragTo(zone)
+
+  await expect(page.getByText('Only video, image, audio, caption (.srt / .vtt) and .veditor files can be imported.')).toBeVisible()
 })
 
 test('the drop zone shows the focus ring', async ({ page, browserName }) => {
