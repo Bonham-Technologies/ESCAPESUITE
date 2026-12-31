@@ -119,7 +119,9 @@ function base64ToBlob(base64: string, mimeType: string, where: string): Blob {
  * (ESCSUITE-260). The stored blobs are IndexedDB handles: they go into the
  * file by reference, so no source byte is read, and the only bytes built here
  * are the header and the index. There is no size budget. The file is limited
- * by the browser's download size, not by the format.
+ * by the browser's download size, not by the format. Answers the quoted names
+ * of the sources it left out because their media is no longer stored, as
+ * `saveProjectToFile` does (ESCSUITE-696).
  */
 export async function saveProject(
   project: Project,
@@ -127,8 +129,8 @@ export async function saveProject(
   onProgress?: (progress: number, message: string) => void,
   /** Handed in, as `sourceVideos` is, rather than read from the store here. */
   editor?: EditorBlock
-): Promise<void> {
-  const { blob } = await buildProjectFile(project, sourceVideos, onProgress, editor);
+): Promise<string[]> {
+  const { blob, missing } = await buildProjectFile(project, sourceVideos, onProgress, editor);
 
   // Download file
   const url = URL.createObjectURL(blob);
@@ -141,6 +143,7 @@ export async function saveProject(
   URL.revokeObjectURL(url);
 
   onProgress?.(100, 'Project saved!');
+  return missing;
 }
 
 /**
