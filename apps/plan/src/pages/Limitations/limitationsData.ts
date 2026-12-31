@@ -315,6 +315,21 @@ export const LIMITATIONS: Limitation[] = [
     ],
   },
   {
+    id: 'capture-turned-off',
+    title: 'Where your organisation turns off screen, camera or microphone capture: ESCAPECRAFT can’t record it',
+    body: [
+      'Some organisations set Chrome or Edge so that no website can record the screen, the camera or the microphone. The stricter level of the CIS Google Chrome benchmark, a published list of browser settings, turns off all three. With all three off, ESCAPECRAFT can’t record. It says that the browser is blocking the source and links to the guide. Importing, editing and exporting in ESCAPEARTIST still work.',
+      'An administrator can leave these settings off and allow recording at the suite’s address alone. The Air-gapped deployment guide gives the exact settings for Chrome and Edge, both for a copy on your own network and for the offline files.',
+      'The same message can follow a choice you made in the browser: if you once blocked the camera or the microphone for the site, allow it again in the browser’s settings for this site. We test this in Chromium on Linux, with test devices, not in Chrome or Edge on a managed computer.',
+    ],
+    sources: [
+      repoFile('docs/user/offline.md'),
+      repoFile('apps/e2e/tests/cis/recording.spec.ts'),
+      repoFile('apps/e2e/tests/cis/editing.spec.ts'),
+      ticket('ESCSUITE-737'),
+    ],
+  },
+  {
     id: 'screen-stays-on',
     title: 'Screen-on lock: only while the ESCAPECRAFT tab is visible',
     body: [

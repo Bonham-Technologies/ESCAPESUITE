@@ -390,8 +390,77 @@ disk, not only the suite's ([The shared `file://` origin](#the-shared-file-origi
 - "Save recordings to a folder" was tested only for whether ESCAPECRAFT remembers the choice, on
   the combined build and with a stand-in folder. A real folder, and the browser's own folder dialog
   and permission question, were not tested.
-- The STIG has no finding that turns off the camera, the microphone or screen capture. Your
-  organisation may add settings of its own that do.
+- The STIG has no finding that turns off the camera, the microphone or screen capture. The CIS
+  benchmark does: see the next section.
+
+## On a CIS-hardened browser
+
+The CIS Google Chrome benchmark is another published list of browser settings. Its stricter level,
+Level 2, turns off three things ESCAPECRAFT records with: the screen, the camera and the
+microphone
+([v1.1.1, items 2.2.1, 2.23 and 2.86](https://www.tenable.com/audits/CIS_Google_Chrome_Group_Policy_v1.1.1_L2)).
+An organisation can also set any of the three by itself.
+
+**Short version.** With all three off, ESCAPECRAFT can't record. ESCAPEARTIST still imports, edits
+and exports. An administrator can leave the three settings off and allow recording at the suite's
+address alone.
+
+The Nightly workflow runs the same tests three times in Chromium on Linux: without the settings,
+with the three off, and with the three off and the suite's addresses allowed. It uses the offline
+files opened from disk and the combined build over HTTPS (`apps/e2e/tests/cis/`).
+
+| Setting, turned off | What it does to the suite | Setting that allows an address | Source |
+|---|---|---|---|
+| `ScreenCaptureAllowed` | **Start recording** shows no share picker. ESCAPECRAFT says that the browser blocked screen sharing without asking, and links to this section. Nothing is recorded. | `ScreenCaptureAllowedByOrigins` | Tested: `recording.spec.ts`. Vendors: [Chrome](https://chromeenterprise.google/policies/screen-capture-allowed/), [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/screencaptureallowedbyorigins) |
+| `VideoCaptureAllowed` | **Webcam** can't be turned on. A line under Sources says that the browser is blocking the camera. | `VideoCaptureAllowedUrls` | Tested: `recording.spec.ts`. Vendors: [Chrome](https://chromeenterprise.google/policies/video-capture-allowed-urls/), [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/videocaptureallowedurls) |
+| `AudioCaptureAllowed` | **Microphone** can't be turned on, and the same line names it. ESCAPEARTIST can't record a voice-over; that was not tested. | `AudioCaptureAllowedUrls` | Tested: `recording.spec.ts`. Vendors: [Chrome](https://chromeenterprise.google/policies/audio-capture-allowed-urls/), [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/audiocaptureallowedurls) |
+| All three | Importing a file, adding text, playing and exporting WebM in ESCAPEARTIST work as before. | None needed. | Tested: `editing.spec.ts` |
+
+If you see one of these messages on a computer that nobody manages, the cause is more likely a
+choice made in the browser: open its settings for this site and allow the camera and the
+microphone. A page can't see which of the two it is.
+
+### Allowing the suite's address: an administrator's choice
+
+The three lists have the same names in Chrome and Edge. For the combined build, add its address to
+each list you want to allow, as `https://media.example.com`, with the port if it has one. For the
+offline files the entry tested was `file:///*`, which allows every page opened from disk, not only
+the suite's. Neither vendor's page mentions `file:///*`.
+
+On Windows, each list is a registry key with one text value per address, named `1`, `2` and so on:
+
+| Browser | Key |
+|---|---|
+| Chrome | `HKLM\SOFTWARE\Policies\Google\Chrome\ScreenCaptureAllowedByOrigins`, and the same for the other two lists |
+| Edge | `HKLM\SOFTWARE\Policies\Microsoft\Edge\ScreenCaptureAllowedByOrigins`, and the same for the other two lists |
+
+On Linux, Chrome reads a JSON file in `/etc/opt/chrome/policies/managed/`:
+
+```json
+{
+  "ScreenCaptureAllowed": false,
+  "ScreenCaptureAllowedByOrigins": ["https://media.example.com"],
+  "VideoCaptureAllowed": false,
+  "VideoCaptureAllowedUrls": ["https://media.example.com"],
+  "AudioCaptureAllowed": false,
+  "AudioCaptureAllowedUrls": ["https://media.example.com"]
+}
+```
+
+`chrome://policy` in Chrome, or `edge://policy` in Edge, shows what is in force. An address in the
+camera or microphone list gets the device without the browser's permission question. The share
+picker still appears, and the person still chooses what to share. Which addresses to allow is your
+organisation's decision.
+
+### What was not tested with these settings
+
+- Google Chrome and Microsoft Edge themselves, Windows, and a computer that an organisation
+  manages. The tests use Chrome for Testing on Linux. The Edge rows come from Microsoft's pages.
+- The rest of the CIS benchmark, the CIS benchmark for Edge, and these settings together with the
+  STIG's.
+- A real camera and microphone, and a person using the share picker: the tests use the browser's
+  own test devices, and the test tool picks the screen.
+- MP4 export.
 
 ## The shared `file://` origin
 

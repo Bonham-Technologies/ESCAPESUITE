@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { isEmbedded } from '@escapesuite/shared/config';
 import type {
   AudioLevels,
   CapabilityInfo,
@@ -11,6 +12,7 @@ import { AudioLevelMeters } from './AudioLevelMeters';
 import { DevicePicker } from './DevicePicker';
 import type { CaptureDeviceLists, DevicePreferences } from '../../core/captureDevices';
 import type { MicrophoneTestStatus } from '../../hooks/useMicrophoneTest';
+import { LOCKED_DOWN_GUIDE_LABEL, blockedDevicesLine, lockedDownGuideUrl } from '../../utils/notices';
 import styles from '../../App.module.css';
 
 /** The four capture sources the sidebar can switch on and off. */
@@ -130,6 +132,13 @@ export function SourceToggles({
   const webcamReason = unavailableReason(detailedCapabilities.webcam);
   const microphoneReason = unavailableReason(detailedCapabilities.microphone);
   const systemAudioReason = unavailableReason(detailedCapabilities.systemAudio);
+  // The rows' own reasons are tooltips, so a blocked camera or microphone also
+  // says so in words on the page (ESCSUITE-737). Not in an embedded page, where
+  // it is the host page that has to allow them.
+  const blocked = (c: CapabilityInfo) => capabilitiesReady && c.reason === 'permission_denied';
+  const blockedLine = isEmbedded()
+    ? null
+    : blockedDevicesLine(blocked(detailedCapabilities.webcam), blocked(detailedCapabilities.microphone));
 
   return (
     <section className={styles.sidebarSection}>
@@ -303,6 +312,15 @@ export function SourceToggles({
           </button>
         </div>
       </div>
+
+      {blockedLine !== null && (
+        <p className={styles.blockedDevices}>
+          {blockedLine}{' '}
+          <a href={lockedDownGuideUrl()} target="_blank" rel="noopener noreferrer">
+            {LOCKED_DOWN_GUIDE_LABEL}
+          </a>
+        </p>
+      )}
 
       {/* Not a source row, and deliberately outside the rows' container: it
           says how the microphone is recorded, not which source is, and e2e

@@ -6,6 +6,7 @@
 // the next take starts — see `useRecordingController.handleStartRecording`.
 // Anything that needs a second channel needs a design discussion first, not a
 // second store field.
+import { docsUrl } from '@escapesuite/shared/config'
 import { COMPANION_PARTS } from './companionParts'
 import type { CompanionRole, RecordingRole } from '../store/types'
 import type { CaptureSource } from '../core/permissions'
@@ -95,6 +96,41 @@ const CAPTURE_FAILED: Record<CaptureSource, Record<CaptureFailureReason, string>
  */
 export const captureFailed = (source: CaptureSource, reason: CaptureFailureReason): string =>
   CAPTURE_FAILED[source][reason]
+
+/**
+ * Said when the browser refused the share by itself, with no picker
+ * (`CaptureRequestError.withoutAsking`, ESCSUITE-737): what a computer whose
+ * organisation turned screen capture off does. "May", because the page knows
+ * only that no person refused, not why the browser did.
+ */
+export const SCREEN_BLOCKED =
+  "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
+
+/** The guide's section on browsers whose organisation turns recording off. */
+export const lockedDownGuideUrl = (): string => `${docsUrl('offline')}#on-a-cis-hardened-browser`
+
+/** The link that stands beside a notice, for the one notice that has one. */
+export const noticeGuideUrl = (notice: string): string | null =>
+  notice === SCREEN_BLOCKED ? lockedDownGuideUrl() : null
+
+/**
+ * The words of every link to `lockedDownGuideUrl()`. They name the section, so
+ * that a reader with no network can find it in the offline docs file.
+ */
+export const LOCKED_DOWN_GUIDE_LABEL = 'Guide: On a CIS-hardened browser'
+
+/**
+ * The line under Sources while the browser blocks the camera, the microphone or
+ * both (ESCSUITE-737). It names both causes, because a page cannot tell them
+ * apart: a person's earlier "Block" and an organisation's policy both read as
+ * `denied`. Null when neither is blocked.
+ */
+export function blockedDevicesLine(webcam: boolean, microphone: boolean): string | null {
+  if (!webcam && !microphone) return null
+  const what = webcam && microphone ? 'camera and the microphone' : webcam ? 'camera' : 'microphone'
+  const them = webcam && microphone ? 'them' : 'it'
+  return `The browser is blocking the ${what}. Allow ${them} in its settings for this site; if you can't, your organisation's browser settings may turn ${them} off.`
+}
 
 /**
  * Said when a capture request was never answered: a share picker or a

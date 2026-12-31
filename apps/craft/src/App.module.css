@@ -151,6 +151,13 @@
   text-align: center;
 }
 
+.noticeLink {
+  margin-left: var(--spacing-sm);
+  font-size: 13px;
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
 .main {
   display: flex;
   flex: 1;
@@ -606,6 +613,19 @@
 .mp4Button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ESCSUITE-737: the browser blocks the camera or the microphone. */
+.blockedDevices {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.blockedDevices a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 /* The one visible reason every blocked MP4 button is described by. */

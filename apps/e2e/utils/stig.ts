@@ -53,11 +53,13 @@ export const PLACES = {
  * which keep nothing anyway. The full browser (a `channel`), because
  * the headless shell reads no managed policy. Without Playwright's
  * `--disable-popup-blocking`, so that pop-ups are blocked as in a real Chrome.
+ * `options` are the CIS suite's (`utils/cis.ts`): it needs a window.
  */
-export async function openBrowser(profile: string): Promise<BrowserContext> {
+export async function openBrowser(profile: string, options: { args?: string[]; headless?: boolean } = {}): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(profile, {
     channel: BROWSER,
-    args: [NO_LOCAL_FILE_PICKERS],
+    headless: options.headless,
+    args: [NO_LOCAL_FILE_PICKERS, ...(options.args ?? [])],
     ignoreDefaultArgs: ['--disable-popup-blocking'],
     // The combined build's certificate is made for the run (`scripts/serve-dist.mjs --https`).
     ignoreHTTPSErrors: true,

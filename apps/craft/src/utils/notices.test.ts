@@ -5,7 +5,38 @@
 // constants are asserted against their actual text, so a copy edit that
 // changes the sentence rather than just moving it is visible in a diff here.
 import { describe, it, expect } from 'vitest'
-import { SEPARATE_TRACK_NOT_SAVED, folderNotChosen, folderNotForgotten } from './notices'
+import {
+  CAPTURE_REFUSED,
+  SCREEN_BLOCKED,
+  SEPARATE_TRACK_NOT_SAVED,
+  blockedDevicesLine,
+  folderNotChosen,
+  folderNotForgotten,
+  noticeGuideUrl,
+} from './notices'
+
+// ESCSUITE-737: a browser whose organisation turned recording off.
+describe('a browser that blocks recording', () => {
+  it('says the organisation may have turned recording off', () => {
+    expect(SCREEN_BLOCKED).toBe(
+      "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
+    )
+  })
+
+  it('has a link to the guide for that notice only', () => {
+    expect(noticeGuideUrl(SCREEN_BLOCKED)).toBe('/docs/offline#on-a-cis-hardened-browser')
+    expect(noticeGuideUrl(CAPTURE_REFUSED)).toBeNull()
+  })
+
+  it('names what is blocked, and both causes', () => {
+    expect(blockedDevicesLine(true, true)).toBe(
+      "The browser is blocking the camera and the microphone. Allow them in its settings for this site; if you can't, your organisation's browser settings may turn them off."
+    )
+    expect(blockedDevicesLine(true, false)).toMatch(/blocking the camera\. Allow it .* may turn it off\.$/)
+    expect(blockedDevicesLine(false, true)).toMatch(/blocking the microphone\. Allow it .* may turn it off\.$/)
+    expect(blockedDevicesLine(false, false)).toBeNull()
+  })
+})
 
 describe('SEPARATE_TRACK_NOT_SAVED', () => {
   it('is the exact sentence raised for a separate-tracks companion that did not make it', () => {

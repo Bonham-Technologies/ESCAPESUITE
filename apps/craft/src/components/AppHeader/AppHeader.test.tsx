@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { AppHeader } from './AppHeader'
 import { useRecorderStore } from '../../store/recorderStore'
 import type { RecordingState } from '../../store/types'
+import { CAPTURE_REFUSED, SCREEN_BLOCKED } from '../../utils/notices'
 import { EDITOR_UNREACHABLE_REASON } from '../../utils/sendToEditor'
 import styles from '../../App.module.css'
 
@@ -289,5 +290,20 @@ describe('AppHeader Open Editor in a standalone build over http (ESCSUITE-259)',
     renderHeader()
 
     expect(screen.getByRole('button', { name: 'Open Editor in new window' })).toBeEnabled()
+  })
+})
+
+describe('AppHeader notice link (ESCSUITE-737)', () => {
+  it('links the blocked-share notice to the guide', () => {
+    const { container } = renderHeader('idle', SCREEN_BLOCKED)
+    const link = screen.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })
+    expect(link).toHaveAttribute('href', '/docs/offline#on-a-cis-hardened-browser')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(container.querySelector('[aria-live="polite"]')).toContainElement(link)
+  })
+
+  it('gives no other notice a link', () => {
+    renderHeader('idle', CAPTURE_REFUSED)
+    expect(screen.queryByRole('link', { name: 'Guide: On a CIS-hardened browser' })).toBeNull()
   })
 })

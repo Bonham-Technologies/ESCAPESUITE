@@ -145,6 +145,20 @@
     control it must not. Installed Chrome and Edge are only reported under the policy.
   - A new STIG release: update the JSON and the ID list in `stig-policy.test.mjs`, run both runs,
     then update `docs/user/offline.md`, "On a STIG-configured browser".
+- **CIS tests** (ESCSUITE-737): `apps/e2e/tests/cis/` records in ESCAPECRAFT, and imports, edits and
+  exports in ESCAPEARTIST, in a browser with screen, camera and microphone capture turned off, as
+  the CIS Chrome benchmark's Level 2 does. Three runs, `CIS_RUN=control`, `policy` and `allowlist`,
+  with `scripts/cis-policy.mjs` between them (`playwright.cis.config.ts` has the commands), on the
+  STIG tests' two places and with their `openBrowser`. Only the Nightly's `stig` job runs them.
+  - They need a display (`xvfb-run`): with no window, `getDisplayMedia` never answers.
+  - **Flags that skip the policy.** `--use-fake-ui-for-media-stream` skips all three settings, and
+    `--auto-accept-camera-and-microphone-capture` and Playwright's `grantPermissions` skip the camera's
+    and the microphone's. A run under the policy that uses one passes and proves nothing, so only the
+    control gets the second. `--auto-select-desktop-capture-source` obeys the policy.
+  - Measured on 2026-12-31 in Chrome for Testing 159.0.8154.112 on Linux, on `https://` and on `file://`
+    alike: under the policy `getDisplayMedia` is refused in under 10 ms with no picker, and the camera
+    and the microphone read `denied`. With the address in the three lists all three record, and the two
+    devices read `granted` with no question. `file:///*` works in the lists.
 - **Firefox ESR** (ESCSUITE-736): `apps/e2e/scripts/firefox-esr.mjs` runs one journey in Mozilla's own
   Extended Support Release, on the combined build and again on the offline files from disk: record
   the screen, webcam and microphone in ESCAPECRAFT, take the recording to ESCAPEARTIST, export WebM,
