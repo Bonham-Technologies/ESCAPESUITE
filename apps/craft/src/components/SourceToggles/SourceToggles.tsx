@@ -12,7 +12,8 @@ import { AudioLevelMeters } from './AudioLevelMeters';
 import { DevicePicker } from './DevicePicker';
 import type { CaptureDeviceLists, DevicePreferences } from '../../core/captureDevices';
 import type { MicrophoneTestStatus } from '../../hooks/useMicrophoneTest';
-import { LOCKED_DOWN_GUIDE_LABEL, blockedDevicesLine, lockedDownGuideUrl } from '../../utils/notices';
+import { blockedDevicesLine } from '../../utils/notices';
+import { LockedDownGuide } from '../LockedDownGuide/LockedDownGuide';
 import styles from '../../App.module.css';
 
 /** The four capture sources the sidebar can switch on and off. */
@@ -315,10 +316,7 @@ export function SourceToggles({
 
       {blockedLine !== null && (
         <p className={styles.blockedDevices}>
-          {blockedLine}{' '}
-          <a href={lockedDownGuideUrl()} target="_blank" rel="noopener noreferrer">
-            {LOCKED_DOWN_GUIDE_LABEL}
-          </a>
+          {blockedLine} <LockedDownGuide />
         </p>
       )}
 

@@ -293,7 +293,7 @@ describe('AppHeader Open Editor in a standalone build over http (ESCSUITE-259)',
   })
 })
 
-describe('AppHeader notice link (ESCSUITE-737)', () => {
+describe('AppHeader notice guide (ESCSUITE-737)', () => {
   it('links the blocked-share notice to the guide', () => {
     const { container } = renderHeader('idle', SCREEN_BLOCKED)
     const link = screen.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })
@@ -302,8 +302,15 @@ describe('AppHeader notice link (ESCSUITE-737)', () => {
     expect(container.querySelector('[aria-live="polite"]')).toContainElement(link)
   })
 
-  it('gives no other notice a link', () => {
+  it('names the offline docs file, with no link, in the offline file', () => {
+    isStandaloneMode.mockReturnValue(true)
+    renderHeader('idle', SCREEN_BLOCKED)
+    expect(screen.getByText('Guide: On a CIS-hardened browser (in ESCAPESUITE-docs-<version>.html)')).toBeVisible()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('gives no other notice a guide', () => {
     renderHeader('idle', CAPTURE_REFUSED)
-    expect(screen.queryByRole('link', { name: 'Guide: On a CIS-hardened browser' })).toBeNull()
+    expect(screen.queryByText(/^Guide:/)).toBeNull()
   })
 })

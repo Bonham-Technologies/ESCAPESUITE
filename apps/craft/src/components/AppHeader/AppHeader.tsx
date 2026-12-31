@@ -1,7 +1,8 @@
 import { isStandaloneMode, editorUrl } from '@escapesuite/shared/config';
 import type { RecordingState } from '../../store/types';
 import { editorBlockedReasonFor } from '../../utils/sendToEditor';
-import { LOCKED_DOWN_GUIDE_LABEL, noticeGuideUrl } from '../../utils/notices';
+import { SCREEN_BLOCKED } from '../../utils/notices';
+import { LockedDownGuide } from '../LockedDownGuide/LockedDownGuide';
 import { CountdownAnnouncement } from './CountdownAnnouncement';
 import { MarkAnnouncement } from './MarkAnnouncement';
 import styles from '../../App.module.css';
@@ -45,8 +46,8 @@ interface AppHeaderProps {
  * a second `role="status"` would both break the one-status promise above and
  * make an atomic region announce two independent things as one phrase. A
  * notice and a running take can be on screen at once — "System audio was not
- * shared" during a recording is exactly that case. One notice has a link beside
- * it, to the guide (`noticeGuideUrl`, ESCSUITE-737).
+ * shared" during a recording is exactly that case. One notice points to the
+ * guide beside it (`LockedDownGuide`, ESCSUITE-737).
  */
 export function AppHeader({ state, notice, onOpenHelp }: AppHeaderProps) {
   // Opened from disk, `/artist/` is `file:///artist/` — an error page — and a
@@ -55,7 +56,6 @@ export function AppHeader({ state, notice, onOpenHelp }: AppHeaderProps) {
   // This button opens the editor itself even when embedded, so it never gets
   // the embedded exemption (ESCSUITE-221, 259).
   const editorBlockedReason = editorBlockedReasonFor({ embedded: false });
-  const guideUrl = notice === null ? null : noticeGuideUrl(notice);
   return (
     <header className={styles.header}>
       <div className={styles.headerLeft}>
@@ -86,11 +86,7 @@ export function AppHeader({ state, notice, onOpenHelp }: AppHeaderProps) {
         )}
         {(state === 'recording' || state === 'paused') && <MarkAnnouncement />}
         {notice && <span className={styles.noticeIndicator}>{notice}</span>}
-        {guideUrl !== null && (
-          <a className={styles.noticeLink} href={guideUrl} target="_blank" rel="noopener noreferrer">
-            {LOCKED_DOWN_GUIDE_LABEL}
-          </a>
-        )}
+        {notice === SCREEN_BLOCKED && <LockedDownGuide className={styles.noticeGuide} />}
       </div>
 
       <div className={styles.headerRight}>

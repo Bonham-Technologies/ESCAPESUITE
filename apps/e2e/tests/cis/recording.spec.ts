@@ -61,9 +61,11 @@ for (const [place, urls] of Object.entries(PLACES)) {
 
       await page.getByRole('button', { name: 'Start recording' }).click()
       await expect(page.getByText(BLOCKED)).toBeVisible()
-      const guide = page.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })
-      await expect(guide).toHaveCount(2)
-      for (const link of await guide.all()) await expect(link).toHaveAttribute('href', /\/docs\/offline#on-a-cis-hardened-browser$/)
+      // Beside the notice and after the line: a link, or in the offline file the docs file's name.
+      await expect(page.getByText(/Guide: On a CIS-hardened browser/)).toHaveCount(2)
+      const links = page.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })
+      await expect(links).toHaveCount(urls.craft.startsWith('file:') ? 0 : 2)
+      for (const link of await links.all()) await expect(link).toHaveAttribute('href', '/docs/offline#on-a-cis-hardened-browser')
       await expect(page.getByRole('button', { name: /^Play / })).toHaveCount(0)
       report('recording', { place, ...answers, notice: BLOCKED, sources: await line.textContent() })
     } else {

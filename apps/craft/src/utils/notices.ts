@@ -6,7 +6,6 @@
 // the next take starts — see `useRecordingController.handleStartRecording`.
 // Anything that needs a second channel needs a design discussion first, not a
 // second store field.
-import { docsUrl } from '@escapesuite/shared/config'
 import { COMPANION_PARTS } from './companionParts'
 import type { CompanionRole, RecordingRole } from '../store/types'
 import type { CaptureSource } from '../core/permissions'
@@ -105,19 +104,6 @@ export const captureFailed = (source: CaptureSource, reason: CaptureFailureReaso
  */
 export const SCREEN_BLOCKED =
   "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
-
-/** The guide's section on browsers whose organisation turns recording off. */
-export const lockedDownGuideUrl = (): string => `${docsUrl('offline')}#on-a-cis-hardened-browser`
-
-/** The link that stands beside a notice, for the one notice that has one. */
-export const noticeGuideUrl = (notice: string): string | null =>
-  notice === SCREEN_BLOCKED ? lockedDownGuideUrl() : null
-
-/**
- * The words of every link to `lockedDownGuideUrl()`. They name the section, so
- * that a reader with no network can find it in the offline docs file.
- */
-export const LOCKED_DOWN_GUIDE_LABEL = 'Guide: On a CIS-hardened browser'
 
 /**
  * The line under Sources while the browser blocks the camera, the microphone or

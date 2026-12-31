@@ -6,13 +6,11 @@
 // changes the sentence rather than just moving it is visible in a diff here.
 import { describe, it, expect } from 'vitest'
 import {
-  CAPTURE_REFUSED,
   SCREEN_BLOCKED,
   SEPARATE_TRACK_NOT_SAVED,
   blockedDevicesLine,
   folderNotChosen,
   folderNotForgotten,
-  noticeGuideUrl,
 } from './notices'
 
 // ESCSUITE-737: a browser whose organisation turned recording off.
@@ -21,11 +19,6 @@ describe('a browser that blocks recording', () => {
     expect(SCREEN_BLOCKED).toBe(
       "The browser blocked screen sharing without asking. Your organisation's browser settings may turn recording off — nothing was recorded."
     )
-  })
-
-  it('has a link to the guide for that notice only', () => {
-    expect(noticeGuideUrl(SCREEN_BLOCKED)).toBe('/docs/offline#on-a-cis-hardened-browser')
-    expect(noticeGuideUrl(CAPTURE_REFUSED)).toBeNull()
   })
 
   it('names what is blocked, and both causes', () => {

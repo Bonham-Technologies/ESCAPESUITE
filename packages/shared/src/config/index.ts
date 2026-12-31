@@ -30,10 +30,9 @@ export const appVersionLabel = (app: string, version: string): string =>
   `${app} v${version}${isStandaloneMode() ? ' · offline file' : ''}`
 
 // The hosted site, for a link out of the offline file. Only ever a link the
-// user clicks: nothing fetches it. The offline file links to it from
-// the network readout (Known limitations, ESCSUITE-529), the help sheet (that
-// app's docs page, ESCSUITE-586) and ESCAPECRAFT's messages about a browser
-// that blocks recording (the air-gapped guide, ESCSUITE-737).
+// user clicks: nothing fetches it. The offline file links to it three times:
+// the network readout's two links to Known limitations (ESCSUITE-529) and the
+// help sheet's one link to that app's docs page (ESCSUITE-586).
 export const HOSTED_SITE_URL = 'https://escapesuite.tech'
 
 // The hub's Known limitations page, at a section's anchor. Hosted, CRAFT and
