@@ -114,7 +114,7 @@ Click the overlay buttons to add:
 - Rotation affects only the blur shape, not the content
 
 ### Saving Work
-- Projects auto-save to your browser session
+- Projects auto-save to your browser session, within 10 seconds of an edit even while they play
 - Use **Save Project** for a downloadable backup
 - Projects include all media (can be large files)
 

@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.mocked(revokeSourceThumbnails).mockClear()
   // Put the doubles back to their quiet defaults: vi.clearAllMocks() forgets
   // the calls but keeps whatever implementation the last test installed.
-  vi.mocked(saveProject).mockResolvedValue(undefined)
+  vi.mocked(saveProject).mockResolvedValue([])
   vi.mocked(loadProject).mockResolvedValue({ project: {} as never, sourceVideos: [] })
   vi.mocked(showOpenProjectDialog).mockResolvedValue(null)
   deps = {
@@ -114,7 +114,7 @@ describe('saving', () => {
   it('names the earlier project when a download fails after replacement', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     let fail!: (error: Error) => void
-    vi.mocked(saveProject).mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject }))
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
     const { result, rerender } = mountActions({ project: { ...deps.project, name: 'A' } })
     let saving!: Promise<void>
     act(() => { saving = result.current.handleSaveProject() })
@@ -129,7 +129,7 @@ describe('saving', () => {
 
   it('holds isSaving up for as long as the write takes', async () => {
     let finishSave!: () => void
-    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finishSave = () => resolve([]) }))
     const { result } = mountActions()
 
     act(() => { void result.current.handleSaveProject() })
@@ -368,7 +368,7 @@ describe('opening a project', () => {
       project: { ...deps.project, name: file.name }, sourceVideos: [],
     }))
     let finish!: () => void
-    vi.mocked(saveProject).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    vi.mocked(saveProject).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve([]) }))
     act(() => result.current.handleProjectFile(first))
     let saving!: Promise<void>
     act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
@@ -741,7 +741,7 @@ describe('the safety dialog', () => {
 
   it('cancelling a pending write prevents even the first read of the incoming file', async () => {
     let finish!: () => void
-    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve([]) }))
     const { result } = mountActions({ clipCount: 2 })
     await openDialog(result)
     let saving!: Promise<void>
@@ -782,7 +782,7 @@ describe('the safety dialog', () => {
     const { result } = mountActions({ clipCount: 2 })
     await openDialog(result)
     let finish!: () => void
-    vi.mocked(saveProject).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    vi.mocked(saveProject).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve([]) }))
     let saving!: Promise<void>
     act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
     if (source === 'host') act(() => result.current.forgetProjectFile())
@@ -799,7 +799,7 @@ describe('the safety dialog', () => {
 
   it('a new request for even the same File needs its own decision', async () => {
     let finish!: () => void
-    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve([]) }))
     const { result } = mountActions({ clipCount: 2 })
     const file = projectFile()
     act(() => result.current.handleProjectFile(file))
@@ -816,7 +816,7 @@ describe('the safety dialog', () => {
 
   it('accepts one answer per request, including same-tick clicks', async () => {
     let finish!: () => void
-    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve([]) }))
     const { result } = mountActions({ clipCount: 2 })
     await openDialog(result)
     const actions = result.current
@@ -843,7 +843,7 @@ describe('the safety dialog', () => {
 
   it('keeps the dialog mounted while the save is running', async () => {
     let finishSave!: () => void
-    vi.mocked(saveProject).mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finishSave = () => resolve([]) }))
     const { result } = mountActions({ clipCount: 2 })
     await openDialog(result)
 
@@ -1683,5 +1683,154 @@ describe('saving to a file (ESCSUITE-470)', () => {
 
       expect(picker()).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+// ESCSUITE-696: a copy saved without some media, by either route, says so, and
+// Save & Load asks again before it replaces the project that copy came from.
+describe('an incomplete saved copy (ESCSUITE-696)', () => {
+  const notice =
+    'Project saved without the media for "take-1.webm", which is no longer stored in this browser. ' +
+    'The clips that use it stay in the project, without media.'
+  let uninstall: (() => void) | undefined
+  beforeEach(() => {
+    vi.mocked(findMissingSources).mockResolvedValue([])
+  })
+  afterEach(() => {
+    uninstall?.()
+    uninstall = undefined
+  })
+
+  /** Make every save leave take-1.webm out, by `route`; returns the writer it goes through. */
+  const leaveOut = (route: string) => {
+    if (route !== 'download') {
+      const { handle } = fakeFileHandle('picked.veditor')
+      uninstall = installSavePicker(() =>
+        route === 'picker' ? Promise.resolve(handle) : Promise.reject(domError('SecurityError')))
+    }
+    const writer = route === 'picker' ? saveProjectToFile : saveProject
+    vi.mocked(writer).mockResolvedValue(['"take-1.webm"'])
+    return writer
+  }
+
+  const routes = ['download', 'refused picker', 'picker']
+
+  it.each(routes)('an ordinary save names what it left out (%s)', async (route) => {
+    leaveOut(route)
+    const { result } = mountActions()
+    await act(result.current.handleSaveProject)
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith(notice, 'info')
+  })
+
+  /** Save & Load `file` over two clips, with a save that leaves the take out. */
+  const askThenSave = async (route: string, file = projectFile()) => {
+    const writer = leaveOut(route)
+    const { result } = mountActions({ clipCount: 2 })
+    act(() => result.current.handleProjectFile(file))
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    await act(result.current.handleProjectLoadSaveAndLoad)
+    return { result, writer }
+  }
+
+  it.each(routes)('Save & Load keeps the project and asks again, in the dialog alone (%s)', async (route) => {
+    const { result } = await askThenSave(route)
+
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(result.current.projectLoadIncompleteSave).toBe(notice)
+    expect(result.current.projectLoadSaveError).toBeNull()
+    expect(result.current.isSaving).toBe(false)
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(deps.resetProject).not.toHaveBeenCalled()
+    expect(deps.showNotification).not.toHaveBeenCalled()
+  })
+
+  it.each(routes)('loading anyway opens the pending file without a second save (%s)', async (route) => {
+    const file = projectFile()
+    const { result, writer } = await askThenSave(route, file)
+    vi.mocked(loadProject).mockResolvedValue({ project: { ...deps.project, name: 'Next' }, sourceVideos: [] })
+
+    await act(result.current.handleProjectLoadDiscardAndLoad)
+
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith(file)
+    expect(writer).toHaveBeenCalledTimes(1)
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith('Project loaded successfully', 'success')
+  })
+
+  it.each(routes)('Cancel keeps the project and loads nothing (%s)', async (route) => {
+    const { result } = await askThenSave(route)
+
+    act(() => result.current.handleProjectLoadCancel())
+
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    await act(result.current.handleProjectLoadDiscardAndLoad)
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(deps.resetProject).not.toHaveBeenCalled()
+    expect(deps.showNotification).not.toHaveBeenCalled()
+  })
+
+  it('another question, even for the same file, does not inherit the notice', async () => {
+    const file = projectFile()
+    const { result } = await askThenSave('download', file)
+
+    act(() => result.current.handleProjectFile(file))
+
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+  })
+
+  it('a question cancelled during a download reports the omission as an ordinary save does', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve(['"take-1.webm"']) }))
+    const { result } = mountActions({ clipCount: 2 })
+    act(() => result.current.handleProjectFile(projectFile()))
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectLoadCancel())
+    await act(async () => { finish(); await saving })
+
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith(notice, 'info')
+    expect(result.current.showProjectLoadDialog).toBe(false)
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    expect(loadProject).not.toHaveBeenCalled()
+  })
+
+  it('a newer question opened during an incomplete save stays an ordinary one, and a toast names the omission', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve(['"take-1.webm"']) }))
+    const { result } = mountActions({ clipCount: 2 })
+    const file = projectFile()
+    act(() => result.current.handleProjectFile(file))
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectFile(file))
+    await act(async () => { finish(); await saving })
+
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith(notice, 'info')
+    expect(loadProject).not.toHaveBeenCalled()
+  })
+
+  it('an in-place Save & Load still refuses, writes nothing and loads nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    leaveOut('picker')
+    vi.mocked(findMissingSources).mockResolvedValue(['"take-1.webm"'])
+    const { result } = mountActions({ clipCount: 2 })
+    // The first save makes the picked file the project's.
+    await act(result.current.handleSaveProject)
+    vi.mocked(saveProjectToFile).mockClear()
+    vi.mocked(deps.showNotification).mockClear()
+
+    act(() => result.current.handleProjectFile(projectFile()))
+    await act(result.current.handleProjectLoadSaveAndLoad)
+
+    expect(saveProjectToFile).not.toHaveBeenCalled()
+    expect(loadProject).not.toHaveBeenCalled()
+    expect(result.current.projectLoadSaveError).toContain('The file was left as it was.')
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(deps.showNotification).not.toHaveBeenCalled()
   })
 })

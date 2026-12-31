@@ -159,6 +159,7 @@ function App() {
     isLoading,
     showProjectLoadDialog,
     projectLoadSaveError,
+    projectLoadIncompleteSave,
     handleSaveProject,
     handleSaveProjectAs,
     forgetProjectFile,
@@ -415,6 +416,7 @@ function App() {
         isOpen={showProjectLoadDialog}
         isSaving={isSaving}
         saveError={projectLoadSaveError}
+        incompleteSave={projectLoadIncompleteSave}
         onCancel={handleProjectLoadCancel}
         onSaveAndLoad={handleProjectLoadSaveAndLoad}
         onDiscardAndLoad={handleProjectLoadDiscardAndLoad}

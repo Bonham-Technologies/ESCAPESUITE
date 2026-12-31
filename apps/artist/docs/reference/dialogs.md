@@ -251,6 +251,16 @@ until the write finishes. If a later selection has opened a new question, finish
 earlier load leaves that question for the user to answer. A failed save or dismissed
 save picker leaves the original question open for another choice, unless already cancelled.
 
+**An incomplete copy asks again (ESCSUITE-696).** When Save & Load's write went through but left out
+media that is no longer stored, by picked file or by download, nothing loads. The same question stays
+open in a second state (`projectLoadIncompleteSave`): a `role="alert"` line says the saved copy is
+incomplete, names each source and warns that loading now replaces the current work. Focus is on
+Cancel, and the only other answer is **Load Anyway** (`handleProjectLoadDiscardAndLoad`), which loads
+the pending file without saving again. Save & Load is not offered: over the file just picked it would
+refuse, and as a download it would leave out the same media. Cancel and Escape keep the project. No
+notice repeats the line, and "Project saved" is not shown. The state belongs to its question, so
+another selection starts from the ordinary one.
+
 **There is one `ProjectLoadDialog`, served from `useProjectActions`** (ESCSUITE-63). It used to
 be rendered *twice*: `App`'s, plus a second instance inside `VideoUploader` with its own
 `showProjectLoadDialog` / `pendingProjectFile` state and its own copies of the replace/merge

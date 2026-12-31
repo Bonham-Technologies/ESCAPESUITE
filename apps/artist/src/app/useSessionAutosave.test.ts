@@ -19,11 +19,11 @@ import {
   AUTOSAVE_GENERIC_NOTICE,
   type SessionAutosaveDeps,
 } from './useSessionAutosave'
-import { clearSessionState, saveSessionState } from '../core/storage'
+import { clearSessionState, saveSessionState, type SessionState } from '../core/storage'
 import { getDB } from '@escapesuite/shared/storage'
 import { useEditorStore } from '../store/projectStore'
 import { resetStoreForTest, video } from '../test/fixtures/projectStore'
-import { AUTO_SAVE_DELAY } from './appConstants'
+import { AUTO_SAVE_DELAY, AUTO_SAVE_MAX_DELAY } from './appConstants'
 import { holdTabLock, tabLockName } from './sessionLock'
 import { createFakeLocks, flushLocks, type FakeLocks } from '../test/doubles/locks'
 
@@ -507,5 +507,267 @@ describe('an empty project never overwrites the slot (ESCSUITE-227)', () => {
     const written = vi.mocked(saveSessionState).mock.calls[0][0]
     expect(written.project.timeline.clips).toEqual([])
     expect(written.sourceVideos.map((v) => v.id)).toEqual([video.id])
+  })
+})
+
+// ESCSUITE-697: playback re-arms the debounce on every tick, so an edit made
+// before or during it used to wait until playback stopped.
+describe('an edit is saved within AUTO_SAVE_MAX_DELAY (ESCSUITE-697)', () => {
+  const TICK = 200
+
+  /** Play for `ms`: the playhead moves every tick. `onTick` gets the time played so far. */
+  const play = async (ms: number, onTick?: (elapsed: number) => void) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += TICK) {
+      onTick?.(elapsed)
+      movePlayhead(useEditorStore.getState().currentTime + TICK / 1000)
+      await vi.advanceTimersByTimeAsync(TICK)
+    }
+  }
+
+  const addMarker = (time: number) => useEditorStore.getState().addMarker(time)
+  const markerTimesOf = (session: SessionState) => session.editor!.markers.map((m) => m.time)
+  const saves = () => vi.mocked(saveSessionState).mock.calls.map(([session]) => session)
+  /** When each save happened, in ms after `start`. */
+  const savedAt = (start: number) => saves().map((session) => session.timestamp - start)
+
+  /** Mounted, with what the editor opened with already saved. */
+  const mountSaved = async () => {
+    const view = mountAutosave()
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+    vi.mocked(saveSessionState).mockClear()
+    return view
+  }
+
+  /** Hold the next write open until the test lets it finish. */
+  const holdNextWrite = () => {
+    let finish!: () => void
+    vi.mocked(saveSessionState).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    return {
+      resolve: async () => {
+        finish()
+        await vi.advanceTimersByTimeAsync(0)
+      },
+    }
+  }
+
+  it('saves a marker 10 s after it was added, once, while a minute plays', async () => {
+    await mountSaved()
+    const start = Date.now()
+    addMarker(3)
+
+    await play(60_000)
+
+    expect(savedAt(start)).toEqual([AUTO_SAVE_MAX_DELAY])
+    expect(markerTimesOf(saves()[0])).toEqual([3])
+
+    // The playhead's own save, once it settles.
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY * 5)
+    expect(saveSessionState).toHaveBeenCalledTimes(2)
+    expect(saves()[1].currentTime).toBeCloseTo(60)
+  })
+
+  it('counts the bound across the re-run a project edit causes', async () => {
+    const { rerender } = await mountSaved()
+    const start = Date.now()
+
+    await play(30_000, (elapsed) => {
+      if (elapsed !== 4_000) return
+      useEditorStore.getState().addTextOverlayClip({ text: 'Title' })
+      rerender({ ...deps, project: useEditorStore.getState().project })
+    })
+
+    expect(savedAt(start)).toEqual([4_000 + AUTO_SAVE_MAX_DELAY])
+    expect(saves()[0].project).toBe(useEditorStore.getState().project)
+    expect(saves()[0].project.timeline.clips).toHaveLength(1)
+  })
+
+  it('does not let selection or zoom restart the bound', async () => {
+    const { rerender } = await mountSaved()
+    const start = Date.now()
+    addMarker(3)
+
+    await play(20_000, (elapsed) => {
+      if (elapsed % 1_000 === 0) rerender({ ...deps, zoom: 1 + elapsed / 1_000 })
+    })
+
+    expect(savedAt(start)).toEqual([AUTO_SAVE_MAX_DELAY])
+  })
+
+  it('saves nothing while the playhead only moves, then once', async () => {
+    await mountSaved()
+
+    await play(60_000)
+    expect(saveSessionState).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY * 5)
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves what the editor opened with, though playback started before the first save', async () => {
+    mountAutosave()
+    const start = Date.now()
+
+    await play(30_000)
+
+    expect(savedAt(start)).toEqual([AUTO_SAVE_MAX_DELAY])
+  })
+
+  it('saves every 10 s while edits keep coming, not on every tick', async () => {
+    await mountSaved()
+    const start = Date.now()
+
+    await play(60_000, (elapsed) => {
+      if (elapsed % 1_000 === 0) addMarker(elapsed / 1_000)
+    })
+
+    expect(savedAt(start)).toEqual([10_000, 20_000, 30_000, 40_000, 50_000, 60_000])
+    expect(markerTimesOf(saves()[5])).toHaveLength(60)
+  })
+
+  it('still saves a brief edit 2 s after it, with nothing playing', async () => {
+    await mountSaved()
+    const start = Date.now()
+    addMarker(3)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(savedAt(start)).toEqual([AUTO_SAVE_DELAY])
+    expect(markerTimesOf(saves()[0])).toEqual([3])
+  })
+
+  it('saves an edit made just before the tab is hidden, within the bound', async () => {
+    await mountSaved()
+    const start = Date.now()
+    addMarker(3)
+    await play(5_000)
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    // A hidden tab draws no frames, so nothing moves the playhead or re-arms.
+    await vi.advanceTimersByTimeAsync(60_000)
+    visibility.mockRestore()
+
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+    expect(savedAt(start)[0]).toBeLessThanOrEqual(AUTO_SAVE_MAX_DELAY)
+    expect(markerTimesOf(saves()[0])).toEqual([3])
+  })
+
+  it('starts no second write while one is outstanding, and then saves the latest edit', async () => {
+    await mountSaved()
+    const slow = holdNextWrite()
+    addMarker(1)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+
+    // Two more edits, far past the bound, while the first write is still out.
+    addMarker(2)
+    await play(15_000)
+    addMarker(3)
+    await play(15_000)
+    expect(saves().map(markerTimesOf)).toEqual([[1]])
+
+    await slow.resolve()
+    expect(saves().map(markerTimesOf)).toEqual([[1], [1, 2, 3]])
+    const { project, markers } = useEditorStore.getState()
+    expect(saves()[1].project).toBe(project)
+    expect(saves()[1].editor!.markers).toBe(markers)
+  })
+
+  it('leaves an edit made during a write to its own debounce when the write settles first', async () => {
+    await mountSaved()
+    const slow = holdNextWrite()
+    addMarker(1)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    addMarker(2)
+    await slow.resolve()
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    expect(saves().map(markerTimesOf)).toEqual([[1], [1, 2]])
+  })
+
+  it('retries a rejected write 10 s later while playback goes on, and says so once', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await mountSaved()
+    vi.mocked(saveSessionState)
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(new Error('disk full'))
+    const start = Date.now()
+    addMarker(3)
+
+    await play(60_000)
+
+    expect(savedAt(start)).toEqual([10_000, 20_000, 30_000])
+    expect(markerTimesOf(saves()[2])).toEqual([3])
+    expect(deps.showNotification).toHaveBeenCalledTimes(1)
+    consoleError.mockRestore()
+  })
+
+  it('does not write the old project back when New Project lands during a write', async () => {
+    const { result, rerender } = await mountSaved()
+    const slow = holdNextWrite()
+    addMarker(1)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    // A save of the old project comes due while the write is out.
+    addMarker(2)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+
+    useEditorStore.getState().resetProject()
+    result.current.clearSession()
+    const { project, sourceVideos } = useEditorStore.getState()
+    rerender({ ...deps, project, sourceVideos })
+    await slow.resolve()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(clearSessionState).toHaveBeenCalledTimes(1)
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+
+    // And the new project's own work is saved as ever.
+    useEditorStore.getState().addSourceVideo(video)
+    rerender({ ...deps, project, sourceVideos: useEditorStore.getState().sourceVideos })
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    expect(saveSessionState).toHaveBeenCalledTimes(2)
+    expect(saves()[1].project).toBe(project)
+    expect(markerTimesOf(saves()[1])).toEqual([])
+  })
+
+  it('bounds an undo that brings back work whose slot was cleared', async () => {
+    const { result } = await mountSaved()
+    const start = Date.now()
+    // The state is the very one last saved, but its slot is gone.
+    result.current.clearSession()
+
+    await play(30_000)
+
+    expect(savedAt(start)).toEqual([AUTO_SAVE_MAX_DELAY])
+  })
+
+  it('drops a save that is due when the editor unmounts', async () => {
+    const { unmount } = await mountSaved()
+    const slow = holdNextWrite()
+    addMarker(1)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    addMarker(2)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+
+    unmount()
+    await slow.resolve()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(saveSessionState).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes a save that is due into the slot of the id the tab has by then', async () => {
+    const { rerender } = await mountSaved()
+    const slow = holdNextWrite()
+    addMarker(1)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+    addMarker(2)
+    await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY)
+
+    rerender({ ...deps, tabId: 'renewed-tab' })
+    await slow.resolve()
+
+    expect(saves().map((session) => session.tabId)).toEqual(['this-tab', 'renewed-tab'])
   })
 })

@@ -435,15 +435,17 @@ describe('saveProject', () => {
     await storeVideo(usedId, new Blob([new Uint8Array([1])], { type: 'video/mp4' }), sourceVideo(usedId))
     await storeVideo(unusedId, new Blob([new Uint8Array([2])], { type: 'video/mp4' }), sourceVideo(unusedId))
 
-    await saveProject(createTestProject(usedId), [sourceVideo(usedId), sourceVideo(unusedId)])
+    // Everything the timeline uses is in the file, so nothing was left out (ESCSUITE-696).
+    expect(await saveProject(createTestProject(usedId), [sourceVideo(usedId), sourceVideo(unusedId)])).toEqual([])
 
     const { index } = await capturedSave()
     expect(index.videos.map((v) => v.id)).toEqual([usedId])
   })
 
-  it('skips a referenced video whose blob is no longer in storage', async () => {
+  it('skips a referenced video whose blob is no longer in storage, and answers its name (ESCSUITE-696)', async () => {
     const missingId = uniqueId('gone')
-    await saveProject(createTestProject(missingId), [sourceVideo(missingId)])
+    const source = { ...sourceVideo(missingId), name: 'take-1.webm' }
+    expect(await saveProject(createTestProject(missingId), [source])).toEqual(['"take-1.webm"'])
 
     const { index } = await capturedSave()
     expect(index.videos).toEqual([])

@@ -24,8 +24,9 @@ transport in `components/Preview/PlaybackControls.tsx` (Space, the arrows, Home,
   fires instead of a play/pause; it stays the transport's key on the canvas, the timeline and body. The
   twin of ESCAPECRAFT's `spaceBelongsToTarget` (ESCSUITE-185).
   A control the mouse focused does not keep Space (ESCSUITE-270): a button clicked with the mouse holds focus,
-  and Space would press it a second time. `Preview/focusModality.ts` records the modality with three
-  capture-phase listeners on `window` (`pointerdown` arms, `keydown` disarms, `focusin` consumes), installed by
+  and Space would press it a second time. `Preview/focusModality.ts` records the modality with
+  capture-phase listeners on `window` (`pointerdown` arms, `keydown` disarms, `focusin` consumes; a window `blur`
+  keeps the answer for when the window comes back, as after the file chooser, ESCSUITE-745), installed by
   `PlaybackControls`; `:focus-visible` cannot be read because Chromium turns it on for the Space keystroke itself
   before any handler runs. ESCAPECRAFT's player is left as it is: three buttons, no toolbar, and its Space rule is
   ESCSUITE-185's own.

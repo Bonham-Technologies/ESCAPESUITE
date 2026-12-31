@@ -20,10 +20,10 @@ import {
   isStorageUnavailable,
   logStorageFailure,
 } from '../core/storageErrors';
-import { AUTO_SAVE_DELAY } from './appConstants';
+import { AUTO_SAVE_DELAY, AUTO_SAVE_MAX_DELAY } from './appConstants';
 import { buildSessionSnapshot, isEmptySession } from './sessionSnapshot';
 import { holdTabLock } from './sessionLock';
-import type { Project, SourceVideo } from '../store/types';
+import type { EditorState, Project, SourceVideo } from '../store/types';
 import type { ShowNotification } from './useNotification';
 
 /**
@@ -46,6 +46,21 @@ export const AUTOSAVE_GENERIC_NOTICE = 'Your session could not be saved — stor
  */
 export function autosaveFailureNotice(error: unknown): string {
   return isQuotaExceeded(error) ? AUTOSAVE_QUOTA_NOTICE : AUTOSAVE_GENERIC_NOTICE;
+}
+
+/** The parts of the state that are the user's work: a change to one is an edit (ESCSUITE-697). */
+const EDITED_PARTS = ['project', 'sourceVideos', 'inPoint', 'outPoint', 'markers'] as const;
+
+/** Where the autosave stands, kept across the effect's re-runs. */
+interface AutosaveProgress {
+  /** The state last handed to storage. Null until the first save, and after one that failed. */
+  saved: EditorState | null;
+  /** When unsaved edits must be saved by (`performance.now()`). Null while there are none. */
+  deadline: number | null;
+  /** A write is outstanding. */
+  writing: boolean;
+  /** A save came due while a write was outstanding. */
+  due: boolean;
 }
 
 /** What re-arms the autosave, and what switches it off. */
@@ -92,15 +107,23 @@ export function useSessionAutosave({
   // causing a render.
   const hasReportedFailureRef = useRef(false);
 
+  // Refs for the same reason. `saveRef` is the running effect's `save`, so a
+  // write that settles after a re-run saves for the current tab id, and after
+  // an unmount saves nothing.
+  const progressRef = useRef<AutosaveProgress>({ saved: null, deadline: null, writing: false, due: false });
+  const saveRef = useRef<(() => void) | null>(null);
+
   // Auto-save session on state changes (debounced)
   //
   // `currentTime` re-arms the debounce but is deliberately NOT a dependency:
   // playback writes it every ~200 ms, and a dependency would re-render App —
   // and with it the whole timeline — on every tick. A store subscription gets
-  // the same re-arming without the render, so the behaviour is unchanged: while
-  // the playhead is moving the timer never elapses, and the session is written
-  // AUTO_SAVE_DELAY after it settles. The payload is read at fire time rather
-  // than closed over, so it is always the latest state.
+  // the same re-arming without the render: a playhead that only moves is
+  // written AUTO_SAVE_DELAY after it settles, not on every tick. An unsaved
+  // edit is not held off that long: it is written AUTO_SAVE_MAX_DELAY after it
+  // was made at the latest, however long playback runs (ESCSUITE-697). The
+  // payload is read at fire time rather than closed over, so it is always the
+  // latest state.
   useEffect(() => {
     if (!sessionRestored) return;
 
@@ -108,25 +131,39 @@ export function useSessionAutosave({
     // neither offers the saved session nor writes over it.
     if (suppressRestore) return;
 
+    const progress = progressRef.current;
     let timeoutId: ReturnType<typeof setTimeout>;
 
-    const arm = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        const state = useEditorStore.getState();
-        // This tab's own slot (ESCSUITE-274): no other tab writes it, so a
-        // tab that crashes keeps its session however long another edits.
-        const session: SessionState = buildSessionSnapshot(state, Date.now(), tabId);
-        // An empty project never overwrites the slot — Start Fresh, New
-        // Project's own clear and a media-library storage clear that leaves
-        // no source and no clip (ESCSUITE-307, `components/VideoUploader.tsx`)
-        // are the ways a slot is emptied on purpose.
-        if (isEmptySession(session)) return;
-        saveSessionState(session).then(
+    // One write at a time (ESCSUITE-697). IndexedDB runs overlapping writes in
+    // the order they were issued, so an older one could not land last anyway;
+    // this keeps slow storage from collecting a queue of whole projects.
+    const save = () => {
+      if (progress.writing) {
+        progress.due = true;
+        return;
+      }
+      const state = useEditorStore.getState();
+      progress.saved = state;
+      progress.deadline = null;
+      // This tab's own slot (ESCSUITE-274): no other tab writes it, so a
+      // tab that crashes keeps its session however long another edits.
+      const session: SessionState = buildSessionSnapshot(state, Date.now(), tabId);
+      // An empty project never overwrites the slot — Start Fresh, New
+      // Project's own clear and a media-library storage clear that leaves
+      // no source and no clip (ESCSUITE-307, `components/VideoUploader.tsx`)
+      // are the ways a slot is emptied on purpose.
+      if (isEmptySession(session)) return;
+      progress.writing = true;
+      saveSessionState(session)
+        .then(
           () => {
             hasReportedFailureRef.current = false;
           },
           (error: unknown) => {
+            // Nothing was stored, so everything is unsaved again. The next
+            // re-arm retries it, within the bound counted from here.
+            progress.saved = null;
+            progress.deadline ??= performance.now() + AUTO_SAVE_MAX_DELAY;
             // Storage the browser will not open (ESCSUITE-414) fails every
             // tick: logged once for the page, and no toast, because the media
             // library's notice already says why and "storage may be full"
@@ -141,8 +178,30 @@ export function useSessionAutosave({
               showNotification(autosaveFailureNotice(error), 'error');
             }
           }
-        );
-      }, AUTO_SAVE_DELAY);
+        )
+        .then(() => {
+          const { due } = progress;
+          progress.writing = false;
+          progress.due = false;
+          if (due) saveRef.current?.();
+        });
+    };
+    saveRef.current = save;
+
+    const arm = () => {
+      clearTimeout(timeoutId);
+      // The save already due writes whatever is latest when it runs.
+      if (progress.due) return;
+      const { saved } = progress;
+      const state = useEditorStore.getState();
+      const now = performance.now();
+      if (saved === null || EDITED_PARTS.some((part) => state[part] !== saved[part])) {
+        progress.deadline ??= now + AUTO_SAVE_MAX_DELAY;
+      } else {
+        progress.deadline = null;
+      }
+      const untilDeadline = progress.deadline === null ? Infinity : progress.deadline - now;
+      timeoutId = setTimeout(save, Math.max(0, Math.min(AUTO_SAVE_DELAY, untilDeadline)));
     };
 
     arm();
@@ -159,6 +218,7 @@ export function useSessionAutosave({
     });
 
     return () => {
+      saveRef.current = null;
       clearTimeout(timeoutId);
       unsubscribe();
     };
@@ -178,6 +238,12 @@ export function useSessionAutosave({
 
   const clearSession = useCallback(() => {
     if (suppressRestore) return;
+    // Nothing is stored after this, and no save of the old project is owed. A
+    // write still outstanding was issued first, so the clear lands after it.
+    const progress = progressRef.current;
+    progress.saved = null;
+    progress.deadline = null;
+    progress.due = false;
     // Not awaited: New Project lands now whatever storage does about it.
     clearSessionState(tabId).catch((error: unknown) => logStorageFailure('Failed to clear the session:', error));
   }, [suppressRestore, tabId]);
