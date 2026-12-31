@@ -7,6 +7,13 @@
 /** Auto-save debounce delay, in milliseconds. */
 export const AUTO_SAVE_DELAY = 2000;
 
+/**
+ * The longest an edit waits to be auto-saved, in milliseconds (ESCSUITE-697).
+ * Playback re-arms the debounce on every tick, so without this an edit made
+ * before or during playback was saved only once playback stopped.
+ */
+export const AUTO_SAVE_MAX_DELAY = 10_000;
+
 /** Shortest the timeline panel can be dragged, in pixels. */
 export const MIN_TIMELINE_HEIGHT = 120;
 

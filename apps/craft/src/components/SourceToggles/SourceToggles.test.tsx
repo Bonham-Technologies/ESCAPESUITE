@@ -6,7 +6,7 @@
 // the browser cannot offer it, and which source name it reports when clicked.
 // The audio meters underneath have their own visibility rule — an audio source
 // *and* a take in progress — and each of its combinations is covered.
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SourceToggles, type RecordingSource } from './SourceToggles'
@@ -584,5 +584,36 @@ describe('SourceToggles "Test microphone"', () => {
       microphoneTest: { status: 'listening', level: 0.2, message: '' },
     })
     expect(container.querySelectorAll('[class*="sourceToggle"] button[aria-pressed]')).toHaveLength(4)
+  })
+})
+
+// ESCSUITE-737: the rows' reasons are tooltips, so a blocked device also says so on the page.
+describe('SourceToggles blocked devices line', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const denied = { available: false, reason: 'permission_denied', message: 'blocked' } as const
+
+  it('names the blocked devices and links to the guide', () => {
+    renderToggles({ detailedCapabilities: { webcam: denied, microphone: denied } })
+    expect(screen.getByText(/^The browser is blocking the camera and the microphone\./)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })).toHaveAttribute(
+      'href',
+      '/docs/offline#on-a-cis-hardened-browser'
+    )
+  })
+
+  it('is absent for a missing device, and before detection has answered', () => {
+    const { container } = renderToggles({
+      detailedCapabilities: { webcam: { available: false, reason: 'no_device', message: 'No camera' } },
+    })
+    expect(container).not.toHaveTextContent('The browser is blocking')
+    const checking = renderToggles({ detailedCapabilities: { webcam: denied }, capabilitiesReady: false })
+    expect(checking.container).not.toHaveTextContent('The browser is blocking')
+  })
+
+  it('is absent in an embedded page, where the host page has to allow the devices', () => {
+    vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
+    const { container } = renderToggles({ detailedCapabilities: { webcam: denied } })
+    expect(container).not.toHaveTextContent('The browser is blocking')
   })
 })

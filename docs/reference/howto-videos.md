@@ -255,7 +255,7 @@ line, two lines, and on screen for at least 5/6 s.
 3. Write the project at the planned times, with every clip other than the take in `items`.
 4. Run the tests above, then the video.
 
-**A control with no role** (a drop zone, a clip, a trim handle) is given by a CSS `selector` in place of
+**A control with no role** (a clip, a trim handle) is given by a CSS `selector` in place of
 `role` and `name`. Either way it must match exactly one element, or the run stops. Class names from CSS
 modules are hashed, so match a part of one, and check what else holds that part: `[class*="dropZone"]`
 also matches the zone's icon and text, and a clip has two trim handles. Prefer an attribute the app

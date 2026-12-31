@@ -124,7 +124,7 @@ test('the Nightly checks saved work in Chrome and Edge on Windows: control, poli
 
 test('the Windows checker flags a missing browser, a missing allowlist, a red run that stops the rest and a secret', () => {
   assert.deepEqual(stigWindowsProblems(nightly.replace('browser: [chrome, msedge]', 'browser: [chrome]')), ['the job does not run Chrome and Edge']);
-  assert.deepEqual(stigWindowsProblems(nightly.replace(' install --allowlist', ' install')), ['the allowlist install is missing']);
+  assert.deepEqual(stigWindowsProblems(nightly.replace('stig-policy.mjs install --allowlist', 'stig-policy.mjs install')), ['the allowlist install is missing']);
   const [before, after] = nightly.split(/^(?= {2}stig-windows:$)/m);
   assert.deepEqual(stigWindowsProblems(before + after.replace('!cancelled() && steps.stig-build', 'steps.stig-build')), ['a red run stops the ones after it']);
   assert.deepEqual(stigWindowsProblems(before + after.replace('CI: true', 'CI: ${{ secrets.X }}')), ['the job reads a secret']);

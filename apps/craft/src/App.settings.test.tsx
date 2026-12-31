@@ -132,7 +132,7 @@ describe('App capability detection', () => {
           microphone: {
             available: false,
             reason: 'permission_denied',
-            message: 'Microphone access was denied. Check your browser settings.',
+            message: 'The browser is blocking the microphone.',
           },
         }
       )
@@ -145,7 +145,7 @@ describe('App capability detection', () => {
     expect(toggle('Webcam')).toBeEnabled();
     expect(screen.getByTitle('Recording requires a secure connection (HTTPS)')).toBeTruthy();
     expect(
-      screen.getByTitle('Microphone access was denied. Check your browser settings.')
+      screen.getByTitle('The browser is blocking the microphone.')
     ).toBeTruthy();
     expect(document.querySelectorAll('[class*="unavailableIcon"]')).toHaveLength(2);
   });

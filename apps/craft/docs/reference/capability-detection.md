@@ -3,7 +3,8 @@
 Enhanced capability detection with detailed unavailability reasons:
 - **CapabilityUnavailableReason**: `'api_not_supported'`, `'permission_denied'`, `'permission_dismissed'`, `'no_device'`, `'not_secure_context'`, `'browser_not_supported'`, `'policy_blocked'`
 - **DetailedCapabilities**: Returns both boolean availability and reason/message for each capability
-- **UI Integration**: Unavailable options are greyed out with explanatory tooltips
+- **UI Integration**: Unavailable options are greyed out with explanatory tooltips. A blocked camera or
+  microphone also gets a line under Sources that points to the guide (ESCSUITE-737, `errors-and-notices.md`)
 - Checks Permissions API where available for pre-emptive status detection
 
 ## Share-picker audio hint (ESCSUITE-658)

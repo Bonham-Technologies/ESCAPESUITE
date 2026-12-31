@@ -21,12 +21,12 @@
     "sha256": "917eda6963a6673cd0b562171902f8aa1007e94b27da4cc6b243b81bfa3a8ad5"
   },
   "/limitations": {
-    "lastmod": "2026-12-30",
+    "lastmod": "2026-12-31",
     "sources": [
       "src/pages/Limitations/Limitations.tsx",
       "src/pages/Limitations/limitationsData.ts"
     ],
-    "sha256": "5315b104360da3d047ad69f7b93a7fd5cf06d4884a40b55d67f76d5bd538f061"
+    "sha256": "aa15878d1f1a8f9f7bd4e1676d2905bbbb9eb421757a7b7d7b81badd85d312d0"
   },
   "/docs": {
     "lastmod": "2026-12-25",
@@ -86,13 +86,13 @@
     "sha256": "77bd4826b5b55e1e1ed5f03ac522026fa6b627f39cce2a5860e29acae2729b4b"
   },
   "/docs/offline": {
-    "lastmod": "2026-12-30",
+    "lastmod": "2026-12-31",
     "sources": [
       "../../docs/user/offline.md",
       "src/lib/markdown.ts",
       "src/pages/Docs/DocPage.tsx"
     ],
-    "sha256": "348d1f197408e57e6b33144613b0d5ecc0d4f42ae9ab0f2d64208e1a606db2bc"
+    "sha256": "bd274332a944a78775da02ea5a0ba3468b5a2f8c82155b9805c5c108472175eb"
   },
   "/docs/privacy": {
     "lastmod": "2026-12-25",

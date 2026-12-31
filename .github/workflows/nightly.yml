@@ -12,6 +12,8 @@ name: Nightly
 # - in a job of its own, record, edit, export and reopen in a browser set up to the DISA Chrome
 #   STIG, beside the same tests without it (ESCSUITE-654; not in PR CI);
 # - what that setup does to saved work in Chrome and Edge on Windows (ESCSUITE-729);
+# - at the end of the STIG job, the same builds with screen, camera and microphone capture turned
+#   off, as the CIS Chrome benchmark does, and then with the suite's address allowed (ESCSUITE-737);
 # - record, hand off and export in the Firefox ESR that Mozilla ships (ESCSUITE-736).
 #
 # Informational for PRs: `ci-status` (ci.yml) never depends on this workflow. A red
@@ -496,6 +498,52 @@ jobs:
         env:
           CI: true
           STIG_RUN: policy
+
+      # ESCSUITE-737: the three capture settings of the CIS Chrome benchmark's Level 2, on the
+      # builds above (apps/e2e/playwright.cis.config.ts). The STIG's settings go first: the two
+      # were never measured together. The runs need a display: a browser with no window shows no
+      # share picker. A red run does not stop the ones after it.
+      - name: Remove the STIG policy
+        id: stig-removed
+        if: ${{ !cancelled() && steps.stig-build.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/stig-policy.mjs remove
+
+      - name: Run the CIS suite without the policy (control)
+        if: ${{ !cancelled() && steps.stig-removed.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm exec playwright test --config=playwright.cis.config.ts
+        env:
+          CI: true
+          CIS_RUN: control
+
+      - name: Turn capture off (CIS policy)
+        id: cis-policy
+        if: ${{ !cancelled() && steps.stig-removed.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/cis-policy.mjs install
+
+      - name: Run the CIS suite under the policy
+        if: ${{ !cancelled() && steps.cis-policy.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm exec playwright test --config=playwright.cis.config.ts
+        env:
+          CI: true
+          CIS_RUN: policy
+
+      - name: Allow the suite's addresses (CIS policy with allowlist)
+        id: cis-allowlist
+        if: ${{ !cancelled() && steps.stig-removed.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: sudo "$(command -v node)" scripts/cis-policy.mjs install --allowlist
+
+      - name: Run the CIS suite under the policy with the allowlist
+        if: ${{ !cancelled() && steps.cis-allowlist.outcome == 'success' }}
+        working-directory: apps/e2e
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm exec playwright test --config=playwright.cis.config.ts
+        env:
+          CI: true
+          CIS_RUN: allowlist
 
       - name: Upload STIG test results
         uses: actions/upload-artifact@v7.0.2

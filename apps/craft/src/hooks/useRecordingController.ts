@@ -48,6 +48,7 @@ import {
   NO_SYSTEM_AUDIO,
   REGION_LOST,
   SAVE_FAILED,
+  SCREEN_BLOCKED,
   START_FAILED,
   SEPARATE_TRACK_NOT_SAVED,
   TAKE_NOT_CRASH_PROTECTED,
@@ -171,6 +172,9 @@ function captureFailureReason(name: string | undefined): CaptureFailureReason {
  * sentence that reads as if the screen share failed. "Nothing happened" is
  * otherwise indistinguishable from a bug.
  *
+ * A share the browser refused without showing its picker says that instead
+ * (ESCSUITE-737): nobody cancelled anything, and trying again will not help.
+ *
  * A recorder whose AudioContext never started says so (ESCSUITE-390).
  *
  * Anything else — a recorder that failed to initialise, a refusal that came
@@ -182,6 +186,7 @@ function captureFailureReason(name: string | undefined): CaptureFailureReason {
 export function startFailureNotice(error: unknown): string {
   const name = failureName(error);
   if (error instanceof CaptureRequestError) {
+    if (error.withoutAsking) return SCREEN_BLOCKED;
     return captureFailed(error.source, captureFailureReason(name));
   }
   if (error instanceof AudioOutputUnavailableError) return AUDIO_UNAVAILABLE;

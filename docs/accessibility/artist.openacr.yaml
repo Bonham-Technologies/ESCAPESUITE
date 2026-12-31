@@ -17,7 +17,7 @@ vendor:
   email: support@bonham.tech
   website: https://bonham.tech
 report_date: "2026-12-22"
-last_modified_date: "2026-12-29"
+last_modified_date: "2026-12-31"
 version: 1
 notes: Self-assessed from the source code and its automated tests, as of commit 47b3054d. A row with a "Read:" date was read again on that day (UTC), after a change to what it describes. Not a certification. No manual test with assistive technology has been done. "Not evaluated" is used on Level A and AA and Section 508 rows, which the VPAT does not allow. docs/ACCESSIBILITY-CONFORMANCE.md explains the levels.
 evaluation_methods_used: Reading the source code, and the automated tests named in each row (Playwright, axe-core and Vitest).
@@ -110,12 +110,13 @@ chapters:
             adherence:
               level: partially-supports
               notes: |-
-                Tests work the File menu, playback, the keyframe panel and the clips on the timeline (choosing, moving and trimming one) from the keyboard. Other controls are not all tested.
+                Tests work the File menu, playback, adding media, the keyframe panel and the clips on the timeline (choosing, moving and trimming one) from the keyboard. Other controls are not all tested.
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: arrow keys move focus inside the File menu
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: Space bar toggles play/pause
                 Evidence: apps/e2e/tests/accessibility/keyboard-navigation.spec.ts :: the keyframe panel is operable from the keyboard and passes axe
                 Evidence: apps/e2e/tests/regressions/ESCSUITE-661.spec.ts :: a clip is reached, selected, moved, trimmed and undone from the keyboard
-                Read: 2026-12-23
+                Evidence: apps/e2e/tests/regressions/ESCSUITE-745.spec.ts :: media is added from the keyboard with Enter and with Space
+                Read: 2026-12-31
       - num: 2.1.2
         components:
           - name: web

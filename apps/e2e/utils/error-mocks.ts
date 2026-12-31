@@ -122,16 +122,17 @@ export async function mockMicrophonePermissionDenied(page: Page): Promise<void> 
 /**
  * Mock permission denied for screen capture
  */
-export async function mockScreenShareDenied(page: Page): Promise<void> {
+export async function mockScreenShareDenied(page: Page, { afterMs = 500 } = {}): Promise<void> {
   await installMediaDevicesLayer(page)
-  await page.addInitScript(() => {
+  await page.addInitScript((wait) => {
     const getDisplayMedia = async () => {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
       throw new DOMException('Permission denied', 'NotAllowedError')
     }
 
     ;(window as unknown as { __layerMediaDevices: (o: Record<string, unknown>) => void })
       .__layerMediaDevices({ getDisplayMedia })
-  })
+  }, afterMs)
 }
 
 /**

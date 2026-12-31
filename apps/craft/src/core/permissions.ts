@@ -1,6 +1,7 @@
 // Permission and capability detection for recording features
 
 import { CAPTURE_FRAME_RATE } from './captureFrameRate';
+import { isEmbedded } from '@escapesuite/shared/config';
 import { microphoneConstraints, webcamConstraints } from './captureDevices';
 import type {
   EnvironmentCapabilities,
@@ -159,7 +160,7 @@ export async function detectCapabilities(): Promise<CapabilityDetectionResult> {
       if (cameraPermission === 'denied') {
         detailed.webcam = unavailable(
           'permission_denied',
-          'Camera access was denied. Check your browser settings.'
+          "The browser is blocking the camera, in its settings for this site or in your organisation's."
         );
       } else if (!hasVideoDevice) {
         detailed.webcam = unavailable('no_device', 'No camera found on this device');
@@ -172,7 +173,7 @@ export async function detectCapabilities(): Promise<CapabilityDetectionResult> {
       if (micPermission === 'denied') {
         detailed.microphone = unavailable(
           'permission_denied',
-          'Microphone access was denied. Check your browser settings.'
+          "The browser is blocking the microphone, in its settings for this site or in your organisation's."
         );
       } else if (!hasAudioDevice) {
         detailed.microphone = unavailable('no_device', 'No microphone found on this device');
@@ -234,11 +235,18 @@ export type CaptureSource = 'screen' | 'webcam' | 'microphone';
  */
 export class CaptureRequestError extends Error {
   readonly source: CaptureSource;
+  /** The browser refused by itself, before it asked the person (ESCSUITE-737). */
+  readonly withoutAsking: boolean;
 
-  constructor(source: CaptureSource, message: string, options: { cause: unknown }) {
+  constructor(
+    source: CaptureSource,
+    message: string,
+    options: { cause: unknown; withoutAsking?: boolean }
+  ) {
     super(message, options);
     this.name = 'CaptureRequestError';
     this.source = source;
+    this.withoutAsking = options.withoutAsking ?? false;
   }
 }
 
@@ -251,12 +259,38 @@ export class CaptureRequestError extends Error {
 function captureRequestFailed(
   source: CaptureSource,
   error: unknown,
-  messages: { NotAllowedError: string; NotFoundError: string; other: string }
+  messages: { NotAllowedError: string; NotFoundError: string; other: string },
+  withoutAsking = false
 ): never {
   const name = error instanceof Error ? error.name : undefined;
   const message =
     name === 'NotAllowedError' || name === 'NotFoundError' ? messages[name] : messages.other;
-  throw new CaptureRequestError(source, message, { cause: error });
+  throw new CaptureRequestError(source, message, { cause: error, withoutAsking });
+}
+
+/**
+ * A share refused sooner than this was refused by the browser, not by a person:
+ * nobody can read and cancel a picker that fast. Chromium with
+ * `ScreenCaptureAllowed` off answers in under 10 ms (ESCSUITE-737).
+ */
+const NO_PICKER_MS = 300;
+
+/**
+ * Whether a refused share was refused without a picker. Claimed only for Chrome
+ * and Edge, which have that policy: Firefox also refuses at once for a while
+ * after a person cancelled its picker. Not claimed in an embedded page, where
+ * the host page's own permissions policy refuses at once too, nor when the
+ * browser says that the operating system refused.
+ */
+function refusedWithoutPicker(error: unknown, elapsedMs: number): boolean {
+  const { name, message } = (error ?? {}) as { name?: string; message?: string };
+  return (
+    name === 'NotAllowedError' &&
+    elapsedMs < NO_PICKER_MS &&
+    ['chrome', 'edge'].includes(getBrowserName()) &&
+    !/by system/i.test(message ?? '') &&
+    !isEmbedded()
+  );
 }
 
 /**
@@ -309,14 +343,20 @@ export async function requestScreenCapture(
     ...(withSystemAudio && { audioSelection: 'preferred' as const }),
   };
 
+  const askedAt = performance.now();
   try {
     return await navigator.mediaDevices.getDisplayMedia(extendedConstraints);
   } catch (error) {
-    captureRequestFailed('screen', error, {
-      NotAllowedError: 'Screen capture permission denied',
-      NotFoundError: 'No screen available for capture',
-      other: 'Screen capture failed',
-    });
+    captureRequestFailed(
+      'screen',
+      error,
+      {
+        NotAllowedError: 'Screen capture permission denied',
+        NotFoundError: 'No screen available for capture',
+        other: 'Screen capture failed',
+      },
+      refusedWithoutPicker(error, performance.now() - askedAt)
+    );
   }
 }
 
