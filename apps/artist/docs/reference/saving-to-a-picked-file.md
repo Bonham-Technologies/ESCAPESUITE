@@ -105,7 +105,8 @@ checked before anything is awaited, and the download path adds no `await` in fro
   without the missing media, so picking the project's own file in Save As would lose the media
   only it may hold. It does not
   say to import the media again: an import makes a new source with a new id, which the clips
-  that use the missing one do not pick up. The download path is unchanged.
+  that use the missing one do not pick up. The download path makes a new file, so it never
+  refuses; it names what it left out (below).
 - **The check comes first** (ESCSUITE-497). An in-place Save calls `findMissingSources` (a used
   source with no stored bytes, by name, or one the library no longer lists, by id) before
   anything else, so a save that would refuse opens no permission prompt and touches no file.
@@ -117,12 +118,13 @@ checked before anything is awaited, and the download path adds no `await` in fro
   so nothing in it can be lost. They pass `{ leaveOutMissing: true }`: the file is written as the
   download writes it, without the sources that have no bytes, and the save says so instead of
   "Project saved successfully": `Project saved without the media for "<name>", which is no longer
-  stored in this browser. The clips that use it stay in the project, without media.` This matches the
-  download's behaviour before ESCSUITE-470 (which said nothing) rather than asking first with a
-  confirm dialog: the picker is still reached before any `await`, and a cancelled picker still
-  saves nothing. The new file becomes the project's, so the next Save writes in place and refuses
-  until its clips are removed. When Save & Load goes ahead, the load notice follows at
-  once. If Cancel, Escape or another selection stops the load while the write finishes,
+  stored in this browser. The clips that use it stay in the project, without media.` It does not ask
+  first with a confirm dialog: the picker is still reached before any `await`, and a cancelled picker
+  still saves nothing. The new file becomes the project's, so the next Save writes in place and refuses
+  until its clips are removed. A download says the same (ESCSUITE-696): `saveProject` answers the
+  names it left out, as `saveProjectToFile` does, and `writeFile` returns them on every path. It used
+  to drop them and say "Project saved successfully".
+  If Cancel, Escape or another selection stops a Save & Load while the write finishes,
   the editor reports the ordinary Save result, including any omitted media (ESCSUITE-687).
 - **Save As** (File menu, only where the picker exists; no shortcut) always asks and makes the new
   file the project's. When the project already has a file, it suggests `<project name> copy.veditor`
@@ -147,7 +149,8 @@ checked before anything is awaited, and the download path adds no `await` in fro
   ref, so a press in the same tick is caught): it would open a second picker and clear `isSaving`
   while the first still wrote.
 - **Save & Load** in the "unsaved work" dialog saves the same way; a cancelled picker loads
-  nothing and leaves the dialog up.
+  nothing and leaves the dialog up. A copy that left media out, picked or downloaded, loads nothing
+  either: the dialog stays, says so and asks again (ESCSUITE-696, `dialogs.md`).
 - `.veditor` is unchanged.
 
 ## Testing
@@ -170,6 +173,8 @@ checked before anything is awaited, and the download path adds no `await` in fro
   `apps/e2e/tests/regressions/ESCSUITE-497.spec.ts` deletes a clip's stored bytes, then checks
   that the first Save writes a project file and names the source, and that the Save after it
   refuses, opens no picker and leaves that file's bytes as they were.
+  `apps/e2e/tests/regressions/ESCSUITE-696.spec.ts` does the same to a download, in every browser,
+  and to Save & Load by both paths.
 
 Out of scope: Firefox and Safari (no save picker), the `.veditor` format, the three-hour export
 limit.

@@ -62,7 +62,8 @@
     {
       "id": "drop-zone",
       "step": "point-library",
-      "selector": "div:has(> input[aria-label=\"Add media files\"])",
+      "role": "button",
+      "name": "Drop media or click to browse",
       "box": {
         "x": 8,
         "y": 129,

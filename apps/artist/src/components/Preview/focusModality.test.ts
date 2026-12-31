@@ -48,10 +48,32 @@ describe('focus modality tracker (ESCSUITE-270)', () => {
     expect(wasFocusedByPointer()).toBe(true)
   })
 
-  it('uninstall removes all three listeners', () => {
+  // ESCSUITE-745: the file chooser takes the window's focus and gives it back.
+  it.each([
+    ['pointer', 'pointerdown', true],
+    ['keyboard', 'keydown', false],
+  ])('keeps %s focus when the window loses focus and gets it back', (_, how, byPointer) => {
+    fire(button, how)
+    button.focus() // jsdom fires its focusin
+    fire(window, 'blur')
+    fire(button, 'focusin')
+    expect(wasFocusedByPointer()).toBe(byPointer)
+  })
+
+  it('records a Tab back to the same control after the window came back', () => {
+    fire(button, 'pointerdown')
+    button.focus()
+    fire(window, 'blur')
+    fire(button, 'focusin')
+    fire(button, 'keydown')
+    fire(button, 'focusin')
+    expect(wasFocusedByPointer()).toBe(false)
+  })
+
+  it('uninstall removes every listener', () => {
     const remove = vi.spyOn(window, 'removeEventListener')
     uninstall()
-    expect(remove.mock.calls.map((c) => c[0]).sort()).toEqual(['focusin', 'keydown', 'pointerdown'])
+    expect(remove.mock.calls.map((c) => c[0]).sort()).toEqual(['blur', 'focusin', 'keydown', 'pointerdown'])
     remove.mockRestore()
     fire(button, 'pointerdown')
     fire(button, 'focusin')

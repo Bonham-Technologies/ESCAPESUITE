@@ -611,33 +611,36 @@ export function VideoUploader({ onProjectFile, showNotification, clearSession }:
 
   return (
     <div className={styles.container}>
-      <div
+      {/* ESCSUITE-745: a button, so a keyboard reaches and works it. */}
+      <button
+        type="button"
         className={`${styles.dropZone} ${isDragOver ? styles.dragOver : ''}`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={handleClick}
       >
-        <div className={styles.dropZoneIcon}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <span className={styles.dropZoneIcon}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
-        </div>
-        <div className={styles.dropZoneText}>
+        </span>
+        <span className={styles.dropZoneText}>
           Drop media or click to browse
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="video/*,image/*,audio/*,.srt,.vtt,.veditor"
-          multiple
-          onChange={handleFileChange}
-          className={styles.fileInput}
-          aria-label="Add media files"
-        />
-      </div>
+        </span>
+      </button>
+      {/* Outside the button, which may not contain one; the button opens it. */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*,image/*,audio/*,.srt,.vtt,.veditor"
+        multiple
+        onChange={handleFileChange}
+        className={styles.fileInput}
+        aria-label="Add media files"
+      />
 
       {/*
         ESCSUITE-414: role="status", as the import rows below: it is news when

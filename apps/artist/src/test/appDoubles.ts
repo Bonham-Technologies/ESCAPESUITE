@@ -88,10 +88,11 @@ export function projectManagerDouble() {
   // no suite mocks, so `instanceof` means the same in the hook under test and
   // in the test that throws it (ESCSUITE-260).
   return {
-    saveProject: vi.fn(() => Promise.resolve()),
+    // Both writers answer the names of the sources they left out (ESCSUITE-497,
+    // ESCSUITE-696): none.
+    saveProject: vi.fn(() => Promise.resolve([] as string[])),
     loadProject: vi.fn(() => Promise.resolve({ project: {}, sourceVideos: [] })),
     showOpenProjectDialog: vi.fn(() => Promise.resolve(null)),
-    // Answers the names of the sources it left out (ESCSUITE-497): none.
     saveProjectToFile: vi.fn(() => Promise.resolve([] as string[])),
     // The in-place Save's check (ESCSUITE-497): every source is stored.
     findMissingSources: vi.fn(() => Promise.resolve([] as string[])),

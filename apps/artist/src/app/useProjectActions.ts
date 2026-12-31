@@ -69,6 +69,13 @@ export interface ProjectActions {
    * says it alone (ESCSUITE-675, ESCSUITE-733). Null otherwise.
    */
   projectLoadSaveError: string | null;
+  /**
+   * What the last Save & Load's copy left out, for that dialog, which stays
+   * open and asks again before it replaces the project (ESCSUITE-696). The
+   * load that goes ahead anyway is `handleProjectLoadDiscardAndLoad`. Null
+   * otherwise.
+   */
+  projectLoadIncompleteSave: string | null;
   handleSaveProject: () => Promise<void>;
   /**
    * Save to a file picked now, which later saves then write over
@@ -103,8 +110,8 @@ function reportSave(leftOut: string[], showNotification: ShowNotification) {
 }
 
 /**
- * What a save that wrote a new file without some sources' media says
- * (ESCSUITE-497). `leftOut` holds each source's quoted name. It does not say
+ * What a save that wrote a new file, picked or downloaded, without some
+ * sources' media says (ESCSUITE-497). `leftOut` holds each source's quoted name. It does not say
  * "import it again": an import makes a new source, which the clips that use
  * the missing one do not pick up.
  */
@@ -180,6 +187,7 @@ export function useProjectActions({
   const decision = useRef<Request | null>(null);
   // Kept with the question it belongs to, so another question never shows it.
   const [saveFailure, setSaveFailure] = useState<{ question: Request; reason: string } | null>(null);
+  const [incompleteSave, setIncompleteSave] = useState<{ question: Request; notice: string } | null>(null);
 
   // Cancelling a question revokes only the replacement, never the write.
   // Keep all save entry points locked, including same-tick shortcuts, until
@@ -238,10 +246,7 @@ export function useProjectActions({
   const writeFile = useCallback(async (saveAs: boolean): Promise<string[] | null> => {
     const editor = currentEditorBlock();
     assertEditorForSave(editor);
-    if (!canPickSaveFile()) {
-      await saveProject(project, sourceVideos, undefined, editor);
-      return [];
-    }
+    if (!canPickSaveFile()) return saveProject(project, sourceVideos, undefined, editor);
     const owner = documentRef.current;
     const current = saveAs ? null : owner.file;
     const reservation = reserveFile(pendingWrites.current);
@@ -269,8 +274,7 @@ export function useProjectActions({
       if (destination.kind === 'cancelled') return null;
       if (destination.kind === 'download') {
         reservation.identify(null);
-        await saveProject(project, sourceVideos, undefined, editor);
-        return [];
+        return await saveProject(project, sourceVideos, undefined, editor);
       }
       reservation.identify(destination.handle);
       await reservation.wait(destination.handle);
@@ -517,11 +521,11 @@ export function useProjectActions({
     // fails for any reason did not happen, so the load must not either, and
     // the user has to be able to choose again.
     const request = opening.current;
+    let leftOut: string[] | null;
     try {
       // A cancelled picker saves nothing. If the question was dismissed,
-      // report the save below. Only a load that goes ahead skips the warning
-      // here: the project it was in is being closed.
-      const leftOut = await writeProject(false);
+      // report the save below.
+      leftOut = await writeProject(false);
       if (!leftOut || !attempt.accept(leftOut)) return;
     } catch (error) {
       const askedAgain = decision.current === pendingProjectFile;
@@ -538,6 +542,13 @@ export function useProjectActions({
       if (save?.question === pendingProjectFile && save.leftOut) {
         reportSave(save.leftOut, showNotification);
       }
+      return;
+    }
+    // The copy is not the whole project, so replacing the project is a new
+    // choice. The question stays open and says so itself: no toast repeats
+    // it (ESCSUITE-696).
+    if (leftOut.length > 0) {
+      setIncompleteSave({ question: pendingProjectFile, notice: leftOutNotice(leftOut) });
       return;
     }
     decision.current = null;
@@ -582,6 +593,8 @@ export function useProjectActions({
     isLoading,
     showProjectLoadDialog,
     projectLoadSaveError: saveFailure && saveFailure.question === pendingProjectFile ? saveFailure.reason : null,
+    projectLoadIncompleteSave:
+      incompleteSave && incompleteSave.question === pendingProjectFile ? incompleteSave.notice : null,
     handleSaveProject,
     handleSaveProjectAs,
     forgetProjectFile: forgetHostProjectFile,

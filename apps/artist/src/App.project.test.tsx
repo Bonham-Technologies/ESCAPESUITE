@@ -289,6 +289,25 @@ describe('App project lifecycle', () => {
       consoleError.mockRestore()
     })
 
+    it('asks again when that save left media out, and loads only on Load Anyway (ESCSUITE-696)', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const user = userEvent.setup()
+      vi.mocked(saveProject).mockResolvedValueOnce(['"take-1.webm"'])
+      await openWithWork(user)
+
+      await user.click(screen.getByTestId('project-load-save'))
+
+      const anyway = await screen.findByRole('button', { name: 'Load Anyway' })
+      expect(screen.getByRole('alert')).toHaveTextContent('"take-1.webm"')
+      expect(loadProject).not.toHaveBeenCalled()
+      expect(store().project.timeline.clips).toHaveLength(1)
+
+      await user.click(anyway)
+      await waitFor(() => expect(loadProject).toHaveBeenCalledTimes(1))
+      expect(saveProject).toHaveBeenCalledTimes(1)
+      consoleError.mockRestore()
+    })
+
     it('discards the current work when asked to', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       const user = userEvent.setup()
