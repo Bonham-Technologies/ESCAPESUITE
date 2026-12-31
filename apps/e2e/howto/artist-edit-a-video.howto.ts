@@ -27,7 +27,7 @@ test('ESCAPEARTIST: edit a video', async ({ context }) => {
     },
     ready: editorReady,
     actions: {
-      'point-library': (demo) => demo.locator('div:has(> input[aria-label="Add media files"])').hover(),
+      'point-library': (demo) => demo.getByRole('button', { name: 'Drop media or click to browse' }).hover(),
       'add-media': (demo) => importMedia(demo, file),
       'point-add': (demo) => addToTimeline(demo).hover(),
       'add-to-timeline': async (demo) => {

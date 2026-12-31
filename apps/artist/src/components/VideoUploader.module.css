@@ -7,6 +7,10 @@
 }
 
 .dropZone {
+  /* A button (ESCSUITE-745): take the panel's type, not the browser's. */
+  font: inherit;
+  color: inherit;
+  width: 100%;
   border: 2px dashed var(--border-light);
   border-radius: var(--radius-sm);
   padding: var(--spacing-sm) var(--spacing-md);
