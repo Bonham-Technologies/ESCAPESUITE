@@ -32,8 +32,18 @@ test('a share refused without a picker says the organisation may have turned rec
   await page.getByRole('button', { name: 'Start recording' }).click()
 
   await expect(page.getByText(BLOCKED)).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })).toHaveAttribute('href', GUIDE)
+  const guide = page.getByRole('link', { name: 'Guide: On a CIS-hardened browser' })
+  await expect(guide).toHaveAttribute('href', GUIDE)
   await expect(page.getByRole('button', { name: 'Start recording' })).toBeEnabled()
+
+  // The notice wraps in a small window; the header has to hold all of it.
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const header = (await page.locator('header').boundingBox())!
+  for (const part of [page.getByText(BLOCKED), guide]) {
+    const box = (await part.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(header.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(header.y + header.height)
+  }
 })
 
 test('a picker that a person cancelled keeps its own notice', async ({ page }) => {

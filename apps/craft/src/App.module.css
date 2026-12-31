@@ -13,7 +13,8 @@
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
-  height: 48px;
+  /* Grows for a notice of three lines or more, which a fixed height cut off (ESCSUITE-737). */
+  min-height: 48px;
   flex-shrink: 0;
 }
 
@@ -151,10 +152,13 @@
   text-align: center;
 }
 
-.noticeLink {
+.noticeGuide {
   margin-left: var(--spacing-sm);
   font-size: 13px;
   color: var(--text-primary);
+}
+
+a.noticeGuide {
   text-decoration: underline;
 }
 
