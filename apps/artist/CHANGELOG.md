@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.25.1
+
+### Patch Changes
+
+- 0b01bde: When a clip's media is no longer stored in the browser, saving a project as a download now tells you which media was left out, instead of saying "Project saved successfully". Save & Load no longer opens the other project straight after saving an incomplete copy: it tells you what is missing and lets you keep your current project or load the other one anyway.
+- da7a418: While a project is loading, the editor behind the "Loading project..." screen no longer takes keyboard shortcuts. An edit made then, such as Ctrl+D to duplicate a clip, used to disappear when the load finished. The editor takes keys again as soon as the project has opened, or has failed to open.
+- 3aadb8a: MP4 export no longer finishes with black frames when the browser can play a video's sound but not its picture. The export now stops and names the file it could not read, as WebM and GIF export already do, and saves nothing. It also stops when a video becomes unreadable part-way through, instead of leaving the clip out of the rest of the file. A microphone recording with no picture still exports.
+- dd70e97: Importing a video whose picture your browser cannot decode now says so and names the file. Before, only its sound was imported, without a word, and exporting it gave a black video. Convert such a file to an H.264 MP4 or a WebM and import it again. Microphone recordings and other files with no picture still import as audio.
+- 3d509e7: "Try a sample project" no longer slows down when you switch to another tab while the sample is being made. And neither it nor an import fails any more because its tab was in the background for too long: it finishes when you come back.
+- 04e0b77: A marker deleted from the timeline, by a double-click or with Delete, can now be brought back with Undo, with its label and colour. A message says that it was deleted and which keys bring it back.
+- fc1d37d: When you restore a session that another window saved again, or a project could not be saved before opening another, the dialog says so once. The same message no longer appears again after you answer. Two GIF export errors now say "section or timeline", like the rest of the export dialog.
+- 57fda33: An export no longer fails with "Could not read …" because its tab was in the background while it was loading your recording. It waits, and carries on when you come back to the tab.
+
 ## 2.25.0
 
 ### Minor Changes
