@@ -624,6 +624,19 @@ describe('storage', () => {
       expect(await storage.listSessionStates()).toEqual([{ tabId: 'tab-b', session: sessionFor('tab-b') }])
     })
 
+    // ESCSUITE-697: the autosave and New Project count on this order.
+    it('lands writes and a clear of one slot in the order they were issued', async () => {
+      const storage = await getStorageModule()
+      const older = sessionFor('tab-a')
+      const newer = { ...older, currentTime: older.currentTime + 1 }
+
+      await Promise.all([storage.saveSessionState(older), storage.saveSessionState(newer)])
+      expect(await storage.listSessionStates()).toEqual([{ tabId: 'tab-a', session: newer }])
+
+      await Promise.all([storage.saveSessionState(older), storage.clearSessionState('tab-a')])
+      expect(await storage.listSessionStates()).toEqual([])
+    })
+
     it('clears the ownerless shared row when asked for the slot with no owner', async () => {
       const storage = await getStorageModule()
       await writeLegacy(storage, sessionFor('ignored'))

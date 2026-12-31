@@ -144,7 +144,7 @@ describe('App session storage', () => {
   })
 
   // The debounce is re-armed on every `currentTime` change, so a moving playhead
-  // holds the write off entirely. App does not subscribe to `currentTime` in its
+  // holds the write off (an unsaved edit for 10 s at most, ESCSUITE-697). App does not subscribe to `currentTime` in its
   // render path (that would re-render the whole timeline every ~200 ms — see
   // App.rerender.test.tsx), so this re-arming runs off a store subscription;
   // these three tests are what pin that it still behaves the same.

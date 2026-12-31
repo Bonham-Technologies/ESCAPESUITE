@@ -595,7 +595,8 @@
   (`useSessionRestore.repairedClamp.test.ts`).
   The host's `LOAD_PROJECT` passes no block and the kit ignores it. `ExportDialog` still derives its
   `timeRange` from the store's points, so a restored range is honoured by the next export. The
-  autosave's store subscription re-arms on a point or marker change as it does on the playhead.
+  autosave's store subscription re-arms on a point or marker change as it does on the playhead, and
+  saves the change within 10 s even while the project plays (ESCSUITE-697).
   **File format**: in a v1 file, each entry in `ProjectFile.videos` carries the video's base64 bytes
   and, since ESCSUITE-97, a `meta?: SourceVideoMeta` beside them — the live `SourceVideo`'s own
   `duration`/`width`/`height`/`frameRate` plus whatever of `frameRateSource` (ESCSUITE-276),
