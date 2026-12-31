@@ -7,6 +7,11 @@ interface ProjectLoadDialogProps {
   isSaving?: boolean;
   /** Why Save & Load did not save, while the question is still open. */
   saveError?: string | null;
+  /**
+   * What Save & Load's copy left out. The dialog then asks a second question,
+   * whether to load all the same (ESCSUITE-696).
+   */
+  incompleteSave?: string | null;
   onCancel: () => void;
   onSaveAndLoad: () => void;
   onDiscardAndLoad: () => void;
@@ -20,6 +25,11 @@ interface ProjectLoadDialogProps {
  * neither can be what a dismissal key does; cancelling is the only one of the
  * three that leaves the editor exactly as the user left it.
  *
+ * After a save that left media out there are two answers: Cancel, or Load
+ * Anyway, which is `onDiscardAndLoad`. Saving again is not one of them: over
+ * the file just picked it would refuse, and as a download it would leave the
+ * same media out again.
+ *
  * Trap, initial focus and focus restore come from `useDialogBehaviour`. The
  * dialog returns `null` while closed but is mounted for the life of its parent,
  * so it passes `isOpen` and the effect opens and closes with the flag — the same
@@ -29,17 +39,19 @@ export function ProjectLoadDialog({
   isOpen,
   isSaving,
   saveError,
+  incompleteSave,
   onCancel,
   onSaveAndLoad,
   onDiscardAndLoad,
 }: ProjectLoadDialogProps) {
   const dialogRef = useDialogBehaviour(onCancel, isOpen);
 
-  // Disabling the focused Save button would otherwise send focus to the page.
+  // Disabling or removing the focused Save button would otherwise send focus
+  // to the page.
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (isOpen && isSaving) cancelRef.current?.focus();
-  }, [isOpen, isSaving]);
+    if (isOpen && (isSaving || incompleteSave)) cancelRef.current?.focus();
+  }, [isOpen, isSaving, incompleteSave]);
 
   if (!isOpen) return null;
 
@@ -57,9 +69,15 @@ export function ProjectLoadDialog({
           <h2 className={styles.title} id="project-load-title">Load Project</h2>
         </div>
         <div className={styles.body}>
-          <p className={styles.message}>
-            Loading a project will replace your current work.
-          </p>
+          {incompleteSave ? (
+            <p className={styles.error} role="alert">
+              The saved copy is incomplete. {incompleteSave} Loading now replaces your current work.
+            </p>
+          ) : (
+            <p className={styles.message}>
+              Loading a project will replace your current work.
+            </p>
+          )}
           {saveError && (
             <p className={styles.error} role="alert">
               {saveError}
@@ -74,21 +92,23 @@ export function ProjectLoadDialog({
             >
               Cancel
             </button>
-            <button
-              className={styles.saveButton}
-              onClick={onSaveAndLoad}
-              disabled={isSaving}
-              data-testid="project-load-save"
-            >
-              Save &amp; Load
-            </button>
+            {!incompleteSave && (
+              <button
+                className={styles.saveButton}
+                onClick={onSaveAndLoad}
+                disabled={isSaving}
+                data-testid="project-load-save"
+              >
+                Save &amp; Load
+              </button>
+            )}
             <button
               className={styles.discardButton}
               onClick={onDiscardAndLoad}
               disabled={isSaving}
               data-testid="project-load-discard"
             >
-              Discard &amp; Load
+              {incompleteSave ? 'Load Anyway' : 'Discard & Load'}
             </button>
           </div>
         </div>
