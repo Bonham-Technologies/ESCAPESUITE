@@ -1796,6 +1796,23 @@ describe('an incomplete saved copy (ESCSUITE-696)', () => {
     expect(loadProject).not.toHaveBeenCalled()
   })
 
+  it('a newer question opened during an incomplete save stays an ordinary one, and a toast names the omission', async () => {
+    let finish!: () => void
+    vi.mocked(saveProject).mockReturnValue(new Promise((resolve) => { finish = () => resolve(['"take-1.webm"']) }))
+    const { result } = mountActions({ clipCount: 2 })
+    const file = projectFile()
+    act(() => result.current.handleProjectFile(file))
+    let saving!: Promise<void>
+    act(() => { saving = result.current.handleProjectLoadSaveAndLoad() })
+    act(() => result.current.handleProjectFile(file))
+    await act(async () => { finish(); await saving })
+
+    expect(result.current.showProjectLoadDialog).toBe(true)
+    expect(result.current.projectLoadIncompleteSave).toBeNull()
+    expect(deps.showNotification).toHaveBeenCalledExactlyOnceWith(notice, 'info')
+    expect(loadProject).not.toHaveBeenCalled()
+  })
+
   it('an in-place Save & Load still refuses, writes nothing and loads nothing', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     leaveOut('picker')
