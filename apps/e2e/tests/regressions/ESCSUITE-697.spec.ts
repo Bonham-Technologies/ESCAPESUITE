@@ -13,8 +13,11 @@ import { waitForAppReady } from '../../utils/ready'
 
 /** Far longer than the bound, so playback cannot settle and save by itself. */
 const TONE_SECONDS = 60
-/** The app's 10 s bound (`AUTO_SAVE_MAX_DELAY`), with room for a slow machine. */
-const SAVED_WITHIN_MS = 14_000
+/**
+ * The app's 10 s bound (`AUTO_SAVE_MAX_DELAY`), with room for a slow machine and
+ * still well inside the tone. The exact bound is pinned by `useSessionAutosave.test.ts`.
+ */
+const SAVED_WITHIN_MS = 25_000
 
 /** This tab's stored session: its clip and marker counts, or null before the first save. */
 const storedWork = (page: Page) =>
