@@ -15,6 +15,7 @@ import { useHostIntegration, type HostIntegrationDeps } from './useHostIntegrati
 import { initIntegration, loadVideoFromUrl, sendMessage } from '../utils/integration'
 import { processMediaFile, resolveStoredDuration } from '../core/videoProcessor'
 import { getAllVideoMetadata, getThumbnail, getVideo } from '../core/storage'
+import { TAKE_HANDOFF_EVENT } from '@escapesuite/shared/config'
 import { getTheme, setTheme } from '@escapesuite/shared/theme'
 import { useEditorStore, DEFAULT_PROJECT_NAME } from '../store/projectStore'
 import { addClip, resetStoreForTest, store } from '../test/fixtures/projectStore'
@@ -1099,6 +1100,85 @@ describe('the ?loadVideo= handoff from ESCAPECRAFT', () => {
         expect(deps.showNotification).toHaveBeenCalledTimes(1)
       })
     })
+  })
+})
+
+describe('a take handed over while the editor is open (ESCSUITE-700)', () => {
+  const recording = {
+    blob: new Blob(['webm'], { type: 'video/webm' }),
+    metadata: { ...sampleVideo, id: 'rec-1', name: 'Recording.webm' },
+  }
+
+  /** What ESCAPECRAFT does to the window; true when the editor took the take. */
+  const handOver = async (detail: unknown): Promise<boolean> => {
+    let accepted = false
+    await act(async () => {
+      accepted = !window.dispatchEvent(
+        new CustomEvent(TAKE_HANDOFF_EVENT, { detail, cancelable: true })
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    return accepted
+  }
+
+  const clips = () => useEditorStore.getState().project.timeline.clips
+
+  it('accepts it on the spot and adds it beside the work that is there', async () => {
+    vi.mocked(getVideo).mockResolvedValue(recording as never)
+    await mountIntegration()
+    act(() => {
+      addClip('work', 0, 5)
+    })
+    const before = clips().map((clip) => clip.id)
+
+    expect(await handOver({ id: 'rec-1' })).toBe(true)
+
+    expect(getVideo).toHaveBeenCalledWith('rec-1')
+    expect(clips()).toHaveLength(before.length + 1)
+    expect(clips().map((clip) => clip.id)).toEqual(expect.arrayContaining(before))
+    expect(deps.showNotification).toHaveBeenCalledWith('Loaded recording: Recording.webm', 'success')
+    // One step back leaves the work as it was.
+    act(() => store().undo())
+    expect(clips().map((clip) => clip.id)).toEqual(before)
+  })
+
+  it('says so when the take is already in the library, and adds nothing', async () => {
+    vi.mocked(getVideo).mockResolvedValue({ metadata: { ...sampleVideo } } as never)
+    await mountIntegration()
+
+    expect(await handOver({ id: sampleVideo.id })).toBe(true)
+
+    expect(clips()).toHaveLength(0)
+    expect(deps.addSourceVideo).not.toHaveBeenCalled()
+    expect(deps.showNotification).toHaveBeenCalledWith(
+      `"${sampleVideo.name}" is already in your media library`,
+      'info'
+    )
+  })
+
+  it('refuses while the session question is open, so ESCAPECRAFT opens another editor', async () => {
+    await mountIntegration({}, { sessionDecisionPending: true })
+
+    expect(await handOver({ id: 'rec-1' })).toBe(false)
+    expect(getVideo).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no detail', undefined],
+    ['an empty id', { id: '' }],
+    ['an id that is not a string', { id: 7 }],
+  ])('refuses %s', async (_label, detail) => {
+    await mountIntegration()
+
+    expect(await handOver(detail)).toBe(false)
+    expect(getVideo).not.toHaveBeenCalled()
+  })
+
+  it('stops answering once the editor is gone', async () => {
+    const { unmount } = await mountIntegration()
+    unmount()
+
+    expect(await handOver({ id: 'rec-1' })).toBe(false)
   })
 })
 

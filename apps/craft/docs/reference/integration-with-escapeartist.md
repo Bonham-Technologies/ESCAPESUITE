@@ -9,6 +9,16 @@
   nothing, and ARTIST imports it alone rather than answering "Recording not found". Given a
   primary, ARTIST resolves the siblings and places every part of the take on the timeline in one
   undo step; see `apps/artist/CLAUDE.md`'s "A handed-over take is several files" for the detail
+- An editor CRAFT opened is never navigated again (ESCSUITE-700, `src/utils/editorWindow.ts`).
+  Both buttons ask for the window named `escapeartist` with no address, which answers with the
+  existing window untouched or a blank one to point at the editor. "Open Editor" brings an open
+  editor to the front. "Open in Editor" dispatches `TAKE_HANDOFF_EVENT` (`@escapesuite/shared/config`)
+  on it, a cancelable event the editor accepts on the spot with `preventDefault()`, then imports the
+  take beside the work that is there. An editor that does not accept (still loading, its "Resume
+  Previous Session?" question open, or on another origin) is left alone and the take opens in a
+  second editor, as it does when the named window has become something else. The one exception is the
+  take that editor was itself opened with (a double click): it is already on its way in, so the
+  editor is only brought to the front
 - The marks made while recording (ESCSUITE-567, `keyboard-shortcuts.md`) travel on the
   primary's stored record as `SourceVideo.marks` (seconds from the take's start, pauses left
   out), written by `useRecordingSave` from the store's `takeMarks` (or, for a recovered take,

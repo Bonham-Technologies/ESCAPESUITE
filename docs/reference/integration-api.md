@@ -34,8 +34,8 @@ the first visit".
 - **CRAFT → host**: `{ type: 'SEND_TO_EDITOR', payload: { id } }` when embedded, instead of the
   `window.open()` it uses standalone. `id` addresses the recording in the shared IndexedDB.
   CRAFT's header "Open Editor" button is deliberately *not* routed through the host — it still
-  opens the editor itself when embedded. Only "Send to Editor" and "Upload to host" become
-  messages.
+  opens the editor itself when embedded, or goes back to the one it opened (ESCSUITE-700). Only
+  "Send to Editor" and "Upload to host" become messages.
 - **CRAFT → host (upload)**: `{ type: 'UPLOAD_RECORDING', payload: { id, name, blob, role?, takeId?, parts? } }` from a
   per-row "Upload to host" button that exists **only** when CRAFT is embedded — the host is the
   only thing that could receive it. The `Blob` goes by structured clone, so a host that cannot

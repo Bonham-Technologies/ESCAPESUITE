@@ -335,7 +335,7 @@ describe('App header', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Open Editor in new window' }));
 
-    expect(browser.open).toHaveBeenCalledWith('/artist/', 'escapeartist');
+    expect(browser.open).toHaveBeenCalledWith('', 'escapeartist');
   });
 
   it('announces the live recording state', async () => {

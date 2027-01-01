@@ -1,17 +1,18 @@
 // Sends a finished recording to ESCAPEARTIST for editing.
 // When CRAFT is embedded in a host page, the host owns navigation to its own
 // editor URL — CRAFT just announces the recording via postMessage. Otherwise
-// CRAFT opens ESCAPEARTIST directly in a new tab/window.
+// CRAFT hands the take to the editor it already has open, or opens one
+// (`editorWindow.ts`).
 
 import {
   isEmbedded,
   isFileOrigin,
   isStandaloneMode,
-  editorUrl,
   editorUrlIsRelative,
   parseHostOrigin,
 } from '@escapesuite/shared/config';
 import { analytics } from './analytics';
+import { openTakeInEditor } from './editorWindow';
 
 /**
  * Said, as a disabled editor button's title and visible description, when the
@@ -40,7 +41,7 @@ export const editorBlockedReasonFor = ({ embedded }: { embedded: boolean }): str
     ? EDITOR_UNREACHABLE_REASON
     : null;
 
-export const sendToEditor = (id: string): 'posted' | 'opened' => {
+export const sendToEditor = (id: string): 'posted' | 'opened' | 'handed-over' => {
   analytics.recordingSentToEditor();
 
   if (isEmbedded()) {
@@ -51,6 +52,5 @@ export const sendToEditor = (id: string): 'posted' | 'opened' => {
     return 'posted';
   }
 
-  window.open(editorUrl({ loadVideo: id }), 'escapeartist');
-  return 'opened';
+  return openTakeInEditor(id);
 };

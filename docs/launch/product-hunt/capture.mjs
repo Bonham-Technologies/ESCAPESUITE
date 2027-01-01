@@ -173,6 +173,7 @@ async function main() {
   // 3. ESCAPEARTIST with the clip and a text overlay
   const [artist] = await Promise.all([context.waitForEvent('page'), openInEditor.click()])
   await artist.setViewportSize(VIEWPORT)
+  await artist.waitForURL(/loadVideo=/) // The window starts blank (ESCSUITE-700).
   await artist.waitForLoadState('networkidle')
   await craft.close()
   await beat(1500)

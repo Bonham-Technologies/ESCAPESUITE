@@ -236,6 +236,7 @@ async function main() {
   const artistOpenedAt = Date.now()
   const [artist] = await Promise.all([context.waitForEvent('page'), openInEditor.click()])
   await artist.setViewportSize(VIEWPORT)
+  await artist.waitForURL(/loadVideo=/) // The window starts blank (ESCSUITE-700).
   await artist.waitForLoadState('networkidle')
   const artistBootSeconds = (Date.now() - artistOpenedAt) / 1000
   phase('artist boot')
