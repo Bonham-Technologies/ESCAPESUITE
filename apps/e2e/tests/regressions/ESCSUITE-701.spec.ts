@@ -14,7 +14,12 @@ import { waitForAppReady } from '../../utils/ready'
  * makes the first MediaRecorder.start() throw as a browser does when it cannot
  * encode what it was given.
  */
-test('a recorder that refuses to start after the countdown gives everything back', async ({ page }) => {
+test('a recorder that refuses to start after the countdown gives everything back', async ({ page, browserName }) => {
+  test.skip(
+    browserName === 'webkit',
+    "Playwright's Linux WebKit has no MediaRecorder, and cannot store the second take's Blob in IndexedDB"
+  )
+  test.setTimeout(120_000)
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'VideoEncoder')
     const start = MediaRecorder.prototype.start
@@ -67,7 +72,8 @@ test('a recorder that refuses to start after the countdown gives everything back
   const screenSource = page.locator('[class*="sourceToggle"]').filter({ hasText: 'Screen' }).last()
   await expect(screenSource.getByRole('button')).toBeEnabled({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Start recording' }).click()
-  await expect(page.getByText('Recording starts in 3')).toBeAttached({ timeout: 15_000 })
+  // Any number: each is up for one second, which a slow run's polling can miss.
+  await expect(page.getByText(/Recording starts in/)).toBeAttached({ timeout: 15_000 })
 
   await expect(page.locator('body')).toHaveAttribute('data-refused', 'yes', { timeout: 15_000 })
   await expect(page.getByText('The recording could not be started.')).toBeVisible()
