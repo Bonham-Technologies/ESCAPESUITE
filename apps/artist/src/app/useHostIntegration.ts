@@ -20,6 +20,10 @@
 // handed that lookup rather than an answer, because the take's parts are not
 // known until it has scanned for them.
 //
+// A take can also arrive later: ESCAPECRAFT hands one to an editor that is
+// already open with `TAKE_HANDOFF_EVENT` (ESCSUITE-700), and it goes through the
+// same import.
+//
 // Placement is the one thing that does **not** happen the moment the import
 // lands: it waits for the "Resume Previous Session?" prompt. See
 // `placePendingTake` below — which is also where the "is this take already
@@ -33,6 +37,7 @@ import { getVideo } from '../core/storage';
 import { parseProject } from '../store/projectMigration';
 import { importTake } from './takeImport';
 import { takeLoadedMessage } from './appFormat';
+import { TAKE_HANDOFF_EVENT, type TakeHandoff } from '@escapesuite/shared/config';
 import { setTheme, getTheme, getResolvedTheme, type ThemePreference } from '@escapesuite/shared/theme';
 import type { Project, SourceVideo, TakeClipPart } from '../store/types';
 import type { ShowNotification } from './useNotification';
@@ -334,66 +339,87 @@ export function useHostIntegration({
       });
     }
 
-    // Load video by ID from IndexedDB (ESCAPECRAFT integration)
-    if (loadVideoId) {
-      (async () => {
-        try {
-          const videoData = await getVideo(loadVideoId);
-          // Nothing has been created or written yet, so leaving here costs
-          // nothing and saves the whole import.
-          if (cancelled) return;
-          if (videoData) {
-            // The id names a take's **primary** part, and a take can be
-            // several files sharing a takeId (ESCSUITE-14). Every part joins
-            // the library; every part that can be placed goes on the
-            // timeline, in one undo step — for every take, not only one
-            // recorded as separate tracks (decision 7).
-            //
-            // "Already loaded" is a question about the whole take, so it is
-            // asked there rather than here: the parts are not known until the
-            // metadata scan, and a take the library holds *any* part of is
-            // skipped whole. Read through `getState()` at call time, so the
-            // mount-only effect is not answering it from a stale library.
-            //
-            // This one catches the no-session path. The session path is caught
-            // by the second check, in `placePendingTake` — the library here is
-            // read before "Restore" has filled it.
-            const take = await importTake(videoData, addSourceVideo, (id) =>
-              useEditorStore.getState().sourceVideos.some((v) => v.id === id)
-            );
-            if (cancelled) {
-              // This effect is gone: its parts are in the library, and so are
-              // their thumbnails — the store owns freeing those (ESCSUITE-113).
-              // Revoking them here is what left the take's tiles dead under
-              // StrictMode's double mount: the run that replaced this one finds
-              // the parts already in the library and mints nothing to replace
-              // them with (ESCSUITE-117). The timeline and the toast belong to
-              // whoever is still mounted.
-              return;
-            }
-            // Nothing was imported, so there is nothing to place and — as ever
-            // for a take already in the library — nothing to say about it.
-            if (take.alreadyInLibrary) return;
-            pendingTake.current = {
-              clipParts: take.clipParts,
-              name: videoData.metadata.name,
-              missingParts: take.missingParts,
-              marks: take.marks,
-            };
-            // Once the question is settled this places the take on the same
-            // tick it always did; while it is open this is a no-op and the
-            // effect below drains it when the answer lands.
-            if (!sessionDecisionPendingRef.current) placePendingTake();
-          } else {
-            console.error('Video not found in IndexedDB:', loadVideoId);
-            showNotification('Recording not found', 'error');
+    // Load a take by ID from IndexedDB (ESCAPECRAFT integration): the one the
+    // editor was opened with, or one handed to it while it was open.
+    const importTakeById = async (takeId: string, handedOver: boolean) => {
+      try {
+        const videoData = await getVideo(takeId);
+        // Nothing has been created or written yet, so leaving here costs
+        // nothing and saves the whole import.
+        if (cancelled) return;
+        if (videoData) {
+          // The id names a take's **primary** part, and a take can be
+          // several files sharing a takeId (ESCSUITE-14). Every part joins
+          // the library; every part that can be placed goes on the
+          // timeline, in one undo step — for every take, not only one
+          // recorded as separate tracks (decision 7).
+          //
+          // "Already loaded" is a question about the whole take, so it is
+          // asked there rather than here: the parts are not known until the
+          // metadata scan, and a take the library holds *any* part of is
+          // skipped whole. Read through `getState()` at call time, so the
+          // mount-only effect is not answering it from a stale library.
+          //
+          // This one catches the no-session path. The session path is caught
+          // by the second check, in `placePendingTake` — the library here is
+          // read before "Restore" has filled it.
+          const take = await importTake(videoData, addSourceVideo, (id) =>
+            useEditorStore.getState().sourceVideos.some((v) => v.id === id)
+          );
+          if (cancelled) {
+            // This effect is gone: its parts are in the library, and so are
+            // their thumbnails — the store owns freeing those (ESCSUITE-113).
+            // Revoking them here is what left the take's tiles dead under
+            // StrictMode's double mount: the run that replaced this one finds
+            // the parts already in the library and mints nothing to replace
+            // them with (ESCSUITE-117). The timeline and the toast belong to
+            // whoever is still mounted.
+            return;
           }
-        } catch (error) {
-          console.error('Failed to load video from IndexedDB:', error);
-          showNotification('Failed to load recording', 'error');
+          // Nothing was imported, so there is nothing to place and — as ever
+          // for a take already in the library — nothing to say about it. Unless
+          // the user just sent it here from ESCAPECRAFT: this window came to
+          // the front for it, so it says why nothing changed.
+          if (take.alreadyInLibrary) {
+            if (handedOver) {
+              showNotification(`"${videoData.metadata.name}" is already in your media library`, 'info');
+            }
+            return;
+          }
+          pendingTake.current = {
+            clipParts: take.clipParts,
+            name: videoData.metadata.name,
+            missingParts: take.missingParts,
+            marks: take.marks,
+          };
+          // Once the question is settled this places the take on the same
+          // tick it always did; while it is open this is a no-op and the
+          // effect below drains it when the answer lands.
+          if (!sessionDecisionPendingRef.current) placePendingTake();
+        } else {
+          console.error('Video not found in IndexedDB:', takeId);
+          showNotification('Recording not found', 'error');
         }
-      })();
-    }
+      } catch (error) {
+        console.error('Failed to load video from IndexedDB:', error);
+        showNotification('Failed to load recording', 'error');
+      }
+    };
+    if (loadVideoId) void importTakeById(loadVideoId, false);
+
+    // ESCAPECRAFT's "Open in Editor" while this editor is open (ESCSUITE-700):
+    // take the recording in beside the work that is here, instead of being
+    // reloaded with it. Refused, by not answering, while the session question is
+    // open — the one pending slot may hold another take — and ESCAPECRAFT opens
+    // it in a second editor. The event is same-origin by construction, see
+    // `TAKE_HANDOFF_EVENT`.
+    const onTakeHandoff = (event: Event) => {
+      const takeId = (event as CustomEvent<Partial<TakeHandoff> | null>).detail?.id;
+      if (typeof takeId !== 'string' || takeId === '' || sessionDecisionPendingRef.current) return;
+      event.preventDefault();
+      void importTakeById(takeId, true);
+    };
+    window.addEventListener(TAKE_HANDOFF_EVENT, onTakeHandoff);
 
     // Apply a host-supplied title. Only fills in a project that has never been
     // named - it never overrides a name from ?project= data or a restored session.
@@ -409,6 +435,7 @@ export function useHostIntegration({
 
     return () => {
       cancelled = true;
+      window.removeEventListener(TAKE_HANDOFF_EVENT, onTakeHandoff);
       cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only by design (see the header): the message handler is installed once and the URL parameters are acted on once; listing the deps would re-run the startup import and re-install the handler

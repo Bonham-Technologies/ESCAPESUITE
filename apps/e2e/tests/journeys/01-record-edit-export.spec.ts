@@ -117,7 +117,7 @@ test.describe('Journey: Record, Edit, Export', () => {
 
       // The editor is addressed by recording id; in production both apps are
       // served from one origin and share this IndexedDB directly.
-      expect(popup.url()).toMatch(/\/artist\/\?loadVideo=[0-9a-f-]+$/)
+      await expect(popup).toHaveURL(/\/artist\/\?loadVideo=[0-9a-f-]+$/)
       await popup.close()
     })
 

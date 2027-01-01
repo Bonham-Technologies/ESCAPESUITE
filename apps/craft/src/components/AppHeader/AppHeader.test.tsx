@@ -223,7 +223,9 @@ describe('AppHeader buttons', () => {
     expect(onOpenHelp).toHaveBeenCalledTimes(1)
   })
 
-  it('opens the editor itself, in a named window it can reuse', async () => {
+  it('opens the editor itself, in a named window it can come back to', async () => {
+    const replace = vi.fn()
+    openSpy.mockReturnValue({ location: { href: 'about:blank', replace } } as never)
     const user = userEvent.setup()
     renderHeader()
 
@@ -232,7 +234,10 @@ describe('AppHeader buttons', () => {
 
     await user.click(editor)
 
-    expect(openSpy).toHaveBeenCalledWith('/artist/', 'escapeartist')
+    // Asked for by name with no address, so an editor already there is not
+    // navigated (ESCSUITE-700, `editorWindow.test.ts`).
+    expect(openSpy).toHaveBeenCalledWith('', 'escapeartist')
+    expect(replace).toHaveBeenCalledWith(new URL('/artist/', window.location.href).href)
   })
 })
 

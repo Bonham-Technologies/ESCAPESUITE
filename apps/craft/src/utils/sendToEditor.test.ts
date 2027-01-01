@@ -114,10 +114,16 @@ describe('sendToEditor', () => {
   });
 
   describe('when not embedded', () => {
-    it('opens the editor URL with loadVideo and does not postMessage', () => {
+    it('opens the editor with loadVideo and does not postMessage', () => {
+      const replace = vi.fn();
+      openSpy.mockReturnValue({ location: { href: 'about:blank', replace } } as never);
+
       const result = sendToEditor('abc123');
 
-      expect(openSpy).toHaveBeenCalledWith('/artist/?loadVideo=abc123', 'escapeartist');
+      expect(openSpy).toHaveBeenCalledWith('', 'escapeartist');
+      expect(replace).toHaveBeenCalledWith(
+        new URL('/artist/?loadVideo=abc123', window.location.href).href
+      );
       expect(postMessage).not.toHaveBeenCalled();
       expect(result).toBe('opened');
     });

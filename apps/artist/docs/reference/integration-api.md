@@ -365,6 +365,14 @@ store subscription. With the question settled — every `?suppressRestore=1` loa
 take is placed on the same tick it always was. A host that drives its own state should still
 pass `?suppressRestore=1`, which switches the prompt and the autosave off together.
 
+**A take can arrive while the editor is open** (ESCSUITE-700). ESCAPECRAFT does not reload an
+editor it opened: it dispatches a cancelable `TAKE_HANDOFF_EVENT` (`@escapesuite/shared/config`,
+`{ id }` as its detail) on the editor's window. The listener beside `?loadVideo=` accepts it with
+`preventDefault()` and runs the same import, so the take is appended after the work that is there in
+one undo step. A take the library already holds is not added again, and here the user is told so. It is
+not accepted while `sessionDecisionPending`, and ESCAPECRAFT then opens a second editor with
+`?loadVideo=`. Only a same-origin page can dispatch it, so it is no part of the host API.
+
 The whole path is pinned by `app/takeImport.test.ts`, `app/useHostIntegration.test.ts`,
 `store/__tests__/projectStore.takePlacement.test.ts` and `utils/overlayPlacement.test.ts` /
 `utils/takeParts.test.ts`, and end to end by `apps/e2e/tests/escapeartist/take-import.spec.ts`,

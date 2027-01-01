@@ -188,6 +188,7 @@ test.describe('Journey: mark moments while recording, find them in the editor', 
       const popupPromise = context.waitForEvent('page')
       await open.click()
       const popup = await popupPromise
+      await popup.waitForURL(/loadVideo=/)
       const match = /\/artist\/\?loadVideo=([0-9a-f-]+)$/.exec(popup.url())
       expect(match, `"Open in Editor" opened ${popup.url()}`).not.toBeNull()
       await popup.close()

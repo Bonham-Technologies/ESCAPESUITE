@@ -89,6 +89,20 @@ export const editorUrl = (params?: Record<string, string>): string => {
   return `${EDITOR_URL}?${query}`
 }
 
+// How ESCAPECRAFT hands a take to an ESCAPEARTIST window that is already open
+// (ESCSUITE-700): a cancelable CustomEvent with this name and `{ id }` as its
+// detail, dispatched straight on that window. Only a same-origin page can do
+// that, and only a same-origin editor can read the take out of the shared
+// database. The editor answers on the spot by calling `preventDefault()`, so
+// the sender knows at once, still inside the click, whether it has to open
+// another editor instead.
+export const TAKE_HANDOFF_EVENT = 'escapesuite:take-handoff'
+
+export interface TakeHandoff {
+  /** The id of the take's primary part in the shared database. */
+  id: string
+}
+
 // An embedding host may name itself with `?hostOrigin=<origin>` so the app can
 // address its postMessage traffic at that origin instead of '*' and ignore
 // inbound messages from anywhere else.

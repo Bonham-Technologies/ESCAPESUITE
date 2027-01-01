@@ -1,5 +1,6 @@
-import { isStandaloneMode, editorUrl } from '@escapesuite/shared/config';
+import { isStandaloneMode } from '@escapesuite/shared/config';
 import type { RecordingState } from '../../store/types';
+import { openEditor } from '../../utils/editorWindow';
 import { editorBlockedReasonFor } from '../../utils/sendToEditor';
 import { SCREEN_BLOCKED } from '../../utils/notices';
 import { LockedDownGuide } from '../LockedDownGuide/LockedDownGuide';
@@ -28,7 +29,8 @@ interface AppHeaderProps {
  * a suite to go back to (`isStandaloneMode()`) and where the editor lives
  * (`editorUrl()`). The "Open Editor" button deliberately opens the editor
  * itself even when CRAFT is embedded — only "Send to Editor", which hands over
- * one specific recording, is routed through the host.
+ * one specific recording, is routed through the host. An editor it opened
+ * before is brought to the front as it was left (`utils/editorWindow.ts`).
  *
  * The status region is `aria-live="polite" aria-atomic="true"` and holds at
  * most one `role="status"` span, so a screen reader hears the whole phrase
@@ -110,7 +112,7 @@ export function AppHeader({ state, notice, onOpenHelp }: AppHeaderProps) {
         )}
         <button
           className={`${styles.headerButton} ${styles.editorButton}`}
-          onClick={() => window.open(editorUrl(), 'escapeartist')}
+          onClick={openEditor}
           title={editorBlockedReason ?? 'Open Editor'}
           aria-label="Open Editor in new window"
           aria-describedby={editorBlockedReason !== null ? 'editor-reason' : undefined}
