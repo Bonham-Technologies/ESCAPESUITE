@@ -19,8 +19,8 @@ const EDITOR_WINDOW_NAME = 'escapeartist';
  */
 type WindowHolds = 'blank' | 'loading' | 'editor' | 'other';
 
-/** The window last pointed at the editor, for telling `loading` from `blank`. */
-let pointedAtEditor: Window | null = null;
+/** The window last pointed at the editor, for telling `loading` from `blank`, and the take it went with. */
+let pointedAtEditor: { win: Window; take?: string } | null = null;
 
 /** `/artist`, `/artist/` and `/artist/index.html` are one page. */
 const pagePath = (pathname: string): string => pathname.replace(/\/(index\.html)?$/, '');
@@ -36,13 +36,13 @@ const whatItHolds = (win: Window): WindowHolds => {
     // says so (and on the dev servers); otherwise the tab has gone elsewhere.
     return editor.origin === window.location.origin ? 'other' : 'editor';
   }
-  if (href === 'about:blank') return win === pointedAtEditor ? 'loading' : 'blank';
+  if (href === 'about:blank') return win === pointedAtEditor?.win ? 'loading' : 'blank';
   return pagePath(new URL(href).pathname) === pagePath(editor.pathname) ? 'editor' : 'other';
 };
 
 /** Point a blank window at the editor. `replace` leaves no blank page behind Back. */
 const pointAtEditor = (win: Window, params?: Record<string, string>): void => {
-  pointedAtEditor = win;
+  pointedAtEditor = { win, take: params?.loadVideo };
   win.location.replace(new URL(editorUrl(params), window.location.href).href);
 };
 
@@ -54,6 +54,21 @@ const handOver = (win: Window, id: string): boolean => {
   } catch {
     // An editor on another origin cannot be asked, or read this database.
     return false;
+  }
+};
+
+/**
+ * Was this window opened with this very take? Asked of one that did not accept
+ * it: the take is then still on its way in there (the page is loading, or its
+ * session question is open), so a double click must not open it twice.
+ */
+const isBringing = (win: Window, holds: WindowHolds, id: string): boolean => {
+  if (holds === 'loading') return pointedAtEditor?.take === id;
+  if (holds !== 'editor') return false;
+  try {
+    return new URL(win.location.href).searchParams.get('loadVideo') === id;
+  } catch {
+    return false; // An editor on another origin does not say.
   }
 };
 
@@ -82,7 +97,8 @@ export const openEditor = (): void => {
  * "Open in Editor": hand the take to the editor that is open, or open one with
  * it. An editor that cannot take it in now (still loading, its "Resume Previous
  * Session?" question unanswered, on another origin) keeps what it has, and the
- * take opens in a second editor.
+ * take opens in a second editor, unless it is the very take that editor was
+ * opened with.
  */
 export const openTakeInEditor = (id: string): 'opened' | 'handed-over' => {
   const win = window.open('', EDITOR_WINDOW_NAME);
@@ -95,6 +111,10 @@ export const openTakeInEditor = (id: string): 'opened' | 'handed-over' => {
   if (holds === 'editor' && handOver(win, id)) {
     win.focus();
     return 'handed-over';
+  }
+  if (isBringing(win, holds, id)) {
+    win.focus();
+    return 'opened';
   }
   window.open(editorUrl({ loadVideo: id }), '_blank');
   return 'opened';

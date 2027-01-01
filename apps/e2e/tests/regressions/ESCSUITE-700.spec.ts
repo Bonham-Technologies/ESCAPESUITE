@@ -71,6 +71,17 @@ test.describe('ESCSUITE-700: an open editor keeps its work', () => {
     })
   }
 
+  test('a double click on Open in Editor opens one editor', async ({ page: craft, context }) => {
+    await openCraftWithTake(craft, suite.url)
+
+    const opened = context.waitForEvent('page')
+    await openTakeButton(craft).dblclick()
+    const editor = await opened
+
+    await expect(editor.getByText(/^1 clip · 1 track$/)).toBeVisible({ timeout: 15_000 })
+    expect(context.pages()).toHaveLength(2)
+  })
+
   test('a take sent while the editor asks about an earlier session opens in a second editor', async ({
     page: craft,
     context,

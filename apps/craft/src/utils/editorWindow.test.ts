@@ -179,6 +179,29 @@ describe('openTakeInEditor', () => {
     expect(open).toHaveBeenLastCalledWith('/artist/?loadVideo=second', '_blank');
   });
 
+  it('opens a take once when its button is double-clicked', () => {
+    const win = fakeWindow('about:blank');
+    named(win);
+    openTakeInEditor('abc');
+
+    expect(openTakeInEditor('abc')).toBe('opened');
+
+    expect(win.location.replace).toHaveBeenCalledTimes(1);
+    expect(win.focus).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith('', 'escapeartist');
+  });
+
+  it('goes back to an editor that was opened with the take and has not taken it in yet', () => {
+    const win = fakeWindow(here('/artist/?loadVideo=abc'));
+    named(win);
+
+    expect(openTakeInEditor('abc')).toBe('opened');
+
+    expect(win.focus).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing more when the browser blocks the window', () => {
     expect(openTakeInEditor('abc')).toBe('opened');
     expect(open).toHaveBeenCalledTimes(1);
