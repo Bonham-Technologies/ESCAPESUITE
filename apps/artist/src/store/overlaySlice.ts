@@ -90,6 +90,7 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
         },
       },
       selectedClipId: newClip.id,
+      selectedClipIds: new Set<string>(),
       history: pushToHistory(state),
     });
 
@@ -177,6 +178,7 @@ export const createOverlaySlice: StateCreator<EditorState, [], [], OverlaySlice>
         },
       },
       selectedClipId: newClip.id,
+      selectedClipIds: new Set<string>(),
       history: pushToHistory(state),
     });
 

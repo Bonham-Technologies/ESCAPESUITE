@@ -10,7 +10,7 @@ import { cloneClip } from '../utils/deepClone';
 import { pushToHistory } from './storeHistory';
 import { calculateTimelineDuration } from './projectFactory';
 import { anyClipOnLockedTrack, lockedTrackIds } from './trackLock';
-import { pruneSelection } from './selectionPrune';
+import { primaryWithin, pruneSelection } from './selectionPrune';
 import { firstFreeGroupStart } from './timelineSnapping';
 import { relinkCopies, withLinkedClips } from './linkedClips';
 
@@ -34,11 +34,9 @@ export const createSelectionSlice: StateCreator<EditorState, [], [], SelectionSl
     const newSet = new Set(state.selectedClipIds);
     if (newSet.has(clipId)) {
       newSet.delete(clipId);
-      // If set is now empty, clear primary selection too
-      if (newSet.size === 0) {
-        return { selectedClipIds: newSet, selectedClipId: null };
-      }
-      return { selectedClipIds: newSet };
+      // ESCSUITE-698: the inspector and Duplicate read the primary clip, Delete
+      // and Copy the set, so the primary has to be one the set still holds.
+      return { selectedClipIds: newSet, selectedClipId: primaryWithin(state.selectedClipId, newSet) };
     } else {
       newSet.add(clipId);
       return { selectedClipIds: newSet, selectedClipId: clipId };

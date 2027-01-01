@@ -22,8 +22,19 @@ export interface PrunedSelection {
 }
 
 /**
+ * The primary clip for a multi-selection that just lost a member: the one it
+ * had if the set still holds it, else the last one added to the set, else
+ * `null` (ESCSUITE-698).
+ */
+export function primaryWithin(selectedClipId: string | null, selectedClipIds: ReadonlySet<string>): string | null {
+  if (selectedClipId !== null && selectedClipIds.has(selectedClipId)) return selectedClipId;
+  return [...selectedClipIds].pop() ?? null;
+}
+
+/**
  * `selectedClipId` and `selectedClipIds` with every id that names no clip in
- * `clips` dropped. `selectedClipId` becomes `null` when it was one of them.
+ * `clips` dropped. When `selectedClipId` was one of them, it moves to a clip
+ * the multi-selection still holds, or becomes `null` when there is none.
  *
  * Reference-stable: returns the SAME `selectedClipIds` Set (and the same
  * `selectedClipId` value) when nothing needed pruning, so a caller that
@@ -53,7 +64,8 @@ export function pruneSelection(
     }
   }
 
-  const prunedId = selectedClipId !== null && !existing.has(selectedClipId) ? null : selectedClipId;
+  const prunedId =
+    selectedClipId !== null && !existing.has(selectedClipId) ? primaryWithin(null, prunedIds) : selectedClipId;
 
   return { selectedClipId: prunedId, selectedClipIds: prunedIds };
 }
