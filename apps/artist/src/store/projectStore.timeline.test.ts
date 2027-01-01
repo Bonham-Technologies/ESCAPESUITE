@@ -1333,7 +1333,7 @@ describe('projectStore remaining behaviours', () => {
   // clip (or clips) that is about to leave, along with one that survives, and
   // asserts the Set holds only the survivor.
   describe('selection pruning when a clip leaves the timeline (ESCSUITE-101)', () => {
-    it('removeClipFromTimeline drops the removed clip from selectedClipIds and nulls selectedClipId', () => {
+    it('removeClipFromTimeline drops the removed clip from selectedClipIds and hands selectedClipId to the survivor', () => {
       const first = addClip('clip1', 0, 2)
       addClip('clip2', 4, 2, first.trackId)
       store().toggleClipSelection('clip2')
@@ -1341,11 +1341,11 @@ describe('projectStore remaining behaviours', () => {
 
       store().removeClipFromTimeline('clip1')
 
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip2')
       expect([...store().selectedClipIds]).toEqual(['clip2'])
     })
 
-    it('rippleDeleteClip drops the removed clip from selectedClipIds and nulls selectedClipId', () => {
+    it('rippleDeleteClip drops the removed clip from selectedClipIds and hands selectedClipId to the survivor', () => {
       const first = addClip('clip1', 0, 2)
       addClip('clip2', 4, 2, first.trackId)
       store().toggleClipSelection('clip2')
@@ -1353,7 +1353,7 @@ describe('projectStore remaining behaviours', () => {
 
       store().rippleDeleteClip('clip1')
 
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip2')
       expect([...store().selectedClipIds]).toEqual(['clip2'])
     })
 
@@ -1378,17 +1378,19 @@ describe('projectStore remaining behaviours', () => {
       expect(store().selectedClipIds.has(selectedId!)).toBe(true)
     })
 
-    it('splitClip leaves an UNSELECTED multi-selection untouched by the first half', () => {
+    it('splitClip of a clip outside the multi-selection selects the first half alone', () => {
       const first = addClip('clip1', 0, 4)
       addClip('clip2', 8, 2, first.trackId)
       store().toggleClipSelection('clip2') // clip1 is not part of the multi-selection
 
       store().splitClip('clip1', 2)
 
-      // The first half becomes the sole selection (splitClip's own contract),
-      // but the multi-selection Set never held clip1, so it is untouched —
-      // the first half is NOT added to a selection it was never part of.
-      expect([...store().selectedClipIds]).toEqual(['clip2'])
+      // The first half becomes the sole selection (splitClip's own contract). A
+      // multi-selection left standing beside it would be a second answer to
+      // "what does Delete act on" (ESCSUITE-698).
+      const firstHalf = store().project.timeline.clips.find((c) => c.timelinePosition === 0)!
+      expect(store().selectedClipId).toBe(firstHalf.id)
+      expect(store().selectedClipIds.size).toBe(0)
     })
 
     it('removeTrack drops the ids of the clips it takes with it', () => {
@@ -1400,7 +1402,7 @@ describe('projectStore remaining behaviours', () => {
 
       store().removeTrack(removedTrack.id)
 
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip2')
       expect([...store().selectedClipIds]).toEqual(['clip2'])
     })
 
@@ -1418,7 +1420,7 @@ describe('projectStore remaining behaviours', () => {
 
       store().removeSourceVideosPermanently(['video2'])
 
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip1')
       expect([...store().selectedClipIds]).toEqual(['clip1'])
     })
 
@@ -1431,7 +1433,7 @@ describe('projectStore remaining behaviours', () => {
       store().undo() // restores the snapshot with only clip1; clip2 is now a ghost
 
       expect(store().project.timeline.clips.map((c) => c.id)).toEqual(['clip1'])
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip1')
       expect([...store().selectedClipIds]).toEqual(['clip1'])
     })
 
@@ -1450,8 +1452,58 @@ describe('projectStore remaining behaviours', () => {
       store().redo() // re-applies the delete: clip2 is gone again
 
       expect(store().project.timeline.clips.map((c) => c.id)).toEqual(['clip1'])
-      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipId).toBe('clip1')
       expect([...store().selectedClipIds]).toEqual(['clip1'])
+    })
+  })
+
+  // ESCSUITE-698. The inspector and Duplicate read selectedClipId, Delete reads
+  // the Set when it holds anything. Whenever the Set is not empty, the primary
+  // has to be one of its members, or the two act on different clips.
+  describe('the primary selection agrees with the multi-selection (ESCSUITE-698)', () => {
+    const select = (...ids: string[]) => ids.forEach((id) => store().toggleClipSelection(id))
+
+    beforeEach(() => {
+      const a = addClip('a', 0, 2)
+      addClip('b', 4, 2, a.trackId)
+      addClip('c', 8, 2, a.trackId)
+      store().setSelectedClipId(null)
+    })
+
+    it('hands the primary back to A after A, B, B', () => {
+      select('a', 'b', 'b')
+      expect(store().selectedClipId).toBe('a')
+      expect([...store().selectedClipIds]).toEqual(['a'])
+    })
+
+    it('leaves the primary alone when another clip is taken out', () => {
+      select('a', 'b', 'c', 'a')
+      expect(store().selectedClipId).toBe('c')
+      expect([...store().selectedClipIds]).toEqual(['b', 'c'])
+    })
+
+    it('has no primary once the last clip is taken out', () => {
+      select('a', 'a')
+      expect(store().selectedClipId).toBeNull()
+      expect(store().selectedClipIds.size).toBe(0)
+    })
+
+    it('selects a duplicate alone', () => {
+      select('a', 'b')
+      store().duplicateClip('b')
+      const copy = store().project.timeline.clips.find((c) => !['a', 'b', 'c'].includes(c.id))!
+      expect(store().selectedClipId).toBe(copy.id)
+      expect(store().selectedClipIds.size).toBe(0)
+    })
+
+    it.each([
+      ['text', () => store().addTextOverlayClip()],
+      ['shape', () => store().addShapeOverlayClip()],
+    ])('selects a new %s overlay alone', (_name, add) => {
+      select('a', 'b')
+      add()
+      expect(['a', 'b', null]).not.toContain(store().selectedClipId)
+      expect(store().selectedClipIds.size).toBe(0)
     })
   })
 

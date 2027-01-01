@@ -8,7 +8,7 @@
 // set, so selecting the clip again reopened the tool without being asked.
 // The store now drops a latch whenever `selectedClipId` changes to anything
 // other than the clip it names: another clip, none, or a clip deleted or
-// undone away (which prunes the selection to null). A write that leaves
+// undone away (which prunes it from the selection). A write that leaves
 // `selectedClipId` as it was, such as a multi-selection change that keeps the
 // same primary clip, or an undo that keeps the clip, leaves the tools open.
 import type { StateCreator } from 'zustand';
