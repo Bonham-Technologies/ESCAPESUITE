@@ -51,6 +51,11 @@ in all three states:
   lands in that window, and reporting it as an error would have the controller dispose the muxer
   mid-finalize and lose the recording
 
+**A recorder can also refuse to start.** `start()` runs from a timer after the 3-2-1 countdown, or
+straight from `handleStartRecording` with no countdown, and it can throw in both. `startRecording`
+catches it and calls `failStart`, the same cleanup a setup that threw gets: a notice, both tickers
+cleared, the recorder disposed, every acquired track stopped, and back to idle (ESCSUITE-701).
+
 **When the recorder sees a canvas** (composited picture-in-picture or a MediaRecorder
 region), ending the shared display leaves the canvas live. The controller watches the original
 display track from acquisition, including while waiting for another device, framing a region

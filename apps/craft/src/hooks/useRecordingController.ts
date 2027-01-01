@@ -562,12 +562,46 @@ export function useRecordingController({
     }
   }, [capturePreviewThumbnail, capturedThumbnailRef, clearDurationTicker]);
 
-  // Start the actual recording
+  /**
+   * Put the app back after a start that failed: say why, give back the
+   * recorder and every acquired track, and return to idle. Shared by a setup
+   * that threw and by `startRecording` below, so a take that fails on its
+   * first frame is cleaned up the same way whether or not a countdown came
+   * first (ESCSUITE-701).
+   */
+  const failStart = useCallback((error: unknown) => {
+    console.error('Failed to start recording:', error);
+    setNotice(startFailureNotice(error));
+    clearCountdownTicker();
+    clearDurationTicker();
+    // initialize() can throw after the recorder has already built its audio
+    // graph — an all-sources-off take reaches MediaRecorder, which creates
+    // the AudioContext before discovering it has no tracks — so a failed
+    // start leaks exactly what a cancelled countdown used to.
+    disposeRecorder();
+    // Nothing was recorded, so nothing is kept.
+    settleTake(false);
+    zeroAudioLevels();
+    setState('idle');
+    setCurrentDuration(0);
+    stopAllStreams();
+  }, [clearCountdownTicker, clearDurationTicker, disposeRecorder, setCurrentDuration, setNotice, setState, settleTake, stopAllStreams, zeroAudioLevels]);
+
+  // Start the actual recording. The countdown calls this from a timer, long
+  // after handleStartRecording's own try has ended, so a start that throws is
+  // caught here: unhandled, the last number stayed on screen over a live
+  // capture with nothing left to end it (ESCSUITE-701).
   const startRecording = useCallback(() => {
-    if (recorderRef.current) {
-      recorderRef.current.start();
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    try {
+      recorder.start();
+    } catch (error) {
+      // The recorder may have reported the failure through onError first,
+      // which has already put everything back.
+      if (recorderRef.current === recorder) failStart(error);
     }
-  }, []);
+  }, [failStart]);
 
   /**
    * The framing step's confirm (ESCSUITE-566): record `region` (fractions of
@@ -1291,7 +1325,6 @@ export function useRecordingController({
         startRecording();
       }
     } catch (error) {
-      console.error('Failed to start recording:', error);
       // This attempt is no longer the one that owns the app, and it has nothing
       // of its own left: only a cancel or the unmount teardown drops the token
       // mid-flight, and both release the capture and dispose the recorder on
@@ -1301,17 +1334,11 @@ export function useRecordingController({
       // lives in the module-singleton store, so one written for a take that was
       // thrown away mid-start would be read out on the next mount, about a
       // recording nobody ever saw (ESCSUITE-73). The console still carries it.
-      if (myAttempt !== attemptRef.current) return;
-      setNotice(startFailureNotice(error));
-      // initialize() can throw after the recorder has already built its audio
-      // graph — an all-sources-off take reaches MediaRecorder, which creates
-      // the AudioContext before discovering it has no tracks — so a failed
-      // start leaks exactly what a cancelled countdown used to.
-      disposeRecorder();
-      // Nothing was recorded, so nothing is kept.
-      settleTake(false);
-      setState('idle');
-      stopAllStreams();
+      if (myAttempt !== attemptRef.current) {
+        console.error('Failed to start recording:', error);
+        return;
+      }
+      failStart(error);
     } finally {
       // Per attempt, not a latch: the next click has to be able to start a take.
       // Only *this* attempt's token is dropped — a cancel may already have
@@ -1328,6 +1355,7 @@ export function useRecordingController({
     clearDurationTicker,
     config,
     disposeRecorder,
+    failStart,
     settleTake,
     setState,
     setStreams,

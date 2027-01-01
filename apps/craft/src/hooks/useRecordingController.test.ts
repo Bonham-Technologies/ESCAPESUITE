@@ -904,6 +904,73 @@ describe('useRecordingController countdown', () => {
   })
 })
 
+// ESCSUITE-701. The countdown starts the recorder from a timer, after
+// handleStartRecording's own try has ended. A start that threw there was
+// nobody's: the last number stayed up over a live capture, with the recorder
+// never disposed. Both ways in have to end the same.
+describe('useRecordingController a recorder whose start() throws (ESCSUITE-701)', () => {
+  function refuseNextStart(report?: (recorder: ReturnType<typeof recorderFactory.last>) => void): void {
+    const recorder = recorderFactory.last()
+    recorder.start.mockImplementationOnce(() => {
+      report?.(recorder)
+      throw new DOMException('no', 'NotSupportedError')
+    })
+  }
+
+  /** Start a take and stop just short of the recorder's own start(). */
+  async function toTheBrink(countdownSeconds: number) {
+    const view = mountController({ countdownSeconds })
+    const release = parkedInitialize()
+    let started!: Promise<void>
+    act(() => { started = view.result.current.handleStartRecording() })
+    await vi.waitFor(() => expect(recorderFactory.recorders).toHaveLength(1))
+    const go = async () => {
+      await act(async () => { release(); await started })
+      act(() => { vi.advanceTimersByTime(countdownSeconds * 1000) })
+    }
+    return { ...view, go }
+  }
+
+  it.each([['with no countdown', 0], ['after a countdown', 3]])(
+    'gives everything back %s, and the next take records',
+    async (_name, countdownSeconds) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { result, go } = await toTheBrink(countdownSeconds)
+      refuseNextStart()
+      useRecorderStore.getState().setAudioLevels({ microphone: 0.5, system: 0.5 })
+      await go()
+
+      const failed = recorderFactory.last()
+      expect(failed.start).toHaveBeenCalledTimes(1)
+      expect(failed.dispose).toHaveBeenCalledTimes(1)
+      expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
+      expect(takeStoreFactory.last().discard).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(state()).toBe('idle')
+      expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0, system: 0 })
+      expect(useRecorderStore.getState().notice).toBe('The recording could not be started.')
+      expect(consoleError).toHaveBeenCalledWith('Failed to start recording:', expect.any(DOMException))
+
+      await startTake(result)
+      act(() => { vi.advanceTimersByTime(countdownSeconds * 1000) })
+      expect(recorderFactory.last()).not.toBe(failed)
+      expect(state()).toBe('recording')
+      expect(useRecorderStore.getState().notice).toBeNull()
+    }
+  )
+
+  it('cleans up once when the recorder reports the failure before throwing it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { go } = await toTheBrink(3)
+    refuseNextStart((recorder) => recorder.failWith(new Error('encoder died')))
+    await go()
+
+    expect(recorderFactory.last().dispose).toHaveBeenCalledTimes(1)
+    expect(harness.stopAllStreams).toHaveBeenCalledTimes(1)
+    expect(state()).toBe('idle')
+  })
+})
+
 describe('useRecordingController running a take', () => {
   it('ticks the elapsed time from the recorder every tenth of a second', async () => {
     const { recorder } = await startLiveTake()
