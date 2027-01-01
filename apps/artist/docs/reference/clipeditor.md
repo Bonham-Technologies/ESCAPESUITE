@@ -845,7 +845,8 @@ other than the id a caller happened to pass it: `removeClipFromTimeline` and `ri
 generalise their old `selectedClipId === clipId ? null : …` ternary to the whole selection —
 dropping `clipId` from `selectedClipIds` too, which neither used to do; `splitClip` prunes the
 original (now-retired) id from `selectedClipIds` while still explicitly selecting the first half,
-its existing contract; `removeTrack` and the project slice's `removeSourceVideosPermanently`
+its existing contract (a multi-selection that did not hold the original is cleared, ESCSUITE-698);
+`removeTrack` and the project slice's `removeSourceVideosPermanently`
 prune the selection beside the clipboard pruning ESCSUITE-100 already added, same shape, same `set`;
 `undo`/`redo` prune against the clips *being landed on* (`previous`/`next`, not the state being
 left), because an undo or a redo can restore a clip list that no longer holds an id the selection
@@ -857,6 +858,14 @@ outlive it as a ghost. `pruneSelection` returns the SAME `selectedClipIds` Set (
 value) when nothing needed dropping, so a caller spreading its result into a `set()` update
 triggers no re-render over an unchanged selection — the property `trackLock.ts`'s five questions
 have and this one needed too, since every one of these actions already writes on every call.
+
+**Whenever `selectedClipIds` is not empty, `selectedClipId` is one of its members
+(ESCSUITE-698).** The inspector and Duplicate read `selectedClipId`; Delete and Copy read the
+set when it holds anything, so a primary outside the set makes them act on different clips.
+`primaryWithin` (`store/selectionPrune.ts`) picks the primary when the set loses a member, for
+`toggleClipSelection` and `pruneSelection`: the same one if the set still holds it, else the clip
+added last, else `null`. An action that selects one new clip (`duplicateClip`, the add-overlay
+actions) clears the set in the same write.
 
 The bug this closes: paste selects the clip it just placed; Ctrl+Z removes it from the timeline
 but used to leave the selection alone; Delete then found a selection naming a clip that was

@@ -1,7 +1,7 @@
 // pruneSelection's own unit tests (ESCSUITE-101) — no store, just the pure
 // question, the way trackLock.test.ts covers trackLock.ts.
 import { describe, it, expect } from 'vitest';
-import { pruneSelection } from './selectionPrune';
+import { primaryWithin, pruneSelection } from './selectionPrune';
 import type { Clip } from './types';
 import { DEFAULT_TRANSFORM, DEFAULT_EFFECTS, DEFAULT_TRANSITION } from './types';
 
@@ -9,6 +9,21 @@ const clip = (id: string): Clip => ({
   id, sourceVideoId: 'v', name: id, startTime: 0, endTime: 1, duration: 1, trackId: 't',
   timelinePosition: 0, blendMode: 'normal', transform: { ...DEFAULT_TRANSFORM },
   effects: { ...DEFAULT_EFFECTS }, transition: { ...DEFAULT_TRANSITION },
+});
+
+describe('primaryWithin (ESCSUITE-698)', () => {
+  it('keeps a primary the set still holds', () => {
+    expect(primaryWithin('a', new Set(['a', 'b']))).toBe('a');
+  });
+
+  it('hands a primary the set no longer holds to the clip picked last', () => {
+    expect(primaryWithin('gone', new Set(['a', 'b']))).toBe('b');
+  });
+
+  it('has no primary for an empty set', () => {
+    expect(primaryWithin('gone', new Set())).toBeNull();
+    expect(primaryWithin(null, new Set())).toBeNull();
+  });
 });
 
 describe('pruneSelection', () => {
@@ -40,7 +55,7 @@ describe('pruneSelection', () => {
     const clips = [clip('a'), clip('c')];
     const result = pruneSelection(clips, 'b', new Set(['a', 'b', 'c']));
     expect([...result.selectedClipIds]).toEqual(['a', 'c']);
-    expect(result.selectedClipId).toBeNull(); // 'b' is gone
+    expect(result.selectedClipId).toBe('c'); // 'b' is gone, and 'c' was picked last
   });
 
   it('is a no-op against an empty timeline with an empty selection', () => {

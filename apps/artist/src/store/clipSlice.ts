@@ -840,10 +840,12 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
     // half, exactly as before. But if the original was one of a multi-selection,
     // dropping it and leaving selectedClipId pointing at a clip the Set does
     // NOT contain would disagree with itself — so a selection that held the
-    // original swaps it for the first half, keeping the two in step.
+    // original swaps it for the first half, keeping the two in step. One that
+    // did not hold it gives way to the first half alone (ESCSUITE-698): kept,
+    // Delete would take those clips while the inspector showed the half.
     const wasSelected = state.selectedClipIds.has(clipId);
     const prunedIds = pruneSelection(newClips, state.selectedClipId, state.selectedClipIds).selectedClipIds;
-    const selectedClipIds = wasSelected ? new Set([...prunedIds, firstClip.id]) : prunedIds;
+    const selectedClipIds = wasSelected ? new Set([...prunedIds, firstClip.id]) : new Set<string>();
     return {
       project: {
         ...state.project,
@@ -1267,7 +1269,9 @@ export const createClipSlice: StateCreator<EditorState, [], [], ClipSlice> = (se
           duration: calculateTimelineDuration(newClips),
         },
       },
+      // The copy alone, so the next Delete takes it and not the original (ESCSUITE-698).
       selectedClipId: duplicatedClip.id,
+      selectedClipIds: new Set<string>(),
       history: pushToHistory(state),
     };
   }),
