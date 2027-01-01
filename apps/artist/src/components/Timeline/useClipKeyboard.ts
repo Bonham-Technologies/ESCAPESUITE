@@ -296,11 +296,6 @@ export function useClipKeyboard({
         }
         state.toggleClipSelection(clip.id);
         const chosen = useEditorStore.getState().selectedClipIds;
-        // Taking a clip out leaves it the primary selection, which `aria-selected`
-        // and the inspector would still show; hand that to one that is still in.
-        if (!chosen.has(clip.id) && chosen.size > 0 && useEditorStore.getState().selectedClipId === clip.id) {
-          state.selectClipsInRange([...chosen]);
-        }
         say(`${chosen.has(clip.id) ? 'Added to' : 'Taken out of'} the selection, ${chosen.size} selected`, clip);
       } else {
         state.setSelectedClipId(clip.id);
