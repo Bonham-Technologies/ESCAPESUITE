@@ -43,8 +43,9 @@ export async function serveOnOneOrigin(
       response.end(body)
     }
     answer().catch((error: unknown) => {
-      response.writeHead(502)
-      response.end(String(error))
+      console.error('ESCSUITE-700 proxy:', error)
+      response.writeHead(502, { 'content-type': 'text/plain' })
+      response.end('The dev server did not answer')
     })
   })
   await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve))
