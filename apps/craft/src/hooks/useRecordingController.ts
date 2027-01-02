@@ -388,18 +388,28 @@ export function useRecordingController({
   }, []);
 
   /**
-   * Every path that ends a take — a stop, a cancel from either the countdown
-   * or a live take, and the unmount teardown — shares this one write
-   * (ESCSUITE-114). `dispose()` cancels the monitor's rAF loop without
-   * emitting, so a cancel or Escape that reaches it only through
+   * Everything that moves while a take runs, put back to rest: both tickers,
+   * the countdown number, the elapsed time and the meters. Every path that
+   * ends a take calls this one helper (ESCSUITE-702): a stop, an error, a
+   * failed start, a cancel from either the countdown or a live take, and the
+   * unmount teardown. `onError` used to clear only the countdown, and the next
+   * take's `onStart` then overwrote the only handle to the clock it had left
+   * running.
+   *
+   * The meters are in it because `dispose()` cancels the monitor's rAF loop
+   * without emitting (ESCSUITE-114): a take that ends only through
    * `disposeRecorder()` would otherwise leave the store holding whatever
-   * level the take last read, for a countdown that starts right back up:
-   * `showMeters` is already true in `'countdown'`, and the take's own
+   * level it last read, for a countdown that starts right back up —
+   * `showMeters` is already true in `'countdown'`, and the next take's own
    * monitor has not run yet.
    */
-  const zeroAudioLevels = useCallback(() => {
+  const resetClocks = useCallback(() => {
+    clearCountdownTicker();
+    clearDurationTicker();
+    setCountdown(0);
+    setCurrentDuration(0);
     setAudioLevels({ microphone: 0, system: 0 });
-  }, [setAudioLevels]);
+  }, [clearCountdownTicker, clearDurationTicker, setAudioLevels, setCountdown, setCurrentDuration]);
 
   /**
    * Give back everything a live take is holding — the recorder, every
@@ -423,14 +433,12 @@ export function useRecordingController({
     attemptRef.current?.abort();
     attemptRef.current = null;
     settleFraming(null);
-    clearDurationTicker();
-    clearCountdownTicker();
+    resetClocks();
     disposeRecorder();
     // The screen went away under a live take — a render crash or the page
     // itself closing — which is exactly what the copy on disk is for.
     settleTake(true);
     stopAllStreamsRef.current();
-    zeroAudioLevels();
     // ESCSUITE-176: the frame `handleStopRecording` grabs is written before
     // `recorder.stop()` even resolves, so a take thrown away here can leave
     // one behind — nobody calls `handleStopRecording` on this path, and
@@ -440,13 +448,11 @@ export function useRecordingController({
     capturedThumbnailRef.current = null;
 
     // The store is a module singleton: it outlives this component. Left as it
-    // was, the next mount would come up mid-take — 'recording' with a duration
-    // and a countdown from a take whose recorder and capture are both gone.
-    const recorder = useRecorderStore.getState();
-    recorder.setState('idle');
-    recorder.setCurrentDuration(0);
-    recorder.setCountdown(0);
-  }, [capturedThumbnailRef, clearCountdownTicker, clearDurationTicker, disposeRecorder, settleFraming, settleTake, stopAllStreamsRef, zeroAudioLevels]);
+    // was, the next mount would come up mid-take — 'recording' with the clocks
+    // `resetClocks` put back above, from a take whose recorder and capture are
+    // both gone.
+    useRecorderStore.getState().setState('idle');
+  }, [capturedThumbnailRef, disposeRecorder, resetClocks, settleFraming, settleTake, stopAllStreamsRef]);
 
   // Keep the screen on while a take is recording (or paused), and let go on
   // Stop, Cancel, a failed start or unmount: the cleanup runs whenever the
@@ -482,16 +488,15 @@ export function useRecordingController({
     cancelledRef.current = true;
     attemptRef.current?.abort();
     attemptRef.current = null;
-    clearCountdownTicker();
+    resetClocks();
     disposeRecorder();
     settleTake(false);
-    zeroAudioLevels();
     // ESCSUITE-176: see the unmount teardown's comment above — the same frame
     // would otherwise outlive a countdown nobody ever let finish.
     capturedThumbnailRef.current = null;
     setState('idle');
     stopAllStreams();
-  }, [capturedThumbnailRef, clearCountdownTicker, disposeRecorder, settleTake, setState, stopAllStreams, zeroAudioLevels]);
+  }, [capturedThumbnailRef, disposeRecorder, resetClocks, settleTake, setState, stopAllStreams]);
 
   // Cancel recording
   const handleCancelRecording = useCallback(() => {
@@ -502,17 +507,15 @@ export function useRecordingController({
     attemptRef.current = null;
     // A take still waiting for its region is called off here too (ESCSUITE-566).
     settleFraming(null);
-    clearDurationTicker();
+    resetClocks();
     disposeRecorder();
     settleTake(false);
-    zeroAudioLevels();
     // ESCSUITE-176: see the unmount teardown's comment above.
     capturedThumbnailRef.current = null;
 
     setState('idle');
-    setCurrentDuration(0);
     stopAllStreams();
-  }, [capturedThumbnailRef, clearDurationTicker, disposeRecorder, settleFraming, settleTake, setState, setCurrentDuration, stopAllStreams, zeroAudioLevels]);
+  }, [capturedThumbnailRef, disposeRecorder, resetClocks, settleFraming, settleTake, setState, stopAllStreams]);
 
   // Pause recording
   const handlePauseRecording = useCallback(() => {
@@ -572,8 +575,7 @@ export function useRecordingController({
   const failStart = useCallback((error: unknown) => {
     console.error('Failed to start recording:', error);
     setNotice(startFailureNotice(error));
-    clearCountdownTicker();
-    clearDurationTicker();
+    resetClocks();
     // initialize() can throw after the recorder has already built its audio
     // graph — an all-sources-off take reaches MediaRecorder, which creates
     // the AudioContext before discovering it has no tracks — so a failed
@@ -581,11 +583,9 @@ export function useRecordingController({
     disposeRecorder();
     // Nothing was recorded, so nothing is kept.
     settleTake(false);
-    zeroAudioLevels();
     setState('idle');
-    setCurrentDuration(0);
     stopAllStreams();
-  }, [clearCountdownTicker, clearDurationTicker, disposeRecorder, setCurrentDuration, setNotice, setState, settleTake, stopAllStreams, zeroAudioLevels]);
+  }, [disposeRecorder, resetClocks, setNotice, setState, settleTake, stopAllStreams]);
 
   // Start the actual recording. The countdown calls this from a timer, long
   // after handleStartRecording's own try has ended, so a start that throws is
@@ -1053,6 +1053,9 @@ export function useRecordingController({
       // Whether a frame or a sample was ever asked for: an error before that
       // has nothing worth recovering, so its copy on disk is deleted.
       let takeStarted = false;
+      // A stopped recorder stays in `recorderRef` until the next take replaces
+      // it, so the identity guard alone would let its meter readings through.
+      let takeStopped = false;
       const me: AnyRecorder = createRecorder({
         onStart: () => {
           // A start from a recorder that is no longer current is stale — it was
@@ -1063,7 +1066,9 @@ export function useRecordingController({
           takeStarted = true;
           setState('recording');
           analytics.recordingStarted();
-          // Start duration timer
+          // Start duration timer. The handle below is the only way to stop it,
+          // so it never replaces one that is still running (ESCSUITE-702).
+          clearDurationTicker();
           durationIntervalRef.current = window.setInterval(() => {
             if (recorderRef.current) {
               setCurrentDuration(recorderRef.current.getDuration());
@@ -1087,10 +1092,11 @@ export function useRecordingController({
           // teardown) calls disposeRecorder() on the same line, which nulls
           // recorderRef.current — so this guard is the one that catches it, and
           // a separate `if (cancelledRef.current) return;` here would never run.
-          // The cancel that disposed it zeroed the levels itself (`zeroAudioLevels`,
+          // The cancel that disposed it zeroed the levels itself (`resetClocks`,
           // called from handleCancelRecording / cancelCountdown / the unmount
           // teardown), so a dropped stop has nothing left to write (ESCSUITE-114).
           if (recorderRef.current !== me) return;
+          takeStopped = true;
           detachDisplayRef.current?.();
           // The copy on disk is the save's now: it is deleted once the library
           // has the take, and kept for recovery if the save fails. Nothing that
@@ -1098,19 +1104,6 @@ export function useRecordingController({
           // this take's store the one in the ref: the two are set and cleared
           // together.)
           takeStoreRef.current = null;
-          // The take is over the instant this fires — whether it was asked
-          // for or the recorder found out on its own (the capture ended) —
-          // and neither recorder's monitor ever emits a zero of its own
-          // (ESCSUITE-114): a take with nothing to measure sends one
-          // hard-coded reading at start and then stops, and a take that IS
-          // measuring something just keeps emitting whatever it last read.
-          // Left alone, the store would carry that reading forever, and the
-          // next take's meter — closed only while there is no live take —
-          // would open on it before its own monitor had said anything. One
-          // call here, the single place both recorders' stop reaches, covers
-          // every path that ends a take with a save rather than one
-          // recorder's own stop().
-          zeroAudioLevels();
           // Four of the ways a part can be lost happen inside the recorder —
           // it was never set up, it encoded nothing, it gave up, its finalize
           // threw — and all four arrive here as a list that is simply shorter,
@@ -1120,15 +1113,17 @@ export function useRecordingController({
           if ((companions?.length ?? 0) < expectedCompanions) {
             setNotice(SEPARATE_TRACK_NOT_SAVED);
           }
-          // The recorder can finish a take on its own — the capture ended — so
-          // nobody has been through handleStopRecording to stop the ticker.
-          clearDurationTicker();
           // Capture duration before resetting
           const recordedDuration = recorderRef.current?.getDuration() || useRecorderStore.getState().currentDuration;
+          // The recorder can finish a take on its own — the capture ended — so
+          // nobody has been through handleStopRecording to stop the ticker,
+          // and neither recorder's monitor ever emits a zero of its own
+          // (ESCSUITE-114): left alone, the store would carry the last level
+          // it read, and the next take's meter would open on it.
+          resetClocks();
           analytics.recordingCompleted(recordedDuration);
           // Update UI immediately — don't block on save
           setState('saving');
-          setCurrentDuration(0);
           stopAllStreams();
           // Save in background
           // Every field travels in the closure, not through a ref: each is a
@@ -1148,7 +1143,7 @@ export function useRecordingController({
             setNotice(SAVE_FAILED);
           }).then((result) => {
             // The completion carries the identity of the take it saved
-            // (ESCSUITE-174), the same `me` the five callbacks above carry.
+            // (ESCSUITE-174), the same `me` the six callbacks above carry.
             // A save is a container repair, a metadata probe, a thumbnail
             // decode and two IndexedDB writes — seconds on a multi-MB take —
             // and this write used to land in whatever the store held whenever
@@ -1195,18 +1190,19 @@ export function useRecordingController({
           // still the user's. One whose disk ran out says so — the recorder
           // ended it for that reason, and the prompt that follows is why.
           if (error instanceof TakeStorageError) setNotice(TAKE_STORAGE_FAILED);
-          clearCountdownTicker();
+          resetClocks();
           disposeRecorder();
           settleTake(takeStarted);
           setState('idle');
-          setCurrentDuration(0);
           stopAllStreams();
         },
-        // Unguarded on purpose (ESCSUITE-118): both recorders cancel their rAF
-        // level-monitor loop synchronously inside dispose()'s cleanup(), so a
-        // disposed recorder cannot still be mid-loop when this fires — there is
-        // no late meter reading for the guard above to catch.
-        onAudioLevels: setAudioLevels,
+        // Both recorders cancel their level monitor when a take ends, so a late
+        // reading is not expected. Guarded all the same (ESCSUITE-702), so the
+        // meters never depend on that.
+        onAudioLevels: (levels) => {
+          if (takeStopped || recorderRef.current !== me) return;
+          setAudioLevels(levels);
+        },
         onRegionLost: regionLost,
       }, isPiP, hasVideoSource, separateTracks, takeStore);
       recorderRef.current = me;
@@ -1351,17 +1347,16 @@ export function useRecordingController({
     cancelCountdown,
     handleCancelRecording,
     capturedThumbnailRef,
-    clearCountdownTicker,
     clearDurationTicker,
     config,
     disposeRecorder,
+    resetClocks,
     failStart,
     settleTake,
     setState,
     setStreams,
     setCurrentDuration,
     setAudioLevels,
-    zeroAudioLevels,
     startCountdown,
     startRecording,
     stopAllStreams,
