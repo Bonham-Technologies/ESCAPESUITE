@@ -278,29 +278,31 @@ with the live take's recorder, streams and countdown untouched.
 solely through the recorder ref it nulled, and to a start still parked on its capture request not
 at all.
 
-**Five of the recorder's six callbacks carry the same identity.** The attempt token above answers
-for the *start path*; the callbacks `createRecorder` is given — `onStart`, `onPause`, `onResume`,
-`onStop`, `onError` — answer for what happens after a take is live, and used to have no identity
-of their own: each acted on whatever `recorderRef`, the tickers and the streams held **when it
-fired**, not on the recorder it was built for. A recorder disposed by a cancel can still flush a
-last chunk or report a dead encoder afterwards (ESCSUITE-66/73 make it rare, not impossible), and
-by then `recorderRef.current` may be a newer take's recorder — B, live and recording — so A's late
-`onError` disposed B and stopped B's streams, and A's late `onStop` (past `cancelledRef`, which a
-start resets) would have saved A's blob as B's take. Fixed the same way as the start path
-(ESCSUITE-118): `const me: AnyRecorder = createRecorder({ ... }, ...); recorderRef.current = me;`
-— the callbacks only ever run once initialization has resumed after `createRecorder` returns, so
-`me` is settled before any of them can read it — captures the exact instance in the closure, and
-`onStart`, `onPause`, `onResume` and `onStop` each open with `if (recorderRef.current !== me)
-return;` before doing anything else. `onError` guards the same way but **logs first**: its
-`console.error('Recording error:', error)` runs before the identity check, deliberately, so the
-console still hears about a late failure from a recorder nobody is listening to any more — a test
-pins the console call happening even when the rest of the callback is skipped. `onStop` had a
-second guard here too, `if (cancelledRef.current) return;`, for a stop landing after the take was
-cancelled or the screen went away — but it turned out to be unreachable, and was deleted
-(ESCSUITE-118 fix round 2): every path that raises `cancelledRef` (`cancelCountdown`,
-`handleCancelRecording`, the unmount teardown) calls `disposeRecorder()` on the same line, which
-nulls `recorderRef.current`, so the identity guard two lines above always returns first. The
-identity guard is what actually drops a cancelled take's late stop now, and its comment says so.
+**Six of the recorder's seven callbacks carry the same identity.** (`onRegionLost` has its own
+check: see `recording-modes.md`.) The attempt token above answers for the *start path*; the
+callbacks `createRecorder` is given — `onStart`, `onPause`, `onResume`, `onStop`, `onError` and,
+since ESCSUITE-702, `onAudioLevels` — answer for what happens after a take is live, and used to
+have no identity of their own: each acted on whatever `recorderRef`, the tickers and the streams
+held **when it fired**, not on the recorder it was built for. A recorder disposed by a cancel can
+still flush a last chunk or report a dead encoder afterwards (ESCSUITE-66/73 make it rare, not
+impossible), and by then `recorderRef.current` may be a newer take's recorder — B, live and
+recording — so A's late `onError` disposed B and stopped B's streams, and A's late `onStop` (past
+`cancelledRef`, which a start resets) would have saved A's blob as B's take. Fixed the same way as
+the start path (ESCSUITE-118): `const me: AnyRecorder = createRecorder({ ... }, ...);
+recorderRef.current = me;` — the callbacks only ever run once initialization has resumed after
+`createRecorder` returns, so `me` is settled before any of them can read it — captures the exact
+instance in the closure, and `onStart`, `onPause`, `onResume` and `onStop` each open with `if
+(recorderRef.current !== me) return;` before doing anything else. `onError` guards the same way
+but **logs first**: its `console.error('Recording error:', error)` runs before the identity check,
+deliberately, so the console still hears about a late failure from a recorder nobody is listening
+to any more — a test pins the console call happening even when the rest of the callback is
+skipped. `onStop` had a second guard here too, `if (cancelledRef.current) return;`, for a stop
+landing after the take was cancelled or the screen went away — but it turned out to be
+unreachable, and was deleted (ESCSUITE-118 fix round 2): every path that raises `cancelledRef`
+(`cancelCountdown`, `handleCancelRecording`, the unmount teardown) calls `disposeRecorder()` on
+the same line, which nulls `recorderRef.current`, so the identity guard two lines above always
+returns first. The identity guard is what actually drops a cancelled take's late stop now, and its
+comment says so.
 
 The identity guard also catches a narrower case than supersession: a recorder whose *own* `onError`
 disposed it. `disposeRecorder()` nulls `recorderRef.current`, and nothing raises `cancelledRef` on
@@ -312,9 +314,10 @@ ref points at a different recorder, so that late `onStop` is dropped too — cor
 already reported as failed and returned to `'idle'`, and saving a blob afterwards would resurrect
 a take the user was just told had failed.
 
-`onAudioLevels` is the one callback left unguarded, because it needs no guard: both recorders
-cancel their rAF level-monitor loop synchronously inside `dispose()`'s `cleanup()`, so a disposed
-recorder is never still mid-loop when this fires.
+`onAudioLevels` opens with the same guard, and also ignores a recorder whose take has stopped
+(ESCSUITE-702): that recorder stays in `recorderRef` until the next take replaces it. Both
+recorders cancel their rAF level-monitor loop synchronously in `cleanup()`, so a late reading is
+not expected, but the meters no longer depend on that.
 
 **The save's completion carries the same identity** (ESCSUITE-174). `onStop` kicks the save off
 and returns; the `setState('idle')` that follows it used to land in whatever the store held
@@ -329,7 +332,7 @@ only while a take is live, under `isRecordingActive`, never in `'saving'`), but 
 property of the completion rather than of the key: the guard is the half that holds if any future
 control, or the unmount teardown, takes the app out of `'saving'`. So the chain is
 `saveRecording(...).catch(...).then(...)`: the two arms converge on **one** state write, guarded by
-`if (recorderRef.current !== me) return;` — the same `me` the five callbacks carry. Once the ref has
+`if (recorderRef.current !== me) return;` — the same `me` the six callbacks carry. Once the ref has
 moved on, this take is not the app's any more and whatever moved it has already set the state it
 wanted. Two things stay deliberately **unguarded** either side of that write: `SAVE_FAILED` and its
 `console.error`, because the user's recording really is not in the library whatever they have moved

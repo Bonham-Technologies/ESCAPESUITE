@@ -1466,6 +1466,17 @@ describe('useRecordingController the clock and the meters after a failed take (E
     expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0.2, system: 0.1 })
   })
 
+  it('ignores a level from a take that has stopped, while the next one is being set up', async () => {
+    const { result, recorder: stopped } = await startLiveTake()
+    await act(async () => { await result.current.handleStopRecording() })
+
+    act(() => { stopped.emitAudioLevels({ microphone: 0.9, system: 0.9 }) })
+    expectNothingLeft()
+
+    await startTake(result)
+    expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0, system: 0 })
+  })
+
   it('keeps one clock when a recorder reports its start twice', async () => {
     const { recorder } = await startLiveTake()
 
@@ -1613,7 +1624,7 @@ describe('useRecordingController callback identity (ESCSUITE-118)', () => {
 // recording, with the store saying idle — no Stop, no Cancel, and a Record
 // click that would reassign `recorderRef.current` over a recorder nobody could
 // ever dispose. The completion now carries the recorder it saved, the same
-// `me` the five callbacks above carry.
+// `me` the six callbacks above carry.
 describe('useRecordingController a save that completes (ESCSUITE-174)', () => {
   /** Hold the save open, and hand back the settle for it. */
   function heldSave(): { resolve: () => void; reject: (error: Error) => void } {

@@ -1053,6 +1053,9 @@ export function useRecordingController({
       // Whether a frame or a sample was ever asked for: an error before that
       // has nothing worth recovering, so its copy on disk is deleted.
       let takeStarted = false;
+      // A stopped recorder stays in `recorderRef` until the next take replaces
+      // it, so the identity guard alone would let its meter readings through.
+      let takeStopped = false;
       const me: AnyRecorder = createRecorder({
         onStart: () => {
           // A start from a recorder that is no longer current is stale — it was
@@ -1093,6 +1096,7 @@ export function useRecordingController({
           // called from handleCancelRecording / cancelCountdown / the unmount
           // teardown), so a dropped stop has nothing left to write (ESCSUITE-114).
           if (recorderRef.current !== me) return;
+          takeStopped = true;
           detachDisplayRef.current?.();
           // The copy on disk is the save's now: it is deleted once the library
           // has the take, and kept for recovery if the save fails. Nothing that
@@ -1139,7 +1143,7 @@ export function useRecordingController({
             setNotice(SAVE_FAILED);
           }).then((result) => {
             // The completion carries the identity of the take it saved
-            // (ESCSUITE-174), the same `me` the five callbacks above carry.
+            // (ESCSUITE-174), the same `me` the six callbacks above carry.
             // A save is a container repair, a metadata probe, a thumbnail
             // decode and two IndexedDB writes — seconds on a multi-MB take —
             // and this write used to land in whatever the store held whenever
@@ -1192,11 +1196,11 @@ export function useRecordingController({
           setState('idle');
           stopAllStreams();
         },
-        // Both recorders cancel their level monitor inside dispose(), so a late
-        // reading is not expected. Guarded like the others all the same
-        // (ESCSUITE-702), so the meters never depend on that.
+        // Both recorders cancel their level monitor when a take ends, so a late
+        // reading is not expected. Guarded all the same (ESCSUITE-702), so the
+        // meters never depend on that.
         onAudioLevels: (levels) => {
-          if (recorderRef.current !== me) return;
+          if (takeStopped || recorderRef.current !== me) return;
           setAudioLevels(levels);
         },
         onRegionLost: regionLost,

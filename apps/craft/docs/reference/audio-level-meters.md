@@ -31,7 +31,7 @@ path (`onStop`, past its identity guard: a stop that lands for a take already th
 nothing left to zero, since the cancel already did), a recorder error (`onError`, which left the
 last level in the store until ESCSUITE-702), a start that failed, `handleCancelRecording`,
 `cancelCountdown`, and the unmount teardown. `onAudioLevels` also ignores a reading from a recorder
-that is no longer the take's, like the other recorder callbacks. Whichever way a take ends, the
+that is no longer the take's, or whose take has stopped. Whichever way a take ends, the
 next one's meter — closed by `showMeters` for every state but `'countdown'` / `'recording'` /
 `'paused'`, ESCSUITE-104 — never opens on a level the take before it left behind; `'countdown'`
 is the state that matters here, since the recorder (and its monitor) is already initialize()d by
