@@ -1386,6 +1386,106 @@ describe('useRecordingController cancelling a take', () => {
   })
 })
 
+// ESCSUITE-702. onError cleared the countdown but not the running clock or the
+// meters. The next take's onStart then overwrote the only handle to the old
+// interval, so it ran for the rest of the session: two clocks during that take
+// and one left after it.
+describe('useRecordingController the clock and the meters after a failed take (ESCSUITE-702)', () => {
+  function expectNothingLeft(): void {
+    expect(vi.getTimerCount()).toBe(0)
+    const { audioLevels, currentDuration, countdownValue } = useRecorderStore.getState()
+    expect(audioLevels).toEqual({ microphone: 0, system: 0 })
+    expect(currentDuration).toBe(0)
+    expect(countdownValue).toBe(0)
+  }
+
+  async function runFor(recorder: ReturnType<typeof recorderFactory.last>, seconds: number): Promise<void> {
+    recorder.duration = seconds
+    act(() => {
+      recorder.emitAudioLevels({ microphone: 0.8, system: 0.3 })
+      vi.advanceTimersByTime(100)
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    expect(useRecorderStore.getState().currentDuration).toBe(seconds)
+    expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0.8, system: 0.3 })
+  }
+
+  it.each([['with no countdown', 0], ['after a countdown', 3]])(
+    'leaves nothing running after two failures and a take that works, %s',
+    async (_name, countdownSeconds) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { result } = mountController({ countdownSeconds })
+      const record = async () => {
+        await startTake(result)
+        act(() => { vi.advanceTimersByTime(countdownSeconds * 1000) })
+        expect(state()).toBe('recording')
+        return recorderFactory.last()
+      }
+
+      for (const seconds of [4, 5]) {
+        const failed = await record()
+        await runFor(failed, seconds)
+        act(() => { failed.failWith(new Error('encoder died')) })
+        expect(state()).toBe('idle')
+        expectNothingLeft()
+      }
+
+      const good = await record()
+      await runFor(good, 6)
+      await runFor(good, 7)
+      await act(async () => { await result.current.handleStopRecording() })
+      expect(harness.saveRecording).toHaveBeenCalledTimes(1)
+      expect(harness.saveRecording.mock.calls[0][1]).toBe(7)
+      expectNothingLeft()
+    }
+  )
+
+  it('zeroes the meters and the number when the capture dies during the countdown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = mountController({ countdownSeconds: 3 })
+    await startTake(result)
+    const recorder = recorderFactory.last()
+    act(() => { recorder.emitAudioLevels({ microphone: 0.5, system: 0.4 }) })
+
+    act(() => { recorder.failWith(new Error('Capture ended before recording started')) })
+
+    expectNothingLeft()
+  })
+
+  it('ignores a level from a take that has failed, while idle and during the next take', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result, recorder: failed } = await startLiveTake()
+    act(() => { failed.failWith(new Error('encoder died')) })
+
+    act(() => { failed.emitAudioLevels({ microphone: 0.9, system: 0.9 }) })
+    expectNothingLeft()
+
+    await startTake(result)
+    act(() => { recorderFactory.last().emitAudioLevels({ microphone: 0.2, system: 0.1 }) })
+    act(() => { failed.emitAudioLevels({ microphone: 0.9, system: 0.9 }) })
+    expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0.2, system: 0.1 })
+  })
+
+  it('ignores a level from a take that has stopped, while the next one is being set up', async () => {
+    const { result, recorder: stopped } = await startLiveTake()
+    await act(async () => { await result.current.handleStopRecording() })
+
+    act(() => { stopped.emitAudioLevels({ microphone: 0.9, system: 0.9 }) })
+    expectNothingLeft()
+
+    await startTake(result)
+    expect(useRecorderStore.getState().audioLevels).toEqual({ microphone: 0, system: 0 })
+  })
+
+  it('keeps one clock when a recorder reports its start twice', async () => {
+    const { recorder } = await startLiveTake()
+
+    act(() => { recorder.callbacks.onStart?.() })
+
+    expect(vi.getTimerCount()).toBe(1)
+  })
+})
+
 // ESCSUITE-118. The recorder's callbacks used to act on whatever the refs held
 // when they fired, not on the recorder they were created for: a late onStop or
 // onError from take A, arriving after A was cancelled and disposed and take B
@@ -1524,7 +1624,7 @@ describe('useRecordingController callback identity (ESCSUITE-118)', () => {
 // recording, with the store saying idle — no Stop, no Cancel, and a Record
 // click that would reassign `recorderRef.current` over a recorder nobody could
 // ever dispose. The completion now carries the recorder it saved, the same
-// `me` the five callbacks above carry.
+// `me` the six callbacks above carry.
 describe('useRecordingController a save that completes (ESCSUITE-174)', () => {
   /** Hold the save open, and hand back the settle for it. */
   function heldSave(): { resolve: () => void; reject: (error: Error) => void } {
