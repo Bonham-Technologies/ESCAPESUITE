@@ -9,10 +9,14 @@ forever and — on the WebCodecs fallback capture path — a `<video>` appended 
 the recording, a recorder error, a start that failed (`initialize()` can throw *after* the audio
 graph exists — an all-sources-off take reaches MediaRecorder, which builds the AudioContext before
 discovering it has no tracks), and the unmount teardown. `useRecordingController` funnels all five
-through one `disposeRecorder()` helper — and the two interval tickers through
-`clearCountdownTicker()` / `clearDurationTicker()` — so a new exit path cannot quietly skip them.
+through one `disposeRecorder()` helper — and both interval tickers, the countdown number, the
+elapsed time and the audio meters through one `resetClocks()` helper (ESCSUITE-702) — so a new exit
+path cannot quietly skip them. Before that helper, a recorder error cleared only the countdown: the
+running clock outlived its take, and the next `onStart` overwrote the only handle to it, so it ran
+for the rest of the session. `onStart` now also clears a clock that is still running before it
+starts one.
 Skipping disposal leaks one AudioContext per attempt, and Chrome refuses to create more after
-about six. The duration ticker is cleared in `onStop` as well, because a recorder can finish a
+about six. `onStop` calls `resetClocks()` as well, because a recorder can finish a
 take on its own (the capture ended) with nobody having gone through `handleStopRecording`.
 
 A sixth exit belongs to neither list: a render-time throw anywhere in the app's React tree

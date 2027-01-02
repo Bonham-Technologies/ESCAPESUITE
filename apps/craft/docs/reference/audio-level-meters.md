@@ -25,12 +25,13 @@ Neither recorder's monitor ever emits a zero on its own once it has something re
 it just keeps sending whatever it last read, for as long as the take runs. And `dispose()`,
 which both cancel paths and the unmount teardown call instead of `stop()`, cancels the monitor's
 `requestAnimationFrame` loop without emitting at all — so a cancel produced no zero of any kind
-before ESCSUITE-114. `useRecordingController` now shares one `zeroAudioLevels()` helper, called
-from every path that ends a take: the stop path (`onStop`, past the `cancelledRef.current` guard
-— a stop that lands for a take already thrown away has nothing left to zero, since the cancel
-that raised the flag already did), `handleCancelRecording`, `cancelCountdown`, and the unmount
-teardown (which already reset `state` / `currentDuration` / `countdownValue` for the same
-module-singleton-store reason and had omitted `audioLevels`). Whichever way a take ends, the
+before ESCSUITE-114. `useRecordingController` now zeroes the levels in `resetClocks()`, the one
+helper that also stops the take's two tickers, called from every path that ends a take: the stop
+path (`onStop`, past its identity guard: a stop that lands for a take already thrown away has
+nothing left to zero, since the cancel already did), a recorder error (`onError`, which left the
+last level in the store until ESCSUITE-702), a start that failed, `handleCancelRecording`,
+`cancelCountdown`, and the unmount teardown. `onAudioLevels` also ignores a reading from a recorder
+that is no longer the take's, like the other recorder callbacks. Whichever way a take ends, the
 next one's meter — closed by `showMeters` for every state but `'countdown'` / `'recording'` /
 `'paused'`, ESCSUITE-104 — never opens on a level the take before it left behind; `'countdown'`
 is the state that matters here, since the recorder (and its monitor) is already initialize()d by
@@ -43,8 +44,8 @@ so without a matching clear there, the ref still held the thrown-away take's fra
 one was needed: a cancel followed by a take that ends on its own (the recorder's own `onStop` —
 "Stop sharing" is exactly this, not a Stop click) read `capturedThumbnailRef.current` in
 `useRecordingSave` and preferred it over decoding one from the new take's own blob, so the second
-take was saved with the first take's picture. The same three paths that call `zeroAudioLevels()`
-now also clear this ref: `handleCancelRecording`, `cancelCountdown`, and the unmount teardown.
+take was saved with the first take's picture. The three paths that throw a take away on
+request also clear this ref: `handleCancelRecording`, `cancelCountdown`, and the unmount teardown.
 `useRecordingController.test.ts`'s "audio levels" cases pin it: non-zero while a take is live,
 zero after a stop asked for and one the recorder fired on its own, zero after each of the two
 cancel paths, and zero already sitting there the moment the next take reaches `'countdown'`.
