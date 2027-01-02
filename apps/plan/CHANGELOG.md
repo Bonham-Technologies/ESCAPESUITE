@@ -1,5 +1,13 @@
 # @escapesuite/plan
 
+## 2.26.0
+
+### Patch Changes
+
+- 6cc329a: When your organisation's browser settings turn off recording, ESCAPECRAFT now says so. If the browser blocks screen sharing without asking you, or blocks the camera or the microphone, the message names the likely cause and points to the guide. The air-gapped guide has a new section, "On a CIS-hardened browser", with the exact settings an administrator can use to allow recording at the suite's address alone, and the Known limitations page lists it too.
+- Updated dependencies [07d4aad]
+  - @escapesuite/shared@1.8.1
+
 ## 2.25.1
 
 ### Patch Changes
