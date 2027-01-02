@@ -30,8 +30,14 @@ export async function keptTakes(page: Page): Promise<KeptTake[]> {
     for await (const [takeId, handle] of (dir as unknown as Entries).entries()) {
       if (handle.kind !== 'directory') continue
       const files: Record<string, number> = {}
-      for await (const [name, file] of (handle as unknown as Entries).entries()) {
-        if (file.kind === 'file') files[name] = (await (file as FileSystemFileHandle).getFile()).size
+      try {
+        for await (const [name, file] of (handle as unknown as Entries).entries()) {
+          if (file.kind === 'file') files[name] = (await (file as FileSystemFileHandle).getFile()).size
+        }
+      } catch (error) {
+        // CRAFT is deleting this take while it is listed: say what was there,
+        // and let a caller that is waiting for it to go ask again.
+        if ((error as DOMException).name !== 'NotFoundError') throw error
       }
       takes.push({ takeId, files })
     }

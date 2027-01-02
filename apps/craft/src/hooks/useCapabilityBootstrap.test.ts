@@ -215,6 +215,25 @@ describe('useCapabilityBootstrap', () => {
     consoleError.mockRestore()
   })
 
+  // ESCSUITE-705: a library read that outlives the screen is called off, so it
+  // neither keeps thumbnail URLs nobody shows nor reports a failure to nobody.
+  it('calls the library read off when the app goes away, and says nothing if it then fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: (error: Error) => void
+    loadRecordings.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject }))
+    const { unmount } = mountBootstrap()
+    const signal = loadRecordings.mock.calls[0][0] as AbortSignal
+    expect(signal.aborted).toBe(false)
+
+    unmount()
+    expect(signal.aborted).toBe(true)
+    await act(async () => { fail(new Error('connection closing')) })
+
+    expect(useRecorderStore.getState().notice).toBeNull()
+    expect(consoleError).not.toHaveBeenCalledWith('Failed to load recordings:', expect.any(Error))
+    consoleError.mockRestore()
+  })
+
   it('does not run again on a re-render: the store actions keep their identity', async () => {
     const { rerender } = mountBootstrap()
 

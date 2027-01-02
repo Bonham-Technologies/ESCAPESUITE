@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useRecorderStore } from './recorderStore'
 import { defaultConfig, type DetailedCapabilities } from './types'
 import type { SourceVideo } from '@escapesuite/shared/types'
@@ -585,6 +585,104 @@ describe('recorderStore', () => {
       expect(revokeBlobUrl).toHaveBeenCalledWith('blob:old-1')
       expect(useRecorderStore.getState().recordings.map((r) => r.id)).toEqual(['new-1'])
     })
+
+    // ESCSUITE-705. One rejected thumbnail read used to reject the whole load:
+    // no row was shown, and the URLs already made for the others stayed live.
+    describe('a thumbnail that cannot be read (ESCSUITE-705)', () => {
+      const unreadable = new DOMException('read failed', 'UnknownError')
+      const rows = (...ids: string[]) =>
+        ids.map((id, i) => ({ id, name: id, duration: 5, size: 50, recordedAt: 3000 - i }) as SourceVideo)
+      const shown = () => useRecorderStore.getState().recordings.map((r) => [r.id, r.thumbnailUrl])
+
+      /** Each URL names its thumbnail and the order it was made in. */
+      function urlsPerThumbnail(): void {
+        let made = 0
+        vi.mocked(createBlobUrl).mockImplementation((blob) => `blob:${(blob as File).name}-${++made}`)
+      }
+      const thumbnail = (id: string) => new File(['thumb'], id)
+
+      beforeEach(() => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        urlsPerThumbnail()
+      })
+      afterEach(() => {
+        vi.mocked(console.warn).mockRestore()
+      })
+
+      it('shows every row, the unreadable one without a picture, and again on a second load', async () => {
+        vi.mocked(getRecordingsMetadata).mockResolvedValue(rows('first', 'middle', 'last'))
+        vi.mocked(getThumbnail).mockImplementation(async (id: string) => {
+          if (id === 'middle') throw unreadable
+          return thumbnail(id)
+        })
+
+        await useRecorderStore.getState().loadRecordings()
+
+        expect(shown()).toEqual([['first', 'blob:first-1'], ['middle', undefined], ['last', 'blob:last-2']])
+        expect(revokeBlobUrl).not.toHaveBeenCalled()
+        expect(console.warn).toHaveBeenCalledWith("Could not read a recording's thumbnail:", 'middle', unreadable)
+
+        await useRecorderStore.getState().loadRecordings()
+
+        expect(shown()).toEqual([['first', 'blob:first-3'], ['middle', undefined], ['last', 'blob:last-4']])
+        expect(vi.mocked(revokeBlobUrl).mock.calls.flat().sort()).toEqual(['blob:first-1', 'blob:last-2'])
+      })
+
+      it('keeps the newer load when an older one finishes after it, and frees the older one\'s URLs', async () => {
+        vi.mocked(getRecordingsMetadata).mockResolvedValue(rows('first', 'second'))
+        let answerOld!: (blob: Blob) => void
+        vi.mocked(getThumbnail)
+          .mockResolvedValueOnce(thumbnail('old-first'))
+          .mockImplementationOnce(() => new Promise((resolve) => { answerOld = resolve }))
+          .mockImplementation(async (id: string) => thumbnail(id))
+
+        const older = useRecorderStore.getState().loadRecordings()
+        await vi.waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(2))
+        await useRecorderStore.getState().loadRecordings()
+        const newer = shown()
+        expect(newer).toEqual([['first', 'blob:first-2'], ['second', 'blob:second-3']])
+
+        answerOld(thumbnail('old-second'))
+        await older
+
+        expect(shown()).toEqual(newer)
+        expect(vi.mocked(revokeBlobUrl).mock.calls.flat().sort()).toEqual(['blob:old-first-1', 'blob:old-second-4'])
+      })
+
+      it('keeps an older load when the newer one fails', async () => {
+        vi.mocked(getRecordingsMetadata)
+          .mockResolvedValueOnce(rows('first'))
+          .mockRejectedValueOnce(new Error('storage blocked'))
+        let answerOld!: (blob: Blob) => void
+        vi.mocked(getThumbnail).mockImplementationOnce(() => new Promise((resolve) => { answerOld = resolve }))
+
+        const older = useRecorderStore.getState().loadRecordings()
+        await vi.waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(1))
+        await expect(useRecorderStore.getState().loadRecordings()).rejects.toThrow('storage blocked')
+        answerOld(thumbnail('first'))
+        await older
+
+        expect(shown()).toEqual([['first', 'blob:first-1']])
+      })
+
+      it('shows nothing from a load that was called off, and frees its URLs', async () => {
+        vi.mocked(getRecordingsMetadata).mockResolvedValue(rows('first', 'second'))
+        let answer!: (blob: Blob) => void
+        vi.mocked(getThumbnail)
+          .mockResolvedValueOnce(thumbnail('first'))
+          .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+        const screenGone = new AbortController()
+
+        const load = useRecorderStore.getState().loadRecordings(screenGone.signal)
+        await vi.waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(2))
+        screenGone.abort()
+        answer(thumbnail('second'))
+        await load
+
+        expect(shown()).toEqual([])
+        expect(vi.mocked(revokeBlobUrl).mock.calls.flat().sort()).toEqual(['blob:first-1', 'blob:second-2'])
+      })
+    })
   })
 
   describe('refreshStorageSpace', () => {
@@ -637,6 +735,55 @@ describe('recorderStore', () => {
       // Unknown is not full — the same direction this check errs in everywhere.
       expect(useRecorderStore.getState().hasStorageSpace).toBe(true)
       expect(useRecorderStore.getState().hasSeparateTracksSpace).toBe(true)
+    })
+
+    // ESCSUITE-703: two readings can be in flight at once, and the browser may
+    // answer them in either order. The one asked for last is the one to keep.
+    describe('with an earlier reading still in flight', () => {
+      type Answer = { resolve: (hasSpace: boolean) => void; reject: (error: Error) => void }
+
+      /** Start two readings, and hand back each one's pair of open answers. */
+      function startTwo() {
+        const asked: Answer[] = []
+        vi.mocked(hasSpaceForRecording).mockImplementation(
+          () => new Promise<boolean>((resolve, reject) => { asked.push({ resolve, reject }) })
+        )
+        const { refreshStorageSpace } = useRecorderStore.getState()
+        const earlier = refreshStorageSpace()
+        const later = refreshStorageSpace()
+        return { earlier, later, early: asked.slice(0, 2), late: asked.slice(2) }
+      }
+      const spaces = () => {
+        const { hasStorageSpace, hasSeparateTracksSpace } = useRecorderStore.getState()
+        return [hasStorageSpace, hasSeparateTracksSpace]
+      }
+
+      it('does not let the earlier "no room" land on the later "room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(true))
+        await later
+        early.forEach((a) => a.resolve(false))
+        await earlier
+        expect(spaces()).toEqual([true, true])
+      })
+
+      it('does not let the earlier "room" hide a genuine "no room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(false))
+        await later
+        early.forEach((a) => a.resolve(true))
+        await earlier
+        expect(spaces()).toEqual([false, false])
+      })
+
+      it('does not let an earlier estimate that threw hide a genuine "no room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(false))
+        await later
+        early.forEach((a) => a.reject(new Error('no estimate')))
+        await earlier
+        expect(spaces()).toEqual([false, false])
+      })
     })
   })
 })

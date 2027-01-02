@@ -345,7 +345,8 @@ export interface RecorderStore {
   addRecording: (recording: Recording) => void;
   removeRecording: (id: string) => void;
   clearSavedTake: () => void;
-  loadRecordings: () => Promise<void>;
+  /** Read the library back from storage. Aborting `signal` calls the load off. */
+  loadRecordings: (signal?: AbortSignal) => Promise<void>;
 }
 
 // Default configuration

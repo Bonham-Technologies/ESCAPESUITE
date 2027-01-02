@@ -30,6 +30,9 @@ import { readSpeakerNotes, storeSpeakerNotes } from '../core/speakerNotes';
  */
 const ESTIMATED_RECORDING_BYTES = 50 * 1024 * 1024;
 
+/** The newest `refreshStorageSpace()` call; an older one's answer is dropped. */
+let latestSpaceReading = 0;
+
 /**
  * What a separate-tracks take is assumed to cost, as a multiple of a plain one.
  *
@@ -42,6 +45,36 @@ const ESTIMATED_RECORDING_BYTES = 50 * 1024 * 1024;
  * applies its own buffer and relative floor on top of whatever this asks for.
  */
 const SEPARATE_TRACKS_SIZE_FACTOR = 2;
+
+/** Which `loadRecordings` call started last, and which one the library shows. */
+let lastLoadStarted = 0;
+let lastLoadShown = 0;
+
+/**
+ * A URL for a recording's stored thumbnail, or undefined when it has none or
+ * it cannot be read. Never rejects (ESCSUITE-705): a thumbnail is decoration,
+ * and one that failed used to hide every recording in the library.
+ */
+async function readThumbnailUrl(id: string): Promise<string | undefined> {
+  try {
+    const blob = await getThumbnail(id);
+    return blob && createBlobUrl(blob);
+  } catch (error) {
+    console.warn("Could not read a recording's thumbnail:", id, error);
+    return undefined;
+  }
+}
+
+/**
+ * Free the thumbnail URLs of rows that are going away. The prefix guard is
+ * what a mint through `createBlobUrl` always produces — nothing else stored
+ * here ever will be — so it does nothing on a recording with no thumbnail.
+ */
+function revokeThumbnails(recordings: Recording[]): void {
+  for (const { thumbnailUrl } of recordings) {
+    if (thumbnailUrl?.startsWith('blob:')) revokeBlobUrl(thumbnailUrl);
+  }
+}
 
 export const useRecorderStore = create<RecorderStore>((set, get) => ({
   // Initial state
@@ -127,6 +160,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     set({ systemAudioShared }),
 
   refreshStorageSpace: async () => {
+    // Two readings can be in flight at once, and the browser may answer them in
+    // either order. Only the one asked for last is written (ESCSUITE-703): an
+    // earlier one measured the disk before whatever prompted the later one.
+    const reading = ++latestSpaceReading;
     try {
       // Both answers from one call each, off the click path: the record button
       // reads the first and the separate-tracks toggle the second.
@@ -134,8 +171,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
         hasSpaceForRecording(ESTIMATED_RECORDING_BYTES),
         hasSpaceForRecording(ESTIMATED_RECORDING_BYTES * SEPARATE_TRACKS_SIZE_FACTOR),
       ]);
+      if (reading !== latestSpaceReading) return;
       set({ hasStorageSpace, hasSeparateTracksSpace });
     } catch {
+      if (reading !== latestSpaceReading) return;
       // An estimate that threw is "unknown", and unknown is not full — the
       // same call this whole check errs toward everywhere else.
       set({ hasStorageSpace: true, hasSeparateTracksSpace: true });
@@ -184,28 +223,20 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     // `loadRecordings` mints one object URL per recording's thumbnail, and
     // nothing else was revoking them: a deleted recording's URL used to
     // outlive the recording it named, held by the browser for the life of the
-    // tab. The prefix guard is what a mint through `createBlobUrl` always
-    // produces — nothing else stored here ever will be — so it does nothing on
-    // a recording with no thumbnail.
-    const removed = get().recordings.find((r) => r.id === id);
-    if (removed?.thumbnailUrl?.startsWith('blob:')) {
-      revokeBlobUrl(removed.thumbnailUrl);
-    }
+    // tab.
+    revokeThumbnails(get().recordings.filter((r) => r.id === id));
     set((state) => ({
       recordings: state.recordings.filter((r) => r.id !== id),
     }));
   },
 
-  loadRecordings: async () => {
+  loadRecordings: async (signal?: AbortSignal) => {
+    const load = ++lastLoadStarted;
     const metadata = await getRecordingsMetadata();
 
     const recordings: Recording[] = await Promise.all(
       metadata.map(async (m) => {
-        let thumbnailUrl: string | undefined;
-        const thumbnailBlob = await getThumbnail(m.id);
-        if (thumbnailBlob) {
-          thumbnailUrl = createBlobUrl(thumbnailBlob);
-        }
+        const thumbnailUrl = await readThumbnailUrl(m.id);
 
         return {
           id: m.id,
@@ -236,18 +267,24 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
       })
     );
 
+    // An abandoned load shows nothing, so nobody else would ever free its URLs
+    // (ESCSUITE-705): the screen that asked has gone, or a load started after
+    // this one is already on screen. A newer load that is still reading, or
+    // that failed, does not count — this answer is then the best there is.
+    if (signal?.aborted || load < lastLoadShown) {
+      revokeThumbnails(recordings);
+      return;
+    }
+    lastLoadShown = load;
+
     // The outgoing set's thumbnail URLs are revoked only now, once the read
     // has actually resolved and the new set exists to replace them — a
-    // failing `getRecordingsMetadata()`/`getThumbnail()` must not leave the
-    // library's rendered thumbnails pointing at URLs this call already threw
-    // away. Every call mints a fresh URL per recording (above), so a second
-    // `loadRecordings` (a reload, the CRAFT/ARTIST handoff) would otherwise
-    // leak the whole set it is about to discard.
-    for (const recording of get().recordings) {
-      if (recording.thumbnailUrl?.startsWith('blob:')) {
-        revokeBlobUrl(recording.thumbnailUrl);
-      }
-    }
+    // failing `getRecordingsMetadata()` must not leave the library's rendered
+    // thumbnails pointing at URLs this call already threw away. Every call
+    // mints a fresh URL per recording (above), so a second `loadRecordings`
+    // (a reload, the CRAFT/ARTIST handoff) would otherwise leak the whole set
+    // it is about to discard.
+    revokeThumbnails(get().recordings);
 
     // Newest take first, each take's companion rows directly under its primary
     // — the grouping ESCSUITE-14's save path wrote, rebuilt for the panel.
