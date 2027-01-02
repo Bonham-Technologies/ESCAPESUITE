@@ -50,7 +50,7 @@ import { JFK_PHRASE, captionText, speechWav, transcribeWithModel, useSpeechModel
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CRAFT_FILE = pathToFileURL(path.resolve(HERE, '../../../craft/dist/index.html')).href
 const ARTIST_FILE = pathToFileURL(path.resolve(HERE, '../../../artist/dist/index.html')).href
-const EDITOR_UNREACHABLE = "Download this recording's WebM and import it into the offline ESCAPEARTIST file."
+const EDITOR_UNREACHABLE = "Download this recording and import it into the offline ESCAPEARTIST file."
 
 /** Every request the context makes that is not to disk or in memory. Offline, any such request fails; there should be none to fail. */
 function trackOffDisk(context: BrowserContext): string[] {
