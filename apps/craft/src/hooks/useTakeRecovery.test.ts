@@ -117,6 +117,17 @@ describe('useTakeRecovery', () => {
     expect(kept.listeners.size).toBe(0)
   })
 
+  // ESCSUITE-703: the look deletes directories that hold nothing to offer, and
+  // an estimate taken before it finished would still count them.
+  it('measures the free space again once a look for unfinished takes has finished', async () => {
+    let answer!: (takes: UnfinishedTake[]) => void
+    recovery.findUnfinishedTakes.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    mount()
+    expect(deps.refreshStorageSpace).not.toHaveBeenCalled()
+    await act(async () => { answer([]) })
+    expect(deps.refreshStorageSpace).toHaveBeenCalledTimes(1)
+  })
+
   it('drops an answer that arrives after it unmounted', async () => {
     let answer!: (takes: UnfinishedTake[]) => void
     recovery.findUnfinishedTakes.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
@@ -134,6 +145,7 @@ describe('useTakeRecovery', () => {
     const { result } = mount()
     await waitFor(() => expect(result.current.pendingTake).toBe(A))
 
+    deps.refreshStorageSpace.mockClear()
     await act(async () => { await result.current.recover() })
 
     expect(deps.setState.mock.calls).toEqual([['saving'], ['idle']])
@@ -144,7 +156,7 @@ describe('useTakeRecovery', () => {
     )
     expect(recovery.discardUnfinishedTake).toHaveBeenCalledWith(A)
     expect(deps.setNotice).not.toHaveBeenCalled()
-    expect(deps.refreshStorageSpace).toHaveBeenCalled()
+    expect(deps.refreshStorageSpace).toHaveBeenCalledTimes(1)
     expect(result.current.pendingTake).toBe(B)
   })
 
@@ -243,10 +255,11 @@ describe('useTakeRecovery', () => {
   it('discards: deletes the copy under the take lock, and moves on', async () => {
     const { result } = mount()
     await waitFor(() => expect(result.current.pendingTake).toBe(A))
+    deps.refreshStorageSpace.mockClear()
     await act(async () => { await result.current.discard() })
     expect(recovery.withTakeClaimed).toHaveBeenCalledWith(A, expect.any(Function))
     expect(recovery.discardUnfinishedTake).toHaveBeenCalledWith(A)
-    expect(deps.refreshStorageSpace).toHaveBeenCalled()
+    expect(deps.refreshStorageSpace).toHaveBeenCalledTimes(1)
     expect(deps.setState).not.toHaveBeenCalled()
     expect(result.current.pendingTake).toBe(B)
   })

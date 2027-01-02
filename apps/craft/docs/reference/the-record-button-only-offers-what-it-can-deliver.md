@@ -43,6 +43,9 @@ could see too little room and leave Record disabled with nothing left to re-read
 kept for recovery is still on disk, so it is counted. The app goes back to `idle` without
 waiting for any of this.
 
+`useTakeRecovery` measures too: after a recover or a discard, and after each look for
+unfinished takes, because that look deletes the directories it has nothing to offer from.
+
 **The latest reading wins.** Two can be in flight at once and the browser may answer them in
 either order, so the action numbers its calls and drops the answer of any but the newest. An
 older answer can neither bring back a "no room" that a delete has cured nor hide a real one.
