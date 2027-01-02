@@ -2,7 +2,7 @@ import type { Ref } from 'react';
 import { NO_AUDIO_TRACK_REASON, type Mp4Conversion } from '../../hooks/useMp4Download';
 import { MP4_NO_VIDEO_REASON } from '../../core/converter';
 import type { Recording } from '../../store/types';
-import { formatDuration } from '../../utils/recordingFormat';
+import { formatDuration, recordedContainer } from '../../utils/recordingFormat';
 import { companionPartFor } from '../../utils/companionParts';
 import { DownloadIcon, EditIcon, PlayIcon, RecordIcon, TrashIcon, UploadIcon } from '../icons';
 import { storagePersistenceMessage } from '@escapesuite/shared/storage';
@@ -109,8 +109,9 @@ const FORMAT_LABELS: Record<Mp4Conversion['format'], string> = {
  * Demo"), so a screen reader can tell one row's buttons from the next's; the
  * icons themselves are `aria-hidden`.
  *
- * **The three downloads differ in kind, not only in format.** WebM is the
- * stored blob handed straight back; MP4 and M4A are conversions that use the
+ * **The three downloads differ in kind, not only in format.** The first is the
+ * stored blob handed straight back, WebM or, from a browser that records only
+ * MP4, that MP4 (ESCSUITE-704); MP4 and M4A are conversions that use the
  * whole processor, so exactly one of them runs at a time — whichever it is:
  * the row it runs on shows the converter's progress message, its percentage and a Cancel
  * button (both named after the format actually running), and every other row's
@@ -260,7 +261,7 @@ export function RecordingsList({
                     <button
                       className={styles.iconButton}
                       onClick={() => onDownload(recording.id, recording.name, recording.createdAt)}
-                      title="Download WebM"
+                      title={recordedContainer(recording.mimeType) === 'mp4' ? 'Download MP4 as recorded' : 'Download WebM'}
                       aria-label={`Download ${recording.name}`}
                     >
                       <DownloadIcon />

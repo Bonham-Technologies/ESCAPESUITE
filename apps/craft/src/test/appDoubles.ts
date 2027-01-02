@@ -202,7 +202,7 @@ export const converterModule = {
 
 export const sendToEditorModule = {
   EDITOR_UNREACHABLE_REASON:
-    "Download this recording's WebM and import it into the offline ESCAPEARTIST file.",
+    "Download this recording and import it into the offline ESCAPEARTIST file.",
   // The App suites run as a hosted build over http: nothing blocks the editor.
   editorBlockedReasonFor: (): string | null => null,
   sendToEditor: vi.fn<(id: string) => 'posted' | 'opened' | 'handed-over'>(() => 'opened'),

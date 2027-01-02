@@ -233,6 +233,18 @@ describe('copyTakeToFolder', () => {
     expect(folder.committedNames()).toEqual(['recording_2026-12-06_10-00-00.webm'])
   })
 
+  it('moves an MP4 take and its marks to the next free name together (ESCSUITE-704)', async () => {
+    settings.set(FOLDER_SETTING_KEY, folder)
+    await copyTakeToFolder(take('recording_a.mp4'), [2])
+    await copyTakeToFolder(take('recording_a.mp4'), [2])
+    expect(folder.committedNames()).toEqual([
+      'recording_a-2.mp4',
+      'recording_a-2_marks.txt',
+      'recording_a.mp4',
+      'recording_a_marks.txt',
+    ])
+  })
+
   it('counts a marks file that fails like any other file of the take', async () => {
     settings.set(FOLDER_SETTING_KEY, folder)
     // The marks file is written last, after the take's media.

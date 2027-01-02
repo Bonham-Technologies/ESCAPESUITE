@@ -138,7 +138,8 @@ export function HelpDialog({ onClose }: HelpDialogProps) {
             <ul>
               <li>
                 <strong>WebM</strong> - Native browser format. Instant download, works great
-                in Chrome, Firefox, and most video editors.
+                in Chrome, Firefox, and most video editors. A browser that can only record
+                MP4, such as Safari before 18.4, gives you its MP4 here instead.
               </li>
               <li>
                 <strong>MP4</strong> - Universal format, and it plays everywhere including

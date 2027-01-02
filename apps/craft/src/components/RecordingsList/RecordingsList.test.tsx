@@ -196,6 +196,13 @@ describe('RecordingsList rows', () => {
 })
 
 describe('RecordingsList actions', () => {
+  it('says an MP4 take downloads as the MP4 it was recorded in (ESCSUITE-704)', () => {
+    renderList([makeRecording({ name: 'Standup Demo', mimeType: 'video/mp4' })])
+
+    expect(screen.getByRole('button', { name: 'Download Standup Demo' })).toHaveAttribute('title', 'Download MP4 as recorded')
+    expect(screen.getByRole('button', { name: 'Download Standup Demo as MP4' })).toHaveAttribute('title', 'Download MP4')
+  })
+
   it('names every button after its recording', () => {
     renderList([makeRecording({ name: 'Standup Demo' })])
 

@@ -45,8 +45,8 @@ also written there as ordinary files. The library works exactly as before: the f
 - **After the library write.** When the save adds media to the library,
   `useRecordingSave` hands `copyTakeToFolder` the files that reached the library: the primary
   first, then each companion part that was stored (a part lost to `SEPARATE_TRACK_NOT_SAVED` is
-  not written). The default name is `downloadFileStem(name, createdAt) + '.webm'`, exactly what that
-  row's Download WebM uses. A separate-tracks take writes `recording_<stamp>.webm`,
+  not written). The default name is `recordedFileName(name, createdAt, type)`, exactly what that
+  row's own Download uses: `.webm`, or `.mp4` for a take recorded as MP4 (ESCSUITE-704). A separate-tracks take writes `recording_<stamp>.webm`,
   `…_webcam.webm`, `…_microphone.webm`, `…_system_audio.webm`. A recovered take (ESCSUITE-466)
   goes through the same save and is copied too. A save that fails writes nothing.
 - **One available name for the whole take** (ESCSUITE-686). The local timestamp can repeat,

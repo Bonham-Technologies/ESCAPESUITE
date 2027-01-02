@@ -255,6 +255,7 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
           // to get — a take that did have audio would otherwise lose its M4A
           // button for good, which is worse than the stale offer.
           hasAudio: m.hasAudio ?? true,
+          mimeType: m.mimeType,
           ...(m.takeId !== undefined ? { takeId: m.takeId } : {}),
           ...(m.role !== undefined ? { role: m.role } : {}),
           // Written by `buildSourceVideo` since ESCSUITE-14 (companions) and

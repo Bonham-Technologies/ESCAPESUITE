@@ -294,7 +294,7 @@ test.describe('ESCAPECRAFT Standalone - No External Dependencies', () => {
  */
 test.describe('ESCAPECRAFT Standalone - served over http', () => {
   test('the header "Open Editor" is disabled with its reason, and a click opens nothing', async ({ page, context }) => {
-    const REASON = "Download this recording's WebM and import it into the offline ESCAPEARTIST file."
+    const REASON = "Download this recording and import it into the offline ESCAPEARTIST file."
     const opened: string[] = []
     context.on('page', (popup) => opened.push(popup.url()))
 
@@ -350,7 +350,7 @@ test.describe('ESCAPECRAFT Standalone - served over http', () => {
  * document — the other tests in this file run against the served build.
  */
 test.describe('ESCAPECRAFT Standalone - opened from file://', () => {
-  const REASON = "Download this recording's WebM and import it into the offline ESCAPEARTIST file."
+  const REASON = "Download this recording and import it into the offline ESCAPEARTIST file."
   const CRAFT_FILE = pathToFileURL(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../craft/dist/index.html')
   ).href

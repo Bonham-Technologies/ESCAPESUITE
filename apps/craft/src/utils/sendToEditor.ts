@@ -24,7 +24,7 @@ import { openTakeInEditor } from './editorWindow';
  * either way; the sentence names the way across.
  */
 export const EDITOR_UNREACHABLE_REASON =
-  "Download this recording's WebM and import it into the offline ESCAPEARTIST file.";
+  "Download this recording and import it into the offline ESCAPEARTIST file.";
 
 /**
  * The one reader of "can this CRAFT reach an editor?" — null when it can, the

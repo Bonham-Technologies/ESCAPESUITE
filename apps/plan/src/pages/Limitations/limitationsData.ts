@@ -89,7 +89,7 @@ export const LIMITATIONS: Limitation[] = [
     title: 'Safari: exports decode in the page',
     body: [
       'In Chrome, Edge and Firefox, an MP4 export of MP4 sources decodes video in a background worker, so it keeps going at full speed when you switch to another tab.',
-      'Safari decodes in the page instead. So does every browser for WebM sources (every ESCAPECRAFT recording is one) and for WebM exports. A browser slows a page down while its tab is hidden, so keep the ESCAPEARTIST tab in front until the export finishes. When an export decodes in the page, its progress line says so.',
+      'Safari decodes in the page instead. So does every browser for WebM sources (every ESCAPECRAFT recording is one, except in a browser that records only MP4) and for WebM exports. A browser slows a page down while its tab is hidden, so keep the ESCAPEARTIST tab in front until the export finishes. When an export decodes in the page, its progress line says so.',
     ],
     sources: [repoFile('apps/artist/docs/reference/video-decode-worker.md'), ticket('ESCSUITE-285')],
   },
@@ -278,7 +278,7 @@ export const LIMITATIONS: Limitation[] = [
     id: 'air-gapped',
     title: 'On a computer with no network: what works, and what needs a download first',
     body: [
-      'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording’s WebM and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change. Every night, recording, the hand-over and exporting are also tested in Firefox’s Extended Support Release (ESR) on Linux. Safari is not tested offline.',
+      'Opened from disk, the offline files record, hand a recording to ESCAPEARTIST, edit and export with the network switched off. From disk, ESCAPECRAFT cannot open the editor for you: download the recording and import it into the offline ESCAPEARTIST file. This is tested in Chromium on every change. Every night, recording, the hand-over and exporting are also tested in Firefox’s Extended Support Release (ESR) on Linux. Safari is not tested offline.',
       'Transcribe to captions works with no network, in any browser, once you bring a speech model folder (see Transcribe to captions above). Without one, Transcribe to captions and Translate captions use models your browser downloads: a speech language pack for each language, and a translation model for each pair of languages. With no network they work only if that model was already installed in the same browser profile, so use each one once, for each language you need, before the computer is disconnected. Otherwise ESCAPEARTIST asks first, then says the download failed and adds nothing. We found no documented way to install these browser models without a network.',
       'Opened from disk in Chrome, Edge or another Chromium-based browser, every local HTML file in a browser profile has the same origin, so another HTML file you open from disk can read the recordings and projects the offline files keep. We test this in Chromium. Firefox and Safari are not tested and may keep each local file’s storage separate, so unless you have checked your browser, assume this applies: open only files you trust in that profile, or give the offline tools a profile of their own.',
       'The Air-gapped deployment guide covers checking the files before you carry them across, serving the suite from an internal web server instead, and each browser in turn.',

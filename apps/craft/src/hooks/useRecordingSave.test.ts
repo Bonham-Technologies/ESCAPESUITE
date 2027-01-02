@@ -1056,6 +1056,30 @@ describe('useRecordingSave for a recovered take', () => {
   })
 })
 
+// ESCSUITE-704: a MediaRecorder that writes only MP4 (Safari before 18.4).
+describe('useRecordingSave keeps an MP4 take an MP4', () => {
+  it('stores it as recorded, with no WebM repair and nothing said about seeking', async () => {
+    converterModule.fixWebMMetadata.mockRejectedValue(new Error('not a WebM'))
+    const mp4 = new Blob(['mp4-bytes'], { type: 'video/mp4' })
+    const { result } = mountSave()
+    await result.current(mp4, 3, null, captured())
+
+    expect(converterModule.fixWebMMetadata).not.toHaveBeenCalled()
+    expect(notices).toEqual([])
+    expect(vi.mocked(storeVideo).mock.lastCall?.[1]).toBe(mp4)
+    expect(vi.mocked(storeVideo).mock.lastCall?.[2].mimeType).toBe('video/mp4')
+    expect(added[0].mimeType).toBe('video/mp4')
+  })
+
+  it('still repairs a MediaRecorder WebM', async () => {
+    const { result } = mountSave()
+    await result.current(RAW, 3, null, captured())
+
+    expect(converterModule.fixWebMMetadata).toHaveBeenCalledExactlyOnceWith(RAW)
+    expect(added[0].mimeType).toBe('video/webm')
+  })
+})
+
 // ESCSUITE-530: a take saved while a folder is chosen is also written there,
 // under the name Download gives it, after it is in the library.
 describe('useRecordingSave copies the take to the chosen folder', () => {
@@ -1099,6 +1123,22 @@ describe('useRecordingSave copies the take to the chosen folder', () => {
       await vi.waitFor(() => expect(folderCopyStatus().inFlight).toBe(0))
       expect(folder.writes).toBe(2) // Primary and marks, each written only once.
     }
+    expect(notices).toEqual([])
+  })
+
+  // ESCSUITE-704: each file is named after its own container, the marks after the take.
+  it('names an MP4 take and its parts after the container each was recorded in', async () => {
+    useRecorderStore.setState({ takeMarks: [1.5] })
+    const { result } = mountSave()
+    await result.current(new Blob(['mp4-bytes'], { type: 'video/mp4' }), 3, [
+      { role: 'mic', blob: new Blob(['mic-bytes'], { type: 'audio/webm' }), startOffset: 0 },
+    ], captured({ separateTracks: true }))
+
+    const stem = downloadFileStem(added.at(-1)!.name, added.at(-1)!.createdAt)
+    await vi.waitFor(() =>
+      expect(folder.committedNames()).toEqual([`${stem}.mp4`, `${stem}_marks.txt`, `${stem}_microphone.webm`]),
+    )
+    expect(await folder.text(`${stem}.mp4`)).toBe('mp4-bytes')
     expect(notices).toEqual([])
   })
 

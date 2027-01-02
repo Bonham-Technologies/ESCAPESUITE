@@ -223,6 +223,8 @@ export interface Recording {
    * reads a missing `hasWebcam`/`hasAudio` — as "not known to be otherwise".
    */
   mediaType?: MediaType;
+  /** The stored file's type, which says what its Download hands back (ESCSUITE-704). */
+  mimeType?: string;
 }
 
 export interface RecorderStore {

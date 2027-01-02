@@ -50,6 +50,11 @@
   — goes through `fixWebMMetadata()` first. Either way what reaches storage is seekable, but
   only one of the two paths repairs anything; a take that will not scrub is a question about
   *which recorder produced it* before it is a question about the repair
+- **An MP4 take is not repaired** (ESCSUITE-704). `getSupportedMimeType()` falls back to
+  `video/mp4` where MediaRecorder writes no WebM (Safari before 18.4). The repair reads only EBML:
+  it rejected every such take, so the file was stored intact but reported as `NOT_SEEKABLE`.
+  Chromium's MP4 of the same take has a finite length and seeks as recorded
+  (`apps/e2e/tests/regressions/ESCSUITE-704.spec.ts`), so `useRecordingSave` stores it untouched
 - The playback dialog fixes nothing either. It passes the saved duration to `VideoPlayer` as
   `knownDuration`, which the player falls back to when `video.duration` is `Infinity` or 0
 - A repair that fails still saves the raw blob, and raises the `NOT_SEEKABLE` notice. That

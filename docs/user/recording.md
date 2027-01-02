@@ -85,7 +85,8 @@ instead to keep your notes out of view
 Each recording in **Recordings** has buttons to:
 
 - **Play** it.
-- **Download** it as WebM, straight away.
+- **Download** it as WebM, straight away. A browser that can only record MP4, such as Safari
+  before 18.4, gives you that MP4 instead.
 - Download it as **MP4**, or its sound alone as **M4A**. Your browser converts the recording on
   this device, which takes about as long as the recording itself. These buttons work only where
   your browser can convert; where it cannot, the button stays on screen, turned off, with the

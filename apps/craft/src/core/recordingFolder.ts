@@ -324,6 +324,11 @@ export function marksFileText(marks: readonly number[]): string {
     .join('')
 }
 
+/** A take's file name without its `.webm` or `.mp4`. */
+function withoutExtension(name: string): string {
+  return name.replace(/\.(webm|mp4)$/, '')
+}
+
 /**
  * The marks file for a take whose primary file is `primaryName`
  * (`recording_<stamp>.webm` gives `recording_<stamp>_marks.txt`), or null for a
@@ -331,9 +336,7 @@ export function marksFileText(marks: readonly number[]): string {
  */
 function marksFile(primaryName: string | undefined, marks: readonly number[]): TakeFile | null {
   if (primaryName === undefined || marks.length === 0) return null
-  const dot = primaryName.lastIndexOf('.')
-  const stem = dot > 0 ? primaryName.slice(0, dot) : primaryName
-  return { name: `${stem}_marks.txt`, blob: new Blob([marksFileText(marks)], { type: 'text/plain' }) }
+  return { name: `${withoutExtension(primaryName)}_marks.txt`, blob: new Blob([marksFileText(marks)], { type: 'text/plain' }) }
 }
 
 /**
@@ -359,7 +362,7 @@ export async function copyTakeToFolder(takeFiles: TakeFile[], marks: readonly nu
   }
 
   const journalId = takeFiles[0]?.recoveryId
-  const stem = takeFiles[0]?.name.replace(/\.webm$/, '')
+  const stem = takeFiles[0] && withoutExtension(takeFiles[0].name)
   if (!stem) return { kind: 'copied', folderName, count }
   let firstError: unknown
   let failedCount = 0

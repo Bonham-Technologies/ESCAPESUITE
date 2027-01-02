@@ -11,6 +11,7 @@ import { act, renderHook } from '@testing-library/react'
 import { useRecordingLibrary } from './useRecordingLibrary'
 import { storeVideo, getVideoBlob, deleteVideo } from '../core/storage'
 import { clearAllRecordings } from '../test/recordingsDb'
+import { preserveBlobsInStorage } from '../test/blobStorage'
 import { analyticsModule, sendToEditorModule, resetAppDoubles } from '../test/appDoubles'
 import { DELETE_FAILED, RECORDING_UNAVAILABLE } from '../utils/notices'
 import type { Recording, SourceVideo } from '../store/types'
@@ -59,8 +60,8 @@ function metadata(id: string, name: string): SourceVideo {
   }
 }
 
-async function seed(id: string, name: string): Promise<void> {
-  await storeVideo(id, new Blob(['video-bytes'], { type: 'video/webm' }), metadata(id, name))
+async function seed(id: string, name: string, type = 'video/webm'): Promise<void> {
+  await storeVideo(id, new Blob(['video-bytes'], { type }), metadata(id, name))
 }
 
 beforeEach(async () => {
@@ -348,6 +349,25 @@ describe('useRecordingLibrary playback', () => {
 
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     expect(result.current.playbackUrl).toBeNull()
+  })
+})
+
+// ESCSUITE-704. Its own describe, because the name comes from the stored blob's
+// type, which fake-indexeddb drops without this.
+describe('useRecordingLibrary downloading an MP4 take', () => {
+  preserveBlobsInStorage()
+
+  it('names an MP4 take .mp4', async () => {
+    await seed('take-1', 'Standup Demo', 'video/mp4')
+    const { result } = mountLibrary([listed('take-1', 'Standup Demo', 12)])
+
+    await act(async () => {
+      await result.current.handleDownload('take-1', 'Standup Demo', AT)
+    })
+
+    expect(clicks.map((click) => click.download)).toEqual(['recording_2026-10-10_15-04-05.mp4'])
+    // The download's own URL is revoked a turn later; let it, before the next test.
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledOnce())
   })
 })
 

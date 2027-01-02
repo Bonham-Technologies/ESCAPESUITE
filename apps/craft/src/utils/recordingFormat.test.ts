@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { downloadFileStem, formatDuration, safeFileName } from './recordingFormat'
+import { downloadFileStem, formatDuration, safeFileName, recordedContainer, recordedFileName } from './recordingFormat'
 
 describe('formatDuration', () => {
   it('formats zero seconds', () => {
@@ -49,5 +49,23 @@ describe('downloadFileStem', () => {
     expect(downloadFileStem(`${ar} — Webcam`, at)).toBe(
       'recording_2026-10-10_15-04-05_webcam'
     )
+  })
+})
+
+// ESCSUITE-704
+describe('recordedContainer and recordedFileName', () => {
+  const at = new Date(2026, 9, 10, 15, 4, 5).getTime()
+
+  it.each([
+    ['video/mp4', 'mp4'],
+    ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'],
+    ['audio/mp4', 'mp4'],
+    ['video/webm;codecs=vp9,opus', 'webm'],
+    ['audio/webm', 'webm'],
+    ['', 'webm'],
+    [undefined, 'webm'],
+  ] as const)('reads %s as %s', (type, container) => {
+    expect(recordedContainer(type)).toBe(container)
+    expect(recordedFileName('Take — Webcam', at, type)).toBe(`recording_2026-10-10_15-04-05_webcam.${container}`)
   })
 })

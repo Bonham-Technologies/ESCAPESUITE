@@ -158,7 +158,7 @@ that is not to disk or in memory:
 | Step | How |
 |---|---|
 | Record | ESCAPECRAFT records a take from synthetic camera and screen input. |
-| Hand off | From disk, "Open in Editor" is disabled and says "Download this recording's WebM and import it into the offline ESCAPEARTIST file." (`apps/craft/src/utils/sendToEditor.ts`). The spec downloads the take's WebM and imports it into ESCAPEARTIST. |
+| Hand off | From disk, "Open in Editor" is disabled and says "Download this recording and import it into the offline ESCAPEARTIST file." (`apps/craft/src/utils/sendToEditor.ts`). The spec downloads the take's WebM and imports it into ESCAPEARTIST. |
 | Edit | The take goes on the timeline and a text overlay is added. |
 | Export | ESCAPEARTIST exports a WebM and downloads it. |
 

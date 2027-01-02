@@ -23,7 +23,7 @@ import { COMPANION_PARTS } from '../utils/companionParts';
 import { marksWithin } from '../core/takeMarks';
 import { copyTakeToFolder, loadFolder, type FolderCopyOutcome, type TakeFile } from '../core/recordingFolder';
 import { trackFolderCopy } from '../core/folderCopyStatus';
-import { downloadFileStem } from '../utils/recordingFormat';
+import { recordedContainer, recordedFileName } from '../utils/recordingFormat';
 import { NOT_SEEKABLE, partialSaveNotice, folderCopyFailed } from '../utils/notices';
 import type { CompanionPart, CompanionRole, Recording, RecordingRole, RecordingState } from '../store/types';
 
@@ -138,8 +138,12 @@ export function useRecordingSave({
     } else if (recorderTypeRef.current === 'webcodecs') {
       // WebCodecs output is already a proper WebM with Cues — no fix needed
       blob = rawBlob;
+    } else if (recordedContainer(rawBlob.type) === 'mp4') {
+      // The repair below reads only WebM. It refused every MP4, and the take
+      // was then reported as perhaps not seekable when it was (ESCSUITE-704).
+      blob = rawBlob;
     } else {
-      // MediaRecorder output needs duration/Cues metadata fix
+      // MediaRecorder's WebM needs duration/Cues metadata fix
       try {
         blob = await fixWebMMetadata(rawBlob);
       } catch (error) {
@@ -351,7 +355,7 @@ export function useRecordingSave({
     // name its own Download would give it, for the chosen folder (if any).
     const folderFiles: TakeFile[] = [];
     const folderFile = (name: string, bytes: Blob): TakeFile => ({
-      name: `${downloadFileStem(name, now)}.webm`,
+      name: recordedFileName(name, now, bytes.type),
       blob: bytes,
       ...(recovered?.takeId ? { recoveryId: recovered.takeId } : {}),
     });
