@@ -3571,6 +3571,61 @@ describe('useRecordingController keeping the take on the device (ESCSUITE-466)',
     expect(lastStore().discard).not.toHaveBeenCalled()
   })
 
+  // ESCSUITE-703: the copy on disk counts against the free space until it is
+  // gone, so an estimate taken before that can leave Record disabled.
+  describe('measuring the free space once the copy is dealt with (ESCSUITE-703)', () => {
+    /** Hold the latest store's discard or release open, and hand back its settle. */
+    function hold(how: 'discard' | 'release'): () => void {
+      let settle!: () => void
+      lastStore()[how].mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+      return () => settle()
+    }
+
+    it('waits for a saved take\'s copy to be deleted, without holding the app in saving', async () => {
+      const { result } = await startLiveTake()
+      const deleted = hold('discard')
+      await act(async () => { await result.current.handleStopRecording() })
+      expect(state()).toBe('idle')
+      expect(harness.refreshStorageSpace).not.toHaveBeenCalled()
+
+      await act(async () => { deleted() })
+      expect(harness.refreshStorageSpace).toHaveBeenCalledTimes(1)
+    })
+
+    it('measures a copy kept for recovery too, once its files are closed', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { result } = await startLiveTake()
+      harness.saveRecording.mockRejectedValue(new Error('quota exceeded'))
+      const closed = hold('release')
+      await act(async () => { await result.current.handleStopRecording() })
+      expect(harness.refreshStorageSpace).not.toHaveBeenCalled()
+
+      await act(async () => { closed() })
+      expect(harness.refreshStorageSpace).toHaveBeenCalledTimes(1)
+    })
+
+    it('measures again once a cancelled take\'s copy is deleted', async () => {
+      const { result } = await startLiveTake()
+      const deleted = hold('discard')
+      act(() => { result.current.handleCancelRecording() })
+      expect(harness.refreshStorageSpace).not.toHaveBeenCalled()
+
+      await act(async () => { deleted() })
+      expect(harness.refreshStorageSpace).toHaveBeenCalledTimes(1)
+    })
+
+    it('measures again once a failed take\'s copy is kept', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { recorder } = await startLiveTake()
+      const closed = hold('release')
+      act(() => { recorder.failWith(new Error('encoder died')) })
+      expect(harness.refreshStorageSpace).not.toHaveBeenCalled()
+
+      await act(async () => { closed() })
+      expect(harness.refreshStorageSpace).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('a MediaRecorder take whose copy stops being written says it lost its protection, while it is live', async () => {
     const { result } = await startLiveTake()
     const store = lastStore()

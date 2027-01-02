@@ -366,12 +366,23 @@ export function useRecordingController({
    * disposes the recorder decides one way or the other — a take the user
    * threw away is deleted, one the app lost (an error, a crash, the page
    * going away) is kept — so the rule is: keep unless the user said no.
+   *
+   * The copy counts against the free space until it is gone, so the headroom
+   * is read again only once `settleCopy` has finished (ESCSUITE-703). Nothing
+   * waits for it: closing the files can take seconds, and the app is idle
+   * again well before that.
    */
+  const settleCopy = useCallback((store: TakeStore, keep: boolean) => {
+    void (keep ? store.release() : store.discard()).finally(() => {
+      void refreshStorageSpace();
+    });
+  }, [refreshStorageSpace]);
+
   const settleTake = useCallback((keep: boolean) => {
     const store = takeStoreRef.current;
     takeStoreRef.current = null;
-    if (store) void (keep ? store.release() : store.discard());
-  }, []);
+    if (store) settleCopy(store, keep);
+  }, [settleCopy]);
 
   const clearCountdownTicker = useCallback(() => {
     if (countdownIntervalRef.current) {
@@ -1167,13 +1178,11 @@ export function useRecordingController({
             // Before that guard: the copy on disk belongs to this take whatever
             // the app is doing now (ESCSUITE-466). Stored, it is deleted; not
             // stored, it is kept, and the recovery prompt offers it back.
-            void (result?.failed.length === 0 ? takeStore.discard() : takeStore.release());
+            // Either way the free space has changed, and this re-reads it, so
+            // the Record button reflects it before the next click.
+            settleCopy(takeStore, result?.failed.length !== 0);
             if (recorderRef.current !== me) return;
             setState('idle');
-          }).finally(() => {
-            // Either way the library has changed size — re-read the headroom
-            // so the Record button reflects it before the next click.
-            void refreshStorageSpace();
           });
         },
         onError: (error) => {
@@ -1369,7 +1378,7 @@ export function useRecordingController({
     setIsPiPActive,
     setNotice,
     setSystemAudioShared,
-    refreshStorageSpace,
+    settleCopy,
   ]);
 
   return {
