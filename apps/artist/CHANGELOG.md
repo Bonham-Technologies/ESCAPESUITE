@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.26.0
+
+### Patch Changes
+
+- 989f030: An edit made while a project plays is now saved for recovery within ten seconds. Before, it was saved only once playback stopped, so a crash or a closed tab during a long playback could lose it.
+- 6e745a9: When you take a clip out of a multiple selection with Ctrl+click (Cmd+click on a Mac), the properties panel, Duplicate and Delete now all act on the clip that is still selected. Before, the panel and Duplicate could use one clip while Delete removed another. Duplicating a clip or adding a text or shape now also leaves only the new item selected, and splitting a clip outside the selection leaves only its first half selected.
+- 07d4aad: Opening the editor from ESCAPECRAFT no longer reloads an editor you already have open, which could lose your work. "Open Editor" now takes you back to it as you left it, and "Open in Editor" adds the recording to the project you have open. If that editor can't take the recording in, the recording opens in a second editor window.
+- 186c6e1: You can now add your own media using only the keyboard: Tab to "Drop media or click to browse" and press Enter or Space to choose files. Before, this needed a mouse or touch.
+- Updated dependencies [07d4aad]
+  - @escapesuite/shared@1.8.1
+
 ## 2.25.1
 
 ### Patch Changes

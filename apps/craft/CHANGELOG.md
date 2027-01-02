@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.26.0
+
+### Minor Changes
+
+- 6cc329a: When your organisation's browser settings turn off recording, ESCAPECRAFT now says so. If the browser blocks screen sharing without asking you, or blocks the camera or the microphone, the message names the likely cause and points to the guide. The air-gapped guide has a new section, "On a CIS-hardened browser", with the exact settings an administrator can use to allow recording at the suite's address alone, and the Known limitations page lists it too.
+
+### Patch Changes
+
+- 07d4aad: Opening the editor from ESCAPECRAFT no longer reloads an editor you already have open, which could lose your work. "Open Editor" now takes you back to it as you left it, and "Open in Editor" adds the recording to the project you have open. If that editor can't take the recording in, the recording opens in a second editor window.
+- c4b75ed: If your browser can't start a recording when the countdown ends, CRAFT now says so, stops sharing your screen, camera and microphone, and lets you try again. Before, the countdown stayed on screen with your screen still shared.
+- 19b9049: When a recording fails part way, CRAFT now stops its clock and clears the sound meters straight away. Before, the failed recording's clock kept running in the background until you closed the page, next to the clock of every recording you made after it.
+- Updated dependencies [07d4aad]
+  - @escapesuite/shared@1.8.1
+
 ## 2.25.1
 
 ### Patch Changes
