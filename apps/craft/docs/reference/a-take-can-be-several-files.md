@@ -74,7 +74,11 @@ records saved before it. Nothing is gated on it, so the fallback costs a legacy 
 outgoing set once the read has actually resolved and the new set exists to replace it
 (so a failed reload does not revoke URLs the library is still showing); `removeRecording`
 revokes the one URL a deleted recording carried, the same way (ESCSUITE-103) — neither used
-to, and a URL outlived the recording it named for the life of the tab. `loadRecordings`
+to, and a URL outlived the recording it named for the life of the tab. Each thumbnail is read on
+its own (ESCSUITE-705): one that cannot be read costs its row the picture, warns in the console
+and nothing else, where it used to reject the whole load and hide every recording. A load that
+ends up not shown frees the URLs it made: `useCapabilityBootstrap` aborts its load on unmount, and
+an older load that finishes after a newer one is dropped. `loadRecordings`
 orders through `orderTakes` (`utils/takeOrder.ts`): newest take
 first, a take's companions directly under its primary (placed by the primary's date, never by
 their own — every part of a take is saved with one `now` and the companions are written first, so
