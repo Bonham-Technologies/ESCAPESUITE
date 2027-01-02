@@ -31,10 +31,24 @@ needs the click's user activation, an `await` in front of it can spend that acti
 (WebKit forwards a gesture across promises only briefly), and the `NotAllowedError` that
 follows would be a failure the user never caused. `refreshStorageSpace()` — a store action
 that never rejects — measures it **off** the click path: on mount
-(`useCapabilityBootstrap`), after every save (`.finally` on the save chain, since a take
-that failed took no room either), and after every delete (`useRecordingLibrary`, because
-deleting is the remedy the blocked button recommends). The comment in
-`handleStartRecording` marking the no-await stretch is load-bearing; keep it.
+(`useCapabilityBootstrap`), after every take ends, saved or not, and after every delete
+(`useRecordingLibrary`, because deleting is the remedy the blocked button recommends). The
+comment in `handleStartRecording` marking the no-await stretch is load-bearing; keep it.
+
+**After a take, the reading waits for the take's copy on disk** (ESCSUITE-703). The crash-safe
+copy (ESCSUITE-466) counts against the quota until it is deleted, so a reading taken first
+could see too little room and leave Record disabled with nothing left to re-read it.
+`settleCopy` in `useRecordingController` therefore measures once the store's `discard()` or
+`release()` has finished, on every path: a saved take, a failed save, a cancel, an error. A copy
+kept for recovery is still on disk, so it is counted. The app goes back to `idle` without
+waiting for any of this.
+
+`useTakeRecovery` measures too: after a recover or a discard, and after each look for
+unfinished takes, because that look deletes the directories it has nothing to offer from.
+
+**The latest reading wins.** Two can be in flight at once and the browser may answer them in
+either order, so the action numbers its calls and drops the answer of any but the newest. An
+older answer can neither bring back a "no room" that a delete has cured nor hide a real one.
 
 `hasSpaceForRecording()` itself (`core/storage.ts`) **errs toward letting you record**, in
 both directions it can be wrong:

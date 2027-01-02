@@ -54,9 +54,13 @@ export function useTakeRecovery({
 
   const scan = useCallback(() => {
     void findUnfinishedTakes().then((found) => {
-      if (mountedRef.current) setTakes(found);
+      if (!mountedRef.current) return;
+      setTakes(found);
+      // The look deletes what holds nothing to offer, and the reading taken as
+      // the app opened may have counted it (ESCSUITE-703).
+      void refreshStorageSpace();
     });
-  }, []);
+  }, [refreshStorageSpace]);
 
   useEffect(() => {
     mountedRef.current = true;

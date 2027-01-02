@@ -336,7 +336,8 @@ control, or the unmount teardown, takes the app out of `'saving'`. So the chain 
 moved on, this take is not the app's any more and whatever moved it has already set the state it
 wanted. Two things stay deliberately **unguarded** either side of that write: `SAVE_FAILED` and its
 `console.error`, because the user's recording really is not in the library whatever they have moved
-on to, and the `refreshStorageSpace()` in the `finally`, because the write happened either way.
+on to, and `settleCopy`, which deletes or keeps the take's copy on disk and then re-reads the free
+space, because the write happened either way.
 
 **The invariant that guard rests on**: an ordinary save passes it because neither
 `handleStopRecording` nor `onStop` disposes the recorder — the ref still points at `me` when the

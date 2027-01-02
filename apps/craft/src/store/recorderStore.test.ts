@@ -736,6 +736,55 @@ describe('recorderStore', () => {
       expect(useRecorderStore.getState().hasStorageSpace).toBe(true)
       expect(useRecorderStore.getState().hasSeparateTracksSpace).toBe(true)
     })
+
+    // ESCSUITE-703: two readings can be in flight at once, and the browser may
+    // answer them in either order. The one asked for last is the one to keep.
+    describe('with an earlier reading still in flight', () => {
+      type Answer = { resolve: (hasSpace: boolean) => void; reject: (error: Error) => void }
+
+      /** Start two readings, and hand back each one's pair of open answers. */
+      function startTwo() {
+        const asked: Answer[] = []
+        vi.mocked(hasSpaceForRecording).mockImplementation(
+          () => new Promise<boolean>((resolve, reject) => { asked.push({ resolve, reject }) })
+        )
+        const { refreshStorageSpace } = useRecorderStore.getState()
+        const earlier = refreshStorageSpace()
+        const later = refreshStorageSpace()
+        return { earlier, later, early: asked.slice(0, 2), late: asked.slice(2) }
+      }
+      const spaces = () => {
+        const { hasStorageSpace, hasSeparateTracksSpace } = useRecorderStore.getState()
+        return [hasStorageSpace, hasSeparateTracksSpace]
+      }
+
+      it('does not let the earlier "no room" land on the later "room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(true))
+        await later
+        early.forEach((a) => a.resolve(false))
+        await earlier
+        expect(spaces()).toEqual([true, true])
+      })
+
+      it('does not let the earlier "room" hide a genuine "no room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(false))
+        await later
+        early.forEach((a) => a.resolve(true))
+        await earlier
+        expect(spaces()).toEqual([false, false])
+      })
+
+      it('does not let an earlier estimate that threw hide a genuine "no room"', async () => {
+        const { earlier, later, early, late } = startTwo()
+        late.forEach((a) => a.resolve(false))
+        await later
+        early.forEach((a) => a.reject(new Error('no estimate')))
+        await earlier
+        expect(spaces()).toEqual([false, false])
+      })
+    })
   })
 })
 

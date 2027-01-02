@@ -30,6 +30,9 @@ import { readSpeakerNotes, storeSpeakerNotes } from '../core/speakerNotes';
  */
 const ESTIMATED_RECORDING_BYTES = 50 * 1024 * 1024;
 
+/** The newest `refreshStorageSpace()` call; an older one's answer is dropped. */
+let latestSpaceReading = 0;
+
 /**
  * What a separate-tracks take is assumed to cost, as a multiple of a plain one.
  *
@@ -157,6 +160,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     set({ systemAudioShared }),
 
   refreshStorageSpace: async () => {
+    // Two readings can be in flight at once, and the browser may answer them in
+    // either order. Only the one asked for last is written (ESCSUITE-703): an
+    // earlier one measured the disk before whatever prompted the later one.
+    const reading = ++latestSpaceReading;
     try {
       // Both answers from one call each, off the click path: the record button
       // reads the first and the separate-tracks toggle the second.
@@ -164,8 +171,10 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
         hasSpaceForRecording(ESTIMATED_RECORDING_BYTES),
         hasSpaceForRecording(ESTIMATED_RECORDING_BYTES * SEPARATE_TRACKS_SIZE_FACTOR),
       ]);
+      if (reading !== latestSpaceReading) return;
       set({ hasStorageSpace, hasSeparateTracksSpace });
     } catch {
+      if (reading !== latestSpaceReading) return;
       // An estimate that threw is "unknown", and unknown is not full — the
       // same call this whole check errs toward everywhere else.
       set({ hasStorageSpace: true, hasSeparateTracksSpace: true });
