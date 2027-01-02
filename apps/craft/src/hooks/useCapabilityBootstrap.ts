@@ -28,7 +28,7 @@ export interface CapabilityBootstrapDeps {
   setMp4Support: (support: Mp4Support) => void;
   /** The one notice channel — see utils/notices.ts. */
   setNotice: (notice: string | null) => void;
-  loadRecordings: () => Promise<void>;
+  loadRecordings: (signal?: AbortSignal) => Promise<void>;
   /**
    * Measure the storage headroom into the store. Done here, on the way in,
    * precisely so the Record button never has to await it on the click path.
@@ -62,8 +62,11 @@ export function useCapabilityBootstrap({
     });
     // An unhandled rejection here — private mode, blocked storage — used to
     // leave the library silently empty, indistinguishable from "no recordings
-    // yet".
-    loadRecordings().catch((error: unknown) => {
+    // yet". A read that outlives the screen is called off instead: its
+    // thumbnail URLs are freed and its failure is nobody's news (ESCSUITE-705).
+    const unmounted = new AbortController();
+    loadRecordings(unmounted.signal).catch((error: unknown) => {
+      if (unmounted.signal.aborted) return;
       console.error('Failed to load recordings:', error);
       setNotice(LIBRARY_UNREADABLE);
     });
@@ -76,6 +79,7 @@ export function useCapabilityBootstrap({
     void probeMP4Support().then((support) => {
       setMp4Support({ state: 'ready', ...support });
     });
+    return () => unmounted.abort();
   }, [
     setCapabilities,
     setDetailedCapabilities,
