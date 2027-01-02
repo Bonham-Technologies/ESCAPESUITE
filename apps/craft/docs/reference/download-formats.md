@@ -4,6 +4,11 @@
 **Three options per row, and they differ in kind rather than only in format.**
 
 - **Download WebM** hands back the stored blob as `<name>.webm` with no conversion step.
+  A take from a browser whose MediaRecorder writes only MP4 (Safari before 18.4) is stored as that
+  MP4, so there the button reads **Download MP4 as recorded** and the file is `<name>.mp4`
+  (ESCSUITE-704). `recordedContainer()` in `utils/recordingFormat.ts` answers it from the stored
+  type, for the repair, the extension (`recordedFileName()`) and the label alike. The MP4 button
+  beside it still converts: what a browser records as MP4 need not be H.264 and AAC.
   What is in storage is already seekable, either because the recorder wrote it that way or
   because it was repaired at save time — a Duration and a keyframe Cues index (see "WebM
   Handling") — so the download is instant

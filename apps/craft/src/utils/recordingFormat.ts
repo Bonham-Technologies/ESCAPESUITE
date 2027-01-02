@@ -15,6 +15,17 @@ export function safeFileName(name: string): string {
   return name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
 }
 
+/**
+ * The container a recording's bytes are in, read off the type the recorder gave
+ * them: `mp4` from a MediaRecorder that writes only MP4 (Safari before 18.4,
+ * `getSupportedMimeType`), and `webm`, which every other recorder here writes,
+ * for everything else. The one answer behind the WebM repair, the file
+ * extension and the download button's label (ESCSUITE-704).
+ */
+export function recordedContainer(mimeType: string | undefined): 'webm' | 'mp4' {
+  return /^(video|audio)\/mp4\b/i.test(mimeType ?? '') ? 'mp4' : 'webm';
+}
+
 const COMPANION_SEPARATOR = ' — ';
 
 const pad2 = (n: number): string => n.toString().padStart(2, '0');
@@ -36,4 +47,9 @@ export function downloadFileStem(name: string, createdAt: number): string {
   const cut = name.lastIndexOf(COMPANION_SEPARATOR);
   const label = cut === -1 ? '' : safeFileName(name.slice(cut + COMPANION_SEPARATOR.length));
   return label ? `recording_${stamp}_${label}` : `recording_${stamp}`;
+}
+
+/** The name a recording's own file is downloaded, and copied to a folder, under. */
+export function recordedFileName(name: string, createdAt: number, mimeType: string | undefined): string {
+  return `${downloadFileStem(name, createdAt)}.${recordedContainer(mimeType)}`;
 }

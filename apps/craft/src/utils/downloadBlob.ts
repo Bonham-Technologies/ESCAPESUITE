@@ -1,6 +1,6 @@
 // Handing a blob to the browser as a file.
 //
-// Both download paths go through here — the instant WebM straight out of
+// Both download paths go through here — the recorded file straight out of
 // storage and the MP4 the converter just produced — so the anchor dance and
 // the deferred revoke are written once.
 import { createBlobUrl, revokeBlobUrl } from '../core/storage'

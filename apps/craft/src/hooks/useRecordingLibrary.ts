@@ -11,7 +11,7 @@ import { deleteVideo, getVideoBlob, createBlobUrl, revokeBlobUrl } from '../core
 import { analytics } from '../utils/analytics';
 import { downloadBlob } from '../utils/downloadBlob';
 import { sendToEditor } from '../utils/sendToEditor';
-import { downloadFileStem } from '../utils/recordingFormat';
+import { recordedFileName } from '../utils/recordingFormat';
 import { DELETE_FAILED, RECORDING_UNAVAILABLE } from '../utils/notices';
 import type { Recording } from '../store/types';
 
@@ -185,7 +185,7 @@ export function useRecordingLibrary({
     setPlaybackMediaType('video');
   };
 
-  // Download a recording as WebM (instant — blob is already fixed during save)
+  // Download a recording as it is stored (instant — a WebM is already fixed during save)
   const handleDownload = async (id: string, name: string, createdAt: number) => {
     const blob = await getVideoBlob(id);
     if (!blob) {
@@ -197,7 +197,7 @@ export function useRecordingLibrary({
 
     analytics.recordingDownloaded();
     // The same anchor the MP4 path uses, deferred revoke included.
-    downloadBlob(blob, `${downloadFileStem(name, createdAt)}.webm`);
+    downloadBlob(blob, recordedFileName(name, createdAt, blob.type));
   };
 
   return {

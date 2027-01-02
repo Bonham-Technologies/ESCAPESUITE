@@ -227,7 +227,7 @@ export function buildSourceVideo({
 }
 
 export interface BuildRecordingEntryInput {
-  sourceVideo: Pick<SourceVideo, 'id' | 'name' | 'duration' | 'takeId' | 'role' | 'mediaType'>;
+  sourceVideo: Pick<SourceVideo, 'id' | 'name' | 'duration' | 'takeId' | 'role' | 'mediaType'> & { mimeType?: string };
   now: number;
   size: number;
   /**
@@ -284,5 +284,7 @@ export function buildRecordingEntry({
     // unconditionally (ESCSUITE-143: it is what lets the list disable MP4 for
     // a take with no picture, the same way `hasAudio` already disables M4A).
     ...(sourceVideo.mediaType !== undefined ? { mediaType: sourceVideo.mediaType } : {}),
+    // What the row's own Download is labelled by (ESCSUITE-704).
+    ...(sourceVideo.mimeType !== undefined ? { mimeType: sourceVideo.mimeType } : {}),
   };
 }
